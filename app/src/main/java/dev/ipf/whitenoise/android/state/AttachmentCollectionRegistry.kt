@@ -49,6 +49,7 @@ internal class AttachmentCollectionRegistry(
                 cancelled
             },
         )
+    val retiredDictations = RetiredCollectionDictations(lock)
 
     /** A paused operation may still be finishing a seed or upload. Only its runner holds this per-send lock. */
     val runners = KeyedMutexPool()
@@ -137,6 +138,9 @@ internal class AttachmentCollectionRegistry(
         val superseded = cancellations.supersededWrite(operationId)
         val effect = draftReleaseJournal.queueWrite(next, remainsRegistered, released, superseded)
         if (!remainsRegistered) discards.retire(next)
+        if (next.chunks.any { it.carriesCaption && it.state == CollectionChunkState.ACCEPTED }) {
+            before.liveCaption?.recordAcceptance()
+        }
         state.update { if (remainsRegistered) it + (operationId to next) else it - operationId }
         return AppliedTransition(next, effect, released.isNotEmpty())
     }
@@ -169,13 +173,37 @@ internal class AttachmentCollectionRegistry(
         return transition?.releasedDraftOriginals == true
     }
 
-    /** Forgets every operation of a conversation whose destination is no longer valid. */
+    /**
+     * A read-only chat stops new preparations. A recorded token can still be accepted, so its operation and
+     * journal must survive to settle the draft. Only a committed deletion forgets the entire conversation.
+     */
     fun invalidateConversation(
         accountRef: String,
         groupIdHex: String,
+        deleted: Boolean = false,
+        retired: Boolean = false,
     ) {
         synchronized(lock) {
-            admissions.invalidate(accountRef, groupIdHex)
+            admissions.invalidate(accountRef, groupIdHex, removed = deleted)
+            if (!deleted) {
+                if (retired) retiredDictations.retire(accountRef, groupIdHex)
+                state.value.values
+                    .filter { it.accountRef == accountRef && it.groupIdHex == groupIdHex }
+                    .filter { send ->
+                        send.sentEarly || send.chunks.any { !it.state.isSettled && it.clientToken == null }
+                    }.forEach { send ->
+                        apply(send.id) { it.onReadOnlyChat(retired, now()) }
+                    }
+                if (retired) {
+                    journaled {
+                        val protectedIds = draftReleaseJournal.protect { state.value.keys }
+                        journal.discardRetiredSends(accountRef, groupIdHex, protectedIds)
+                        true
+                    }
+                }
+                return
+            }
+            retiredDictations.forget(accountRef, groupIdHex)
             draftReleaseJournal.forget(accountRef, groupIdHex)
             state.update { current ->
                 current.filterValues { it.accountRef != accountRef || it.groupIdHex != groupIdHex }
@@ -190,7 +218,8 @@ internal class AttachmentCollectionRegistry(
     /** Forgets every operation of a signed-out account. */
     fun forgetAccount(accountRef: String) {
         synchronized(lock) {
-            admissions.invalidate(accountRef)
+            admissions.invalidate(accountRef, removed = true)
+            retiredDictations.forget(accountRef)
             draftReleaseJournal.forget(accountRef)
             state.update { current -> current.filterValues { it.accountRef != accountRef } }
             journaled {
@@ -460,57 +489,6 @@ internal fun WhiteNoiseAppState.hasCollectionDrafts(
     } ||
         attachmentCollections.draftReleaseJournal.ownedOriginals(account, group).isNotEmpty()
 
-/** One pre-journal collection attempt, invalidated by removal of its account or conversation. */
-internal class CollectionAdmission(
-    val accountRef: String,
-    val groupIdHex: String,
-)
-
-/** Tracks temporary admission permits under the registry lock so deletion cannot race a new journal write. */
-internal class CollectionAdmissionFence(
-    private val lock: Any,
-) {
-    private val preparing = mutableSetOf<CollectionAdmission>()
-
-    /** Captures the destination before staging begins. */
-    fun begin(
-        accountRef: String,
-        groupIdHex: String,
-    ): CollectionAdmission = synchronized(lock) { CollectionAdmission(accountRef, groupIdHex).also(preparing::add) }
-
-    /** Consumes exactly the attempt named by the operation, if its destination still owns it. */
-    fun accept(
-        admission: CollectionAdmission,
-        operation: AttachmentCollectionOperation,
-    ): Boolean =
-        synchronized(lock) {
-            admission.accountRef == operation.accountRef &&
-                admission.groupIdHex == operation.groupIdHex &&
-                preparing.remove(admission)
-        }
-
-    /** Releases an absent, aborted, or already-consumed staging attempt. */
-    fun release(admission: CollectionAdmission) {
-        synchronized(lock) { preparing.remove(admission) }
-    }
-
-    /** Whether a collection send for [accountRef] and [groupIdHex] is still preparing before admission. */
-    fun hasPending(
-        accountRef: String,
-        groupIdHex: String,
-    ): Boolean = synchronized(lock) { preparing.any { it.accountRef == accountRef && it.groupIdHex == groupIdHex } }
-
-    /** Invalidates staged work for one removed chat, or every chat when the account leaves. */
-    fun invalidate(
-        accountRef: String,
-        groupIdHex: String? = null,
-    ) {
-        synchronized(lock) {
-            preparing.removeAll { it.accountRef == accountRef && (groupIdHex == null || it.groupIdHex == groupIdHex) }
-        }
-    }
-}
-
 private const val RELEASE_RETRY_INITIAL_MILLIS = 1_000L
 private const val RELEASE_RETRY_MAX_MILLIS = 30_000L
 
@@ -530,27 +508,6 @@ private fun journaled(effect: () -> Boolean): Future<Boolean> {
 /** Waits until every journal effect queued so far has run, so what was decided before the call is on disk. */
 internal fun awaitAttachmentCollectionJournal() {
     journaled { true }.get()
-}
-
-private val resumingCollections = mutableSetOf<String>()
-
-/** Claims the resume of [operationId]; false while another resume of it is still in progress. */
-internal fun claimCollectionResume(operationId: String): Boolean {
-    synchronized(resumingCollections) {
-        return resumingCollections.add(operationId)
-    }
-}
-
-/** A Retry must leave the paused record unchanged while Resume reconciles its tokens. */
-internal fun collectionResumeInProgress(operationId: String): Boolean {
-    synchronized(resumingCollections) {
-        return operationId in resumingCollections
-    }
-}
-
-/** Ends a resume claim once the operation is no longer paused, or the resume gave up. */
-internal fun releaseCollectionResume(operationId: String) {
-    synchronized(resumingCollections) { resumingCollections.remove(operationId) }
 }
 
 private val registries = WeakHashMap<WhiteNoiseAppState, AttachmentCollectionRegistry>()

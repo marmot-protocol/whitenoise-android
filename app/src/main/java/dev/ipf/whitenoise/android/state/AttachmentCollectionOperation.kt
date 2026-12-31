@@ -130,6 +130,8 @@ internal data class CollectionChunk(
     val carriesCaption: Boolean,
     val clientToken: String? = null,
     val state: CollectionChunkState = CollectionChunkState.PLANNED,
+    /** Native admission started. Keep the token until acceptance or non-acceptance is known. */
+    val admissionUnresolved: Boolean = false,
 )
 
 /** An item's size as the planner sees it; [bytes] is null when the provider would not say. */
@@ -221,7 +223,19 @@ internal enum class CollectionOperationPhase {
 internal class LiveCollectionCaption(
     val text: String?,
     val draftClear: DraftSendClearToken?,
-)
+) {
+    /** Closed-chat albums keep their original admission guard across Resume. */
+    var destination: DetachedAlbumDestination? = null
+
+    /** The sender can finish cleanup before a collector sees the accepted operation. */
+    @Volatile var accepted: Boolean = false
+        private set
+
+    /** Called by the registry while committing the transition, never by a speculative plan. */
+    fun recordAcceptance() {
+        accepted = true
+    }
+}
 
 /**
  * One user-initiated send of up to [ATTACHMENT_COLLECTION_MAX_ITEMS] occurrences into one conversation.
@@ -358,13 +372,15 @@ internal data class AttachmentCollectionOperation(
     val mayNeedStoredDraftCleanup: Boolean
         get() = needsStoredDraftCleanup || hasUnresolvedDraftToken || hasUnresolvedCaptionToken
 
-    /** A paused native token must resolve before its stored draft can safely regain ownership. */
+    /** A paused stored draft or a cancelled native send must retain its token until ownership is resolved. */
     val canDiscard: Boolean
-        get() = !paused || !hasUnresolvedDraftToken
+        get() =
+            (!paused || !hasUnresolvedDraftToken) &&
+                (!cancelRequested || chunks.none { it.admissionUnresolved && !it.state.isSettled })
 
     /** Nothing else holds the photos Send took early, so they wait until the person resumes or discards them. */
     val outlivesExpiry: Boolean
-        get() = sentEarly && phase != CollectionOperationPhase.FINISHED
+        get() = sentEarly && phase != CollectionOperationPhase.FINISHED && items.any { it.uri.isNotEmpty() }
 
     /** The operation's coarse state for presentation and the runner. */
     val phase: CollectionOperationPhase

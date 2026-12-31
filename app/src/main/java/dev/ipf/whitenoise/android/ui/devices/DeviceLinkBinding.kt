@@ -103,6 +103,14 @@ internal class RuntimeDeviceLink(
             io { confirmDeviceLinkMatch(accountRef) }
         }
 
+    /** Reports that the emoji differ, which ends this device's link. */
+    override suspend fun reportDeviceLinkMismatch(accountRef: String) =
+        appState.withAccountLifetime {
+            check(appState.activeAccountRef == accountRef)
+            // Until MDK has the report the link is still open, so a profile switch must still cancel it.
+            io { reportDeviceLinkMismatch(accountRef) }.also { appState.unconfirmedLinkOwner = null }
+        }
+
     /** Cancels this device's link. */
     override suspend fun cancelDeviceLink(accountRef: String) =
         appState.withAccountLifetime {
@@ -123,6 +131,12 @@ internal class RuntimeDeviceLink(
         accountRef: String,
         promptId: String,
     ) = io { declineDeviceLink(accountRef, promptId) }
+
+    /** Reports that the requesting device shows other emoji. */
+    override suspend fun reportDeviceLinkPromptMismatch(
+        accountRef: String,
+        promptId: String,
+    ) = io { reportDeviceLinkPromptMismatch(accountRef, promptId) }
 
     /** Ends one old-sibling recognition hint. */
     override suspend fun dismissDeviceGroupMoveSibling(

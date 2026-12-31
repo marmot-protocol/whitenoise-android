@@ -112,8 +112,8 @@ private suspend fun ConversationController.admitMediaWithDraftRecovery(
                 val ownsCaption = { ownsDraftCaption(retained) }
                 val consuming = retained.draftUploadRevision.takeIf { ownsCaption() }
                 val admission =
-                    DraftFilesAdmission(consuming, token, ownsCaption) {
-                        requireCollectionChunkMayAdmit(account, token)
+                    DraftFilesAdmission(consuming, token, ownsCaption) { send ->
+                        admitCollectionChunk(account, token, retained, send)
                     }
                 publishRetainedMedia(account, group.groupIdHex, references, retained, admission)
             }.also {

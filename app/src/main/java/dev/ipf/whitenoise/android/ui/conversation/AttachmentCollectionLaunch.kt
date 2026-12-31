@@ -405,35 +405,13 @@ internal suspend fun ConversationController.skipCollectionChunk(
     if (queued != null) {
         discardFailedSend(queued)
     } else {
-        registry.update(operationId) { it.withoutFailedItems(chunk, registry.now()) }
-    }
-}
-
-/**
- * Cancels everything MDK has not accepted. A queued chunk is withdrawn through its bubble; if MDK already
- * owns it, the cancellation is refused there and the chunk later settles as sent. A failed journal write
- * leaves the collection available for another Cancel.
- */
-internal suspend fun ConversationController.cancelCollection(operationId: String) {
-    val registry = appState.attachmentCollections
-    val (before, cancelled) =
-        registry.cancellations
-            .record(operationId)
-            .onFailure { appState.present(R.string.error_try_again, R.string.share_import_storage) }
-            .getOrNull() ?: return
-    // Tokens come from the cancelled snapshot, so one recorded after `before` is withdrawn as well, and a chunk
-    // MDK accepted meanwhile is never touched.
-    val wasOpen = before.chunks.filter { !it.state.isSettled }.mapTo(hashSetOf()) { it.id }
-    val withdrawn =
-        cancelled.chunks.filter { chunk ->
-            chunk.state != CollectionChunkState.ACCEPTED && (!chunk.state.isSettled || chunk.id in wasOpen)
-        }
-    withdrawn.mapNotNull { it.clientToken }.forEach { token ->
-        val item = timeline.firstOrNull { it.id == collectionChunkKey(token) } ?: return@forEach
-        if (item.status == MessageStatus.Failed) {
-            discardFailedSend(item)
-        } else {
-            deleteMessage(item.record, presentFailure = false, optimisticKeyOverride = item.id)
+        registry.update(operationId) { current ->
+            val live = current.chunks.firstOrNull { it.id == chunk.id && it.clientToken == chunk.clientToken }
+            when {
+                live == null -> current
+                live.admissionUnresolved -> current.copy(paused = true)
+                else -> current.withoutFailedItems(live, registry.now())
+            }
         }
     }
 }

@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.state
 import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.ui.conversation.canHandOverCaption
 
 /**
  * Retries a failed media send [current] through the shared upload path. A collection can prepare its chunk
@@ -126,7 +127,7 @@ internal fun ConversationController.skipDiscardedCollectionChunk(token: String):
     val discarded = { candidate: AttachmentCollectionOperation ->
         val chunk = candidate.unsentChunk(token)
         val uploading = chunk?.state == CollectionChunkState.UPLOADING && !candidate.cancelRequested
-        chunk?.takeIf { it.state in waiting || uploading }
+        chunk?.takeIf { !it.admissionUnresolved && (it.state in waiting || uploading || candidate.cancelRequested) }
     }
     val operation =
         registry.operations.value.values.firstOrNull { candidate ->
@@ -137,7 +138,17 @@ internal fun ConversationController.skipDiscardedCollectionChunk(token: String):
         registry.update(operation.id) { current ->
             val chunk = discarded(current)
             skipped = chunk != null
-            if (chunk == null) current else current.skipItems(chunk.itemIds.toSet(), registry.now())
+            when {
+                chunk == null -> current
+                current.cancelRequested ->
+                    current.withChunkState(
+                        chunk.id,
+                        CollectionChunkState.CANCELLED,
+                        CollectionItemState.CANCELLED,
+                        registry.now(),
+                    )
+                else -> current.skipItems(chunk.itemIds.toSet(), registry.now())
+            }
         }
     }
     return skipped
@@ -166,34 +177,8 @@ private suspend fun ConversationController.recoverCollectionRetry(
         } else {
             null
         } ?: return false
-    var interrupted: AttachmentCollectionOperation? = null
-    cancelOptimisticSendResult(failed.record, optimisticKeyOverride = key) {
-        if (optimisticMessages[key]?.status != MessageStatus.Failed) {
-            false
-        } else {
-            var replanned = false
-            registry.update(operation.id) { current ->
-                val chunk =
-                    current.unsentChunk(token)?.takeUnless {
-                        current.cleanupOnly ||
-                            current.cancelRequested ||
-                            registry.cancellations.isRecording(operation.id)
-                    }
-                when {
-                    chunk == null -> current
-                    current.paused -> {
-                        interrupted = current
-                        current
-                    }
-                    else -> {
-                        replanned = true
-                        current.replanned(chunk.id, registry.now())
-                    }
-                }
-            }
-            replanned
-        }
-    }
+    if (!canHandOverCaption(operation.id, failed)) return true
+    val interrupted = replanEvictedCollectionRetry(account, operation.id, failed)
     interrupted?.let { paused ->
         appState.presentConversationTransient(
             account,
@@ -204,6 +189,49 @@ private suspend fun ConversationController.recoverCollectionRetry(
     }
     // A competing action can take ownership while the lock is contended. Its result owns the row now.
     return true
+}
+
+/** Waits outside the commit lock if durable Cancel is still deciding which action owns the token. */
+private suspend fun ConversationController.replanEvictedCollectionRetry(
+    account: String,
+    operationId: String,
+    failed: TimelineMessage,
+): AttachmentCollectionOperation? {
+    val registry = appState.attachmentCollections
+    val key = failed.id
+    val token = failed.record.messageIdHex
+    var interrupted: AttachmentCollectionOperation? = null
+    val stillOwnsRetry = { optimisticMessages[key] === failed && mediaUploadSessionStillCurrent(account) }
+    do {
+        registry.cancellations.awaitRecording(operationId)
+        if (!stillOwnsRetry()) break
+        var waitForCancel = false
+        cancelOptimisticSendResult(failed.record, optimisticKeyOverride = key, stopTransferAtOnce = false) {
+            if (!stillOwnsRetry()) {
+                false
+            } else {
+                var replanned = false
+                registry.update(operationId) { current ->
+                    waitForCancel = registry.cancellations.isRecording(operationId)
+                    val chunk = current.unsentChunk(token) ?: return@update current
+                    when {
+                        waitForCancel || current.cleanupOnly || current.cancelRequested -> current
+                        current.paused -> {
+                            interrupted = current
+                            current
+                        }
+                        else -> {
+                            replanned = true
+                            current.replanned(chunk.id, registry.now())
+                        }
+                    }
+                }
+                replanned
+            }
+        }
+        // Waiting inside the group lock would delay the Cancel withdrawal, which also takes it.
+    } while (waitForCancel)
+    return interrupted
 }
 
 /**

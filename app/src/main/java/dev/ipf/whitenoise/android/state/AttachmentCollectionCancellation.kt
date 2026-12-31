@@ -1,6 +1,9 @@
 package dev.ipf.whitenoise.android.state
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.util.concurrent.Callable
@@ -20,18 +23,62 @@ internal suspend fun AttachmentCollectionRegistry.canSendChunk(
     token: String,
     requireOwner: Boolean = false,
 ): Boolean {
-    val operation =
-        operations.value.values.firstOrNull {
-            !it.cleanupOnly &&
-                it.accountRef == account &&
-                it.groupIdHex == group &&
-                it.chunks.any { chunk -> chunk.clientToken == token }
-        } ?: return !requireOwner
+    val operation = collectionOwningToken(account, group, token) ?: return !requireOwner
     return cancellations.afterRecording(operation.id) {
         val live = operations.value[operation.id]
         live != null && !live.cancelRequested && live.nextChunk?.clientToken == token
     }
 }
+
+/** Orders the short native submission with durable Cancel. Upload and recovery stay outside this gate. */
+internal suspend fun <T> AttachmentCollectionRegistry.admitChunk(
+    account: String,
+    group: String,
+    token: String,
+    admit: suspend () -> T,
+): T {
+    val owner = collectionOwningToken(account, group, token) ?: throw OptimisticSendCancelledException()
+    return cancellations.withAdmissionLock(owner.id) {
+        currentCoroutineContext().ensureActive()
+        cancellations.afterRecording(owner.id) {
+            val live = operations.value[owner.id]
+            if (live == null || live.cancelRequested || live.nextChunk?.clientToken != token) {
+                throw OptimisticSendCancelledException()
+            }
+            update(owner.id) { it.withUnresolvedAdmission(token, true) }
+        }
+        // The native outbox task can outlive a cancelled host wait. Keep its ownership fence until it returns.
+        withContext(NonCancellable) { admit() }
+    }
+}
+
+private fun AttachmentCollectionRegistry.collectionOwningToken(
+    account: String,
+    group: String,
+    token: String,
+): AttachmentCollectionOperation? =
+    operations.value.values.firstOrNull {
+        !it.cleanupOnly &&
+            it.accountRef == account &&
+            it.groupIdHex == group &&
+            it.chunks.any { chunk -> chunk.clientToken == token }
+    }
+
+/** Retains the exact dispatched token through a failure or clears it for withdrawal after a status probe. */
+internal fun AttachmentCollectionOperation.withUnresolvedAdmission(
+    token: String,
+    unresolved: Boolean,
+): AttachmentCollectionOperation =
+    copy(
+        chunks =
+            chunks.map { chunk ->
+                if (chunk.clientToken == token && !chunk.state.isSettled) {
+                    chunk.copy(admissionUnresolved = unresolved)
+                } else {
+                    chunk
+                }
+            },
+    )
 
 /** Orders cancellation with the registry's existing journal effects without doing disk I/O under its lock. */
 internal class AttachmentCollectionCancellations(
@@ -43,14 +90,29 @@ internal class AttachmentCollectionCancellations(
     private val publish: (AttachmentCollectionOperation) -> AttachmentCollectionOperation,
 ) {
     private val pending = mutableMapOf<String, Attempt>()
+    private val admissionLocks = KeyedMutexPool()
+
+    suspend fun <T> withAdmissionLock(
+        operationId: String,
+        action: suspend () -> T,
+    ): T = admissionLocks.withLock(operationId, action)
 
     /** Keeps Cancel invisible until its snapshot replaces the previous record. */
-    suspend fun record(operationId: String): Result<RecordedCollectionCancellation?> {
+    suspend fun record(
+        operationId: String,
+        discardPausedOnly: Boolean = false,
+    ) = withAdmissionLock(operationId) { recordWhileLocked(operationId, discardPausedOnly) }
+
+    private suspend fun recordWhileLocked(
+        operationId: String,
+        discardPausedOnly: Boolean,
+    ): Result<RecordedCollectionCancellation?> {
         val effect =
             synchronized(lock) {
                 if (operationId in pending) return Result.success(null)
                 val operation = current(operationId) ?: return Result.success(null)
-                if (operation.admitting || operation.paused || operation.cancelRequested) {
+                val canStop = if (discardPausedOnly) operation.paused && operation.canDiscard else !operation.paused
+                if (operation.admitting || operation.cancelRequested || !canStop) {
                     return Result.success(null)
                 }
                 val attempt = Attempt()

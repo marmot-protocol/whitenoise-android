@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui.conversation
 import android.net.Uri
 import androidx.compose.runtime.MutableState
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.audio.holdsDictationFor
 import dev.ipf.whitenoise.android.media.editor.MessageDraftMutationResult
 import dev.ipf.whitenoise.android.media.editor.stagedPhotoAttachmentId
 import dev.ipf.whitenoise.android.share.PrivateShareFiles
@@ -61,13 +62,17 @@ internal class ImportedShareComposerShelf(
     val accountRef: String?,
     val groupIdHex: String,
 ) {
-    /** Releases owned private-share items from the shelf, updates [mediaDraftState], and cleans leases and drafts. */
+    /**
+     * Releases owned private-share items from the shelf, updates [mediaDraftState], and cleans leases and drafts.
+     * [keepsPdfMetadata] names the PDFs the person set to keep their metadata, a choice only this composer holds.
+     */
     fun exit(
         appState: WhiteNoiseAppState,
         importedShareFiles: PrivateShareFiles,
         importedShareAccount: String,
         mediaDraftState: ConversationMediaDraftState?,
         sendInFlight: Boolean = false,
+        keepsPdfMetadata: (Uri) -> Boolean = { false },
     ) {
         val shareIdentity = ImportedShareIdentity(accountRef, groupIdHex, documentDraftIds.value)
         val (exitingMedia, keptMedia) = mediaSlots.value.partition { importedShareFiles.owns(it.uri) }
@@ -77,9 +82,10 @@ internal class ImportedShareComposerShelf(
         documentUris.value = keptDocs
         documentDraftIds.value = keptDocIds
         val exiting = RestoredConversationAttachments(exitingMedia, exitingDocs)
-        if (accountRef != null && appState.shouldPreserveNativeDraftOnExit(accountRef, groupIdHex, sendInFlight)) {
-            mediaDraftState?.preserveOnExit(shareIdentity.attachmentIds(exiting))
-        }
+        val kept = accountRef != null && appState.shouldPreserveNativeDraftOnExit(accountRef, groupIdHex, sendInFlight)
+        if (kept) mediaDraftState?.preserveOnExit(shareIdentity.attachmentIds(exiting))
+        val keptIn = mediaDraftState?.takeIf { kept }
+        appState.noteSharesLeavingShelf(accountRef, groupIdHex, exiting, keptIn, keepsPdfMetadata)
         mediaDraftState?.updateInputs(keptMedia, keptDocs, accountRef, keptDocIds)
         appState.releaseExitingImportedShares(
             importedShareFiles,
@@ -172,7 +178,10 @@ private fun WhiteNoiseAppState.shouldPreserveNativeDraftOnExit(
 ): Boolean =
     sendInFlight ||
         attachmentCollections.admissions.hasPending(accountRef, groupIdHex) ||
-        hasActiveRetainedReplyDraft(accountRef, groupIdHex)
+        hasActiveRetainedReplyDraft(accountRef, groupIdHex) ||
+        // A dictation of this chat, running or queued, may still send or return its words, which belong with these
+        // attachments (#6524).
+        initializedConversationDictation()?.holdsDictationFor(accountRef, groupIdHex) == true
 
 /** Removes the draft rows [attachmentIds] and frees the encrypted originals the photo editor kept for them. */
 internal suspend fun WhiteNoiseAppState.removeNativeAttachments(

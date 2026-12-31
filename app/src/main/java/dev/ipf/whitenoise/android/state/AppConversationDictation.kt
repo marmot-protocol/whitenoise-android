@@ -109,6 +109,9 @@ internal class AppConversationDictation(
     /** True while words wait whose chat this person can no longer write in. */
     private val chatGone: Boolean get() = initialized?.draftTargetRemoved == true
 
+    /** Says that a dictated message a send had taken was not sent after all, as a refused one says it. */
+    internal fun presentNotSent() = host.presentDictationSendBlocked(appContext, cause = null)
+
     /**
      * Notifies an active dictation before a conversation screen detaches so reply/edit mismatches stay latched.
      * A reply to a message that the chat knows to be gone counts as closed too, as nobody can ask the chat later.

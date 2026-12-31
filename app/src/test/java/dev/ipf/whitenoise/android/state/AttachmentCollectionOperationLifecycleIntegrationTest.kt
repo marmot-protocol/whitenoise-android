@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.state
 
 import android.net.Uri
 import androidx.compose.runtime.snapshots.Snapshot
+import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.conversation.AttachmentCollectionSender
 import dev.ipf.whitenoise.android.ui.conversation.CollectionRun
@@ -46,114 +47,6 @@ import java.util.Collections
 @Config(sdk = [36], qualifiers = "en")
 @OptIn(ExperimentalCoroutinesApi::class)
 class AttachmentCollectionOperationLifecycleIntegrationTest {
-    /** Records what each native call saw, in order. */
-    private class Calls {
-        val uploads: MutableList<List<String>> = Collections.synchronizedList(mutableListOf())
-        val publishes: MutableList<String?> = Collections.synchronizedList(mutableListOf())
-    }
-
-    /** A staged visual pick whose draft bytes are already prepared, so no decoder runs. */
-    private fun image(index: Int) =
-        PendingMediaSlot("slot-$index", Uri.parse("content://collection.test/image/$index")) to
-            PendingAttachment(ByteArray(64) { index.toByte() }, "image/jpeg", "image-$index.jpg")
-
-    /** A staged document whose draft bytes are already prepared. */
-    private fun document(index: Int) =
-        Uri.parse("content://collection.test/doc/$index") to
-            PendingAttachment(ByteArray(64) { index.toByte() }, "application/pdf", "doc-$index.pdf")
-
-    /** Runs [block] with Main on the test scheduler and the fixture cleaned up afterwards. */
-    private fun lifecycle(
-        uploadFailures: Set<Int> = emptySet(),
-        publishFailures: Set<Int> = emptySet(),
-        disappearingSecs: ULong = 0uL,
-        onPublish: (WhiteNoiseAppState, Int) -> Unit = { _, _ -> },
-        onUpload: (WhiteNoiseAppState) -> Unit = {},
-        block: suspend TestScope.(Fixture) -> Unit,
-    ) = runTest {
-        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
-        val state = mediaSendReconciliationAppState()
-        val calls = Calls()
-        var uploadAttempts = 0
-        var publishAttempts = 0
-        val controller =
-            collectionLifecycleController(
-                state,
-                disappearingSecs,
-                upload = { request ->
-                    uploadAttempts += 1
-                    onUpload(state)
-                    if (uploadAttempts in uploadFailures) error("scripted upload failure")
-                    calls.uploads += request.attachments.map { it.fileName }
-                },
-                publish = { caption ->
-                    publishAttempts += 1
-                    onPublish(state, publishAttempts)
-                    if (publishAttempts in publishFailures) error("scripted publish failure")
-                    calls.publishes += caption
-                },
-            )
-        try {
-            controller.retryMembers()
-            val sender = ConversationMediaSender(state, controller, state.appContext, fileBackedLimits = { null }) {}
-            block(Fixture(state, controller, sender, calls))
-        } finally {
-            finishMediaFixture(controller, state)
-            Dispatchers.resetMain()
-        }
-    }
-
-    /** Everything one test needs to drive and observe a send. */
-    private class Fixture(
-        val state: WhiteNoiseAppState,
-        val controller: ConversationController,
-        val sender: ConversationMediaSender,
-        val calls: Calls,
-    ) {
-        val registry: AttachmentCollectionRegistry
-            get() = state.attachmentCollections
-        val operation: AttachmentCollectionOperation?
-            get() =
-                registry.operations.value.values
-                    .singleOrNull()
-        val journalFiles: List<File>
-            get() =
-                File(state.appContext.noBackupFilesDir, "attachment_collections")
-                    .also { awaitAttachmentCollectionJournal() }
-                    .walkTopDown()
-                    .filter { it.isFile }
-                    .toList()
-    }
-
-    /** Advances Main and the snapshot system until [condition] holds, with real time for IO hops. */
-    private fun TestScope.awaitUntil(
-        description: String,
-        condition: () -> Boolean,
-    ) {
-        repeat(AWAIT_ROUNDS) {
-            Snapshot.sendApplyNotifications()
-            testScheduler.advanceUntilIdle()
-            if (condition()) return
-            Thread.sleep(AWAIT_SLEEP_MS)
-        }
-        fail("timed out waiting for $description")
-    }
-
-    /** Sends [images] and [documents] with [caption] through the composer's staged-send entry point. */
-    private fun Fixture.send(
-        images: List<Pair<PendingMediaSlot, PendingAttachment>>,
-        documents: List<Pair<Uri, PendingAttachment>> = emptyList(),
-        caption: String = "",
-    ) {
-        sender.sendStagedAttachments(
-            imageSlots = images.map { it.first },
-            documentUris = documents.map { it.first },
-            caption = caption,
-            preparedImageAttachments = images.associate { it.first.id to it.second },
-            preparedDocumentAttachments = documents.associate { it.first to it.second },
-        )
-    }
-
     /** One hundred mixed items go out as ordered bounded chunks, with the trimmed caption on chunk 1 only. */
     @Test
     fun hundredMixedItemsSendAsOrderedChunksWithCaptionOnlyOnTheFirst() =
@@ -197,8 +90,10 @@ class AttachmentCollectionOperationLifecycleIntegrationTest {
 
     /** A publish-only failure is set aside for the later chunk; Retry reuses the uploaded blobs and publishes once. */
     @Test
-    fun publishOnlyFailureIsSetAsideAndRetryReusesTheUpload() =
-        lifecycle(publishFailures = setOf(2)) { fixture ->
+    fun publishOnlyFailureIsSetAsideAndRetryReusesTheUpload() {
+        val probed = Collections.synchronizedList(mutableListOf<String>())
+        val marmot = rejectedCollectionPublishMarmot { probed += it }
+        lifecycle(publishFailures = setOf(2), marmot = marmot) { fixture ->
             fixture.send(images = emptyList(), documents = List(3) { document(it) })
             awaitUntil("only the failed chunk left") { fixture.operation?.phase == CollectionOperationPhase.BLOCKED }
             assertEquals(3, fixture.calls.uploads.size)
@@ -209,10 +104,12 @@ class AttachmentCollectionOperationLifecycleIntegrationTest {
             fixture.controller.retryCollectionChunk(operation.id, blocked.id)
             fixture.controller.retryCollectionChunk(operation.id, blocked.id)
             awaitUntil("operation finished") { fixture.operation == null }
+            assertEquals(listOf(requireNotNull(blocked.clientToken)), probed)
             assertEquals("the failed chunk's upload is reused", 3, fixture.calls.uploads.size)
             assertEquals(listOf("doc-0.pdf", "doc-1.pdf", "doc-2.pdf"), fixture.calls.uploads.flatten())
             assertEquals(3, fixture.calls.publishes.size)
         }
+    }
 
     /** An upload failure retried by repeated taps uploads once more and publishes once. */
     @Test
@@ -333,14 +230,6 @@ class AttachmentCollectionOperationLifecycleIntegrationTest {
             assertEquals(AppText.Resource(R.string.attachment_collection_reselect), fixture.state.toast?.detail)
         }
 
-    /** Real readable file URIs give a replan an independent source after the prepared bytes are released. */
-    private fun Fixture.readableDocuments(): List<Pair<Uri, PendingAttachment>> =
-        List(2) { index ->
-            val file = File(state.appContext.cacheDir, "retry-collection-$index.txt")
-            file.writeText("document $index")
-            Uri.fromFile(file) to PendingAttachment(file.readBytes(), "text/plain", file.name)
-        }
-
     /** A token that could not be written is withdrawn before upload and the panel can retry after repair. */
     @Test
     fun panelRetriesAfterFailedTokenWriteWithNoBubble() =
@@ -364,57 +253,6 @@ class AttachmentCollectionOperationLifecycleIntegrationTest {
             assertTrue(fixture.calls.uploads.isEmpty())
             assertTrue(fixture.calls.publishes.isEmpty())
         }
-
-    /** Fails a real journal write while the first chunk is recording its token. */
-    private fun afterFailedTokenWrite(
-        exercise: suspend TestScope.(
-            fixture: Fixture,
-            operation: AttachmentCollectionOperation,
-            blockedWrite: File,
-            attachment: PendingAttachment,
-        ) -> Unit,
-    ) = lifecycle { fixture ->
-        val (uri, attachment) = document(0)
-        val planned = PlannedCollectionItem("first", CollectionItemKind.DOCUMENT, 64L)
-        val now = fixture.registry.now()
-        val operation =
-            AttachmentCollectionOperation(
-                id = "unwritable-token",
-                accountRef = requireNotNull(fixture.controller.boundAccountRef),
-                groupIdHex = fixture.controller.group.groupIdHex,
-                items = listOf(CollectionItem(planned.id, uri.toString(), planned.kind)),
-                chunks = planAttachmentChunks("unwritable-token", listOf(planned)),
-                createdAtMs = now,
-                updatedAtMs = now,
-            )
-        assertTrue(fixture.registry.start(operation))
-        val journal = fixture.journalFiles.single()
-        // Atomic writes use this temporary path. A directory there refuses writes regardless of Unix uid.
-        val blockedWrite = File(journal.parentFile, "${journal.name}.tmp")
-        assertTrue(blockedWrite.mkdir())
-        val run =
-            CollectionRun(
-                operation.id,
-                operation.accountRef,
-                operation.groupIdHex,
-                fixture.state.mediaUploadSessionEpoch(),
-                caption = null,
-                preparedDocuments = mapOf(uri to attachment),
-            )
-        val sender = launch { AttachmentCollectionSender { fixture.sender }.drive(run, null) }
-        try {
-            awaitUntil("journal failure and withdrawal") {
-                fixture.operation?.phase == CollectionOperationPhase.BLOCKED
-            }
-            assertTrue(fixture.controller.optimisticMessages.isEmpty())
-            assertTrue(fixture.calls.uploads.isEmpty())
-            assertNull(requireNotNull(fixture.operation?.failedChunks?.single()).clientToken)
-            exercise(fixture, operation, blockedWrite, attachment)
-        } finally {
-            blockedWrite.delete()
-            sender.cancel()
-        }
-    }
 
     /** Skipping a failed chunk names its items skipped and ends a send that had nothing else left. */
     @Test
@@ -711,7 +549,7 @@ class AttachmentCollectionOperationLifecycleIntegrationTest {
         }
 
     private fun addressedDocumentOperation(
-        fixture: Fixture,
+        fixture: CollectionLifecycleFixture,
         id: String,
         docs: List<Pair<Uri, PendingAttachment>>,
         mentions: List<String>,
@@ -732,9 +570,176 @@ class AttachmentCollectionOperationLifecycleIntegrationTest {
             followUpAgentMentions = mentions,
         )
     }
+}
 
-    private companion object {
-        const val AWAIT_ROUNDS = 5_000
-        const val AWAIT_SLEEP_MS = 1L
+/** Runs [block] with Main on the test scheduler and the fixture cleaned up afterwards. */
+@OptIn(ExperimentalCoroutinesApi::class)
+private fun lifecycle(
+    uploadFailures: Set<Int> = emptySet(),
+    publishFailures: Set<Int> = emptySet(),
+    disappearingSecs: ULong = 0uL,
+    onPublish: (WhiteNoiseAppState, Int) -> Unit = { _, _ -> },
+    onUpload: (WhiteNoiseAppState) -> Unit = {},
+    marmot: MarmotInterface? = null,
+    block: suspend TestScope.(CollectionLifecycleFixture) -> Unit,
+) = runTest {
+    Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+    val state = marmot?.let { scriptedMediaSendAppState(Dispatchers.IO, it) } ?: mediaSendReconciliationAppState()
+    val calls = CollectionLifecycleCalls()
+    var uploadAttempts = 0
+    var publishAttempts = 0
+    val controller =
+        collectionLifecycleController(
+            state,
+            disappearingSecs,
+            upload = { request ->
+                uploadAttempts += 1
+                onUpload(state)
+                if (uploadAttempts in uploadFailures) error("scripted upload failure")
+                calls.uploads += request.attachments.map { it.fileName }
+            },
+            publish = { caption ->
+                publishAttempts += 1
+                onPublish(state, publishAttempts)
+                if (publishAttempts in publishFailures) error("scripted publish failure")
+                calls.publishes += caption
+            },
+        )
+    try {
+        controller.retryMembers()
+        val sender = ConversationMediaSender(state, controller, state.appContext, fileBackedLimits = { null }) {}
+        block(CollectionLifecycleFixture(state, controller, sender, calls))
+    } finally {
+        finishMediaFixture(controller, state)
+        Dispatchers.resetMain()
     }
+}
+
+private const val AWAIT_ROUNDS = 5_000
+private const val AWAIT_SLEEP_MS = 1L
+
+/** A staged visual pick whose draft bytes are already prepared, so no decoder runs. */
+private fun image(index: Int) =
+    PendingMediaSlot("slot-$index", Uri.parse("content://collection.test/image/$index")) to
+        PendingAttachment(ByteArray(64) { index.toByte() }, "image/jpeg", "image-$index.jpg")
+
+/** A staged document whose draft bytes are already prepared. */
+private fun document(index: Int) =
+    Uri.parse("content://collection.test/doc/$index") to
+        PendingAttachment(ByteArray(64) { index.toByte() }, "application/pdf", "doc-$index.pdf")
+
+/** Advances Main and the snapshot system until [condition] holds, with real time for IO hops. */
+private fun TestScope.awaitUntil(
+    description: String,
+    condition: () -> Boolean,
+) {
+    repeat(AWAIT_ROUNDS) {
+        Snapshot.sendApplyNotifications()
+        testScheduler.advanceUntilIdle()
+        if (condition()) return
+        Thread.sleep(AWAIT_SLEEP_MS)
+    }
+    fail("timed out waiting for $description")
+}
+
+/** Sends [images] and [documents] with [caption] through the composer's staged-send entry point. */
+private fun CollectionLifecycleFixture.send(
+    images: List<Pair<PendingMediaSlot, PendingAttachment>>,
+    documents: List<Pair<Uri, PendingAttachment>> = emptyList(),
+    caption: String = "",
+) {
+    sender.sendStagedAttachments(
+        imageSlots = images.map { it.first },
+        documentUris = documents.map { it.first },
+        caption = caption,
+        preparedImageAttachments = images.associate { it.first.id to it.second },
+        preparedDocumentAttachments = documents.associate { it.first to it.second },
+    )
+}
+
+/** Real readable file URIs give a replan an independent source after the prepared bytes are released. */
+private fun CollectionLifecycleFixture.readableDocuments(): List<Pair<Uri, PendingAttachment>> =
+    List(2) { index ->
+        val file = File(state.appContext.cacheDir, "retry-collection-$index.txt")
+        file.writeText("document $index")
+        Uri.fromFile(file) to PendingAttachment(file.readBytes(), "text/plain", file.name)
+    }
+
+/** Fails a real journal write while the first chunk is recording its token. */
+private fun afterFailedTokenWrite(
+    exercise: suspend TestScope.(
+        fixture: CollectionLifecycleFixture,
+        operation: AttachmentCollectionOperation,
+        blockedWrite: File,
+        attachment: PendingAttachment,
+    ) -> Unit,
+) = lifecycle { fixture ->
+    val (uri, attachment) = document(0)
+    val planned = PlannedCollectionItem("first", CollectionItemKind.DOCUMENT, 64L)
+    val now = fixture.registry.now()
+    val operation =
+        AttachmentCollectionOperation(
+            id = "unwritable-token",
+            accountRef = requireNotNull(fixture.controller.boundAccountRef),
+            groupIdHex = fixture.controller.group.groupIdHex,
+            items = listOf(CollectionItem(planned.id, uri.toString(), planned.kind)),
+            chunks = planAttachmentChunks("unwritable-token", listOf(planned)),
+            createdAtMs = now,
+            updatedAtMs = now,
+        )
+    assertTrue(fixture.registry.start(operation))
+    val journal = fixture.journalFiles.single()
+    // Atomic writes use this temporary path. A directory there refuses writes regardless of Unix uid.
+    val blockedWrite = File(journal.parentFile, "${journal.name}.tmp")
+    assertTrue(blockedWrite.mkdir())
+    val run =
+        CollectionRun(
+            operation.id,
+            operation.accountRef,
+            operation.groupIdHex,
+            fixture.state.mediaUploadSessionEpoch(),
+            caption = null,
+            preparedDocuments = mapOf(uri to attachment),
+        )
+    val sender = launch { AttachmentCollectionSender { fixture.sender }.drive(run, null) }
+    try {
+        awaitUntil("journal failure and withdrawal") {
+            fixture.operation?.phase == CollectionOperationPhase.BLOCKED
+        }
+        assertTrue(fixture.controller.optimisticMessages.isEmpty())
+        assertTrue(fixture.calls.uploads.isEmpty())
+        assertNull(requireNotNull(fixture.operation?.failedChunks?.single()).clientToken)
+        exercise(fixture, operation, blockedWrite, attachment)
+    } finally {
+        blockedWrite.delete()
+        sender.cancel()
+    }
+}
+
+/** Records what each native call saw, in order. */
+private class CollectionLifecycleCalls {
+    val uploads: MutableList<List<String>> = Collections.synchronizedList(mutableListOf())
+    val publishes: MutableList<String?> = Collections.synchronizedList(mutableListOf())
+}
+
+/** Everything one test needs to drive and observe a send. */
+private class CollectionLifecycleFixture(
+    val state: WhiteNoiseAppState,
+    val controller: ConversationController,
+    val sender: ConversationMediaSender,
+    val calls: CollectionLifecycleCalls,
+) {
+    val registry: AttachmentCollectionRegistry
+        get() = state.attachmentCollections
+    val operation: AttachmentCollectionOperation?
+        get() =
+            registry.operations.value.values
+                .singleOrNull()
+    val journalFiles: List<File>
+        get() =
+            File(state.appContext.noBackupFilesDir, "attachment_collections")
+                .also { awaitAttachmentCollectionJournal() }
+                .walkTopDown()
+                .filter { it.isFile }
+                .toList()
 }

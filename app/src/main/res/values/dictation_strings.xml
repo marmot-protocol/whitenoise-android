@@ -23,6 +23,8 @@
     <string name="dictation_audio_state_unavailable">Could not check the retained audio. Keep it and try again.</string>
     <string name="dictation_original_conversation">Finish dictation in the original conversation.</string>
     <string name="dictation_unsaved_title">Dictation not saved</string>
+    <string name="dictation_unsaved_upgraded">The original chat ended. Copy the text if you still need it.</string>
+    <string name="dictation_unsaved_changed">The attachments changed. Copy the text if you still need it.</string>
     <string name="dictation_unsaved_text">You can no longer write in its chat. Copy the text if you still need it.</string>
     <string name="dictation_unsaved_show">Show text</string>
     <string name="dictation_provider_missing">Install Offline Speech to Text to dictate on this device.</string>

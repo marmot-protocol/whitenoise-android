@@ -14,7 +14,7 @@ import dev.ipf.whitenoise.android.diagnostics.PerformancePhase
 import dev.ipf.whitenoise.android.diagnostics.PerformanceResult
 import dev.ipf.whitenoise.android.diagnostics.PerformanceSendStage
 import dev.ipf.whitenoise.android.diagnostics.PerformanceTrace
-import dev.ipf.whitenoise.android.ui.conversation.canDeleteCaptionCarrier
+import dev.ipf.whitenoise.android.ui.conversation.canWithdrawCollectionMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -33,7 +33,10 @@ import kotlinx.coroutines.withContext
 internal fun ConversationController.removeCancelledOptimisticSend(
     optimisticKey: String,
     tempId: String,
-) = discardOptimisticSend(optimisticKey, tempId, OptimisticSendDiscard.CANCELLED)
+) {
+    if (optimisticSendPhases[optimisticKey] == OptimisticSendPhase.CANCELLED) skipPausedPhotos(tempId)
+    discardOptimisticSend(optimisticKey, tempId, OptimisticSendDiscard.CANCELLED)
+}
 
 /**
  * Drops one optimistic send from Android presentation state. [discard]
@@ -55,6 +58,7 @@ internal fun ConversationController.discardOptimisticSend(
     messageById.remove(tempId)
     readAnchoredAtSeconds.remove(tempId)
     retentionAtSendByMessageId.remove(tempId)
+    withdrawRefusedReply(tempId)
     val discarded = retainedMediaUploads.get(optimisticKey)
     val ownedDraftAttachments = discarded != null && discarded.draftAttachmentIds.isNotEmpty()
     retainedMediaUploads.remove(optimisticKey)
@@ -170,8 +174,8 @@ internal suspend fun ConversationController.cancelOptimisticSendResult(
                 phase == OptimisticSendPhase.CANCELLED -> {
                     settleCancelledDelete(token, target, stopTransferAtOnce, beforeWithdrawal)
                 }
-                stopTransferAtOnce && !canDeleteCaptionCarrier(target, optimisticKey) ->
-                    Result.failure(IllegalStateException("Cannot withdraw an unconfirmed caption"))
+                stopTransferAtOnce && !canWithdrawCollectionMessage(target, optimisticKey) ->
+                    Result.failure(IllegalStateException("Cannot withdraw an unconfirmed collection send"))
                 optimisticMessages[optimisticKey]?.status == MessageStatus.Failed || phase?.cancellable == true ->
                     withdrawUnadmittedSend(optimisticKey, message.messageIdHex, beforeWithdrawal)
                 else -> Result.failure(IllegalStateException("Message is already owned by MarmotKit"))

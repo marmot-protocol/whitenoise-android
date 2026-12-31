@@ -45,7 +45,7 @@ internal fun WhiteNoiseAppState.discardReconciledComposerCollection(paused: Atta
 /**
  * Records accepted ownership before removing stored originals and the accepted caption. A failed draft read or write
  * leaves the journal recoverable, and repeating a successful removal finds no matching native IDs or draft save.
- * A caption a restored record clears, after a restart, is reloaded out of an editor that still shows it.
+ * Refreshes the editor when a paused or cancelled record clears its caption without the original send callback.
  */
 internal suspend fun WhiteNoiseAppState.finishCollectionDraftCleanup(operationId: String) {
     val registry = attachmentCollections
@@ -79,9 +79,10 @@ internal suspend fun WhiteNoiseAppState.finishCollectionDraftCleanup(operationId
             )
         }
         retainedConversationStates.recordNativeComposerCleanup(recorded.accountRef, recorded.groupIdHex)
-        // A live send clears its own editor on acceptance. A record restored after a restart has no such owner, and
-        // the reopened editor may already show the caption this just removed.
-        if (captionCleared && recorded.paused) loadDraft(recorded.accountRef, recorded.groupIdHex, afterCleanup = true)
+        // A reopened editor can outlive the send callback after a restart or a cancelled upload.
+        if (captionCleared && (recorded.paused || recorded.cancelRequested)) {
+            loadDraft(recorded.accountRef, recorded.groupIdHex, afterCleanup = true)
+        }
     }
 }
 
@@ -165,7 +166,8 @@ internal fun WhiteNoiseAppState.collectionOwnedDraftIds(
                     }
                 }
             }
-        } + attachmentCollections.draftReleaseJournal.ownedOriginals(account, group) + sendOwnedDraftIds(account, group)
+        } + attachmentCollections.draftReleaseJournal.ownedOriginals(account, group) +
+        sendOwnedDraftIds(account, group) + detachedStagedSends.ownedDraftIds(account, group)
 
 /** Copies stored bodies from their selected native revision before the collection accepts the composer shelf. */
 internal suspend fun WhiteNoiseAppState.copyStoredCollectionSources(

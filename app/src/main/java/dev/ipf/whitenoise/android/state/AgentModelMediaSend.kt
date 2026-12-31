@@ -16,17 +16,19 @@ internal suspend fun ConversationController.publishQueuedMedia(
     appState.withGroupCommitLock(account, group.groupIdHex) {
         val accepted =
             admitComposerMediaAgentPrompt(account, retained) {
+                if (!retained.admissionDispatched) retained.detachedAlbum?.requireOriginal(this@publishQueuedMedia, key)
                 requireOptimisticSendNotCancelled(key)
                 currentCoroutineContext().ensureActive()
-                retained.admissionDispatched = true
+                val collectionChunk = retained.draftHandling == RetainedDraftHandling.COLLECTION_CHUNK
+                if (!collectionChunk) retained.admissionDispatched = true
                 val publisher = mediaPublisher
-                if (publisher == null) {
-                    admitRetainedMedia(account, references, retained, tempId)
-                } else {
-                    if (retained.draftHandling == RetainedDraftHandling.COLLECTION_CHUNK) {
-                        requireCollectionChunkMayAdmit(account, tempId)
-                    }
-                    publisher(account, group.groupIdHex, references, retained.caption)
+                when {
+                    publisher == null -> admitRetainedMedia(account, references, retained, tempId)
+                    collectionChunk ->
+                        admitCollectionChunk(account, tempId, retained) {
+                            publisher(account, group.groupIdHex, references, retained.caption)
+                        }
+                    else -> publisher(account, group.groupIdHex, references, retained.caption)
                 }
             }
         val stagedReply = retained.takeStagedReplyForAcceptance()
@@ -35,15 +37,17 @@ internal suspend fun ConversationController.publishQueuedMedia(
         accepted
     }
 
-/** Rechecks the collection token at admission, after uploads and any ownership probe have completed. */
-internal suspend fun ConversationController.requireCollectionChunkMayAdmit(
+/** Admits the collection token after uploads and any preflight ownership probe have completed. */
+internal suspend fun <T> ConversationController.admitCollectionChunk(
     account: String,
     token: String,
-) {
-    if (!appState.attachmentCollections.canSendChunk(account, group.groupIdHex, token, requireOwner = true)) {
-        throw OptimisticSendCancelledException()
+    retained: RetainedMediaUpload,
+    admit: suspend () -> T,
+): T =
+    appState.attachmentCollections.admitChunk(account, group.groupIdHex, token) {
+        retained.admissionDispatched = true
+        admit()
     }
-}
 
 /** Publishes a queued composer prompt under the group commit lock after checking its live recipients and model. */
 internal suspend fun ConversationController.admitComposerMediaAgentPrompt(

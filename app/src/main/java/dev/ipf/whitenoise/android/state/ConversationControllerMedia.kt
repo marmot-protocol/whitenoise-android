@@ -55,6 +55,24 @@ internal fun ConversationController.canQueueMediaForAccount(
             appState.mediaUploadSessionEpoch(),
         )
 
+/** Builds the upload-only request from the current retained attachments after checking the destination. */
+private fun RetainedMediaUpload.inlineUploadRequest(): MediaUploadRequestFfi =
+    MediaUploadRequestFfi(
+        attachments =
+            attachments.map { attachment ->
+                MediaUploadAttachmentRequestFfi(
+                    fileName = attachment.fileName,
+                    mediaType = attachment.mediaType,
+                    plaintext = attachment.plaintextBytes,
+                    dim = attachment.dim,
+                    thumbhash = attachment.thumbhash,
+                )
+            },
+        caption = caption,
+        send = false,
+        blossomServer = null,
+    )
+
 /**
  * Shared upload→publish path for both first send and retry. Reads the
  * compressed bytes from [retainedMediaUploads] (keyed by [key]) so it
@@ -122,25 +140,10 @@ internal suspend fun ConversationController.performMediaUpload(
                 }
             },
         ) {
-            // Reuse the references if a prior attempt already uploaded the
-            // blobs (publish-only failure) — re-uploading would orphan
-            // duplicates on the Blossom server.
-            val request =
-                MediaUploadRequestFfi(
-                    attachments =
-                        retained.attachments.map { attachment ->
-                            MediaUploadAttachmentRequestFfi(
-                                fileName = attachment.fileName,
-                                mediaType = attachment.mediaType,
-                                plaintext = attachment.plaintextBytes,
-                                dim = attachment.dim,
-                                thumbhash = attachment.thumbhash,
-                            )
-                        },
-                    caption = retained.caption,
-                    send = false,
-                    blossomServer = null,
-                )
+            if (!retained.admissionDispatched) retained.detachedAlbum?.requireOriginal(this@performMediaUpload, key)
+            // Reuse uploaded references after a publish-only failure.
+            requireOptimisticSendNotCancelled(key)
+            val request = retained.inlineUploadRequest()
             val references =
                 retained.uploadedReferences?.also { diagnostics.mediaUploadReused(tempId) }
                     ?: run {
@@ -384,6 +387,8 @@ internal suspend fun ConversationController.performMediaUpload(
                 if (BuildConfig.DEBUG) Log.w("DMConversation", "post-acceptance media settlement failed", throwable)
                 return
             }
+            // A failed lookup or transfer can miss an upgrade. Only a live pre-admission row still owns the words.
+            if (!retained.admissionDispatched) retained.detachedAlbum?.deferRecovery(tempId)
             // MDK refuses references whose upload epoch or branch is no longer current (mdk#2891), and
             // reusing them would fail every Retry the same way, so the next attempt uploads again.
             retained.forgetUploadAfter(throwable)

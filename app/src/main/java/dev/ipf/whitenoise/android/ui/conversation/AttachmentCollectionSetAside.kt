@@ -67,7 +67,9 @@ internal class CollectionSetAside(
         if (live.failedChunks.none(abandoned)) return
         registry.update(run.operationId) { current ->
             val gone = current.failedChunks.filter { !current.paused && abandoned(it) }
-            current.skipItems(gone.flatMapTo(hashSetOf()) { it.itemIds }, registry.now())
+            val skippable = gone.filterNot { it.admissionUnresolved }.flatMapTo(hashSetOf()) { it.itemIds }
+            val live = current.skipItems(skippable, registry.now())
+            if (live.nextChunk == null && gone.any { it.admissionUnresolved }) live.copy(paused = true) else live
         }
     }
 
@@ -141,11 +143,11 @@ internal class CollectionSetAside(
     ) {
         val optimistic = appState.optimisticMessages(run.accountRef, run.groupIdHex)
         registry.update(run.operationId) { current ->
-            val removed = current.nextChunk?.itemIds.orEmpty()
-            if (current.sends(chunkId, key) && optimistic[key] == null) {
-                current.skipItems(removed.toSet(), registry.now())
-            } else {
-                current
+            val chunk = current.nextChunk
+            when {
+                chunk == null || !current.sends(chunkId, key) || optimistic[key] != null -> current
+                chunk.admissionUnresolved -> current.copy(paused = true)
+                else -> current.skipItems(chunk.itemIds.toSet(), registry.now())
             }
         }
     }
@@ -167,7 +169,7 @@ internal class CollectionSetAside(
             val now = registry.now()
             when {
                 !current.sends(chunkId, key) || optimistic[key]?.status != MessageStatus.Failed -> current
-                current.cancelRequested ->
+                current.cancelRequested && current.nextChunk?.admissionUnresolved != true ->
                     current.withChunkState(chunkId, CollectionChunkState.CANCELLED, CollectionItemState.CANCELLED, now)
                 current.nextChunk?.state == CollectionChunkState.PLANNED -> current
                 lostConnection ->
@@ -205,7 +207,7 @@ internal class CollectionSetAside(
 
     /**
      * Waits while every chunk still unsent has failed: until one is retried or skipped, a failed message is
-     * discarded, or the operation pauses, is cancelled or ends.
+     * discarded, or the operation leaves the blocked phase. Cancel can still be reconciling native ownership.
      */
     suspend fun awaitDecision(run: CollectionRun) {
         val optimistic = appState.optimisticMessages(run.accountRef, run.groupIdHex)
@@ -216,7 +218,6 @@ internal class CollectionSetAside(
         ) { queued, operation, _ -> queued to operation }.first { (queued, operation) ->
             appState.mediaUploadSessionEpoch() != run.sessionEpoch ||
                 operation == null ||
-                operation.cancelRequested ||
                 operation.phase != CollectionOperationPhase.BLOCKED ||
                 operation.failedChunks.any { chunk ->
                     chunk.clientToken?.let { collectionChunkKey(it) !in queued } == true

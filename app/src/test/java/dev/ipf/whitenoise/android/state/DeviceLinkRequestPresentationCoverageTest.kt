@@ -65,13 +65,16 @@ class DeviceLinkRequestPresentationCoverageTest {
         assertTrue(close in 0 until route.indexOf("onOpen()"))
     }
 
-    /** MDK can drop the prompt, and the screen with it, before a decline returns, so the refusal is recorded first. */
+    /** MDK can drop the prompt, and the screen with it, before an answer returns, so the refusal is recorded first. */
     @Test
     fun aRefusalIsRecordedBeforeMdkIsAsked() {
         val report = appModuleSource(CONSENT).functionBody("reportLinkRequest")
-        val decline = appModuleSource(HOST).substringAfter("onDecline = {", missingDelimiterValue = "")
+        val host = appModuleSource(HOST)
+        val refusal = host.substringAfter("fun refuse(", missingDelimiterValue = "")
         assertTrue(report.indexOf("watcher.refuse(request)") in 0 until report.indexOf("declineDeviceLink("))
-        assertTrue(decline.indexOf("watcher.refuse(request)") in 0 until decline.indexOf("controller.decline("))
+        assertTrue(refusal.indexOf("watcher.refuse(request)") in 0 until refusal.indexOf("controller.answer("))
+        assertTrue("onMismatch = { refuse { reportMismatch(it) } }" in host)
+        assertTrue("onDecline = { refuse { decline(it) } }" in host)
     }
 
     /** Failed profile switch closes watcher only on the false branch, and both Not now actions run immediately. */

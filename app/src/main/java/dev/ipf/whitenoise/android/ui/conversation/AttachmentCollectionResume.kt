@@ -5,6 +5,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AttachmentCollectionOperation
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.attachmentCollections
+import dev.ipf.whitenoise.android.state.awaitPausedCollection
 import dev.ipf.whitenoise.android.state.shouldAcceptMediaUploadForAccount
 
 /** Waits for Cancel and for the old runner to yield a paused collection to this session. */
@@ -14,9 +15,7 @@ internal suspend fun WhiteNoiseAppState.awaitPausedCollectionForResume(
 ): AttachmentCollectionOperation? {
     val registry = attachmentCollections
     registry.cancellations.awaitRecording(operationId)
-    return registry.runners.withLock(operationId) {
-        registry.operations.value[operationId]?.takeIf { it.paused && stillOwnsPausedCollection(it, sessionEpoch) }
-    }
+    return registry.awaitPausedCollection(operationId)?.takeIf { stillOwnsPausedCollection(it, sessionEpoch) }
 }
 
 /** A token answer or PDF consent can arrive after this collection or account session changes. */

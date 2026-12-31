@@ -2,6 +2,7 @@
 
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.marmotkit.LocalSendAcceptanceFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
@@ -157,10 +158,10 @@ internal suspend fun MarmotInterface.publishRetainedMedia(
 ): SendSummaryFfi =
     when {
         // Every media reply (inline, file-backed, or stored draft) admits directly to its captured target (#4902).
-        // Voice/contact and draftless file replies pass consumingDraft = null; captured shelf replies pass
-        // replyRevision so MDK consumes the draft only while unchanged and replying to the same target.
+        // A detached file reply can preserve the draft while still binding the send to its captured group.
+        // Ordinary voice/contact replies have neither revision and leave the draft untouched.
         retained.admitsPreparedReply ->
-            admitLocalSend(account, group, admission.token) {
+            admitPreparedSelection(account, group, retained, admission.token) { original ->
                 sendPreparedMediaReplyWithClientToken(
                     account,
                     group,
@@ -168,7 +169,7 @@ internal suspend fun MarmotInterface.publishRetainedMedia(
                     references,
                     retained.caption,
                     admission.token,
-                    consumingDraft = retained.replyRevision,
+                    consumingDraft = retained.replyRevision ?: original,
                 )
             }
         retained.isDraftStored && retained.draftHandling != RetainedDraftHandling.COLLECTION_CHUNK -> {
@@ -176,24 +177,28 @@ internal suspend fun MarmotInterface.publishRetainedMedia(
             sendComposerDraftFiles(account, group, references, upload, admission)
         }
         retained.admitsPreparedMedia ->
-            admitLocalSend(account, group, admission.token) {
+            admitPreparedSelection(account, group, retained, admission.token) { original ->
                 val consuming =
                     if (retained.draftHandling == RetainedDraftHandling.COMPOSER_SELECTION && admission.ownsCaption()) {
                         exactInlineDraftRevision(account, group, retained).takeIf { admission.ownsCaption() }
                     } else {
-                        null
+                        original
                     }
-                if (retained.draftHandling == RetainedDraftHandling.COLLECTION_CHUNK) {
-                    admission.beforeCollectionAdmission()
+                val send: suspend () -> LocalSendAcceptanceFfi = {
+                    sendPreparedMediaWithClientToken(
+                        account,
+                        group,
+                        references,
+                        retained.caption,
+                        admission.token,
+                        consumingDraft = consuming,
+                    )
                 }
-                sendPreparedMediaWithClientToken(
-                    account,
-                    group,
-                    references,
-                    retained.caption,
-                    admission.token,
-                    consumingDraft = consuming,
-                )
+                if (retained.draftHandling == RetainedDraftHandling.COLLECTION_CHUNK) {
+                    admission.admitCollection(send)
+                } else {
+                    send()
+                }
             }
         // A draft-less voice note or contact card is its own snapshot; a draft saved during its upload stays.
         retained.admitsWithoutDraft ->
@@ -258,7 +263,7 @@ internal data class DraftFilesAdmission(
     val consuming: MessageDraftRevisionFfi?,
     val token: String,
     val ownsCaption: () -> Boolean = { false },
-    val beforeCollectionAdmission: suspend () -> Unit = {},
+    val admitCollection: suspend (suspend () -> LocalSendAcceptanceFfi) -> LocalSendAcceptanceFfi = { it() },
 )
 
 /**

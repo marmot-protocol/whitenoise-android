@@ -325,6 +325,65 @@ class AttachmentCollectionColdCancelCoverageTest {
             }
         }
 
+    /** If Cancel cannot record its intent, the runner's waiting Retry still replans its same evicted row. */
+    @Test
+    fun evictedRetrySurvivesCancelJournalFailureDuringWithdrawal() =
+        runTest {
+            Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+            val state = mediaSendReconciliationAppState()
+            val controller = collectionLifecycleController(state, upload = { error("upload failed") })
+            try {
+                controller.retryMembers()
+                val queued = seedCollectionChunk(controller)
+                val operation = trackedChunk(state, controller, queued)
+                controller.uploadQueued(queued)
+                val failed = controller.optimisticMessages.getValue(queued.key)
+                assertEquals(MessageStatus.Failed, failed.status)
+                controller.retainedMediaUploads.remove(queued.key)
+                val held = CompletableDeferred<Unit>()
+                val groupLock =
+                    async(start = CoroutineStart.UNDISPATCHED) {
+                        state.withGroupCommitLock(queued.account, controller.group.groupIdHex) { held.await() }
+                    }
+                val retry =
+                    async(start = CoroutineStart.UNDISPATCHED) {
+                        controller.retryFailedSend(failed, claimedCollectionId = operation.id)
+                    }
+                assertFalse(retry.isCompleted)
+                val blockedWrite = blockCollectionWrite(state, operation)
+                try {
+                    val cancel =
+                        withBlockedCollectionJournal(folder.newFolder(), operation) {
+                            val cancelling =
+                                async(start = CoroutineStart.UNDISPATCHED) {
+                                    controller.cancelCollection(operation.id)
+                                }
+                            assertTrue(state.attachmentCollections.cancellations.isRecording(operation.id))
+                            held.complete(Unit)
+                            groupLock.await()
+                            runCurrent()
+                            assertFalse(retry.isCompleted)
+                            assertEquals(failed, controller.optimisticMessages[queued.key])
+                            cancelling
+                        }
+                    cancel.await()
+                    retry.await()
+                    val live =
+                        state.attachmentCollections.operations.value
+                            .getValue(operation.id)
+                    assertFalse(live.cancelRequested)
+                    assertEquals(CollectionChunkState.PLANNED, live.chunks[1].state)
+                    assertNull(live.chunks[1].clientToken)
+                    assertNull(controller.optimisticMessages[queued.key])
+                } finally {
+                    assertTrue(blockedWrite.delete())
+                }
+            } finally {
+                finishMediaFixture(controller, state)
+                Dispatchers.resetMain()
+            }
+        }
+
     /** Uses the controller's real optimistic row and retained media payload. */
     private suspend fun seedCollectionChunk(controller: ConversationController): QueuedAttachmentSend {
         val pick = PendingAttachment(byteArrayOf(7), "image/jpeg", "a.jpg")

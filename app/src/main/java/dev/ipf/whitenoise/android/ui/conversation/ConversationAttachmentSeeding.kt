@@ -36,12 +36,15 @@ internal suspend fun ConversationMediaSender.seedPreparedAttachments(
                 .queueAttachments(
                     attachments = prepared.images + prepared.documents.attachments,
                     caption = caption,
-                    canQueue = { controller.replySelectionVersion == replyVersion && admission.canQueue() },
+                    canQueue = {
+                        admission.matchesReply(controller.replySelectionVersion, replyVersion) && admission.canQueue()
+                    },
                     outboundVisibleStartedAtElapsedMs = outboundVisibleStartedAtElapsedMs,
                     replyTarget = replyTarget,
                     replyVersion = replyVersion,
                     beforeQueue = admission.handover::claim,
                     draftCaption = admission.draftCaption ?: caption,
+                    detachedReply = admission.handover.detachedReply,
                 )?.trackComposerAttachmentPrompt(controller)
                 // A reply settles only after its upload, but its message is already visible and final.
                 ?.also { admission.handover.published() },

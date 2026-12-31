@@ -35,7 +35,12 @@ internal fun AttachmentCollectionOperation.withCaptionHandedOver(
             chunks.map { chunk ->
                 when (chunk.id) {
                     handover.to.id -> chunk.copy(carriesCaption = true)
-                    handover.from.id -> chunk.copy(carriesCaption = false, clientToken = null)
+                    handover.from.id ->
+                        chunk.copy(
+                            carriesCaption = false,
+                            clientToken = null,
+                            admissionUnresolved = false,
+                        )
                     else -> chunk
                 }
             },
