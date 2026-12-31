@@ -165,7 +165,7 @@ internal fun AgentSelectorRead.modelSession(): AgentModelSession? {
     val item = session ?: return null
     val sessionId = item.session?.takeIf { it.isNotBlank() && item.state.isOpen } ?: return null
     val body = item.body as? AgentItemBody.Session ?: return null
-    val activeTurnRowId = turns.lastOrNull { it.session == sessionId && it.state.isOpen }?.rowId
+    val activeTurnRowId = turn?.takeIf { it.session == sessionId && it.state.isOpen }?.rowId
     return AgentModelSession(
         item.rowId,
         sessionId,
