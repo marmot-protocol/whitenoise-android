@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_repair_action">Korjaa toiselta laitteelta</string>
+    <string name="chat_repair_confirm_title">Korjataanko toiselta laitteelta?</string>
+    <string name="chat_repair_confirm_message">Muilta linkitetyiltä laitteiltasi pyydetään toimivaa kopiota tästä keskustelusta. Pidä White Noise auki laitteella, jolla keskustelu toimii. Viestihistoriasi säilyy.</string>
+    <string name="chat_repair_confirm">Korjaa</string>
+    <string name="chat_repair_looking">Etsitään toimivaa kopiota. Pidä White Noise auki laitteella, jolla tämä keskustelu toimii.</string>
+    <string name="chat_repair_running">Toisella laitteella on toimiva kopio. Korjataan tätä keskustelua…</string>
+    <string name="chat_repair_needs_confirmation">Toisella laitteella on toimiva kopio. Tarkista se, niin korjaus voidaan viimeistellä.</string>
+    <string name="chat_repair_done">Tämä keskustelu korjattiin toiselta laitteelta.</string>
+    <string name="chat_repair_already_matches">Tämä laite vastaa jo muita laitteita. Mitään ei muutettu.</string>
+    <string name="chat_repair_needs_admin">Muut laitteesi eivät voi korjata tätä keskustelua. Ylläpitäjän on lisättävä tämä laite uudelleen.</string>
+    <string name="chat_repair_no_working_copy">Toimivaa kopiota ei löytynyt. Avaa tämä keskustelu toisella laitteella ja yritä uudelleen.</string>
+    <string name="chat_repair_needs_invitation">Muut laitteesi eivät voineet korjata tätä keskustelua. Saatat tarvita uuden kutsun.</string>
+    <string name="chat_repair_failed">Korjaus ei valmistunut. Yritä uudelleen.</string>
+    <string name="chat_repair_messages_missing">Osa viesteistäsi ei ehkä ole tavoittanut muita. Niitä ei lähetetä automaattisesti uudelleen.</string>
+    <string name="chat_repair_refused_not_linked">Tätä laitetta ei ole vielä linkitetty muihin laitteisiisi. Linkitä se ja yritä uudelleen.</string>
+    <string name="chat_repair_refused_setting_up">Tämän laitteen käyttöönotto muiden laitteidesi kanssa on vielä kesken. Yritä uudelleen muutaman minuutin kuluttua.</string>
+    <string name="chat_repair_refused_unavailable">Tätä keskustelua ei voi korjata toiselta laitteelta.</string>
+    <string name="chat_repair_start_failed">Korjausta ei voitu aloittaa. Yritä uudelleen.</string>
+</resources>

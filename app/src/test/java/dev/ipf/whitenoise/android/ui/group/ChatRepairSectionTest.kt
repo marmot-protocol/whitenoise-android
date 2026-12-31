@@ -1,0 +1,231 @@
+package dev.ipf.whitenoise.android.ui.group
+
+import android.app.Application
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.test.core.app.ApplicationProvider
+import dev.ipf.marmotkit.AppGroupMemberRecordFfi
+import dev.ipf.marmotkit.GroupRecoveryStatusFfi
+import dev.ipf.marmotkit.GroupRejoinInvitationFfi
+import dev.ipf.marmotkit.LinkedDeviceFfi
+import dev.ipf.marmotkit.LinkedDeviceStatusFfi
+import dev.ipf.marmotkit.MarmotInterface
+import dev.ipf.marmotkit.MarmotKitException
+import dev.ipf.marmotkit.SiblingChatRecoveryStateFfi
+import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.AppMarmotRuntime
+import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.DraftStore
+import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.siblingRepair
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
+import dev.ipf.whitenoise.android.ui.featureRecoveryStatus
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
+import kotlinx.coroutines.Dispatchers
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.lang.reflect.Proxy
+
+/** The repair action on the real details screen: when it is offered, what a tap asks MDK, and what follows. */
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
+class ChatRepairSectionTest {
+    @get:Rule
+    val composeRule = createComposeRule()
+    private val app: Application = ApplicationProvider.getApplicationContext()
+    private var devices: () -> List<LinkedDeviceFfi> = { listOf(device("this", isThisDevice = true), device("other")) }
+    private var status = featureRecoveryStatus(groupIdHex = GROUP_HEX)
+    private val requests = mutableListOf<List<Any?>>()
+    private val confirmed = mutableListOf<Any?>()
+
+    /** Nothing is sent before the confirmation, which sends one request and then shows MDK's answer. */
+    @Test
+    fun confirmingAsksMdkOnceAndShowsProgress() {
+        render()
+        composeRule.onNodeWithTag(CHAT_REPAIR_NOTICE_TAG).assertDoesNotExist()
+        composeRule.onNodeWithTag(CHAT_REPAIR_ACTION_TAG).performScrollTo().performClick()
+        composeRule.onNodeWithText(app.getString(R.string.chat_repair_confirm_message)).assertIsDisplayed()
+        assertEquals(emptyList<List<Any?>>(), requests)
+
+        status = status.copy(siblingRecovery = siblingRepair(SiblingChatRecoveryStateFfi.PROBING))
+        composeRule.onNodeWithTag("confirmation.confirm").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(listOf<Any?>(ACCOUNT_REF, GROUP_HEX)), requests)
+        composeRule
+            .onNode(
+                hasText(app.getString(R.string.chat_repair_looking)) and
+                    hasAnyAncestor(
+                        SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite),
+                    ),
+                useUnmergedTree = true,
+            ).performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag(CHAT_REPAIR_ACTION_TAG).assertIsNotEnabled()
+    }
+
+    /** Another device's copy is accepted only through the restore review that rejoin invitations already use. */
+    @Test
+    fun aCopyThatNeedsConfirmationOpensTheRestoreReview() {
+        val invitation = GroupRejoinInvitationFfi("welcome", PEER_HEX, epoch = 1uL, localStateToken = "token")
+        status =
+            status.copy(
+                siblingRecovery = siblingRepair(SiblingChatRecoveryStateFfi.AWAITING_CONFIRMATION),
+                rejoinInvitations = listOf(invitation),
+            )
+        render()
+        composeRule
+            .onNode(
+                hasText("Review restore from", substring = true) and
+                    hasAnyAncestor(hasTestTag(CHAT_REPAIR_NOTICE_TAG)),
+            ).performScrollTo()
+            .performClick()
+        assertEquals(emptyList<Any?>(), confirmed)
+        composeRule.onNodeWithText("Restore group").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf<Any?>(ACCOUNT_REF, "welcome", "token"), confirmed)
+    }
+
+    /** A failed repair stays retryable and also says that some of the user's messages may be missing elsewhere. */
+    @Test
+    fun aFailedRepairMentionsMissingMessagesAndCanBeTriedAgain() {
+        status =
+            status.copy(
+                siblingRecovery =
+                    siblingRepair(SiblingChatRecoveryStateFfi.NO_HEALTHY_SIBLING, missingOwnMessages = listOf("m")),
+            )
+        render()
+        composeRule
+            .onNodeWithText(app.getString(R.string.chat_repair_no_working_copy))
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithText(app.getString(R.string.chat_repair_messages_missing)).assertExists()
+        composeRule.onNodeWithTag(CHAT_REPAIR_ACTION_TAG).performScrollTo().assertIsEnabled()
+    }
+
+    /** Without another linked device, or without an answer about them, there is nothing to repair from. */
+    @Test
+    fun anAccountWithoutAnotherDeviceIsNotOfferedTheRepair() {
+        devices = { listOf(device("this", isThisDevice = true)) }
+        render()
+        composeRule.onNodeWithTag(CHAT_REPAIR_ACTION_TAG).assertDoesNotExist()
+    }
+
+    /** A device list MDK could not give offers nothing. */
+    @Test
+    fun anUnreadDeviceListOffersNoRepair() {
+        devices = { throw MarmotKitException.Refused("roster_unsupported") }
+        render()
+        composeRule.onNodeWithTag(CHAT_REPAIR_ACTION_TAG).assertDoesNotExist()
+    }
+
+    /** An account that has left the chat has no copy to repair. */
+    @Test
+    fun aChatTheAccountLeftIsNotOfferedTheRepair() {
+        render(isMember = false)
+        composeRule.onNodeWithTag(CHAT_REPAIR_ACTION_TAG).assertDoesNotExist()
+    }
+
+    /** Composes the real details screen over a runtime that answers from this test's fields. */
+    private fun render(isMember: Boolean = true) {
+        val appState =
+            WhiteNoiseAppState(
+                context = app,
+                draftStore = DraftStore(UiOtherFixtures.NoDrafts),
+                accountIdHexResolver = { SELF_HEX },
+                accounts = listOf(UiOtherFixtures.account(ACCOUNT_REF, SELF_HEX)),
+                activeAccountRef = ACCOUNT_REF,
+                profileReader = { null },
+                initialMarmotRuntime = AppMarmotRuntime("test", runtime()),
+                marmotIoDispatcher = Dispatchers.Unconfined,
+            )
+        val self = AppGroupMemberRecordFfi(memberIdHex = SELF_HEX, account = ACCOUNT_REF, local = true)
+        val peer = AppGroupMemberRecordFfi(memberIdHex = PEER_HEX, account = null, local = false)
+        val controller =
+            ConversationController(
+                appState = appState,
+                initialGroup = UiOtherFixtures.groupRecord(GROUP_HEX, "nostr-$GROUP_HEX").copy(name = "Hikers"),
+                initialMemberSnapshot = GroupMemberSnapshot(if (isMember) listOf(self, peer) else listOf(peer)),
+                initialIsDm = false,
+                groupRecoveryStatusReader = { _, _ -> status },
+                historyNoticesReader = { emptyList() },
+            )
+        composeRule.setUiOtherContent(darkTheme = false) {
+            GroupDetailsScreen(
+                appState = appState,
+                controller = controller,
+                onBack = {},
+                onLeft = {},
+                onOpenSearch = {},
+            )
+        }
+        composeRule.waitForIdle()
+    }
+
+    /** Answers the device list and the repair, and fails every other native call as an unavailable runtime would. */
+    private fun runtime(): MarmotInterface =
+        Proxy.newProxyInstance(MarmotInterface::class.java.classLoader, arrayOf(MarmotInterface::class.java)) {
+            _,
+            method,
+            arguments,
+            ->
+            when (method.name.substringBefore('-')) {
+                "linkedDevices" -> devices()
+                "npub" -> "npub1${arguments.first()}"
+                "requestSiblingChatResync" -> answerRepair(arguments)
+                "confirmGroupRejoin" -> {
+                    confirmed.addAll(arguments.dropLast(1))
+                    throw MarmotKitException.TransportClosed()
+                }
+                else -> throw MarmotKitException.TransportClosed()
+            }
+        } as MarmotInterface
+
+    private fun answerRepair(arguments: Array<out Any?>): GroupRecoveryStatusFfi {
+        requests += arguments.dropLast(1)
+        return status
+    }
+
+    private fun device(
+        slot: String,
+        isThisDevice: Boolean = false,
+    ) = LinkedDeviceFfi(
+        slotIdHex = slot,
+        isThisDevice = isThisDevice,
+        label = slot,
+        client = "White Noise",
+        platform = "Android",
+        linkedAt = 1uL,
+        linkedBySlotIdHex = null,
+        status = LinkedDeviceStatusFfi.ACTIVE,
+        addToAllChats = true,
+        bringHistory = false,
+        keepWhileInactive = false,
+        lastActiveAt = null,
+        inactive = false,
+        removalPending = false,
+    )
+
+    private companion object {
+        const val ACCOUNT_REF = "account-a"
+        const val SELF_HEX = "self-a"
+        const val PEER_HEX = "peer-b"
+        const val GROUP_HEX = "group-a"
+    }
+}

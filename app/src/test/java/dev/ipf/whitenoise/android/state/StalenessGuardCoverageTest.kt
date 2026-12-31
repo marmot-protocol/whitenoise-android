@@ -295,6 +295,13 @@ class StalenessGuardCoverageTest {
                     listOf("stream.next()", "if (!invalidateEligibility()) return", "requestGroupConvergenceRead()"),
                 "ConversationControllerGroupRecovery.kt:refreshGroupRecoveryStatus" to
                     listOf("groupRecoveryLifetime.capture", "groupRecoveryLifetime.runIfCurrent"),
+                "ConversationControllerGroupRecovery.kt:requestChatRepair" to
+                    listOf(
+                        "groupRecoveryLifetime.capture",
+                        "ownsGroupRecoveryRead(accountRef, groupIdHex, runtimeGeneration)",
+                        "publishGroupRecoveryStatus(it, accountRef, runtimeGeneration, recoveryEpoch)",
+                        "takeIf { owns() }",
+                    ),
                 "ConversationControllerGroupRecovery.kt:confirmGroupRejoin" to
                     listOf("groupRecoveryLifetime.capture", "groupRecoveryLifetime.runIfCurrent"),
                 "ConversationControllerGroupRecovery.kt:dismissGroupHistoryNotices" to

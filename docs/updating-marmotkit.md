@@ -39,6 +39,9 @@ adds `requestExplicitAvatarAssets`, `requestSiblingChatResync`, three sibling
 recovery types and an optional sibling status on group recovery. Android
 uses the explicit command only for the selected picture on a tap. Ordinary
 requests let MDK apply its current relationship and network policy.
+Chat info uses `requestSiblingChatResync` for Repair from another device and
+shows the sibling status; MDK alone schedules automatic attempts. See
+[GRP-078](manual-release-testing/cases/GRP-078.md).
 Account migrations 0272–0275 add durable avatar approvals, linked-device
 recovery and a retry for earlier restricted picture refusals. See
 [INT-010](manual-release-testing/cases/INT-010.md) for the upgrade and

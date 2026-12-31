@@ -1,0 +1,210 @@
+package dev.ipf.whitenoise.android.state
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import dev.ipf.marmotkit.GroupRecoveryStatusFfi
+import dev.ipf.marmotkit.MarmotEventFfi
+import dev.ipf.marmotkit.MarmotInterface
+import dev.ipf.marmotkit.MarmotKitException
+import dev.ipf.marmotkit.SiblingChatRecoveryStateFfi
+import dev.ipf.marmotkit.SiblingChatRecoveryStatusFfi
+import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.ui.featureRecoveryStatus
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.lang.reflect.Proxy
+import kotlin.coroutines.Continuation
+import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
+import kotlin.coroutines.resumeWithException
+
+/** One tap asks MDK once for a repair, and only the chat that asked shows the answer. */
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class ConversationChatRepairTest {
+    private val requests = mutableListOf<List<Any?>>()
+    private var waiting: Continuation<Any?>? = null
+    private var stored: SiblingChatRecoveryStatusFfi? = null
+    private val app = testAppState()
+
+    /** A second tap while MDK has not answered sends nothing, and the answer shows without a further read. */
+    @Test
+    fun oneTapSendsOneRequestAndShowsItsAnswer() =
+        runTest(UnconfinedTestDispatcher()) {
+            val controller = controller()
+            launch { controller.groupRecovery.requestChatRepair() }
+            launch { controller.groupRecovery.requestChatRepair() }
+            assertEquals(listOf(listOf<Any?>(ACCOUNT_REF, GROUP_ID)), requests)
+            assertTrue(controller.groupRecoveryMutationInFlight)
+            assertNull(controller.groupRecovery.chatRepairNotice)
+
+            answer(siblingRepair(SiblingChatRecoveryStateFfi.PROBING))
+            assertFalse(controller.groupRecoveryMutationInFlight)
+            assertEquals(R.string.chat_repair_looking, controller.groupRecovery.chatRepairNotice?.message)
+            assertEquals(1, requests.size)
+        }
+
+    /** The refusal replaces an old result, and the next status MDK reports replaces the refusal. */
+    @Test
+    fun aRefusalShowsUntilMdkReportsSomethingNewer() =
+        runTest(UnconfinedTestDispatcher()) {
+            stored = siblingRepair(SiblingChatRecoveryStateFfi.HEALED)
+            val controller = controller()
+            controller.retryGroupRecoveryStatus()
+            assertEquals(R.string.chat_repair_done, controller.groupRecovery.chatRepairNotice?.message)
+
+            launch { controller.groupRecovery.requestChatRepair() }
+            refuse("not_trusted_device_group")
+            assertEquals(R.string.chat_repair_refused_not_linked, controller.groupRecovery.chatRepairNotice?.message)
+            controller.retryGroupRecoveryStatus()
+            assertEquals(
+                "the same status is no news",
+                R.string.chat_repair_refused_not_linked,
+                controller.groupRecovery.chatRepairNotice?.message,
+            )
+
+            stored = siblingRepair(SiblingChatRecoveryStateFfi.GRANTED, updatedAt = 9uL)
+            controller.retryGroupRecoveryStatus()
+            assertEquals(R.string.chat_repair_running, controller.groupRecovery.chatRepairNotice?.message)
+        }
+
+    /** An answer that arrives after the chat closed or the runtime changed is dropped, a refusal included. */
+    @Test
+    fun aLateAnswerIsDropped() =
+        runTest(UnconfinedTestDispatcher()) {
+            val leave =
+                listOf<(ConversationController) -> Unit>(
+                    { it.onCleared() },
+                    { replaceConversationTestRuntimeOwner(app) },
+                )
+            val answers =
+                listOf<() -> Unit>(
+                    { answer(siblingRepair(SiblingChatRecoveryStateFfi.HEALED)) },
+                    { refuse("not_trusted_device_group") },
+                )
+            for (left in leave) {
+                for (reply in answers) {
+                    val controller = controller()
+                    launch { controller.groupRecovery.requestChatRepair() }
+                    left(controller)
+                    reply()
+                    assertNull(controller.groupRecovery.chatRepairNotice)
+                    assertFalse(controller.groupRecoveryMutationInFlight)
+                }
+            }
+            assertEquals(leave.size * answers.size, requests.size)
+        }
+
+    /** Another chat's status is never shown here, even as the answer to this chat's own request. */
+    @Test
+    fun anAnswerForAnotherChatIsDropped() =
+        runTest(UnconfinedTestDispatcher()) {
+            val controller = controller()
+            launch { controller.groupRecovery.requestChatRepair() }
+            resume(recovery(siblingRepair(SiblingChatRecoveryStateFfi.HEALED)).copy(groupIdHex = "cc".repeat(32)))
+            assertNull(controller.groupRecovery.chatRepairNotice)
+        }
+
+    /**
+     * MDK reports a repair's progress only as a runtime group event, because the group record stays as it was. The
+     * event for this chat re-reads the status, and one for another chat does not.
+     */
+    @Test
+    fun aGroupEventShowsTheRepairsProgress() =
+        runTest(UnconfinedTestDispatcher()) {
+            stored = siblingRepair(SiblingChatRecoveryStateFfi.HEALED)
+
+            suspend fun noticeAfter(groupIdHex: String): Int? {
+                val controller = controller { oneEvent(groupIdHex) }
+                val loop =
+                    launch {
+                        controller.groupRecovery.runGroupConvergenceEventLoop(
+                            ACCOUNT_REF,
+                            awaitOpen = {},
+                            retryMillis = 1L,
+                        )
+                    }
+                testScheduler.runCurrent()
+                loop.cancel()
+                return controller.groupRecovery.chatRepairNotice?.message
+            }
+            assertNull(noticeAfter("cc".repeat(32)))
+            assertEquals(R.string.chat_repair_done, noticeAfter(GROUP_ID))
+        }
+
+    private fun oneEvent(groupIdHex: String) =
+        object : RuntimeEventStream {
+            private var sent = false
+
+            override suspend fun next(): MarmotEventFfi {
+                if (sent) awaitCancellation()
+                sent = true
+                return MarmotEventFfi.GroupStateUpdated("aa".repeat(32), ACCOUNT_REF, groupIdHex)
+            }
+
+            override fun destroy() = Unit
+        }
+
+    private fun answer(repair: SiblingChatRecoveryStatusFfi) = resume(recovery(repair))
+
+    private fun resume(status: GroupRecoveryStatusFfi) = takeWaiting().resumeWith(Result.success(status))
+
+    private fun refuse(code: String) = takeWaiting().resumeWithException(MarmotKitException.Refused(code))
+
+    private fun takeWaiting() = checkNotNull(waiting) { "no repair request is waiting" }.also { waiting = null }
+
+    private fun recovery(repair: SiblingChatRecoveryStatusFfi?) = featureRecoveryStatus(groupIdHex = GROUP_ID).copy(siblingRecovery = repair)
+
+    /** A conversation whose stored status is [stored] and whose repair request waits for the test's answer. */
+    private fun controller(events: suspend () -> RuntimeEventStream = { error("no event stream in this test") }) =
+        ConversationController(
+            appState = app,
+            initialGroup = conversationTimelineTestGroup(),
+            groupRecoveryStatusReader = { _, _ -> recovery(stored) },
+            groupConvergenceReader = { _, _ -> GroupConvergenceState(false) },
+            runtimeEventStreamOpener = events,
+            historyNoticesReader = { emptyList() },
+        )
+
+    private fun testAppState() =
+        WhiteNoiseAppState(
+            context = ApplicationProvider.getApplicationContext<Context>(),
+            draftStore = DraftStore(NoOpDraftPersistence),
+            accountIdHexResolver = { "aa".repeat(32) },
+            accounts = listOf(StateRecords.accountSummary(label = ACCOUNT_REF, accountIdHex = "aa".repeat(32))),
+            activeAccountRef = ACCOUNT_REF,
+            initialMarmotRuntime = AppMarmotRuntime("test", runtime()),
+            marmotIoDispatcher = Dispatchers.Unconfined,
+        )
+
+    /** Records each repair request and leaves it waiting. */
+    private fun runtime(): MarmotInterface =
+        Proxy.newProxyInstance(MarmotInterface::class.java.classLoader, arrayOf(MarmotInterface::class.java)) {
+            _,
+            method,
+            arguments,
+            ->
+            check(method.name == "requestSiblingChatResync") { "Unexpected native call: ${method.name}" }
+            requests += arguments.dropLast(1)
+            @Suppress("UNCHECKED_CAST")
+            waiting = arguments.last() as Continuation<Any?>
+            COROUTINE_SUSPENDED
+        } as MarmotInterface
+
+    private companion object {
+        const val ACCOUNT_REF = "alice"
+        val GROUP_ID = conversationTimelineTestGroup().groupIdHex
+    }
+}
