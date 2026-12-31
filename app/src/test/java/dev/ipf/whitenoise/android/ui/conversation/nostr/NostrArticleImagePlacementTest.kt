@@ -75,6 +75,54 @@ class NostrArticleImagePlacementTest {
         }
     }
 
+    /** Places the signed cover at its literal link when earlier image tags fill the attachment list. */
+    @Test
+    fun extensionlessCoverRendersAtItsLinkWhenAttachmentSlotsAreFull() {
+        val cover = "https://images.example/photos/cover"
+        val tags =
+            List(MAX_READER_IMAGES) { index ->
+                listOf("imeta", "url https://images.example/photo-$index.png", "m image/png")
+            }
+        val card = articleWithCover(cover, *tags.toTypedArray())
+        assertEquals(MAX_READER_IMAGES, card.imageUrls.size)
+        assertTrue(cover !in card.imageUrls)
+        renderScreen(card, mdDoc(mdParagraph("Before the cover"), mdParagraph(mdLink(cover, cover))))
+
+        val panes = composeRule.onAllNodesWithText(string(R.string.nostr_event_view_image)).assertCountEquals(1)
+        val before = composeRule.onNodeWithText("Before the cover").fetchSemanticsNode().boundsInRoot
+        assertTrue(before.bottom <= panes[0].fetchSemanticsNode().boundsInRoot.top)
+        composeRule.onAllNodesWithText(cover).assertCountEquals(0)
+    }
+
+    /** Typed image URLs render in place while authored link labels remain links. */
+    @Test
+    fun taggedExtensionlessImagesRenderAtTheirLinks() {
+        val first = "https://images.example/photos/first"
+        val second = "https://images.example/photos/second"
+        val card =
+            articleWithCover(
+                "https://images.example/cover.png",
+                listOf("imeta", "url $first", "m image/png"),
+                listOf("imeta", "url $second", "m image/jpeg"),
+            )
+        renderScreen(
+            card,
+            mdDoc(
+                mdParagraph("Before the illustrations"),
+                mdParagraph(mdAutolink(first)),
+                mdParagraph(mdLink(second, second)),
+                mdParagraph(mdLink(first, "Open the first photograph")),
+            ),
+        )
+
+        val actions = composeRule.onAllNodesWithText(string(R.string.nostr_event_view_image))
+        actions.assertCountEquals(3)
+        val before = composeRule.onNodeWithText("Before the illustrations").fetchSemanticsNode().boundsInRoot
+        val after = composeRule.onNodeWithText("Open the first photograph").fetchSemanticsNode().boundsInRoot
+        assertTrue(before.bottom <= actions[1].fetchSemanticsNode().boundsInRoot.top)
+        assertTrue(actions[2].fetchSemanticsNode().boundsInRoot.bottom <= after.top)
+    }
+
     /** Repeated non-cover illustrations keep their places and each consumes an inline slot. */
     @Test
     fun repeatedBodyIllustrationsCountAsSeparateInlineImages() {

@@ -20,6 +20,7 @@ import dev.ipf.whitenoise.android.core.nostr.NostrEvent
 import dev.ipf.whitenoise.android.ui.autolinkFixture
 import dev.ipf.whitenoise.android.ui.linkFixture
 import dev.ipf.whitenoise.android.ui.mdImage
+import dev.ipf.whitenoise.android.ui.mdLink
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -95,13 +96,16 @@ class NostrEventMediaLinkTest {
         composeRule.runOnIdle { assertEquals(listOf("video:$VIDEO_URL"), opened) }
     }
 
-    /** Exercises the prepared dialog path so a selected video cannot become an article image pane. */
+    /** Keeps both link forms for a selected video out of image panes, even with an explicit HTTPS port. */
     @Test
     fun preparedArticleKeepsSelectedVideoOutOfCoverAndInlineImages() {
-        val card = typedVideoCard(kind = 30_023)
+        val card = typedVideoCard(kind = 30_023, videoUrl = VIDEO_PORT_URL)
         val document =
             MarkdownDocumentFfi(
-                listOf(MarkdownBlockFfi.Paragraph(listOf(mdImage(VIDEO_BODY_URL, VIDEO_LABEL)))),
+                listOf(
+                    MarkdownBlockFfi.Paragraph(listOf(mdLink(VIDEO_BODY_URL, VIDEO_BODY_URL))),
+                    MarkdownBlockFfi.Paragraph(listOf(mdImage(VIDEO_BODY_URL, VIDEO_LABEL))),
+                ),
                 false,
                 byteArrayOf(),
             )
@@ -128,17 +132,19 @@ class NostrEventMediaLinkTest {
         composeRule.onNodeWithText(string(R.string.link_confirm_open)).assertIsDisplayed()
     }
 
-    /** Uses an extensionless typed video with a host-case alias to exercise URL identity. */
-    private fun typedVideoCard(kind: Int) =
-        NostrEvent(
-            id = "a".repeat(64),
-            pubkey = "b".repeat(64),
-            createdAt = 1,
-            kind = kind,
-            tags = listOf(listOf("imeta", "url $VIDEO_URL", "m video/mp4"), listOf("image", VIDEO_BODY_URL)),
-            content = "![$VIDEO_LABEL]($VIDEO_BODY_URL)",
-            sig = "c".repeat(128),
-        ).toCardModel()
+    /** Gives an extensionless typed video an overlapping image tag. */
+    private fun typedVideoCard(
+        kind: Int,
+        videoUrl: String = VIDEO_URL,
+    ) = NostrEvent(
+        id = "a".repeat(64),
+        pubkey = "b".repeat(64),
+        createdAt = 1,
+        kind = kind,
+        tags = listOf(listOf("imeta", "url $videoUrl", "m video/mp4"), listOf("image", VIDEO_BODY_URL)),
+        content = "![$VIDEO_LABEL]($VIDEO_BODY_URL)",
+        sig = "c".repeat(128),
+    ).toCardModel()
 
     private fun string(id: Int) = ApplicationProvider.getApplicationContext<Context>().getString(id)
 
@@ -183,6 +189,7 @@ class NostrEventMediaLinkTest {
 
     private companion object {
         const val VIDEO_URL = "https://cdn.example/opaque-video"
+        const val VIDEO_PORT_URL = "https://cdn.example:443/opaque-video"
         const val VIDEO_BODY_URL = "https://CDN.example/opaque-video"
         const val VIDEO_LABEL = "Clip"
     }

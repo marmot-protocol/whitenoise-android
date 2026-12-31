@@ -271,9 +271,9 @@ class NostrEventReaderTest {
     @Test
     fun duplicateCoverLinkDoesNotProduceASecondPane() {
         val cover = "https://images.example/cover.png"
-        val repeat = "https://IMAGES.example/cover.png"
+        val repeat = "https://IMAGES.example:443/cover.png"
         renderScreen(
-            card = articleWithCover(cover),
+            card = articleWithCover("https://images.example:443/cover.png"),
             document = mdDoc(mdParagraph(mdImage(cover)), mdParagraph(mdAutolink(repeat))),
         )
         composeRule.onAllNodesWithText(string(R.string.nostr_event_view_image)).assertCountEquals(1)
@@ -362,7 +362,7 @@ class NostrEventReaderTest {
         }
     }
 
-    /** A narrow Markdown cell grows so the image Retry action remains usable. */
+    /** A narrow Markdown cell preserves the image description and the full Retry action on failure. */
     @Test
     @Config(qualifiers = "en-w360dp-h800dp-mdpi")
     fun tableImageFailureKeepsTheWholeRetryTarget() {
@@ -381,6 +381,7 @@ class NostrEventReaderTest {
             composeRule.waitUntil(10_000) {
                 composeRule.onAllNodesWithText(retryLabel).fetchSemanticsNodes().isNotEmpty()
             }
+            composeRule.onNodeWithText("Table photograph").assertIsDisplayed()
             val retry = composeRule.onNodeWithText(retryLabel).assertIsDisplayed().assertHeightIsAtLeast(48.dp)
             assertTrue(retry.fetchSemanticsNode().boundsInRoot.height >= 48f)
             retry.performTouchInput { click() }

@@ -67,7 +67,7 @@ internal fun rememberNostrReaderPreparation(
                 try {
                     val document = if (card.literalReaderBody) null else parseMarkdown(body)
                     val blocks = document?.takeIf(::nostrReaderCanFormat)?.let(::nostrReaderBlockItems).orEmpty()
-                    val selectedVideo = safeNostrMediaUrl(card.mediaUrl)?.let(::URI)
+                    val selectedVideo = safeNostrMediaUrl(card.mediaUrl)?.let(::nostrMediaComparisonUri)
                     NostrReaderPreparation(
                         document = document,
                         blocks = blocks,
@@ -76,7 +76,7 @@ internal fun rememberNostrReaderPreparation(
                         media = nostrReaderMediaCandidates(card, document),
                         inlineImages =
                             nostrReaderInlineImages(
-                                card.kind,
+                                card,
                                 document,
                                 blocks,
                                 card.articleCoverUrl(selectedVideo),
@@ -103,21 +103,22 @@ internal fun nostrReaderMediaCandidates(
     document: MarkdownDocumentFfi?,
 ): NostrEventMediaCandidates {
     val selectedVideo = safeNostrMediaUrl(card.mediaUrl)
-    val discovered = nostrEventMediaCandidates(card.imageUrls, emptyList(), document, selectedVideo?.let(::URI))
+    val excludedVideo = selectedVideo?.let(::nostrMediaComparisonUri)
+    val discovered = nostrEventMediaCandidates(card.imageUrls, emptyList(), document, excludedVideo)
     if (selectedVideo == null) return discovered
     return discovered.copy(videoUrls = (listOf(selectedVideo) + discovered.videoUrls).take(MAX_READER_IMAGES))
 }
 
 /** Only articles replace their body links. Notes keep their direct media actions. */
 internal fun nostrReaderInlineImages(
-    kind: NostrEventCardKind,
+    card: NostrEventCardModel,
     document: MarkdownDocumentFfi?,
     blocks: List<NostrReaderBlockItem>,
     cover: String?,
     selectedVideo: URI?,
 ): Map<MarkdownInlineFfi, String> {
-    if (kind != NostrEventCardKind.Article || blocks.isEmpty()) return emptyMap()
-    return nostrEventInlineImageCandidates(document, cover, selectedVideo)
+    if (card.kind != NostrEventCardKind.Article || blocks.isEmpty()) return emptyMap()
+    return nostrEventInlineImageCandidates(document, cover, selectedVideo, card.imageUrls)
 }
 
 internal data class NostrReaderImagePlacement(
@@ -135,11 +136,11 @@ internal fun rememberNostrReaderImagePlacement(
     media: NostrEventMediaCandidates,
     parsing: Boolean,
 ): NostrReaderImagePlacement {
-    val selectedVideo = remember(card.mediaUrl) { safeNostrMediaUrl(card.mediaUrl)?.let(::URI) }
+    val selectedVideo = remember(card.mediaUrl) { safeNostrMediaUrl(card.mediaUrl)?.let(::nostrMediaComparisonUri) }
     val cover = remember(card.rawEventData, selectedVideo) { card.articleCoverUrl(selectedVideo) }
     val inlineImages =
-        preparation?.inlineImages ?: remember(card.kind, document, blocks, cover, selectedVideo) {
-            nostrReaderInlineImages(card.kind, document, blocks, cover, selectedVideo)
+        preparation?.inlineImages ?: remember(card.kind, card.imageUrls, document, blocks, cover, selectedVideo) {
+            nostrReaderInlineImages(card, document, blocks, cover, selectedVideo)
         }
     return remember(card.kind, card.imageUrls, cover, inlineImages, media, blocks.isEmpty(), parsing, selectedVideo) {
         when {
@@ -165,8 +166,9 @@ private fun articleFallbackImages(
     media: NostrEventMediaCandidates,
 ): List<String> {
     if (cover == null) return media.imageUrls
-    val coverUri = URI(cover)
-    return (listOf(cover) + media.imageUrls.filterNot { URI(it) == coverUri }).take(MAX_READER_IMAGES)
+    val coverUri = nostrMediaComparisonUri(cover)
+    val otherImages = media.imageUrls.filterNot { nostrMediaComparisonUri(it) == coverUri }
+    return (listOf(cover) + otherImages).take(MAX_READER_IMAGES)
 }
 
 /** Keeps at most one cover above the article and suppresses it when already placed in the body. */
@@ -176,12 +178,13 @@ private fun nostrReaderImagePlacement(
     inline: Map<MarkdownInlineFfi, String>,
     selectedVideo: URI?,
 ): NostrReaderImagePlacement {
-    val inlineUrls = inline.values.mapTo(hashSetOf(), ::URI)
+    val inlineUrls = inline.values.mapTo(hashSetOf(), ::nostrMediaComparisonUri)
     val cover =
         if (explicitCover != null) {
-            explicitCover.takeUnless { URI(it) in inlineUrls }
+            explicitCover.takeUnless { nostrMediaComparisonUri(it) in inlineUrls }
         } else {
-            nostrEventImageCandidates(tagged, null, selectedVideo).firstOrNull { URI(it) !in inlineUrls }
+            nostrEventImageCandidates(tagged, null, selectedVideo)
+                .firstOrNull { nostrMediaComparisonUri(it) !in inlineUrls }
         }
     return NostrReaderImagePlacement(listOfNotNull(cover), inline)
 }

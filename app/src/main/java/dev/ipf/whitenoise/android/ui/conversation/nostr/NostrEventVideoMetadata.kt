@@ -88,6 +88,15 @@ internal fun safeNostrMediaUrl(raw: String?): String? {
     return candidate.takeIf { usesSafeEndpoint }
 }
 
+/** Compares validated media URLs without changing the address used for fetching or copying. */
+internal fun nostrMediaComparisonUri(url: String): URI {
+    val uri = URI(url)
+    if (uri.port != HTTPS_PORT) return uri
+    val authority = uri.rawAuthority
+    val start = uri.scheme.length + 3
+    return URI(url.replaceRange(start, start + authority.length, authority.substringBeforeLast(':')))
+}
+
 private const val HTTPS_PORT = 443
 private val PLAYLIST_VIDEO_MIME_TYPES =
     setOf(

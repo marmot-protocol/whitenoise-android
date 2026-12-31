@@ -41,25 +41,43 @@ internal fun nostrEventInlineImageCandidates(
     document: MarkdownDocumentFfi?,
     cover: String?,
     excludedVideo: URI?,
+    tagged: List<String>,
 ): Map<MarkdownInlineFfi, String> =
     IdentityHashMap<MarkdownInlineFfi, String>().also { candidates ->
-        NostrBodyImageCollector(candidates, cover?.let(::URI), excludedVideo)
+        val taggedImages =
+            tagged.take(MAX_READER_IMAGES).mapNotNullTo(hashSetOf()) {
+                safeNostrMediaUrl(it)?.let(::nostrMediaComparisonUri)
+            }
+        val coverUri = cover?.let(::nostrMediaComparisonUri)
+        coverUri?.let(taggedImages::add)
+        NostrBodyImageCollector(candidates, coverUri, excludedVideo, taggedImages)
             .collect(emptyList(), emptyList(), document)
     }
 
-/** Replaces an explicit image or a literal image URL while preserving authored link labels. */
-internal fun nostrInlineImageDestination(inline: MarkdownInlineFfi): String? {
-    val url = inline.webDestinationOrNull()?.let(::safeNostrMediaUrl) ?: return null
-    return when (inline) {
-        is MarkdownInlineFfi.Image -> url
-        is MarkdownInlineFfi.Autolink -> url.takeIf { nostrLinkedMediaKind(it) == NostrLinkedMediaKind.Image }
-        is MarkdownInlineFfi.Link ->
-            url.takeIf {
-                markdownInlinePlainText(inline.children) == url &&
-                    !shouldConfirmMarkdownLink(url, url) &&
-                    nostrLinkedMediaKind(url) == NostrLinkedMediaKind.Image
-            }
-        else -> null
+/** A literal URL can become a pane without replacing any authored label or confirmation. */
+internal fun nostrLiteralMediaLink(link: MarkdownInlineFfi.Link): String? =
+    link.webDestinationOrNull()?.let(::safeNostrMediaUrl)?.takeIf {
+        it.length <= IMAGE_DESTINATION_MAX_CHARS &&
+            markdownInlinePlainText(link.children) == it &&
+            !shouldConfirmMarkdownLink(it, it)
+    }
+
+/** Untagged URLs need an image path hint; typed image metadata can identify extensionless URLs. */
+private fun nostrInlineImageDestination(
+    inline: MarkdownInlineFfi,
+    taggedImages: Set<URI>,
+): String? {
+    val url =
+        when (inline) {
+            is MarkdownInlineFfi.Link -> nostrLiteralMediaLink(inline)
+            is MarkdownInlineFfi.Image, is MarkdownInlineFfi.Autolink ->
+                inline.webDestinationOrNull()?.let(::safeNostrMediaUrl)
+            else -> null
+        } ?: return null
+    return url.takeIf {
+        inline is MarkdownInlineFfi.Image ||
+            nostrLinkedMediaKind(it) == NostrLinkedMediaKind.Image ||
+            nostrMediaComparisonUri(it) in taggedImages
     }
 }
 
@@ -86,6 +104,7 @@ private class NostrBodyImageCollector(
     private val inlineImages: MutableMap<MarkdownInlineFfi, String>? = null,
     private val cover: URI? = null,
     private val excludedVideo: URI? = null,
+    private val taggedImages: Set<URI> = emptySet(),
 ) {
     private val urls = LinkedHashMap<String, NostrLinkedMediaKind>()
     private var placedCover = false
@@ -116,7 +135,7 @@ private class NostrBodyImageCollector(
         // CDN URLs; the short locator bound applies to additional body discovery.
         if (urls.size >= MAX_READER_IMAGES || (!metadata && raw.length > IMAGE_DESTINATION_MAX_CHARS)) return
         val safe = safeNostrMediaUrl(raw) ?: return
-        if (excludedVideo != null && URI(safe) == excludedVideo) return
+        if (excludedVideo != null && nostrMediaComparisonUri(safe) == excludedVideo) return
         val resolved = kind ?: nostrLinkedMediaKind(safe)
         if (resolved != null) urls.putIfAbsent(safe, resolved)
     }
@@ -217,11 +236,11 @@ private class NostrBodyImageCollector(
     ): Boolean {
         val images = inlineImages ?: return false
         if (insideLink && inline !is MarkdownInlineFfi.Image) return false
-        val url = nostrInlineImageDestination(inline) ?: return false
+        val url = nostrInlineImageDestination(inline, taggedImages) ?: return false
         if (url.length > IMAGE_DESTINATION_MAX_CHARS) return true
-        val destination = URI(url)
-        if (destination == excludedVideo) return true
-        val isCover = destination == cover
+        val imageUri = nostrMediaComparisonUri(url)
+        if (imageUri == excludedVideo) return true
+        val isCover = imageUri == cover
         if (isCover && placedCover) return true
         placedCover = placedCover || isCover
         images[inline] = url

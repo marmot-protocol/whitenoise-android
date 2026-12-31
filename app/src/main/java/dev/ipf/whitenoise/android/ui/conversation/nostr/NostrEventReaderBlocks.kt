@@ -80,7 +80,7 @@ private fun readerInlineFragments(
         is MarkdownInlineFfi.Strong -> children(inline.children).map { inline.copy(children = listOf(it)) }
         is MarkdownInlineFfi.Strikethrough -> children(inline.children).map { inline.copy(children = listOf(it)) }
         is MarkdownInlineFfi.Link ->
-            if (nostrInlineImageDestination(inline) != null || readerKeepsLinkedImageTogether(inline, depth)) {
+            if (nostrLiteralMediaLink(inline) != null || readerKeepsLinkedImageTogether(inline, depth)) {
                 listOf(inline)
             } else {
                 children(inline.children).map { inline.copy(children = listOf(it)) }

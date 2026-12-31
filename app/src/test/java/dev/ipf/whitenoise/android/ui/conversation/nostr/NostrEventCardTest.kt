@@ -285,13 +285,14 @@ class NostrEventCardTest {
     @Config(qualifiers = "en-w360dp-h440dp-mdpi")
     fun compactImageRetryStaysVisibleAndTappableAtDoubleTextSize() = assertCompactImageRetry(fontScale = 2f)
 
-    /** Keeps the visible failure reason beside a usable Retry button at standard font scale. */
+    /** Keeps a touch on the visible failure reason in the card and leaves Retry usable. */
     @Test
     @Config(qualifiers = "en-w360dp-h440dp-mdpi")
-    fun compactImageFailureExplainsWhyRetryIsAvailable() = assertCompactImageRetry(fontScale = 1f)
+    fun tappingCompactImageFailureKeepsTheReaderClosed() = assertCompactImageRetry(fontScale = 1f)
 
     private fun assertCompactImageRetry(fontScale: Float) {
         val downloads = AtomicInteger()
+        var opens = 0
         AvatarImageLoader.attachProfileImageFetcher { _, _ ->
             downloads.incrementAndGet()
             byteArrayOf()
@@ -305,7 +306,7 @@ class NostrEventCardTest {
                                 summary = "Short note",
                                 imageUrls = listOf("https://images.example/retry"),
                             )
-                        TestCard(state = NostrEventCardState.Loaded(card))
+                        TestCard(state = NostrEventCardState.Loaded(card), onOpen = { opens++ })
                     }
                 }
             }
@@ -318,12 +319,16 @@ class NostrEventCardTest {
             retry.assertHeightIsAtLeast(48.dp * fontScale)
             val failure = string(R.string.nostr_event_image_failed)
             if (fontScale == 1f) {
-                composeRule.onNodeWithText(failure).assertIsDisplayed()
+                composeRule.onNodeWithText(failure, useUnmergedTree = true).assertIsDisplayed().performTouchInput {
+                    click()
+                }
+                composeRule.runOnIdle { assertEquals(0, opens) }
             } else {
                 retry.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, failure))
             }
             retry.performTouchInput { click() }
             composeRule.waitUntil(10_000) { downloads.get() == 2 }
+            composeRule.runOnIdle { assertEquals(0, opens) }
         } finally {
             AvatarImageLoader.resetProfileImageFetcherForTests()
             AvatarImageLoader.clear()

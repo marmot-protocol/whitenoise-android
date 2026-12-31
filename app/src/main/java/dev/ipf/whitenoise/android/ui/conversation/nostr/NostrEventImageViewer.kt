@@ -135,7 +135,7 @@ internal fun NostrEventImagePane(
     NostrImageLayout(
         presentation = presentation,
         viewLabel = viewDescription,
-        imageDescription = altText?.takeIf(String::isNotBlank) ?: viewDescription,
+        altText = altText?.takeIf(String::isNotBlank),
         compact = compact,
         modifier = Modifier.trackNostrImageVisibility(readerViewport) { visible.value = it },
         onOpen = { fullscreen = true },
@@ -235,7 +235,7 @@ private data class NostrImagePresentation(
 private fun NostrImageLayout(
     presentation: NostrImagePresentation,
     viewLabel: String,
-    imageDescription: String,
+    altText: String?,
     compact: Boolean,
     modifier: Modifier,
     onOpen: () -> Unit,
@@ -260,9 +260,9 @@ private fun NostrImageLayout(
         }
     val bitmap = presentation.image
     val isLoading = bitmap == null && presentation.requested && !presentation.failed
-    // Keep a loading image tap from opening its parent card.
-    val loadingTouch =
-        if (compact && isLoading) {
+    // Keep taps on image progress and failure text inside the pane.
+    val imageStatusTouch =
+        if (compact && bitmap == null && presentation.requested) {
             Modifier.pointerInput(Unit) { detectTapGestures(onTap = {}) }
         } else {
             Modifier
@@ -272,14 +272,14 @@ private fun NostrImageLayout(
             .fillMaxWidth()
             .then(NostrImageHeight(presentation, actionHeight, compact))
             .then(copyAction)
-            .then(loadingTouch),
+            .then(imageStatusTouch),
         contentAlignment = Alignment.Center,
     ) {
         when {
             bitmap != null ->
                 Image(
                     bitmap = bitmap,
-                    contentDescription = imageDescription,
+                    contentDescription = altText ?: viewLabel,
                     contentScale = ContentScale.Fit,
                     modifier =
                         Modifier.fillMaxSize().combinedClickable(
@@ -292,7 +292,7 @@ private fun NostrImageLayout(
                 )
             isLoading ->
                 CircularProgressIndicator(color = LocalContentColor.current)
-            presentation.failed -> NostrImageFailure(compact, actionHeight, onAction)
+            presentation.failed -> NostrImageFailure(compact, actionHeight, altText, onAction)
             else -> NostrImageAction(viewLabel, actionHeight, onAction)
         }
     }
@@ -305,6 +305,7 @@ private val CompactImageHeight = 96.dp
 private fun NostrImageFailure(
     compact: Boolean,
     actionHeight: Dp,
+    altText: String?,
     onRetry: () -> Unit,
 ) {
     val failure = stringResource(R.string.nostr_event_image_failed)
@@ -314,14 +315,15 @@ private fun NostrImageFailure(
         NostrImageAction(retry, actionHeight, onRetry, status = failure)
     } else {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            val description = altText?.takeUnless { compact }
             Text(
-                failure,
+                description ?: failure,
                 modifier = if (compact) Modifier.heightIn(max = messageHeight) else Modifier,
                 style = if (compact) MaterialTheme.typography.labelMedium else LocalTextStyle.current,
-                maxLines = 2,
+                maxLines = if (description == null) 2 else Int.MAX_VALUE,
                 overflow = TextOverflow.Ellipsis,
             )
-            NostrImageAction(retry, actionHeight, onRetry)
+            NostrImageAction(retry, actionHeight, onRetry, status = failure.takeIf { description != null })
         }
     }
 }
