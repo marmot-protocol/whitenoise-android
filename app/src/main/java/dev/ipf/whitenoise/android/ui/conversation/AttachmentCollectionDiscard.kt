@@ -10,47 +10,62 @@ import dev.ipf.whitenoise.android.state.optimisticSendIsMdkOwnedOrUnknown
 import dev.ipf.whitenoise.android.state.releaseCollectionResume
 
 /** Keep the paused record in charge of Retry until every local row has been withdrawn. */
-internal suspend fun ConversationController.discardPausedCollection(operationId: String) {
+internal suspend fun ConversationController.discardPausedCollection(
+    operationId: String,
+    tokenStatus: (suspend (String) -> CollectionTokenStatus?)? = null,
+) {
     val registry = appState.attachmentCollections
     val paused = registry.operations.value[operationId] ?: return
     val sameChat = paused.accountRef == boundAccountRef && paused.groupIdHex == group.groupIdHex
     val canDiscard = sameChat && paused.paused && paused.canDiscard
     if (!canDiscard || !claimCollectionResume(operationId)) return
     try {
-        withdrawPausedRows(paused)
+        val lookup = tokenStatus ?: appState.mdkCollectionTokenStatus(paused.accountRef, paused.groupIdHex)
+        withdrawPausedRows(paused, lookup)
         val current = registry.operations.value[operationId]
-        if (current?.paused == true && current.canDiscard) discardReconciledRows(current)
+        if (current?.paused == true && current.canDiscard) discardReconciledRows(current, lookup)
     } finally {
         releaseCollectionResume(operationId)
     }
 }
 
 /** Only the original local row may be cancelled. An acceptance that wins the commit lock still owns its file. */
-private suspend fun ConversationController.withdrawPausedRows(paused: AttachmentCollectionOperation) {
+private suspend fun ConversationController.withdrawPausedRows(
+    paused: AttachmentCollectionOperation,
+    lookup: suspend (String) -> CollectionTokenStatus?,
+) {
     val registry = appState.attachmentCollections
     paused.chunks.filterNot { it.state.isSettled }.forEach { chunk ->
         val token = chunk.clientToken ?: return@forEach
         val key = collectionChunkKey(token)
         val row = optimisticMessages[key] ?: return@forEach
-        if (!optimisticSendIsMdkOwnedOrUnknown(key)) {
-            cancelOptimisticSendResult(row.record, optimisticKeyOverride = key) {
-                val current = registry.operations.value[paused.id]
-                current?.paused == true &&
-                    current.unsentChunk(token)?.id == chunk.id &&
-                    !optimisticSendIsMdkOwnedOrUnknown(key)
-            }
+        if (optimisticSendIsMdkOwnedOrUnknown(key)) return@forEach
+        // A failed publish can have reached MDK. A missing upload cache cannot prove otherwise.
+        val localOnly = retainedMediaUploads.get(key)?.admissionDispatched == false
+        if (!localOnly && lookup(token) != CollectionTokenStatus.NOT_ACCEPTED) return@forEach
+        if (optimisticMessages[key] !== row) return@forEach
+        cancelOptimisticSendResult(row.record, optimisticKeyOverride = key, stopTransferAtOnce = localOnly) {
+            val current = registry.operations.value[paused.id]
+            current?.paused == true &&
+                current.unsentChunk(token)?.id == chunk.id &&
+                optimisticMessages[key] === row &&
+                !optimisticSendIsMdkOwnedOrUnknown(key) &&
+                (!localOnly || retainedMediaUploads.get(key)?.admissionDispatched == false)
         }
     }
 }
 
 /** A missing bubble alone does not prove withdrawal. Reconcile its token before releasing stored originals. */
-private suspend fun ConversationController.discardReconciledRows(paused: AttachmentCollectionOperation) {
+private suspend fun ConversationController.discardReconciledRows(
+    paused: AttachmentCollectionOperation,
+    lookup: suspend (String) -> CollectionTokenStatus?,
+) {
     val registry = appState.attachmentCollections
     val statuses =
         collectionTokenStatuses(
             paused,
             { token -> collectionChunkKey(token) in optimisticMessages },
-            appState.mdkCollectionTokenStatus(paused.accountRef, paused.groupIdHex),
+            lookup,
         )
     val stillOwned =
         paused.chunks.any { chunk ->

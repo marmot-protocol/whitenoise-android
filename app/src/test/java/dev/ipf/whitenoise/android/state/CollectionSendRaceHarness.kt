@@ -36,6 +36,10 @@ internal class RaceServer {
     /** Runs before an upload is answered, so a test can hold the upload open. */
     @Volatile
     var onAttempt: suspend (String) -> Unit = {}
+
+    /** Simulates losing the result after dispatching admission, independently of upload failures. */
+    @Volatile
+    var onPublish: suspend () -> Unit = {}
 }
 
 /** Everything one test needs to drive and observe a send. */
@@ -99,7 +103,10 @@ internal fun RaceServer.openController(state: WhiteNoiseAppState): ConversationC
                 inFlight.decrementAndGet()
             }
         },
-        publish = { caption -> publishes += caption },
+        publish = { caption ->
+            publishes += caption
+            onPublish()
+        },
     )
 
 /** Runs [block] with Main on the test scheduler, a scripted [RaceServer], and the fixture cleaned up afterwards. */

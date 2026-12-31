@@ -243,6 +243,42 @@ class AttachmentCollectionResumeRaceTest {
             assertEquals(listOf("note-3.txt"), fixture.server.uploads)
         }
 
+    /** Losing the admission result makes even a Failed row unsafe to withdraw without checking MDK. */
+    @Test
+    fun pausedDiscardRechecksInterruptedPublicationEvenAfterCacheEviction() =
+        withRaceServer { fixture ->
+            fixture.server.onPublish = { error("admission result unavailable") }
+            fixture.send(fixture.filesOnDisk(2))
+            awaitUntil("both publications interrupted") { fixture.operation?.failedChunks?.size == 2 }
+            val rows = List(2) { requireNotNull(fixture.failedMessage(it)) }
+            fixture.state.switchMediaSessionForTest("other-account")
+            fixture.state.switchMediaSessionForTest(fixture.account)
+            awaitUntil("paused") { fixture.operation?.paused == true }
+            val op = requireNotNull(fixture.operation)
+            val controller = fixture.controller
+            assertTrue(controller.retainedMediaUploads.get(rows.first().id)?.admissionDispatched == true)
+            controller.retainedMediaUploads.remove(rows.last().id)
+            val probes = mutableListOf<String>()
+            controller.discardPausedCollection(op.id) { token ->
+                probes += token
+                when (token) {
+                    op.chunks.first().clientToken -> CollectionTokenStatus.ACCEPTED
+                    else -> CollectionTokenStatus.UNRESOLVED
+                }
+            }
+            assertEquals(op, fixture.operation)
+            assertEquals(op.chunks.map { it.clientToken }, probes)
+            assertTrue(rows.all { it.id in controller.optimisticMessages })
+            controller.discardPausedCollection(op.id) { token ->
+                when (token) {
+                    op.chunks.first().clientToken -> CollectionTokenStatus.ACCEPTED
+                    else -> CollectionTokenStatus.NOT_ACCEPTED
+                }
+            }
+            assertTrue(rows.first().id in controller.optimisticMessages)
+            assertFalse(rows.last().id in controller.optimisticMessages)
+        }
+
     /** A failed-looking bubble can still have an unresolved or accepted native send. */
     @Test
     fun panelDiscardLeavesNativeAndUnknownRowsUnderTheirOriginalOwner() =
