@@ -111,18 +111,22 @@ class FragmentTest(ManualGuideTestCase):
         self.repo.git("config", "core.autocrlf", "input")
         self.repo.seed()
         expected = {"MSG-001": FIRST}
+        crlf_bytes = b""
         for number in range(2, 131):
             test_id = f"MSG-{number:03d}"
             line = FIRST.replace("MSG-001", test_id).replace("Send hello", f"Send message {number}")
             path = self.repo.write_case(test_id, line)
             if number == 129:
-                path.write_bytes(path.read_bytes().replace(b"\n", b"\r\n"))
+                crlf_bytes = path.read_text(encoding="utf-8").replace("\n", "\r\n").encode("utf-8")
+                path.write_bytes(crlf_bytes)
             expected[test_id] = line
         crlf_path = f"{fragments.CASE_DIR}/MSG-129.md"
         self.repo.write(".gitattributes", f"{crlf_path} -text\n")
         revision = self.repo.commit("add more than a batch of cases")
         committed = subprocess.check_output(["git", "show", f"{revision}:{crlf_path}"], cwd=self.root)
+        self.assertEqual(committed, crlf_bytes)
         self.assertIn(b"\r\n", committed)
+        self.assertNotIn(b"\r\r\n", committed)
         self.repo.case_path("MSG-130").unlink()
         self.repo.commit("remove one case from the current revision")
 
