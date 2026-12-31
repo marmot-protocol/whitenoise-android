@@ -15,6 +15,7 @@ import dev.ipf.whitenoise.android.state.isStitchedSuccessorOf
 import dev.ipf.whitenoise.android.state.readChatUpgrade
 import dev.ipf.whitenoise.android.state.readNotificationChatListProjection
 import dev.ipf.whitenoise.android.state.runCatchingException
+import dev.ipf.whitenoise.android.ui.chats.GlobalSearchState
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 
@@ -91,6 +92,30 @@ internal fun MainShellStateHolder.RestoreChatOnLaunch(
     }
 }
 
+/** Folder, unread and search changes stay on the list, so they do not advance the route stack. */
+internal class ChatListActions(
+    private val cancelRestoration: () -> Unit,
+) {
+    var revision = 0L
+        private set
+
+    /** A deliberate list action supersedes an older pending chat open. */
+    fun changed() {
+        revision++
+        cancelRestoration()
+    }
+
+    /** Recomposition can report the same state. Only new search input takes ownership. */
+    fun search(
+        state: MainShellGlobalSearchStateHolder,
+        transform: (GlobalSearchState) -> GlobalSearchState,
+    ) {
+        val previous = state.navigationRevision()
+        state.update(transform)
+        if (previous != state.navigationRevision()) changed()
+    }
+}
+
 /** Restore only after a definitive row or a confirmed missing group. Transient errors keep the route saved. */
 internal suspend fun MainShellStateHolder.resolveSavedUpgrade(
     chats: ChatsController,
@@ -157,6 +182,7 @@ private suspend fun MainShellStateHolder.resolveMissingChat(
     resolved: (ChatListItem?) -> Unit,
 ) {
     val revision = shellNavigator.revision
+    val listRevision = listInput.revision
     val epoch = chats.bindEpoch
     val generation = chats.appState.runtimeGeneration
 
@@ -165,6 +191,7 @@ private suspend fun MainShellStateHolder.resolveMissingChat(
             chats.boundAccountRef == owner &&
             chats.appState.activeAccountRef == owner &&
             chats.appState.runtimeGeneration == generation &&
+            listInput.revision == listRevision &&
             shellNavigator.revision == revision
 
     if (!current()) return

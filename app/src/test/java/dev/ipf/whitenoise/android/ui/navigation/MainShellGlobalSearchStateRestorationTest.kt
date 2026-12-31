@@ -79,6 +79,53 @@ class MainShellGlobalSearchStateRestorationTest {
             }
         }
 
+    /** A home search takes precedence even without a change to the shell's selected section. */
+    @Test fun homeSearchCancelsSavedRowLookup() =
+        runBlocking {
+            val owner = ConversationTimelineTestIds.ACCOUNT_REF
+            var search: MainShellGlobalSearchStateHolder? = null
+            composeRule.setContent {
+                val state = rememberMainShellGlobalSearchState(owner, 1)
+                SideEffect { search = state }
+            }
+            val state = composeRule.runOnIdle { checkNotNull(search) }
+            lateinit var actions: ChatListActions
+            val fixture = ReturnFixture(beforeChatListRow = { actions.search(state) { it.copy(isOpen = true) } })
+            val saved =
+                SavedStateHandle(
+                    mapOf(
+                        "main_shell_selected_account_ref" to owner,
+                        "main_shell_selected_group_id" to fixture.target.groupIdHex,
+                    ),
+                )
+            fixture.withOffscreenChat(saved) { shell, chats ->
+                actions = shell.listInput
+                val id = checkNotNull(shell.restoreConversationIfReady(chats, owner))
+                shell.resolveSavedUpgrade(chats, owner, id)
+                assertTrue(state.scopedState().isOpen)
+                assertNull(shell.selectedChat.value)
+                assertNull(saved.get<String>("main_shell_selected_group_id"))
+            }
+        }
+
+    /** Changing the folder does not change the shell route or search revision. */
+    @Test fun selectingFolderCancelsOriginLookup() =
+        runBlocking {
+            lateinit var actions: ChatListActions
+            val fixture = ReturnFixture(beforeChatListRow = { actions.changed() })
+            fixture.withOffscreenChat(SavedStateHandle()) { shell, chats ->
+                actions = shell.listInput
+                var search: MainShellGlobalSearchStateHolder? = null
+                composeRule.setContent {
+                    val state = rememberMainShellGlobalSearchState(ConversationTimelineTestIds.ACCOUNT_REF, 1)
+                    SideEffect { search = state }
+                }
+                val state = composeRule.runOnIdle { checkNotNull(search) }
+                shell.reopenSearchOrigin(chats, fixture.target.groupIdHex, state, { 1L }) { error("unexpected return") }
+                assertEquals(1L, actions.revision)
+            }
+        }
+
     /** A newer list action wins even if MDK has just located the old search's origin. */
     @Test fun lateOriginCannotReplaceNewNavigation() =
         runBlocking {

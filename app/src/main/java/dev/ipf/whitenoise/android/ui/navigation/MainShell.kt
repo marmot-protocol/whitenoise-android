@@ -110,9 +110,7 @@ internal fun MainShell(
             stateHolder ?: MainShellStateHolder(appState, SavedStateHandle())
         }
     DisposableEffect(shellStateHolder, stateHolder) {
-        onDispose {
-            if (stateHolder == null) shellStateHolder.release()
-        }
+        onDispose { if (stateHolder == null) shellStateHolder.release() }
     }
     val chatsController =
         shellStateHolder.chatsController(
@@ -259,8 +257,7 @@ internal fun MainShell(
             mutableStateOf<ChatListReturnHeadSnapState>(ChatListReturnHeadSnapState.Unarmed)
         }
     var chatListReturnHeadSnap by chatListReturnHeadSnapState
-    // Keep the folder across conversation navigation (#1897). Each account starts with none, including the chat
-    // list's first pass for that account, because accounts share system folder IDs such as Archived.
+    // Keep the folder across navigation, but reset on account changes since system folder IDs are shared (#1897).
     var selectedChatListFolderId by rememberChatListFolderSelection(appState)
     // Global chat-list search survives conversation navigation and rotation (#1941).
     val globalSearch =
@@ -1467,7 +1464,7 @@ internal fun MainShell(
                                         }
                                     },
                                     currentSearch = globalSearch.scopedState,
-                                    onGlobalSearchStateChange = globalSearch.update,
+                                    onGlobalSearchStateChange = { shellStateHolder.listInput.search(globalSearch, it) },
                                     searchViewport = globalSearch.viewport,
                                     searchRecents = globalSearch.recents,
                                     unreadOnlyFilter = unreadFilter.value,
@@ -1479,11 +1476,15 @@ internal fun MainShell(
                                             appState.runtimeGeneration == unreadFilterRuntime &&
                                             selectedChatListFolderId == unreadFilterFolder
                                         ) {
+                                            shellStateHolder.listInput.changed()
                                             unreadFilter.value = enabled
                                         }
                                     },
                                     selectedFolderId = selectedChatListFolderId,
-                                    onSelectFolder = { selectedChatListFolderId = it },
+                                    onSelectFolder = {
+                                        shellStateHolder.listInput.changed()
+                                        selectedChatListFolderId = it
+                                    },
                                     onTtsTransportBodyClick = guardedPlaybackSourceOpen,
                                     showPlaybackTransport = playbackInChatList && !conversationBesideList,
                                     onQuickSwitchAccount = { requestQuickAccountSwitch(it) },

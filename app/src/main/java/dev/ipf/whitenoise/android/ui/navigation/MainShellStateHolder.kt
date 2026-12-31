@@ -118,6 +118,7 @@ internal class MainShellStateHolder(
     private var savedAccountRef: String? = savedStateHandle[SAVED_ACCOUNT_REF_KEY]
     private var savedGroupIdHex: String? = savedStateHandle[SAVED_GROUP_ID_KEY]
     private var savedRouteResolutionPending = savedGroupIdHex != null
+    val listInput = ChatListActions { if (savedRouteResolutionPending) clearSavedConversationRoute() }
     private var savedPendingShareRequestId: String? = savedStateHandle[SAVED_PENDING_SHARE_REQUEST_ID_KEY]
 
     /** Newest in-memory request that must own the picker route immediately. */
@@ -234,8 +235,7 @@ internal class MainShellStateHolder(
             clearSavedConversationRoute()
         } else {
             val items = controller.items + controller.archivedItems
-            val restored = items.firstOrNull { it.id.equals(id, ignoreCase = true) } ?: return id
-            finishSavedChat(id, owner, restored)
+            finishSavedChat(id, owner, items.firstOrNull { it.id.equals(id, ignoreCase = true) } ?: return id)
         }
         return null
     }
