@@ -118,8 +118,8 @@ private fun readerLinkFragments(
     }
 }
 
-/** A linked cover can keep its label intact when it fits one item and wraps no embedded image. */
-internal fun readerCoverLabelFitsItem(link: MarkdownInlineFfi.Link): Boolean {
+/** A linked image can keep its label intact when it fits one item and wraps no embedded image. */
+internal fun readerMediaLabelFitsItem(link: MarkdownInlineFfi.Link): Boolean {
     val fits = inlineTextSize(link, 0) <= READER_TEXT_BUDGET
     return fits && !readerHasImage(link, 0)
 }

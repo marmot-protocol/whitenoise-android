@@ -51,6 +51,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -295,12 +296,18 @@ private fun NostrImageLayout(
                             onClick = onOpen,
                         ),
                 )
-            isLoading ->
-                CircularProgressIndicator(color = LocalContentColor.current)
+            isLoading -> NostrImageProgress(altText)
             presentation.failed -> NostrImageFailure(compact, actionHeight, altText, onAction)
-            else -> NostrImageAction(viewLabel, actionHeight, onAction, narrowIcon = R.drawable.ic_image)
+            else -> NostrImageAction(viewLabel, actionHeight, onAction, R.drawable.ic_image, status = altText)
         }
     }
+}
+
+/** Keeps the image description available while the progress indicator replaces its action. */
+@Composable
+private fun NostrImageProgress(altText: String?) {
+    val modifier = if (altText == null) Modifier else Modifier.semantics { contentDescription = altText }
+    CircularProgressIndicator(modifier = modifier, color = LocalContentColor.current)
 }
 
 private val CompactImageHeight = 96.dp

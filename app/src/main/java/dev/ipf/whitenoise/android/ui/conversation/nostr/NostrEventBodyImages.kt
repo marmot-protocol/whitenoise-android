@@ -109,6 +109,7 @@ private class NostrBodyImageCollector(
 ) {
     private val excludedImage = excludedVideo?.let { nostrImageComparisonUri(it.toString()) }
     private val urls = LinkedHashMap<String, NostrLinkedMediaKind>()
+    private val labeledImages = LinkedHashMap<URI, Pair<MarkdownInlineFfi, String>>()
     private var placedCover = false
     private var lastOrdinaryImage: MarkdownInlineFfi? = null
     private var remainingNodes = IMAGE_SCAN_NODE_BUDGET
@@ -122,6 +123,12 @@ private class NostrBodyImageCollector(
         videos.take(MAX_READER_IMAGES).forEach { add(it, kind = NostrLinkedMediaKind.Video, metadata = true) }
         metadata.take(MAX_READER_IMAGES * 2).forEach { add(it, kind = NostrLinkedMediaKind.Image, metadata = true) }
         document?.let { blocks(it.blocks, 0) }
+        inlineImages?.let { images ->
+            val placed = images.values.mapTo(hashSetOf(), ::nostrImageComparisonUri)
+            for ((uri, destination) in labeledImages) {
+                if (uri !in placed) placeImage(images, destination.first, destination.second, uri)
+            }
+        }
         return NostrEventMediaCandidates(
             urls.filterValues { it == NostrLinkedMediaKind.Image }.keys.toList(),
             urls.filterValues { it == NostrLinkedMediaKind.Video }.keys.toList(),
@@ -145,12 +152,10 @@ private class NostrBodyImageCollector(
     }
 
     /** Bounds both the traversal work and the number of retained media entries. */
-    private fun available(): Boolean =
-        remainingNodes > 0 &&
-            ((inlineImages?.size ?: urls.size) < MAX_READER_IMAGES || (cover != null && !placedCover))
-
     private fun visit(): Boolean {
-        if (!available()) return false
+        val atLimit = (inlineImages?.size ?: urls.size) >= MAX_READER_IMAGES
+        val needsCover = cover != null && !placedCover
+        if (remainingNodes == 0 || (atLimit && !needsCover)) return false
         remainingNodes--
         return true
     }
@@ -239,29 +244,44 @@ private class NostrBodyImageCollector(
         }
     }
 
-    /** Counts every placed image against the budget and renders a tagged cover only once. */
+    /** Defers named links until the scan has placed actual images and bare image URLs. */
     private fun placeInlineImage(
         inline: MarkdownInlineFfi,
         insideLink: Boolean,
     ): Boolean {
         val images = inlineImages ?: return false
         if (insideLink && inline !is MarkdownInlineFfi.Image) return false
-        val url =
-            nostrInlineImageDestination(inline, taggedImages) ?: labeledCoverDestination(inline, cover) ?: return false
-        val imageUri = url.takeIf { it.length <= IMAGE_DESTINATION_MAX_CHARS }?.let(::nostrImageComparisonUri)
-        val isCover = imageUri != null && imageUri == cover
+        val url = nostrInlineImageDestination(inline, taggedImages)
+        if (url == null) {
+            (inline as? MarkdownInlineFfi.Link)?.let { link ->
+                labeledImageDestination(link, taggedImages)?.let { (uri, destination) ->
+                    labeledImages.putIfAbsent(uri, link to destination)
+                }
+            }
+        } else if (url.length <= IMAGE_DESTINATION_MAX_CHARS) {
+            placeImage(images, inline, url, nostrImageComparisonUri(url))
+        }
+        return url != null
+    }
+
+    /** Counts every placed image against the budget and renders a tagged cover only once. */
+    private fun placeImage(
+        images: MutableMap<MarkdownInlineFfi, String>,
+        inline: MarkdownInlineFfi,
+        url: String,
+        imageUri: URI,
+    ) {
+        val isCover = imageUri == cover
         val atLimit = images.size >= MAX_READER_IMAGES
         val slotAvailable = if (isCover) !placedCover else !atLimit
-        if (imageUri != null && imageUri != excludedImage && slotAvailable) {
-            if (isCover) {
-                if (atLimit) lastOrdinaryImage?.let(images::remove)
-                placedCover = true
-            } else {
-                lastOrdinaryImage = inline
-            }
-            images[inline] = url
+        if (imageUri == excludedImage || !slotAvailable) return
+        if (isCover) {
+            if (atLimit) lastOrdinaryImage?.let(images::remove)
+            placedCover = true
+        } else {
+            lastOrdinaryImage = inline
         }
-        return true
+        images[inline] = url
     }
 
     /** Preview discovery can keep labelled links as separate media actions. */
@@ -273,16 +293,18 @@ private class NostrBodyImageCollector(
     }
 }
 
-/** A signed cover can accompany its named link without changing that link's action. */
-private fun labeledCoverDestination(
-    inline: MarkdownInlineFfi,
-    cover: URI?,
-): String? =
-    (inline as? MarkdownInlineFfi.Link)
-        ?.takeIf { cover != null && readerCoverLabelFitsItem(it) && markdownInlinePlainText(it.children).isNotBlank() }
-        ?.classifiedWebDestination()
-        ?.let(::safeNostrMediaUrl)
-        ?.takeIf { it.length <= IMAGE_DESTINATION_MAX_CHARS && nostrImageComparisonUri(it) == cover }
+/** A signed image can accompany a named link without changing the action on the label. */
+private fun labeledImageDestination(
+    link: MarkdownInlineFfi.Link,
+    taggedImages: Set<URI>,
+): Pair<URI, String>? {
+    if (taggedImages.isEmpty()) return null
+    val url = link.classifiedWebDestination()?.let(::safeNostrMediaUrl) ?: return null
+    val uri = nostrImageComparisonUri(url)
+    if (url.length > IMAGE_DESTINATION_MAX_CHARS || uri !in taggedImages) return null
+    val hasLabel = readerMediaLabelFitsItem(link) && markdownInlinePlainText(link.children).isNotBlank()
+    return (uri to url).takeIf { hasLabel }
+}
 
 private const val IMAGE_SCAN_NODE_BUDGET = 1024
 private const val IMAGE_DESTINATION_MAX_CHARS = 2048

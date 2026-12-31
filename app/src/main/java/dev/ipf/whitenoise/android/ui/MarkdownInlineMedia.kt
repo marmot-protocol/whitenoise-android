@@ -14,6 +14,8 @@ import dev.ipf.marmotkit.MarkdownLinkConfirmationReasonFfi
 import dev.ipf.marmotkit.MarkdownLinkVerdictFfi
 import dev.ipf.whitenoise.android.core.classifiedWebDestination
 import dev.ipf.whitenoise.android.core.webDestinationOrNull
+import dev.ipf.whitenoise.android.ui.conversation.nostr.nostrMediaComparisonUri
+import dev.ipf.whitenoise.android.ui.conversation.nostr.safeNostrMediaUrl
 
 /** An opt-in image slot for the public post reader. Chat Markdown keeps its link-only rendering. */
 @Immutable
@@ -80,13 +82,21 @@ private fun splitLinkedImage(
     val parts = splitInlineMedia(link.children, imageOnly, depth)
     val images = parts.filter { it.url != null }
     val hasVisibleLabel = parts.any { it.url == null && it.inline.hasInlineMediaNeighborText() }
-    val linksToImage = images.singleOrNull()?.url?.let { it == link.classifiedWebDestination() } == true
+    val redundantLink = images.singleOrNull()?.url?.let(link::isRedundantImageLink) == true
     return when {
         images.isEmpty() -> listOf(InlineMediaPart(link))
-        !hasVisibleLabel && linksToImage -> images
+        !hasVisibleLabel && redundantLink -> images
         !hasVisibleLabel -> listOf(InlineMediaPart(link)) + images
         else -> parts.withStyle(link, link::withVisibleLabel)
     }
+}
+
+/** An image can replace its link only when that link would add no destination or host warning. */
+private fun MarkdownInlineFfi.Link.isRedundantImageLink(imageUrl: String): Boolean {
+    val external = verdict as? MarkdownLinkVerdictFfi.External ?: return false
+    val destination = classifiedWebDestination()?.let(::safeNostrMediaUrl) ?: return false
+    return external.confirmationReasons.all { it == MarkdownLinkConfirmationReasonFfi.LABEL_NOT_URL } &&
+        nostrMediaComparisonUri(destination) == nostrMediaComparisonUri(imageUrl)
 }
 
 /** Separates a linked image from its authored label before the reader chunks that label. */

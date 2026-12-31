@@ -403,7 +403,8 @@ class NostrArticleImagePlacementTest {
     /** An image linked to itself presents one action while a separate destination keeps its label. */
     @Test
     fun selfLinkedImageDoesNotRepeatItsUrl() {
-        val image = "https://images.example/self.png"
+        val image = "https://images.example:443/self.png"
+        val normalized = "https://images.example/self.png"
         val page = "https://example.com/photo"
         val label = "Open source page"
         renderScreen(
@@ -414,7 +415,7 @@ class NostrArticleImagePlacementTest {
                         .copy(
                             verdict =
                                 MarkdownLinkVerdictFfi.External(
-                                    image,
+                                    normalized,
                                     null,
                                     listOf(MarkdownLinkConfirmationReasonFfi.LABEL_NOT_URL),
                                 ),
@@ -426,6 +427,7 @@ class NostrArticleImagePlacementTest {
 
         composeRule.onAllNodesWithText(string(R.string.nostr_event_view_image)).assertCountEquals(2)
         composeRule.onNodeWithText(image).assertDoesNotExist()
+        composeRule.onNodeWithText(normalized).assertDoesNotExist()
         composeRule.onNodeWithText(label).assertIsDisplayed()
     }
 
@@ -456,6 +458,67 @@ class NostrArticleImagePlacementTest {
         assertTrue(bounds.bottom <= afterCover.top)
         authoredLink.performTouchInput { click(Offset(10f, center.y)) }
         composeRule.onNodeWithText(string(R.string.link_confirm_open)).assertIsDisplayed()
+    }
+
+    @Test
+    fun namedTaggedPhotoAppearsAfterItsLabelAndBeforeTheNextParagraph() {
+        val url = "https://images.example/photos/northern-lights"
+        val label = "Northern lights"
+        renderScreen(
+            articleWithCover(null, listOf("imeta", "url $url", "m image/jpeg")),
+            mdDoc(mdParagraph(mdLink(url, label)), mdParagraph("The next morning")),
+        )
+
+        val link = composeRule.onNodeWithText(label).assertIsDisplayed()
+        val pane = composeRule.onNodeWithText(string(R.string.nostr_event_view_image)).assertIsDisplayed()
+        val following = composeRule.onNodeWithText("The next morning").fetchSemanticsNode().boundsInRoot
+        assertTrue(link.fetchSemanticsNode().boundsInRoot.bottom <= pane.fetchSemanticsNode().boundsInRoot.top)
+        assertTrue(pane.fetchSemanticsNode().boundsInRoot.bottom <= following.top)
+        link.performTouchInput { click(Offset(10f, center.y)) }
+        composeRule.onNodeWithText(string(R.string.link_confirm_open)).assertIsDisplayed()
+    }
+
+    @Test
+    fun explicitCoverAppearsAtTheEmbedWhenANamedLinkPrecedesIt() {
+        val url = "https://images.example/cover.png"
+        val label = "Open the cover photo"
+        renderScreen(
+            articleWithCover(url),
+            mdDoc(
+                mdParagraph(mdLink(url, label)),
+                mdParagraph("The cover follows"),
+                mdParagraph(mdImage(url, alt = "Clouds on the ridge")),
+                mdParagraph("After the cover"),
+            ),
+        )
+
+        val pane = composeRule.onNodeWithText(string(R.string.nostr_event_view_image)).assertIsDisplayed()
+        val preceding = composeRule.onNodeWithText("The cover follows").fetchSemanticsNode().boundsInRoot
+        val following = composeRule.onNodeWithText("After the cover").fetchSemanticsNode().boundsInRoot
+        assertTrue(preceding.bottom <= pane.fetchSemanticsNode().boundsInRoot.top)
+        assertTrue(pane.fetchSemanticsNode().boundsInRoot.bottom <= following.top)
+        composeRule.onNodeWithText(label).performTouchInput { click(Offset(10f, center.y)) }
+        composeRule.onNodeWithText(string(R.string.link_confirm_open)).assertIsDisplayed()
+    }
+
+    @Test
+    fun selfLinkedImageKeepsItsHostWarningAction() {
+        val url = "https://xn--bcher-kva.example/photo.png"
+        val label = "View the source photo"
+        val link =
+            mdLink(url, listOf(mdImage(url, alt = label))).copy(
+                verdict =
+                    MarkdownLinkVerdictFfi.External(
+                        url,
+                        null,
+                        listOf(MarkdownLinkConfirmationReasonFfi.INTERNATIONALIZED_HOST),
+                    ),
+            )
+        renderScreen(articleWithCover(null), mdDoc(mdParagraph(link)))
+
+        composeRule.onNodeWithText(string(R.string.nostr_event_view_image)).assertIsDisplayed()
+        composeRule.onNodeWithText(label).performTouchInput { click(Offset(10f, center.y)) }
+        composeRule.onNodeWithText(string(R.string.link_reason_international)).assertIsDisplayed()
     }
 
     /** A paragraph link keeps its authored label and confirmation around the image. */
