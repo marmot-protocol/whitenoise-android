@@ -72,6 +72,10 @@ private const val EMOJI_LINE = 1.2f
 /** The space on each side of an emoji's cell. */
 private val NAME_PADDING = 4.dp
 
+/** The commands that end a link, so the main action shows no progress for them. */
+private val REFUSING_COMMANDS =
+    setOf(DeviceLinkCommand.ReportMismatch, DeviceLinkCommand.Cancel, DeviceLinkCommand.Decline)
+
 /** The share of a cell a shrunk word may fill, leaving room for rounding so it never wraps or ellipsizes. */
 private const val NAME_FIT = 0.92f
 
@@ -110,6 +114,7 @@ private fun rememberFittedNames(
 }
 
 internal const val DEVICE_LINK_PRIMARY_TAG = "device_link.primary"
+internal const val DEVICE_LINK_MISMATCH_TAG = "device_link.mismatch"
 internal const val DEVICE_LINK_SECONDARY_TAG = "device_link.secondary"
 internal const val DEVICE_LINK_FAILED_TAG = "device_link.failed"
 
@@ -118,6 +123,7 @@ internal enum class DeviceLinkAction(
     @param:StringRes val label: Int,
 ) {
     ConfirmMatch(R.string.link_device_they_match),
+    DontMatch(R.string.link_device_they_dont_match),
     Cancel(R.string.cancel),
     TryAgain(R.string.link_device_try_again),
     Retry(R.string.retry),
@@ -131,7 +137,8 @@ internal enum class DeviceLinkAction(
 
 /**
  * One step of linking as a screen shows it: what to say, the code to compare when MDK supplies one, and at most
- * one main action beside one way out. Every field follows MDK's state; nothing here advances the link.
+ * one main action beside one way out. A step that asks the user to compare also offers the [mismatch] answer between
+ * the two. Every field follows MDK's state; nothing here advances the link.
  */
 internal data class DeviceLinkStep(
     @param:StringRes val title: Int,
@@ -139,6 +146,7 @@ internal data class DeviceLinkStep(
     val detailArgs: List<String> = emptyList(),
     val code: List<DeviceLinkEmojiFfi> = emptyList(),
     val primary: DeviceLinkAction? = null,
+    val mismatch: DeviceLinkAction? = null,
     val secondary: DeviceLinkAction? = null,
     val inProgress: Boolean = false,
 )
@@ -163,6 +171,7 @@ internal fun newDeviceLinkStep(state: NewDeviceLinkStateFfi): DeviceLinkStep =
                 detail = R.string.link_device_compare_detail,
                 code = state.code,
                 primary = DeviceLinkAction.ConfirmMatch,
+                mismatch = DeviceLinkAction.DontMatch,
                 secondary = DeviceLinkAction.Cancel,
             )
         NewDeviceLinkStateFfi.WaitingForOtherDevice ->
@@ -420,7 +429,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.deviceLinkStepItems(
     }
 }
 
-/** The step's main action above its way out; both are disabled while a command runs. */
+/** The step's main action, the answer that the emoji differ, then its way out. All are disabled while a command runs. */
 @Composable
 private fun DeviceLinkStepActions(
     step: DeviceLinkStep,
@@ -435,18 +444,19 @@ private fun DeviceLinkStepActions(
             WhiteNoiseButton(
                 onClick = { onAction(action) },
                 enabled = enabled,
-                loading =
-                    running != null && running != DeviceLinkCommand.Cancel && running != DeviceLinkCommand.Decline,
+                loading = running != null && running !in REFUSING_COMMANDS,
                 loadingLabel = stringResource(action.label),
                 modifier = Modifier.fillMaxWidth().testTag(DEVICE_LINK_PRIMARY_TAG),
             ) { Text(stringResource(action.label)) }
         }
     }
-    step.secondary?.let { action ->
+    val refusals = listOf(step.mismatch to DEVICE_LINK_MISMATCH_TAG, step.secondary to DEVICE_LINK_SECONDARY_TAG)
+    refusals.forEach { (action, tag) ->
+        if (action == null) return@forEach
         WhiteNoiseOutlinedButton(
             onClick = { onAction(action) },
             enabled = running == null,
-            modifier = Modifier.fillMaxWidth().testTag(DEVICE_LINK_SECONDARY_TAG),
+            modifier = Modifier.fillMaxWidth().testTag(tag),
         ) { Text(stringResource(action.label)) }
     }
 }

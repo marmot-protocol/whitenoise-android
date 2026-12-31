@@ -29,6 +29,9 @@ internal interface DeviceLinkNative {
     /** On a new device: the user says both screens show the same emoji. */
     suspend fun confirmDeviceLinkMatch(accountRef: String): DeviceLinkSnapshotFfi
 
+    /** On a new device: the user says the emoji differ. MDK then tells both devices so. */
+    suspend fun reportDeviceLinkMismatch(accountRef: String): DeviceLinkSnapshotFfi
+
     /** On a new device: cancels its link. */
     suspend fun cancelDeviceLink(accountRef: String): DeviceLinkSnapshotFfi
 
@@ -41,6 +44,12 @@ internal interface DeviceLinkNative {
 
     /** On a device already signed in: answers [promptId] Not now. */
     suspend fun declineDeviceLink(
+        accountRef: String,
+        promptId: String,
+    ): DeviceLinkSnapshotFfi
+
+    /** On a device already signed in: the user says the emoji of [promptId] differ. MDK then tells both devices so. */
+    suspend fun reportDeviceLinkPromptMismatch(
         accountRef: String,
         promptId: String,
     ): DeviceLinkSnapshotFfi
@@ -73,6 +82,7 @@ internal fun deviceLabelFits(label: String) = label.toByteArray(Charsets.UTF_8).
 internal enum class DeviceLinkCommand {
     Start,
     ConfirmMatch,
+    ReportMismatch,
     Cancel,
     Link,
     Decline,
@@ -291,6 +301,11 @@ internal suspend fun DeviceLinkController.confirmMatch() {
     command(DeviceLinkCommand.ConfirmMatch) { confirmDeviceLinkMatch(it) }
 }
 
+/** Tells MDK the user sees different emoji on the two screens. */
+internal suspend fun DeviceLinkController.reportMismatch() {
+    command(DeviceLinkCommand.ReportMismatch) { reportDeviceLinkMismatch(it) }
+}
+
 /** Cancels this device's own link. */
 internal suspend fun DeviceLinkController.cancel() = command(DeviceLinkCommand.Cancel) { cancelDeviceLink(it) }
 
@@ -303,6 +318,11 @@ internal suspend fun DeviceLinkController.link(
 /** Answers [promptId] Not now. Closing a prompt without calling this answers nothing. */
 internal suspend fun DeviceLinkController.decline(promptId: String) {
     command(DeviceLinkCommand.Decline) { declineDeviceLink(it, promptId) }
+}
+
+/** Tells MDK the user sees different emoji than the device behind [promptId] shows. */
+internal suspend fun DeviceLinkController.reportMismatch(promptId: String) {
+    command(DeviceLinkCommand.ReportMismatch) { reportDeviceLinkPromptMismatch(it, promptId) }
 }
 
 /**

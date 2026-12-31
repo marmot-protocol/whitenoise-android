@@ -43,6 +43,8 @@ class DeviceLinkControllerTest {
 
         override suspend fun confirmDeviceLinkMatch(accountRef: String) = record("confirm:$accountRef")
 
+        override suspend fun reportDeviceLinkMismatch(accountRef: String) = record("mismatch:$accountRef")
+
         override suspend fun cancelDeviceLink(accountRef: String) = record("cancel:$accountRef")
 
         override suspend fun linkDevice(
@@ -55,6 +57,11 @@ class DeviceLinkControllerTest {
             accountRef: String,
             promptId: String,
         ) = record("decline:$accountRef:$promptId")
+
+        override suspend fun reportDeviceLinkPromptMismatch(
+            accountRef: String,
+            promptId: String,
+        ) = record("mismatch:$accountRef:$promptId")
 
         override suspend fun dismissDeviceGroupMoveSibling(
             accountRef: String,
@@ -379,17 +386,21 @@ class DeviceLinkControllerTest {
             val choices = DeviceLinkChoices(label = "Desk", addToAllChats = false, bringHistory = false)
             controller.start()
             controller.confirmMatch()
+            controller.reportMismatch()
             controller.cancel()
             controller.link("p1", choices)
             controller.decline("p2")
+            controller.reportMismatch("p3")
             controller.dismissMoveSibling("m1", "slot")
             assertEquals(
                 listOf(
                     "start:$ACCOUNT",
                     "confirm:$ACCOUNT",
+                    "mismatch:$ACCOUNT",
                     "cancel:$ACCOUNT",
                     "link:$ACCOUNT:p1:$choices",
                     "decline:$ACCOUNT:p2",
+                    "mismatch:$ACCOUNT:p3",
                     "dismiss:$ACCOUNT:m1:slot",
                 ),
                 native.commands,

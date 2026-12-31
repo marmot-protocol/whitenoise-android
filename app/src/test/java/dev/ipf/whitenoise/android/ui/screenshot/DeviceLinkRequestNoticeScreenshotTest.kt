@@ -114,7 +114,7 @@ class DeviceLinkRequestNoticeScreenshotTest : ShotsComposeTest() {
 
     private fun repeatedRequest(name: String) {
         val comparing = DeviceLinkPromptStateFfi.Comparing(fixtureCode())
-        show(rtl = false) { DeviceLinkRequestContent(comparing, null, {}, {}, {}, repeated = true) }
+        show(rtl = false) { DeviceLinkRequestContent(comparing, null, {}, {}, {}, {}, repeated = true) }
         composeRule.onNodeWithTag(DEVICE_LINK_SECONDARY_TAG).assertIsDisplayed()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/$name.png")
     }

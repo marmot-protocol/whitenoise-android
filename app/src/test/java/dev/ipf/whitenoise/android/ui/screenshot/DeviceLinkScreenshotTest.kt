@@ -339,7 +339,7 @@ class DeviceLinkScreenshotTest : ShotsRobolectricTest() {
         externalSigner: Boolean = false,
     ) {
         compose.setScaledContent(look) {
-            DeviceLinkRequestContent(state, running, {}, {}, {}, externalSigner = externalSigner)
+            DeviceLinkRequestContent(state, running, {}, {}, {}, {}, externalSigner = externalSigner)
         }
         compose.onRoot().captureRoboImage("src/test/snapshots/$name.png")
     }
