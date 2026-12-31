@@ -17,6 +17,7 @@ import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.core.agent.AgentItem
 import dev.ipf.whitenoise.android.core.agent.AgentItemState
 import dev.ipf.whitenoise.android.core.agent.lastAfter
+import dev.ipf.whitenoise.android.core.agent.newestAgentCopy
 import dev.ipf.whitenoise.android.core.agent.withRowsOf
 import dev.ipf.whitenoise.android.state.AGENT_TURN_ITEM
 import dev.ipf.whitenoise.android.state.AgentTimelineRow
@@ -84,8 +85,10 @@ internal fun rememberAgentLineTurn(
     val readTurns = latest.allTurns()
     val readCopies = readTurns.filter { it.rowId == tapped.rowId }
     val seen = remember(tapped.rowId) { mutableStateOf(tapped) }
-    val item = (readCopies + listOfNotNull(read.item, row?.item, pageCopy, seen.value)).maxWith(newestCopy)
-    if (newestCopy.compare(item, seen.value) > 0) SideEffect { seen.value = item }
+    // Of equal copies the first counts, and those on the screen are the ones that change.
+    val copies = listOfNotNull(row?.item, pageCopy) + readCopies + listOfNotNull(read.item, seen.value)
+    val item = copies.maxWith(newestAgentCopy)
+    if (item != seen.value) SideEffect { seen.value = item }
     val loaded = rows.mapNotNull { row -> row.item.takeIf { row.source.usable } }
     val onPage = page.turns.filter { it.agentPubkeyHex.equals(agent, ignoreCase = true) }
     // One met before may have replaced this turn and have left the loaded messages since.
@@ -133,9 +136,6 @@ private fun List<AgentItem>.replaces(
     val last = read?.turns.orEmpty().any { it.rowId == item.rowId }
     return lastAfter(item) { it.session == item.session && !(last && read?.hasChecked(it) == true) } != null
 }
-
-/** Orders copies of one turn. Of those in one version, one that has the turn's first event is newer. */
-private val newestCopy = compareBy<AgentItem>({ it.version }, { !it.firstEventMissing })
 
 /**
  * What Agent details says about the turn it was opened for, such as "Working · 14:05". One that was replaced or

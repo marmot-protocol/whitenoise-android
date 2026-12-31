@@ -16,13 +16,20 @@ internal val agentTimelineOrder: Comparator<AgentItem> =
         .thenBy { it.rowId }
 
 /**
+ * Orders copies of one row. Of those in one version, one that has the row's first event is newer, then one that knows
+ * its deadline, which can become known later.
+ */
+internal val newestAgentCopy: Comparator<AgentItem> =
+    compareBy({ it.version }, { !it.firstEventMissing }, { it.expiresAt != null })
+
+/**
  * These rows with those of [other], each list oldest first in MDK's order and both keeping it. A row in both ties the
- * lists together and counts once, in its newest version. Only rows of different lists between such ties are compared
- * by [agentTimelineOrder].
+ * lists together and counts once, as its [newest copy][newestAgentCopy]. Only rows of different lists between such ties
+ * are compared by [agentTimelineOrder].
  */
 internal fun List<AgentItem>.withRowsOf(other: List<AgentItem>): List<AgentItem> {
     if (other.isEmpty()) return this
-    val newest = (this + other).groupBy { it.rowId }.mapValues { (_, copies) -> copies.maxBy { it.version } }
+    val newest = (this + other).groupBy { it.rowId }.mapValues { (_, copies) -> copies.maxWith(newestAgentCopy) }
     val here = mapTo(HashSet()) { it.rowId }
     val there = other.mapTo(HashSet()) { it.rowId }
     val left = ArrayDeque(this)

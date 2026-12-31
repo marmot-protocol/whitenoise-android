@@ -370,6 +370,24 @@ class AgentLineTurnTest : AgentStopRoutesCase() {
         composeRule.onNodeWithText(status("Ended", older)).assertExists()
     }
 
+    /** So has one whose deadline became known, in the same version, only on the page after its details were opened. */
+    @Test
+    fun aTurnThatGetsItsDeadlineOnThePageAloneLosesItsStop() {
+        native.failingSenders += claude.sender
+        open()
+        composeRule.onNodeWithTag(older.messageIdHex).performClick()
+        await { stops(claude) == 1 }
+        composeRule.runOnIdle { load(native.records - older) }
+        val expiry = System.currentTimeMillis() / 1_000 + EXPIRY_SECONDS
+        composeRule.runOnIdle { putOnPage(older.copy(retentionExpiresAt = expiry.toULong())) }
+        settle()
+        assertEquals(1, stops(claude))
+
+        waitPast(expiry)
+        await { stops(claude) == 0 }
+        composeRule.onNodeWithText(status("Ended", older)).assertExists()
+    }
+
     /** A turn the chat saw invalidated stays ended once its row is not loaded, though the page still lists it. */
     @Test
     fun anInvalidatedTurnGetsNoStopBackFromThePage() {

@@ -8,6 +8,7 @@ import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.core.agent.AgentItem
 import dev.ipf.whitenoise.android.core.agent.AgentItemBody
 import dev.ipf.whitenoise.android.core.agent.agentTimelineOrder
+import dev.ipf.whitenoise.android.core.agent.newestAgentCopy
 import dev.ipf.whitenoise.android.core.agent.withRowsOf
 import dev.ipf.whitenoise.android.state.AGENT_TURN_ITEM
 import dev.ipf.whitenoise.android.state.AgentRowLookup
@@ -75,7 +76,7 @@ internal data class AgentSelectorRead(
         val replaced = kept.filter { old -> now.none { it.rowId == old.rowId } }
         val shown = turn?.takeIf { it.rowId !in gone }
         return copy(
-            turn = (seen.filter { it.rowId == shown?.rowId } + listOfNotNull(shown)).maxByOrNull { it.version },
+            turn = (seen.filter { it.rowId == shown?.rowId } + listOfNotNull(shown)).maxWithOrNull(newestAgentCopy),
             turns = now,
             checked = checked + replaced.associate { it.rowId to it.version },
         )
@@ -333,7 +334,7 @@ internal class AgentSessionReads {
     /** Adds each agent's [turns] to [lost]. A repeated read can lose the same turn again. */
     private fun lose(turns: Map<String, List<AgentItem>>) {
         val all = turns.mapValues { (agent, more) -> (lost[agent].orEmpty() + more).groupBy { it.rowId }.values }
-        lost = lost + all.mapValues { (_, rows) -> rows.map { copies -> copies.maxBy { it.version } } }
+        lost = lost + all.mapValues { (_, rows) -> rows.map { copies -> copies.maxWith(newestAgentCopy) } }
     }
 
     /** Drops the reads of [agents], lowercase keys of agents that left the chat, so a returning one starts afresh. */

@@ -352,6 +352,16 @@ class AgentComposerStopTest {
         }
     }
 
+    /** Of two copies in one version the one with a deadline counts, whichever list it is in. */
+    @Test
+    fun aDeadlineLearnedLaterCountsInEveryList() {
+        val before = turn("a", CLAUDE, AgentItemState.Running)
+        val after = before.copy(expiresAt = 5uL)
+        for ((one, other) in listOf(before to after, after to before)) {
+            assertEquals(emptyList<AgentItem>(), mergeAgentTurns(emptyList(), read(one), met(listOf(other)), 5uL))
+        }
+    }
+
     /** Agents known from their reads alone are in the same order as the others, oldest turn first. */
     @Test
     fun theMostRecentOpenTurnAcrossAgentsComesLast() {
