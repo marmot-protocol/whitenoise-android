@@ -102,6 +102,14 @@ internal abstract class ConversationDictationEndingRecorderHarness {
         captures.forEach { it.discard {} }
     }
 
+    /** A recorder counts as closed just before it tells its observers, so this waits for the last of them. */
+    private fun letRecorderEnd() {
+        val told = CountDownLatch(1)
+        captures.last().onCaptureClosed(told::countDown)
+        recorderGoesOn.countDown()
+        assertTrue("the recorder never ended", told.opensWithinHangGuard())
+    }
+
     /** Queues a recording that ends by itself. [reported] says whether the controller hears of it before its turn. */
     protected fun queueRecordingThatEnds(
         lost: Boolean,
@@ -111,8 +119,7 @@ internal abstract class ConversationDictationEndingRecorderHarness {
         // A recorder that ended before it was queued would tell the controller at once.
         recorderGoesOn = CountDownLatch(1)
         assertTrue(controller.queueDictation("a", "second", null))
-        recorderGoesOn.countDown()
-        awaitCondition { captures.last().closed }
+        letRecorderEnd()
         if (reported) shadowOf(Looper.getMainLooper()).idle()
         val phase =
             controller.followUp.queue
@@ -132,8 +139,7 @@ internal abstract class ConversationDictationEndingRecorderHarness {
 
     /** The recorder ends by itself. [reported] says whether the controller hears of it at once. */
     protected fun endRecorder(reported: Boolean = true) {
-        recorderGoesOn.countDown()
-        awaitCondition { captures.last().closed }
+        letRecorderEnd()
         if (reported) shadowOf(Looper.getMainLooper()).idle()
     }
 
