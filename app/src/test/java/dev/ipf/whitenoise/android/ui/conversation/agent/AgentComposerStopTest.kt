@@ -91,27 +91,13 @@ class AgentComposerStopTest {
         assertEquals(1, sent)
     }
 
-    /** Only the open states offer Stop, and only while the viewer may send controls. */
+    /** An agent works on a turn in the open states alone. */
     @Test
-    fun onlyAnOpenTurnTheViewerMayControlOffersStop() {
+    fun onlyAnOpenTurnIsRunning() {
         AgentItemState.entries.forEach { state ->
             val turns = listOf(turn("t1", CODEX, state))
-            assertEquals(state.name, state.isOpen, composerStopTurns(turns, canSendControls = true).isNotEmpty())
-            assertTrue(state.name, composerStopTurns(turns, canSendControls = false).isEmpty())
+            assertEquals(state.name, state.isOpen, mergeAgentTurns(turns, emptyMap()).isNotEmpty())
         }
-    }
-
-    /** Open turns from several agents are listed most recent first. */
-    @Test
-    fun severalOpenTurnsListTheMostRecentFirst() {
-        val items =
-            listOf(
-                turn("t1", CODEX, AgentItemState.Running),
-                tool("x1", CODEX),
-                turn("t2", CLAUDE, AgentItemState.Running),
-                tool("x2", CLAUDE),
-            )
-        assertEquals(listOf("t2", "t1"), composerStopTurns(items, canSendControls = true).map { it.rowId })
     }
 
     /** An agent's newer closed turn hides its older open one, matching the agent case-insensitively. */
@@ -123,14 +109,8 @@ class AgentComposerStopTest {
                 turn("t2", CODEX, AgentItemState.Running),
                 turn("t3", CODEX.uppercase(), AgentItemState.Done),
             )
-        assertEquals(listOf("t1"), composerStopTurns(items, canSendControls = true).map { it.rowId })
-        assertTrue(composerStopTurns(items.drop(1), canSendControls = true).isEmpty())
-    }
-
-    /** A running tool call is not a turn and offers no Stop. */
-    @Test
-    fun openToolCallsAreNotTurns() {
-        assertTrue(composerStopTurns(listOf(tool("x1", CODEX)), canSendControls = true).isEmpty())
+        assertEquals(listOf("t1"), mergeAgentTurns(items, emptyMap()).map { it.rowId })
+        assertEquals(emptyList<AgentItem>(), mergeAgentTurns(items.drop(1), emptyMap()))
     }
 
     /** Merging keeps the higher version of a row and ignores a stale one. */
@@ -372,13 +352,13 @@ class AgentComposerStopTest {
         }
     }
 
-    /** Agents known from their reads alone are listed most recent first too. */
+    /** Agents known from their reads alone are in the same order as the others, oldest turn first. */
     @Test
-    fun theMostRecentOpenTurnAcrossAgentsComesFirst() {
+    fun theMostRecentOpenTurnAcrossAgentsComesLast() {
         val older = turn("a", CLAUDE, AgentItemState.Running)
         val newer = turn("b", CODEX, AgentItemState.Running)
         val merged = mergeAgentTurns(emptyList(), read(newer) + read(older))
-        assertEquals(listOf(newer, older), composerStopTurns(merged, true))
+        assertEquals(listOf(older, newer), merged)
     }
 
     /**

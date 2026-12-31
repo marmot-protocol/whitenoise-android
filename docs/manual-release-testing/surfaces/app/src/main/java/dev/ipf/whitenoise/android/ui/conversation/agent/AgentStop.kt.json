@@ -68,6 +68,16 @@
           "CON-059"
         ]
       }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Cold-chat Stop admits positively seeded members immediately via canSendAgentControl",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentStop.kt",
+        "anchor": "controller.canSendAgentControl",
+        "test_ids": [
+          "CON-059"
+        ]
+      }
     ]
   },
   "discovery_exceptions": []

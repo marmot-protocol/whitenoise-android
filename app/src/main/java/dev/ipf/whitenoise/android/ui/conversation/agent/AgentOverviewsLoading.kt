@@ -46,7 +46,7 @@ internal fun AgentOverviewsLoading(
     controller: ConversationController,
     readOnly: Boolean,
     onOpenActivity: () -> Unit,
-    turns: List<AgentItem> = rememberWorkingAgentTurns(controller, appState).takeUnless { readOnly }.orEmpty(),
+    turns: List<AgentItem> = rememberWorkingAgentTurns(controller, appState),
     selectedAgentHex: String? = null,
 ) {
     val tapped = LocalAgentLineTurn.current?.item?.agentPubkeyHex
@@ -66,10 +66,8 @@ internal fun AgentOverviewsLoading(
     ) {
         items(agents, key = { it }) { hex ->
             if (hex in allowed) {
-                val works = currentAgentLineTurn(hex)?.running ?: turns.any { it.agentPubkeyHex.equals(hex, true) }
-                val status = if (works) AgentStatus.Working else AgentStatus.Idle
                 Box(Modifier.onSizeChanged { heights[hex] = it.height }) {
-                    LoadingAgentRow(hex, status, turns, appState, controller)
+                    LoadingAgentRow(hex, turns, appState, controller, readOnly)
                 }
             } else {
                 Spacer(Modifier.height(with(LocalDensity.current) { (heights[hex] ?: 0).toDp() }))
@@ -93,11 +91,12 @@ private fun workingAgents(
 @Composable
 private fun LoadingAgentRow(
     hex: String,
-    status: AgentStatus,
     turns: List<AgentItem>,
     appState: WhiteNoiseAppState,
     controller: ConversationController,
+    readOnly: Boolean,
 ) {
+    val status = if (turns.hasOneOf(hex)) AgentStatus.Working else AgentStatus.Idle
     Box(
         Modifier.fillMaxWidth().padding(
             horizontal = WhiteNoiseSpacing.SettingsSectionInset,
@@ -111,7 +110,7 @@ private fun LoadingAgentRow(
             allowRemoteAvatarFetch = !controller.remotePictureBlockedFor(hex),
             agentPicture = rememberAgentAvatarPicture(hex, controller, appState, AgentOverviewAvatarSize),
             status = status.label,
-            stop = rememberAgentStop(turns, hex, controller, appState),
+            stop = rememberAgentStop(turns, hex, controller, appState, readOnly),
         )
     }
 }

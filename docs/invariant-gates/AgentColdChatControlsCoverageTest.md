@@ -8,4 +8,4 @@ Cold positively seeded active member chats show and admit non-secret agent contr
 
 ## Owning primitive or boundary
 
-`state/ConversationControllerAgentRequests.kt` `canSendAgentControl`, `AgentComposerSelector.kt`, `AgentComposerStop.kt`, `AgentModelComposerNotice.kt`, `AgentRunningBar.kt`
+`state/ConversationControllerAgentRequests.kt` `canSendAgentControl`, `AgentComposerSelector.kt`, `AgentModelComposerNotice.kt`, `AgentRunningBar.kt`, `AgentStop.kt`

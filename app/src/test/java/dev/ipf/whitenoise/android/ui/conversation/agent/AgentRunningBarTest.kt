@@ -29,21 +29,6 @@ class AgentRunningBarTest {
         assertEquals(listOf("a1", "q1"), agentWaitingItems(items).map { it.rowId })
     }
 
-    /** Each agent offers only its latest open turn, newest first, and none without send rights. */
-    @Test
-    fun severalAgentsEachKeepTheirOpenTurnNewestFirst() {
-        val items =
-            listOf(
-                item("t1", AgentItemState.Running, AgentItemBody.Turn(null), agent = "c0de"),
-                item("t2", AgentItemState.Running, AgentItemBody.Turn(null), agent = "c1a0"),
-                item("t3", AgentItemState.Done, AgentItemBody.Turn(null), agent = "c0de"),
-            )
-        assertEquals(listOf("t2"), composerStopTurns(items, canSendControls = true).map { it.rowId })
-        assertTrue(composerStopTurns(items, canSendControls = false).isEmpty())
-        val both = items.take(2)
-        assertEquals(listOf("t2", "t1"), composerStopTurns(both, canSendControls = true).map { it.rowId })
-    }
-
     /** The plain answer summary leaves out secret answers and answers to unknown questions. */
     @Test
     fun answerSummaryNeverRepeatsASecretOrUnknownAnswer() {

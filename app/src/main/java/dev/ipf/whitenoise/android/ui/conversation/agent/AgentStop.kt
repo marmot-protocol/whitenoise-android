@@ -28,10 +28,11 @@ import dev.ipf.whitenoise.android.state.canSendAgentControl
 import dev.ipf.whitenoise.android.ui.common.pageInputGuard
 
 /**
- * Stop for the turn [agentPubkeyHex] is working on, or null while it has none in [turns], the open turns from
- * [rememberWorkingAgentTurns]. In Agent details opened from a turn's line it is that turn's Stop or none, whatever else
- * the agent works on. It is bound to one turn and shares the turn's request progress, so the agent menu, Agent details
- * and the turn's line in the activity log read Stopping together.
+ * Stop for the turn [agentPubkeyHex] is working on, or null while it has none in [turns], the running turns from
+ * [rememberWorkingAgentTurns], and while the viewer cannot send controls, as in a [readOnly] chat. In Agent details
+ * opened from a turn's line it is that turn's Stop or none, whatever else the agent works on. It is bound to one turn
+ * and shares the turn's request progress, so the agent menu, Agent details and the turn's line in the activity log read
+ * Stopping together.
  */
 @Composable
 internal fun rememberAgentStop(
@@ -39,7 +40,9 @@ internal fun rememberAgentStop(
     agentPubkeyHex: String,
     controller: ConversationController,
     appState: WhiteNoiseAppState,
+    readOnly: Boolean = false,
 ): AgentItemActions? {
+    val canSend = controller.canSendAgentControl && !controller.group.pendingConfirmation && !readOnly
     val line = currentAgentLineTurn(agentPubkeyHex)
     val turn =
         if (line != null) {
@@ -47,19 +50,19 @@ internal fun rememberAgentStop(
         } else {
             turns.firstOrNull { it.agentPubkeyHex.equals(agentPubkeyHex, ignoreCase = true) }
         }
-    turn ?: return null
+    if (turn == null || !canSend) return null
     return key(turn.rowId) {
         val progress = rememberAgentRequestProgress(controller)
         rememberAgentRequestSender(turn, controller, appState, progress).stopActions(
             agentName = appState.displayNameForAccount(controller.conversationAccountRef, turn.agentPubkeyHex),
-            enabled = controller.canSendAgentControl && !controller.group.pendingConfirmation,
+            enabled = true,
         )
     }
 }
 
 /**
- * Each entry with the Stop of its agent's open turn, if it has one. A status is of the agent's shown session alone, so
- * an agent idle there, or with no session read yet, is working while it has a Stop.
+ * Each entry with the Stop of its agent's running turn, if it has one. An agent with no session read yet has no status
+ * of its own, and is working while it has such a turn.
  */
 @Composable
 internal fun List<AgentSelectorEntry>.withStops(
@@ -70,8 +73,8 @@ internal fun List<AgentSelectorEntry>.withStops(
     return map { entry ->
         key(entry.pubkeyHex) {
             val stop = rememberAgentStop(turns, entry.pubkeyHex, controller, appState)
-            val works = stop != null && (entry.status == null || entry.status == AgentStatus.Idle)
-            entry.copy(stop = stop, status = if (works) AgentStatus.Working else entry.status)
+            val works = turns.hasOneOf(entry.pubkeyHex)
+            entry.copy(stop = stop, status = entry.status ?: AgentStatus.Working.takeIf { works })
         }
     }
 }

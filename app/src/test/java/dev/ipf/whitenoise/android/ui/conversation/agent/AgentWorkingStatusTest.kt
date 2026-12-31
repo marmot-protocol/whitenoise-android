@@ -1,0 +1,92 @@
+package dev.ipf.whitenoise.android.ui.conversation.agent
+
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import dev.ipf.marmotkit.TimelineMessageRecordFfi
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** Whether an agent reads as working, in each place that says so, follows the turn that its Stop means. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], qualifiers = "en-rUS-w360dp-h1200dp-mdpi")
+class AgentWorkingStatusTest : AgentStopRoutesCase() {
+    private val left = claude.turn("n0", "new", 8)
+    private val other = claude.turn("o1", "old", 9)
+    private val sessions = listOf(claude.session("old", 0), claude.session("new", 1))
+
+    /** The end of a session's later turn ends its work, although the row of the earlier one was left open. */
+    @Test
+    fun aTurnLeftOpenIsNoWorkOnceALaterOneEnded() = assertIdleAfter(claude.turn("n1", "new", 9).finished())
+
+    /** So does a later turn that has expired and is not loaded. */
+    @Test
+    fun aTurnLeftOpenIsNoWorkOnceALaterOneExpired() {
+        assertIdleAfter(claude.turn("n1", "new", 9).copy(retentionExpiresAt = 5uL))
+    }
+
+    /** An agent at work in a session other than the one shown reads as working to a viewer who cannot stop it. */
+    @Test
+    fun workInAnotherSessionShowsWithoutSendRights() {
+        native.records = sessions + other
+        openReadOnly()
+        await { activity.sessions?.read(claude.sender) != null }
+        settle()
+        assertTrue(buttonShowsWork())
+        composeRule.runOnIdle { activity.show(claude.sender) }
+        settle()
+        composeRule.onNodeWithText("Working").assertExists()
+        assertEquals(0, stops(claude))
+    }
+
+    /** The details say so too while they load. */
+    @Test
+    fun workShowsWithoutSendRightsWhileTheDetailsLoad() {
+        native.records = sessions + codex.session("x", 2) + other
+        native.failingSenders += codex.sender
+        openReadOnly()
+        composeRule.runOnIdle { activity.show(claude.sender) }
+        settle()
+        composeRule.onNodeWithTag(AGENT_OVERVIEWS_LOADING_TAG).assertExists()
+        composeRule.onNodeWithText("Working").assertExists()
+        assertEquals(0, stops(claude))
+    }
+
+    /** Claude, whose session has [later] after the turn left open, is idle in its menu, button and details. */
+    private fun assertIdleAfter(later: TimelineMessageRecordFfi) {
+        native.records = sessions + left + later
+        open(loaded = sessions + left)
+        await {
+            activity.sessions
+                ?.read(claude.sender)
+                ?.turn
+                ?.turn == "n1"
+        }
+        settle()
+        assertEquals(emptyList<String>(), working.map { it.rowId })
+        assertFalse(buttonShowsWork())
+        composeRule.runOnIdle { activity.show(claude.sender) }
+        await { composeRule.onAllNodesWithText("Idle").fetchSemanticsNodes().isNotEmpty() }
+        assertEquals(0, stops(claude))
+    }
+
+    /** Opens the chat, without the running turn's row, for a viewer who has yet to accept it and so cannot send. */
+    private fun openReadOnly() {
+        open(loaded = native.records - other)
+        composeRule.runOnIdle { controller.group = controller.group.copy(pendingConfirmation = true) }
+    }
+
+    /** Whether the composer's agent button says that an agent works. */
+    private fun buttonShowsWork(): Boolean {
+        val described = composeRule.onAllNodesWithContentDescription(", working", substring = true)
+        return described.fetchSemanticsNodes().isNotEmpty()
+    }
+}

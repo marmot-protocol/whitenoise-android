@@ -42,9 +42,9 @@ class AgentColdChatControlsCoverageTest {
             listOf(
                 "src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerAgentRequests.kt",
                 "src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentComposerSelector.kt",
-                "src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentComposerStop.kt",
                 "src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentModelComposerNotice.kt",
                 "src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentRunningBar.kt",
+                "src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentStop.kt",
             )
         for (path in files) {
             val source = appModuleSource(path)

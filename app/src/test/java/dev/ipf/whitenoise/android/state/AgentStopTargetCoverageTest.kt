@@ -21,6 +21,7 @@ import dev.ipf.whitenoise.android.ui.conversation.agent.FakeAgentTimeline
 import dev.ipf.whitenoise.android.ui.conversation.agent.agentOverviews
 import dev.ipf.whitenoise.android.ui.conversation.agent.agentProjectionEvent
 import dev.ipf.whitenoise.android.ui.conversation.agent.finished
+import dev.ipf.whitenoise.android.ui.conversation.agent.mergeAgentTurns
 import dev.ipf.whitenoise.android.ui.conversation.agent.readAgentSession
 import dev.ipf.whitenoise.android.ui.conversation.agent.readAgentSessionAndTurn
 import kotlinx.coroutines.coroutineScope
@@ -506,7 +507,7 @@ class AgentStopTargetCoverageTest {
         /** The session and status the agent settings show once the read after [first] lands, with no loaded items. */
         suspend fun statusAfter(first: AgentSelectorRead): Pair<String?, AgentStatus> {
             val read = requireNotNull(controller.readAgentSessionAndTurn(agent.sender, first, serial = 1L))
-            val turns = listOfNotNull(read.turn)
+            val turns = mergeAgentTurns(emptyList(), mapOf(agent.sender to read))
             val overview = agentOverviews(listOfNotNull(read.session), emptyList(), null, turns).single()
             return overview.session.session to overview.status
         }
