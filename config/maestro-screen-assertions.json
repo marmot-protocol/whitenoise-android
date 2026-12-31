@@ -8931,6 +8931,15 @@
           }
         }
       ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/HtmlPictureDialog.kt",
+      "symbol": "HtmlPictureWebsites",
+      "bindings": [],
+      "remaining": "The list of websites appears when a picture that a received HTML file links from a website is tapped. The file comes from another installation and its pictures from public websites. HtmlPictureDownloadControlsTest covers its words, Cancel and Allow, and manual MED-130 covers a device.",
+      "second_device": [
+        "MED-130"
+      ]
     }
   ]
 }

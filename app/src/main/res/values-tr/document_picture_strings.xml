@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="document_picture_download">Resmi indir</string>
+    <string name="document_pictures_allow">İzin ver</string>
+    <string name="document_pictures_downloading">Resimler indiriliyor</string>
+    <string name="document_pictures_website">Bu web sitesindeki resimlere izin verilsin mi?</string>
+    <string name="document_pictures_websites">Bu web sitelerindeki resimlere izin verilsin mi?</string>
+    <string name="document_source_picture">[resim, %1$s]</string>
+</resources>
