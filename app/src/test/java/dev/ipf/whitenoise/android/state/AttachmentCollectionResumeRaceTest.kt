@@ -11,10 +11,12 @@ import dev.ipf.whitenoise.android.ui.conversation.BatchMessageSelection
 import dev.ipf.whitenoise.android.ui.conversation.CollectionTokenStatus
 import dev.ipf.whitenoise.android.ui.conversation.ConversationMediaSender
 import dev.ipf.whitenoise.android.ui.conversation.awaitUntil
+import dev.ipf.whitenoise.android.ui.conversation.executeBatchDelete
 import dev.ipf.whitenoise.android.ui.conversation.resumeCollection
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import org.junit.Assert.assertEquals
@@ -94,6 +96,37 @@ class AttachmentCollectionResumeRaceTest {
             }
         }
 
+    /** A later file can finish under a new token while the batch is busy with an earlier selection. */
+    @Test
+    fun batchCannotClaimDeletionAfterTheReplacementUploadWasAccepted() =
+        withPausedFiles { fixture, sender, failed ->
+            val controller = sender.controller
+            val file = PendingAttachment(byteArrayOf(1), "text/plain", "earlier.txt")
+            val earlier = requireNotNull(controller.queueAttachments(listOf(file), null))
+            val messages = controller.optimisticMessages
+            val first = requireNotNull(messages[earlier.key]).copy(status = MessageStatus.Failed)
+            messages[earlier.key] = first
+            val attempts = listOf(first, failed).map { controller.captureBatchTarget(it.deleteAttempt()) }
+            controller.prepareBatchDelete(attempts)
+            val id = requireNotNull(fixture.operation).id
+            val result =
+                executeBatchDelete(
+                    attempts,
+                    deleteForEveryone = { record ->
+                        if (record == first.record) {
+                            fixture.server.rejects.clear()
+                            sender.resumeCollection(id) { CollectionTokenStatus.NOT_ACCEPTED }
+                            awaitUntil("replacement uploads accepted") { fixture.operation == null }
+                        }
+                        val target = attempts.single { it.selection.record == record }.collectionTarget
+                        controller.commitPreparedBatchDelete(record, collectionTarget = target)
+                    },
+                    hideLocally = { error("unexpected local hide") },
+                )
+            assertEquals(listOf("note-1.txt", "note-2.txt"), fixture.server.uploads)
+            assertEquals(listOf(attempts.last()), result.failedAttempts)
+        }
+
     /** Retrying an interrupted batch must still skip the original file after caption handover. */
     @Test
     fun interruptedBatchCanRetryAfterTheRowIsWithdrawn() =
@@ -126,6 +159,34 @@ class AttachmentCollectionResumeRaceTest {
                 release.complete(Unit)
             }
             awaitUntil("resumed upload settled") { fixture.chunkState(0) == CollectionChunkState.FAILED }
+        }
+
+    /** A Delete that actually stopped the last transfer must still succeed after its operation is removed. */
+    @Test
+    fun deleteSucceedsWhenItStopsTheLastTransferBeforeTakingTheLock() =
+        withRaceServer { fixture ->
+            val controller = fixture.controller
+            val held = CompletableDeferred<Unit>()
+            fixture.server.rejects += "note-2.txt"
+            fixture.server.onAttempt = { if (it == "note-2.txt") held.await() }
+            fixture.send(fixture.filesOnDisk(2))
+            awaitUntil("last upload") { fixture.server.attempts.size == 2 }
+            val last = requireNotNull(fixture.operation).chunks.last()
+            val token = requireNotNull(last.clientToken)
+            val row = controller.optimisticMessages.getValue("msg:$token")
+            val result =
+                fixture.state.withGroupCommitLock(fixture.account, fixture.group) {
+                    val deletion =
+                        async(start = CoroutineStart.UNDISPATCHED) {
+                            controller.cancelOptimisticSendResult(row.record)
+                        }
+                    assertTrue(deletion.isActive)
+                    held.complete(Unit)
+                    awaitUntil("cancel settled before lock") { fixture.operation == null }
+                    deletion
+                }
+            assertTrue(result.await().isSuccess)
+            assertEquals(listOf("note-1.txt"), fixture.server.uploads)
         }
 
     /** Build a selection from the failed bubble that the user saw. */

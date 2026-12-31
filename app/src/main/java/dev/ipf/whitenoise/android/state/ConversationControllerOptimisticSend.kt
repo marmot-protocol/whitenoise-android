@@ -147,7 +147,15 @@ internal suspend fun ConversationController.cancelOptimisticSendResult(
         return withdrawUnadmittedSend(optimisticKey, message.messageIdHex, beforeWithdrawal)
     }
     // Uploads run outside the commit lock, so this never waits for one. A running file transfer is stopped too.
-    if (stopTransferAtOnce) retainedMediaUploads.get(optimisticKey)?.requestTransferCancel()
+    val stopped =
+        if (stopTransferAtOnce) {
+            retainedMediaUploads.get(optimisticKey)?.run {
+                requestTransferCancel()
+                transferStoppedBeforeAdmission
+            }
+        } else {
+            null
+        }
     val token = message.messageIdHex
     val target = capturedTarget ?: appState.attachmentCollections.discardTarget(account, group.groupIdHex, token)
     val result =
@@ -157,7 +165,7 @@ internal suspend fun ConversationController.cancelOptimisticSendResult(
                 // The upload this Cancel stopped ended first and removed the message, see [settleStoppedTransfer].
                 // Its file is skipped all the same, so no path leaves it for a paused send's Resume.
                 phase == OptimisticSendPhase.CANCELLED -> {
-                    settleCancelledDelete(token, target, stopTransferAtOnce, beforeWithdrawal)
+                    settleCancelledDelete(token, target, stopTransferAtOnce, stopped?.get() == true, beforeWithdrawal)
                 }
                 optimisticMessages[optimisticKey]?.status == MessageStatus.Failed || phase?.cancellable == true ->
                     withdrawUnadmittedSend(optimisticKey, message.messageIdHex, beforeWithdrawal)
@@ -173,11 +181,16 @@ private fun ConversationController.settleCancelledDelete(
     token: String,
     target: CollectionDiscardTarget?,
     userRequested: Boolean,
+    stopped: Boolean,
     beforeWithdrawal: () -> Boolean,
 ): Result<Unit> {
     if (userRequested && !beforeWithdrawal()) return Result.failure(IllegalStateException("Send ownership changed"))
-    if (skipDiscardedCollectionChunk(token) || !userRequested || target == null) return Result.success(Unit)
-    return appState.attachmentCollections.skipWithdrawnChunk(target)
+    val skipped = stopped || skipDiscardedCollectionChunk(token)
+    return if (skipped || !userRequested || target == null) {
+        Result.success(Unit)
+    } else {
+        appState.attachmentCollections.skipWithdrawnChunk(target)
+    }
 }
 
 /**

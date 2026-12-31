@@ -46,17 +46,21 @@ internal fun AttachmentCollectionRegistry.discardTarget(
 
 /** Skip only an unqueued successor. A replacement send with its own token may already belong to MDK. */
 internal fun AttachmentCollectionRegistry.skipWithdrawnChunk(target: CollectionDiscardTarget): Result<Unit> {
-    var changed = false
+    // A missing operation may already have sent the replacement. Only a matching record proves the skip.
+    var skipped = false
     update(target.operationId) { current ->
         val chunk = current.chunks.firstOrNull { it.id == target.chunkId }
         when {
-            chunk?.state == CollectionChunkState.SKIPPED || chunk?.state == CollectionChunkState.CANCELLED -> current
-            chunk == null || chunk.state == CollectionChunkState.ACCEPTED || chunk.clientToken != null -> {
-                changed = true
+            chunk?.state == CollectionChunkState.SKIPPED || chunk?.state == CollectionChunkState.CANCELLED -> {
+                skipped = true
                 current
             }
-            else -> current.skipItems(chunk.itemIds.toSet(), now())
+            chunk == null || chunk.state == CollectionChunkState.ACCEPTED || chunk.clientToken != null -> current
+            else -> {
+                skipped = true
+                current.skipItems(chunk.itemIds.toSet(), now())
+            }
         }
     }
-    return if (changed) Result.failure(IllegalStateException("Send ownership changed")) else Result.success(Unit)
+    return if (skipped) Result.success(Unit) else Result.failure(IllegalStateException("Send ownership changed"))
 }
