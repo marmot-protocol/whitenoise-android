@@ -51,9 +51,9 @@ internal fun currentAgentLineTurn(agentPubkeyHex: String): AgentLineTurn? =
  * Follows the [tapped] turn, or gives null without one. The row can be outside the loaded timeline, and an agent's
  * latest read names only one of its turns, so this turn is read from MDK whenever the agent's turns change. Until that
  * read, or when it fails, the turn counts as running if its latest known copy does, no later turn of its session is
- * known and the agent's latest read did not find it over; sending checks it once more. A turn seen to end stays ended,
- * wherever its row goes. The newest copy of this turn, like the agent's other turns, can be on the activity [page]
- * alone or in the agent's latest read.
+ * known and the agent's latest read did not find it over; sending checks it once more. A turn seen to end or to be
+ * replaced stays ended, wherever the rows go. The newest copy of this turn, like the agent's other turns, can be on the
+ * activity [page] alone or in the agent's latest read.
  */
 @Composable
 internal fun rememberAgentLineTurn(
@@ -64,7 +64,8 @@ internal fun rememberAgentLineTurn(
 ): AgentLineTurn? {
     tapped ?: return null
     val agent = tapped.agentPubkeyHex
-    val latest = rememberConversationAgentSessions(controller).read(agent)
+    val sessions = rememberConversationAgentSessions(controller)
+    val latest = sessions.read(agent)
     val rows by remember(controller, agent) {
         derivedStateOf {
             controller.agentTimeline.rows.filter {
@@ -87,7 +88,9 @@ internal fun rememberAgentLineTurn(
     if (newestCopy.compare(item, seen.value) > 0) SideEffect { seen.value = item }
     val loaded = rows.mapNotNull { row -> row.item.takeIf { row.source.usable } }
     val onPage = page.turns.filter { it.agentPubkeyHex.equals(agent, ignoreCase = true) }
-    val known = (readTurns + item).fold(loaded.withRowsOf(onPage)) { all, turn -> all.withRowsOf(listOf(turn)) }
+    // One met before may have replaced this turn and have left the loaded messages since.
+    val met = loaded.withRowsOf(onPage).withRowsOf(sessions.metTurns[agent.lowercase()].orEmpty())
+    val known = (readTurns + item).fold(met) { all, turn -> all.withRowsOf(listOf(turn)) }
     val replaced = known.replaces(item, latest)
     val now = rememberForwardEligibilityNowSeconds(remember(item.expiresAt) { listOfNotNull(item.expiresAt) })
     // A row can also have moved to where the page does not reach. Its place in the chat or a later read tells.

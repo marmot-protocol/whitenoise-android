@@ -295,6 +295,27 @@ class AgentLineTurnTest : AgentStopRoutesCase() {
         composeRule.onNodeWithText(status("Ended", older)).assertExists()
     }
 
+    /**
+     * Nor when both began while the reads failed and the later one was among the loaded messages alone, once the chat
+     * shows other messages.
+     */
+    @Test
+    fun aReplacedTurnKeepsNoStopOnceItsSuccessorIsNoLongerLoaded() {
+        native.records -= older
+        open()
+        await { activity.sessions?.read(claude.sender) != null }
+        settle()
+        native.failingSenders += claude.sender
+        composeRule.runOnIdle { load(native.records + older) }
+        tap(older)
+        composeRule.runOnIdle { load(native.records + older + claude.turn("c2", "c", at = 7_300)) }
+        await { stops(claude) == 0 }
+        composeRule.runOnIdle { load(native.records) }
+        settle()
+        assertEquals(0, stops(claude))
+        composeRule.onNodeWithText(status("Ended", older)).assertExists()
+    }
+
     /** A tapped turn whose row leaves the chat before it ends has ended too. */
     @Test
     fun aRemovedTurnLosesItsStop() {
