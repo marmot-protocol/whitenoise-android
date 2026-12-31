@@ -100,6 +100,46 @@ class DetachedAlbumDestinationTest {
             assertEquals(original, engine.current)
         }
 
+    /** A failed status probe cannot give the words back, even if the chat has already retired. */
+    @Test
+    fun unknownOwnershipDoesNotRecoverTheCaption() =
+        runBlocking {
+            val probe = IllegalStateException("status unavailable")
+            val result = disbandingAdmission { throw probe }
+            assertSame(probe, result.exceptionOrNull()?.suppressed?.single())
+        }
+
+    /** When MDK owns the token, the accepted reply wins without a destination read. */
+    @Test
+    fun acceptedReplyWinsOverRetirement() =
+        runBlocking {
+            val message = "ab".repeat(32)
+            val result = disbandingAdmission { LocalSendStatusFfi.Queued(message) }
+            assertEquals(listOf(message), result.getOrThrow().messageIds)
+        }
+
+    /** A transient transition alone is not a terminal refusal. */
+    @Test
+    fun stillActiveChatKeepsTheFailureRetryable() =
+        runBlocking {
+            album.detachedAlbum =
+                DetachedAlbumDestination(GROUP_ID, captured, "", null) { group().copy(disbanding = true) }
+            val result = disbandingAdmission { null }
+            assertTrue(result.exceptionOrNull() is MarmotKitException.GroupDisbanding)
+        }
+
+    /** A token absent before the call can belong to MDK by the time the call fails. */
+    private suspend fun disbandingAdmission(status: () -> LocalSendStatusFfi?) =
+        runCatching {
+            var attempted = false
+            val boundary =
+                nativeBoundary { method, _ -> if (method == "localSendStatus" && attempted) status() else null }
+            boundary.admitPreparedSelection(ACCOUNT_REF, GROUP_ID, album, "token") {
+                attempted = true
+                throw MarmotKitException.GroupDisbanding(GROUP_ID)
+            }
+        }
+
     /** The native draft stays with collection cleanup, even when its initial text differs from the caption. */
     @Test
     fun admissionKeepsTheShelfAndDoesNotSaveTheTranslation() =

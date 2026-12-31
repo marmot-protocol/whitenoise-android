@@ -35,6 +35,19 @@ internal class DetachedAlbumDestination(
         }
     }
 
+    /** Disbanding can be temporary. Only a retired original or a joined replacement ends the send. */
+    suspend fun onConfirmedMiss(failure: MarmotKitException) {
+        when (failure) {
+            is MarmotKitException.MessageDraftRevisionConflict -> reject()
+            is MarmotKitException.GroupDisbanding -> {
+                val resolved = resolve() ?: return
+                if (resolved.isStitchedSuccessorOf(group)) reject(resolved.groupIdHex)
+                if (resolved.isRetired) reject()
+            }
+            else -> Unit
+        }
+    }
+
     /** Albums have a journal watcher. Replies return their words directly after a definite refusal. */
     fun reject(successor: String? = null): Nothing {
         onMismatch?.invoke(successor)
@@ -73,12 +86,7 @@ internal suspend fun MarmotInterface.admitPreparedSelection(
     publish: suspend (MessageDraftRevisionFfi?) -> LocalSendAcceptanceFfi,
 ): SendSummaryFfi {
     val destination = retained.detachedAlbum
-    return try {
-        admitLocalSend(account, group, token) {
-            if (destination == null) publish(null) else destination.publishBound(this, account, publish)
-        }
-    } catch (failure: MarmotKitException.MessageDraftRevisionConflict) {
-        if (destination == null || failure.suppressed.isNotEmpty()) throw failure
-        destination.reject()
+    return admitLocalSend(account, group, token, onConfirmedMiss = { destination?.onConfirmedMiss(it) }) {
+        if (destination == null) publish(null) else destination.publishBound(this, account, publish)
     }
 }

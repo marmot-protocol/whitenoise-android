@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.conversation
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.whitenoise.android.audio.ConversationDictationSendRequest
 import dev.ipf.whitenoise.android.media.pdf.pdfFixture
 import dev.ipf.whitenoise.android.state.ConversationMediaSendFixtures.ACCOUNT_REF
@@ -107,6 +108,38 @@ class DetachedDictationDocumentTest {
             assertEquals(TARGET, boundary.admittedReplyTarget)
             assertEquals(listOf("notes.pdf"), boundary.uploadedFileNames)
             assertNull("the sent document left the draft", boundary.currentDraft)
+        }
+
+    /** A retired predecessor can refuse the reply before MDK knows which chat will replace it. */
+    @Test
+    fun retirementDuringPdfAdmissionReturnsTheWordsOnceWhenTheReplacementJoins() =
+        closedDocumentChat("ghostscript") { boundary, state ->
+            val reads = state.detachedChatReads
+            val retired = group().copy(reinitialized = true)
+            val successor = group().copy(groupIdHex = "ba".repeat(16))
+            boundary.onAdmitReply = {
+                state.detachedStagedSends.reads = DetachedChatReads(reads.sender, { _, _ -> retired }, reads.reply)
+                throw MarmotKitException.GroupDisbanding(GROUP_ID)
+            }
+            val events = mutableListOf<String>()
+            val request = documentDictation(state, events, TARGET).translated("translation")
+            state.sendDictationTranscriptIfOriginUnchanged(request)
+            joinMutations(state)
+            assertTrue("reply was queued", "pending" in events)
+            assertEquals(1, boundary.uploadAttempts)
+            assertNull(boundary.admittedCaption)
+            val notices = state.attachmentCollections.retiredDictations
+            val original = notices.words.value.single()
+            assertEquals(GROUP_ID, original.group)
+            boundary.moveDraftTo(successor.groupIdHex)
+            state.detachedStagedSends.reads = DetachedChatReads(reads.sender, { _, _ -> successor }, reads.reply)
+            state.followRetiredDictation(original)
+            val notice = notices.words.value.single()
+            assertEquals(successor.groupIdHex, notice.group)
+            assertEquals("spoken", notice.text)
+            assertEquals(listOf(SHARED_DOC_ID), boundary.currentDraft?.mediaAttachments?.map { it.id })
+            assertEquals("", boundary.currentDraft?.content)
+            assertNull(boundary.currentDraft?.replyToMessageIdHex)
         }
 
     /** A replacement joining after a PDF reply queues must receive neither the file nor the words. */
