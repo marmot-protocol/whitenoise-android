@@ -41,7 +41,7 @@ class ConversationDictationRecognitionDeadlinesTest {
             error("Suppressed processing must leave the startup deadline intact")
         }
         assertFalse(startup.cancelled)
-        val generation = ConversationDictationGenerationOwner(owner::cancelGeneration)
+        val generation = ConversationDictationGenerationOwner(owner)
         generation.begin()
         generation.ready(0L)
         assertTrue(startup.cancelled)

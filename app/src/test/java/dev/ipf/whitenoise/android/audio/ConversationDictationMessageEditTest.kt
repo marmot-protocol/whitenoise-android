@@ -1,11 +1,9 @@
 package dev.ipf.whitenoise.android.audio
 
-import androidx.compose.runtime.MutableState
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import dev.ipf.whitenoise.android.audio.ConversationDictationDeliveryMode.PasteIntoDraft
 import dev.ipf.whitenoise.android.audio.ConversationDictationDeliveryMode.SendOnFinish
-import dev.ipf.whitenoise.android.state.AppConversationDictation
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationUnsavedEdits
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
@@ -94,6 +92,106 @@ class ConversationDictationMessageEditTest : ConversationDictationControllerHarn
 
         assertEquals("Other text", composer.valueState.value.text)
         assertDraftUntouched()
+    }
+
+    /** After Paste the words are wanted, so an edit that ends first leaves them for Retry into the draft. */
+    @Test
+    fun endingTheEditAfterPasteKeepsTheAudioForTheDraft() {
+        dictateIntoEdit()
+        fixture.platform.pendingCallerAudio = true
+        fixture.controller.paste()
+        edits.messageId = "other"
+        composer.beginEdit("other", "Other text")
+
+        val failed = fixture.controller.state as ConversationDictationState.Failed
+        assertNull(failed.target.editingMessageId)
+        assertEquals(0, fixture.platform.discardedCallerAudio)
+        assertDraftUntouched()
+        val access = fixture.controller.composerAccess(ACCOUNT, GROUP)
+        assertTrue(fixture.controller.canRetryComposerAudio(access))
+        fixture.controller.retryComposerAudio(access)
+        fixture.scheduler.advanceBy(500L)
+        fixture.platform.pendingCallerAudio = false
+        finish("spoken")
+
+        assertEquals("Other text", composer.valueState.value.text)
+        val draft = fixture.drafts.getValue(ACCOUNT to GROUP).text
+        assertTrue(draft, draft.startsWith(DRAFT.text) && draft.contains("spoken"))
+        assertEquals(0, sends)
+    }
+
+    /** Closing the edit by hand while still speaking drops the recording, as Cancel does. */
+    @Test
+    fun endingTheEditByHandWhileRecordingDropsTheRecording() {
+        dictateIntoEdit()
+        fixture.platform.pendingCallerAudio = true
+        edits.messageId = null
+        composer.finishEdit()
+
+        assertEquals(ConversationDictationState.Idle, fixture.controller.state)
+        assertDraftUntouched()
+    }
+
+    /** Nobody cancelled the edit when its conversation goes away, so a running recording is kept. */
+    @Test
+    fun closingTheConversationKeepsTheRecordingOfItsEdit() {
+        val group = conversationTimelineTestGroup()
+        val conversation = ConversationController(appState = conversationAppState(ACCOUNT), initialGroup = group)
+        val composer = ComposerTextState(DRAFT, unsavedEdits = conversation.unsavedEdits)
+        fixture = fixture(DRAFT, mountedEdits = { conversation.unsavedEdits })
+        fixture.drafts[ACCOUNT to group.groupIdHex] = DRAFT
+        conversation.appState.dictation.useController(fixture.controller)
+        conversation.beginMessageEdit(MESSAGE)
+        composer.beginEdit(MESSAGE, "Hello world")
+        val value = composer.valueState.value
+        val started = fixture.controller.requestStart(ACCOUNT, group.groupIdHex, value, editingMessageId = MESSAGE)
+        assertTrue(started)
+        fixture.platform.listener.onReady()
+        fixture.platform.pendingCallerAudio = true
+
+        conversation.onCleared()
+
+        val failed = fixture.controller.state as ConversationDictationState.Failed
+        assertNull(failed.target.editingMessageId)
+        assertEquals(0, fixture.platform.discardedCallerAudio)
+        assertTrue(fixture.platform.pendingCallerAudio)
+    }
+
+    /** Recordings of the edit that already wait keep their speech, but never send it. */
+    @Test
+    fun endingTheEditPointsItsWaitingRecordingsAtTheDraft() {
+        start(PasteIntoDraft)
+        fixture.platform.allowAudioParking = true
+        openEdit()
+        val value = composer.valueState.value
+        assertTrue(fixture.controller.requestStart(ACCOUNT, GROUP, value, editingMessageId = MESSAGE))
+        fixture.platform.pendingCallerAudio = true
+        fixture.controller.paste()
+        fixture.platform.listener.onError(ConversationDictationFailure.ProviderUnavailable)
+        assertTrue(fixture.controller.settleCurrentFailure())
+        val parked = fixture.controller.parkedRecoveries.single()
+        assertEquals(MESSAGE, parked.failure.target.editingMessageId)
+        val queued = checkNotNull(parked.failure.target)
+        fixture.controller.followUp.queue =
+            listOf(
+                ConversationDictationFollowUpOwner.Pending(
+                    sessionId = 90L,
+                    target = queued,
+                    phase = ConversationDictationFollowUpOwner.Phase.Sealed,
+                    mode = SendOnFinish,
+                ),
+            )
+
+        edits.messageId = null
+        composer.finishEdit()
+
+        val (kept) = fixture.controller.parkedRecoveries
+        val keptTarget = kept.failure.target
+        assertNull(keptTarget.editingMessageId)
+        assertEquals(DRAFT.text, keptTarget.capturedDraft.text)
+        val (waiting) = fixture.controller.followUp.queue
+        assertNull(waiting.target.editingMessageId)
+        assertEquals(PasteIntoDraft, waiting.mode)
     }
 
     /** A dictation started in the draft keeps the draft as its target while an edit is open. */
@@ -207,14 +305,6 @@ class ConversationDictationMessageEditTest : ConversationDictationControllerHarn
         assertEquals(DRAFT, fixture.drafts.getValue(ACCOUNT to GROUP))
         assertEquals(0, fixture.writes)
         assertEquals(0, sends)
-    }
-
-    /** Stands in for the dictation controller the app would build on first use. */
-    private fun AppConversationDictation.useController(controller: ConversationDictationController) {
-        val field = AppConversationDictation::class.java.getDeclaredField("initialized\$delegate")
-        field.isAccessible = true
-        @Suppress("UNCHECKED_CAST")
-        (field.get(this) as MutableState<ConversationDictationController?>).value = controller
     }
 
     private companion object {

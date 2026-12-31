@@ -122,6 +122,87 @@ class ConversationDictationFollowUpTest {
         assertTrue(controller.followUp.queue.isEmpty())
     }
 
+    /** A full buffer or a lost microphone ends a waiting recording; it must not look open until its turn comes. */
+    @Test
+    fun aWaitingRecordingWhoseRecorderStoppedIsSealedAndStillRecognized() {
+        val fixture = Fixture()
+        val controller = fixture.controller
+        assertTrue(controller.queueDictation("account", "bob", null))
+        assertTrue(controller.followUpRecordingFor("account", "bob"))
+
+        val recorderStopped = fixture.platform.captureClosed.getValue(2L)
+        recorderStopped()
+
+        assertFalse(controller.followUpRecordingFor("account", "bob"))
+        val waiting = controller.followUp.queue.single()
+        assertEquals(ConversationDictationFollowUpOwner.Phase.Sealed, waiting.phase)
+        assertTrue("the next recording may start", controller.canQueueDictation("account", "carol"))
+        controller.complete(fixture.target)
+        assertEquals("bob", controller.state.target?.groupIdHex)
+        assertEquals(listOf(2L), fixture.platform.adopted)
+        assertTrue(controller.finishRequested)
+    }
+
+    /** Leaving the chat closes its edit. A take still open for it would go on recording and Send after a pause. */
+    @Test
+    fun aRecordingStillOpenWhenItsEditClosesIsSealedForTheDraft() {
+        val fixture = Fixture(sendScope = CoroutineScope(Dispatchers.Unconfined), sendsAfterSilence = true)
+        val controller = fixture.controller
+        fixture.drafts["bob"] = TextFieldValue("Unsent ", TextRange(7))
+        assertTrue(controller.queueDictation("account", "bob", null, editingMessageId = "edited"))
+
+        controller.endMessageEditDictation("account", "bob", "edited", endedByUser = false)
+
+        assertEquals(listOf(2L), fixture.platform.finished)
+        assertFalse(controller.followUpRecordingFor("account", "bob"))
+        controller.complete(fixture.target)
+        val promoted = requireNotNull(controller.state.target)
+        assertNull(promoted.editingMessageId)
+        assertTrue(controller.finishRequested)
+        assertFalse(controller.foregroundMicrophoneRequired)
+        assertEquals(ConversationDictationDeliveryMode.PasteIntoDraft, controller.requestedDeliveryMode)
+        controller.validateAndDeliverTranscript(requireNotNull(controller.state.sessionId), promoted, "dictated")
+        assertEquals("Unsent dictated", fixture.drafts["bob"]?.text)
+        assertTrue(fixture.sent.isEmpty())
+    }
+
+    /** The end of a recorder that was finished by hand changes nothing about the chosen delivery. */
+    @Test
+    fun aRecorderThatClosesAfterSendKeepsTheSend() {
+        val fixture = Fixture()
+        val controller = fixture.controller
+        assertTrue(controller.queueDictation("account", "bob", null))
+        controller.send()
+
+        val recorderStopped = fixture.platform.captureClosed.getValue(2L)
+        recorderStopped()
+
+        val waiting = controller.followUp.queue.single()
+        assertEquals(ConversationDictationDeliveryMode.SendOnFinish, waiting.mode)
+    }
+
+    /** A waiting reply that is deleted loses only its reply; the speech still reaches that chat's draft. */
+    @Test
+    fun aWaitingReplyWhoseMessageIsGoneIsRecognizedIntoTheDraft() {
+        ConversationDictationDeliveryMode.entries.forEach { mode ->
+            val fixture = Fixture()
+            val controller = fixture.controller
+            assertTrue(controller.queueDictation("account", "bob", "gone"))
+            if (mode == ConversationDictationDeliveryMode.SendOnFinish) controller.send() else controller.paste()
+            fixture.lostReplies += "gone"
+
+            controller.complete(fixture.target)
+
+            val promoted = requireNotNull(controller.state.target)
+            assertEquals("bob", promoted.groupIdHex)
+            assertNull(promoted.replyToMessageIdHex)
+            assertEquals(listOf(2L), fixture.platform.adopted)
+            assertTrue(fixture.platform.discarded.isEmpty())
+            // Without its reply this is not the message that the person meant to send, now or with a later Send.
+            assertTrue(controller.followUpSendBlocked(requireNotNull(controller.state.sessionId)))
+        }
+    }
+
     @Test
     fun theQueueIsBounded() {
         val fixture = Fixture()

@@ -94,18 +94,9 @@ internal fun ConversationDictationController.promoteFollowUp(previousDelivered: 
         startUnopenedFollowUp(queuedTarget, draft)
         return
     }
-    val target =
-        draft?.let {
-            queuedTarget.copy(
-                capturedDraft = it.value.copy(composition = null),
-                capturedDraftRevision = it.revision,
-                finishAfterSilenceMillis = finishAfterSilenceMillis()?.takeIf { millis -> millis > 0L },
-                silenceDeliveryMode = silenceDeliveryMode(),
-            )
-        }
+    val target = draft?.let { promotedTarget(queuedTarget, it) }
     val adopted =
         target != null &&
-            runCatching { targetAvailable(target, allowDetachedReply = true) }.getOrDefault(false) &&
             runCatching { platform.followUpCaptures()?.adoptFollowUp(pending.sessionId) }.getOrNull() == true
     dequeueFollowUp(pending)
     if (target == null || !adopted) {
@@ -138,6 +129,7 @@ private fun ConversationDictationController.dequeueFollowUp(pending: Pending) {
     if (followUp.queue.isEmpty()) followUp.resetChain()
 }
 
+/** Makes an already adopted follow-up the current session, live if it still records and finishing if it is sealed. */
 private fun ConversationDictationController.startPromotedFollowUp(
     pending: Pending,
     target: ConversationDictationTarget,
@@ -150,8 +142,13 @@ private fun ConversationDictationController.startPromotedFollowUp(
     DictationDiagnostics.activeSession = sessionId
     DictationDiagnostics.record("event=session_started session=$sessionId mode=FollowUp phase=${pending.phase.name}")
     state = ConversationDictationState.Starting(sessionId, target)
-    if (pending.phase == Phase.Capturing) {
+    // A recorder that ended by itself reported that to nobody yet. The next request must recognize its audio, not fail.
+    val cutShort = takeEndedRecorder(sessionId)
+    // Without its reply the message is not the one the person meant to send either, so Send leaves it for review.
+    if (target.replyChangedSince) followUp.blockedSendSessionId = sessionId
+    if (pending.phase == Phase.Capturing && !cutShort) {
         // Still recording: from here this is an ordinary live session over the already open capture.
+        followUp.promotedRecordingSessionId = sessionId
         foregroundMicrophoneRequired = true
         captureDeadlineElapsedMillis = elapsedRealtime() + MAX_SESSION_MILLIS
         armSessionTimeout(sessionId, MAX_SESSION_MILLIS, "capture") {
