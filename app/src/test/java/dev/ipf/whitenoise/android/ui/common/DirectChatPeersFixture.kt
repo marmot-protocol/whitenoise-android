@@ -1,0 +1,150 @@
+package dev.ipf.whitenoise.android.ui.common
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.junit4.ComposeContentTestRule
+import dev.ipf.marmotkit.AppGroupMemberRecordFfi
+import dev.ipf.marmotkit.BlockListSnapshotFfi
+import dev.ipf.marmotkit.BlockedUserFfi
+import dev.ipf.marmotkit.ChatConversationKindFfi
+import dev.ipf.marmotkit.ChatListRowFfi
+import dev.ipf.marmotkit.PresentedChatRowFfi
+import dev.ipf.whitenoise.android.state.AccountSwitchLocalSnapshot
+import dev.ipf.whitenoise.android.state.AccountSwitchProfileSeed
+import dev.ipf.whitenoise.android.state.ChatListLiveSubscriptions
+import dev.ipf.whitenoise.android.state.ChatsController
+import dev.ipf.whitenoise.android.state.presentedRow
+import dev.ipf.whitenoise.android.ui.share.ACCOUNT_HEX
+import dev.ipf.whitenoise.android.ui.share.ACCOUNT_REF
+import dev.ipf.whitenoise.android.ui.share.emptyAppState
+import dev.ipf.whitenoise.android.ui.share.group
+import dev.ipf.whitenoise.android.ui.share.member
+import dev.ipf.whitenoise.android.ui.share.profile
+import dev.ipf.whitenoise.android.ui.share.testAccount
+import kotlinx.coroutines.cancel
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
+
+/**
+ * Three people called Alice who share the loaded [GROUP] with the user: [FRIEND] is followed, [KNOWN] has a direct chat
+ * that a test puts into the [complete] chat list, and [STRANGER] has none.
+ */
+internal class DirectChatPeersFixture {
+    /** How often the complete chat list was read. */
+    val reads = AtomicInteger()
+
+    /** Members of each chat, for the reads that ask for them. */
+    val rosters = ConcurrentHashMap<String, List<AppGroupMemberRecordFfi>>()
+
+    /** What reading the complete chat list returns. */
+    @Volatile
+    var complete: suspend () -> List<PresentedChatRowFfi> = { emptyList() }
+
+    val state =
+        emptyAppState(
+            profiles = PEOPLE.associateWithTo(mutableMapOf()) { profile(NAME) },
+            accounts = listOf(testAccount(ACCOUNT_REF, ACCOUNT_HEX), testAccount(OTHER_REF, "b9".repeat(32))),
+            accountIdHex = { it },
+        ).also { state ->
+            state.liveSubscriptionOverrides.chatList =
+                ChatListLiveSubscriptions(
+                    openChatListWindow = { _, _ -> error("no live window") },
+                    openChats = { _, _ -> error("no live feed") },
+                    presentedChatList = { _, _ ->
+                        reads.incrementAndGet()
+                        complete()
+                    },
+                )
+            PEOPLE.forEach {
+                state.profiles.applyAccountSwitchProfileSeed(AccountSwitchProfileSeed(it, null, NAME, null))
+            }
+        }
+
+    val chats =
+        ChatsController(
+            state,
+            initialAccountRef = ACCOUNT_REF,
+            initialLocalSnapshot =
+                AccountSwitchLocalSnapshot(
+                    ACCOUNT_REF,
+                    ACCOUNT_HEX,
+                    emptyList(),
+                    listOf(group(GROUP)),
+                    emptyList(),
+                    emptyList(),
+                ),
+            memberSnapshotLoader = { _, id -> checkNotNull(rosters[id]) { "roster failed" } },
+        ).also {
+            it.applyChatListRow(presentedRow(GROUP).row)
+            it.applyLocalGroupDetails(group(GROUP), roster(*PEOPLE.toTypedArray()))
+            state.attachChatsController(it)
+        }
+
+    /** Loads the direct chat with [person], as a message that arrives in it does. */
+    fun load(
+        id: String,
+        person: String,
+    ) {
+        chats.applyChatListRow(directRow(id).row)
+        chats.applyLocalGroupDetails(group(id).copy(name = ""), roster(person))
+    }
+
+    /** Replaces the block list with one that holds [person]. */
+    fun block(person: String) {
+        val blocked = BlockedUserFfi(person, isPrivate = false, createdAtMs = 1L)
+        state.runtimeMirrors.blocks.install(BlockListSnapshotFfi(1uL, listOf(blocked)), ACCOUNT_REF)
+    }
+
+    /** Activates [accountRef] without the surrounding runtime, whose setter is production-private. */
+    fun activate(accountRef: String) {
+        state.javaClass
+            .getDeclaredMethod("setActiveAccountRef", String::class.java)
+            .apply { isAccessible = true }
+            .invoke(state, accountRef)
+    }
+
+    /** Shows [content] for a user who follows [FRIEND] only. */
+    fun show(
+        rule: ComposeContentTestRule,
+        content: @Composable () -> Unit,
+    ) = rule.setContent {
+        val follows = FollowedPeople.of(listOf(FRIEND), ACCOUNT_HEX, checkNotNull(state.activeAccountRef))
+        CompositionLocalProvider(LocalFollowedPeople provides follows) { content() }
+    }
+
+    /** Ends what the controller and the app state started. */
+    fun close() {
+        chats.onCleared()
+        state.runtimeMirrors.blocks.stop()
+        state.mutationsScope.cancel()
+    }
+
+    companion object {
+        const val WARNING = "Similar name"
+        const val NAME = "Alice"
+        const val OTHER_REF = "bob"
+        val GROUP = "c1".repeat(32)
+        val OLDER = "c2".repeat(32)
+        val FRIEND = "d1".repeat(32)
+        val KNOWN = "d2".repeat(32)
+        val STRANGER = "d3".repeat(32)
+        val PEOPLE = listOf(FRIEND, KNOWN, STRANGER)
+
+        /** The user and [others]. */
+        fun roster(vararg others: String): List<AppGroupMemberRecordFfi> {
+            val self = member(ACCOUNT_HEX, local = true)
+            return listOf(self) + others.map { member(it, local = false) }
+        }
+
+        /** A row of the accepted direct chat [id] that may name [person]; [change] makes it another chat. */
+        fun directRow(
+            id: String,
+            person: String? = null,
+            change: ChatListRowFfi.() -> ChatListRowFfi = { this },
+        ): PresentedChatRowFfi {
+            val plain = presentedRow(id)
+            val direct = plain.row.copy(title = "", groupName = "", conversationKind = ChatConversationKindFfi.DIRECT)
+            return plain.copy(row = direct.change(), presentation = plain.presentation.copy(peerId = person))
+        }
+    }
+}
