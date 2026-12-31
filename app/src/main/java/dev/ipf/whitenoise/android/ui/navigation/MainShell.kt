@@ -144,7 +144,7 @@ internal fun MainShell(
     ): Long {
         nextQuickAccountSwitchRequestId += 1L
         val id = nextQuickAccountSwitchRequestId
-        quickAccountSwitchTransition = QuickAccountSwitchTransition(id, source, target)
+        quickAccountSwitchTransition = shellStateHolder.claimAccountTransition(id, source, target)
         return id
     }
 
@@ -507,7 +507,7 @@ internal fun MainShell(
         globalSearch,
         listOwner = {
             val busy = routingAnySpecial || inboundChatLinkPending || appState.pendingProfileNpub != null
-            chatListOwner()?.takeUnless { busy }
+            chatListOwner()?.takeUnless { busy || quickAccountSwitchTransition != null }
         },
         restoreFolder = { selectedChatListFolderId = it },
         open = { openChatFromList(it) },

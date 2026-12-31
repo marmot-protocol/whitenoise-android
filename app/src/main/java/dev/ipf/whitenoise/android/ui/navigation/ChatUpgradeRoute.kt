@@ -13,6 +13,7 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.applyGroupState
 import dev.ipf.whitenoise.android.state.dismissNotificationRouteCardsAsync
 import dev.ipf.whitenoise.android.state.isStitchedSuccessorOf
+import dev.ipf.whitenoise.android.state.readAfterRemovals
 import dev.ipf.whitenoise.android.state.readChatUpgrade
 import dev.ipf.whitenoise.android.state.readNotificationChatListProjection
 import dev.ipf.whitenoise.android.state.runCatchingException
@@ -98,6 +99,7 @@ internal class PendingSearchReturn(
     val account: String,
     val runtime: Int,
     val route: Int,
+    val previousFolderId: String?,
 ) {
     /** A different account, runtime or destination cannot inherit this handoff. */
     fun matches(
@@ -129,10 +131,24 @@ internal suspend fun MainShellStateHolder.resolveSavedUpgrade(
     owner: String,
     previous: String,
 ) {
-    resolveMissingChat(chats, owner, previous) { finishSavedChat(previous, owner, it) }
+    val runtime = chats.appState.runtimeGeneration
+    val route = shellNavigator.revision
+    val list = listInput.revision
+
+    fun ownsRoute(): Boolean {
+        val sameSession = runtime == chats.appState.runtimeGeneration && owner == chats.appState.activeAccountRef
+        return sameSession && list == listInput.revision && route == shellNavigator.revision
+    }
+
+    do {
+        val epoch = chats.bindEpoch
+        resolveMissingChat(chats, owner, previous) { finishSavedChat(previous, owner, it) }
+        currentCoroutineContext().ensureActive()
+        if (epoch == chats.bindEpoch || !ownsRoute()) break
+    } while (restoreConversationIfReady(chats, owner) == previous)
 }
 
-/** Restore filters once. An interrupted row read resumes when the same shell returns after App Lock. */
+/** Restore the search folder on each mount while App Lock can still interrupt the row read. */
 @Suppress("FunctionNaming")
 @Composable
 internal fun MainShellStateHolder.ReturnFromChatSearch(
@@ -144,20 +160,27 @@ internal fun MainShellStateHolder.ReturnFromChatSearch(
 ) {
     val currentOwner by rememberUpdatedState(listOwner)
     val currentOpen by rememberUpdatedState(open)
+    val currentFolder by rememberUpdatedState(restoreFolder)
     val inChats = sectionState.sectionName == MainSection.Chats.name
     val selected = selectedChat.value
     LaunchedEffect(search.conversationReturn, search.isOpen, selected, inChats) {
         if (!inChats || (!search.isOpen && selected == null)) {
             val origin = search.finishConversationSearch() ?: return@LaunchedEffect
-            restoreFolder(origin.previousFolderId)
-            if (inChats && currentOwner() != null) rememberOrigin(chats, origin.groupId)
+            if (inChats && currentOwner() != null) {
+                rememberOrigin(chats, origin.groupId, origin.previousFolderId)
+            } else {
+                currentFolder(origin.previousFolderId)
+            }
         }
     }
     val pending = listInput.pendingReturn
     LaunchedEffect(pending, chats, selected, inChats) {
         if (pending == null || listInput.pendingReturn !== pending) return@LaunchedEffect
-        if (inChats && selected == null) {
-            resumeReturn(pending, chats, search, { currentOwner() }) { currentOpen(it) }
+        val ownsList = selected == null && currentOwner() != null
+        if (ownsList && pending.matches(chats, shellNavigator.revision)) {
+            currentFolder(pending.previousFolderId)
+            val outcome = resumeReturn(pending, chats, search, { currentOwner() }) { currentOpen(it) }
+            if (outcome == ChatLookup.RetryOnRemount) return@LaunchedEffect
         }
         // Cancellation leaves the request in the Activity. A newer list action clears it immediately.
         currentCoroutineContext().ensureActive()
@@ -172,31 +195,50 @@ private suspend fun MainShellStateHolder.resumeReturn(
     search: MainShellGlobalSearchStateHolder,
     listOwner: () -> Long?,
     open: (ChatListItem) -> Unit,
-) {
-    val navigation = listOwner() ?: return
+): ChatLookup {
+    val navigation = listOwner() ?: return ChatLookup.Finished
     val revision = search.navigationRevision()
+    var outcome = ChatLookup.Finished
     while (listInput.pendingReturn === pending && pending.matches(chats, shellNavigator.revision)) {
         currentCoroutineContext().ensureActive()
         val epoch = chats.bindEpoch
-        reopenSearchOrigin(chats, pending.groupId, search, listOwner) {
-            if (listInput.pendingReturn === pending) {
-                listInput.pendingReturn = null
-                open(it)
+        outcome =
+            reopenSearchOrigin(chats, pending.groupId, search, listOwner) {
+                if (listInput.pendingReturn === pending) {
+                    listInput.pendingReturn = null
+                    open(it)
+                }
             }
-        }
-        if (epoch == chats.bindEpoch || navigation != listOwner() || revision != search.navigationRevision()) break
+        val superseded = navigation != listOwner() || revision != search.navigationRevision()
+        if (superseded) outcome = ChatLookup.Finished
+        if (superseded || epoch == chats.bindEpoch) break
     }
+    return outcome
 }
 
 /** Bind the return to the active account before starting a lookup that may outlive the screen. */
 private fun MainShellStateHolder.rememberOrigin(
     chats: ChatsController,
     groupId: String,
+    folder: String?,
 ) {
     val account = chats.boundAccountRef?.takeIf { it == chats.appState.activeAccountRef } ?: return
     listInput.pendingReturn =
-        PendingSearchReturn(groupId, account, chats.appState.runtimeGeneration, shellNavigator.revision)
+        PendingSearchReturn(groupId, account, chats.appState.runtimeGeneration, shellNavigator.revision, folder)
 }
+
+/** Retire the old account's saved route and return before starting the new account's preload. */
+internal fun MainShellStateHolder.claimAccountTransition(
+    request: Long,
+    source: String,
+    target: String,
+): QuickAccountSwitchTransition {
+    listInput.changed()
+    return QuickAccountSwitchTransition(request, source, target)
+}
+
+/** Keep a transient failure for the next mount without polling while this list stays visible. */
+internal enum class ChatLookup { Finished, RetryOnRemount }
 
 /** Return to the search origin only while this navigation still owns the list and no newer search took over. */
 internal suspend fun MainShellStateHolder.reopenSearchOrigin(
@@ -205,13 +247,15 @@ internal suspend fun MainShellStateHolder.reopenSearchOrigin(
     search: MainShellGlobalSearchStateHolder,
     listOwner: () -> Long?,
     open: (ChatListItem) -> Unit,
-) {
-    val navigation = listOwner() ?: return
-    val owner = chats.boundAccountRef?.takeIf { it == chats.appState.activeAccountRef } ?: return
+): ChatLookup {
+    val navigation = listOwner()
+    val owner = chats.boundAccountRef?.takeIf { it == chats.appState.activeAccountRef }
+    if (owner == null || navigation == null) return ChatLookup.Finished
     val revision = search.navigationRevision()
     val loaded = chats.chatItemForGroup(groupId)
-    if (loaded != null) {
+    return if (loaded != null) {
         open(loaded)
+        ChatLookup.Finished
     } else {
         resolveMissingChat(chats, owner, groupId) { item ->
             if (item != null && listOwner() == navigation && search.navigationRevision() == revision) open(item)
@@ -225,7 +269,8 @@ private suspend fun MainShellStateHolder.resolveMissingChat(
     owner: String,
     previous: String,
     resolved: (ChatListItem?) -> Unit,
-) {
+): ChatLookup {
+    val membership = chats.materializedGroupsRevision
     val revision = shellNavigator.revision
     val listRevision = listInput.revision
     val epoch = chats.bindEpoch
@@ -236,19 +281,39 @@ private suspend fun MainShellStateHolder.resolveMissingChat(
             chats.boundAccountRef == owner &&
             chats.appState.activeAccountRef == owner &&
             chats.appState.runtimeGeneration == generation &&
+            chats.materializedGroupsRevision == membership &&
             listInput.revision == listRevision &&
             shellNavigator.revision == revision
 
-    if (!current()) return
-    val record = chats.readChatUpgrade(previous)
-    if (!current()) return
+    val record = if (current()) chats.readChatUpgrade(previous) else null
+    currentCoroutineContext().ensureActive()
+    if (!current()) return ChatLookup.Finished
     val id = record?.takeIf { it.isStitchedSuccessorOf(previous) }?.groupIdHex ?: previous
     val loaded = chats.chatItemForGroup(id)
-    if (loaded != null) {
+    return if (loaded != null) {
         resolved(loaded)
+        ChatLookup.Finished
     } else {
-        runCatchingException { chats.appState.readNotificationChatListProjection(owner, id) }
-            .onSuccess { if (current()) resolved(chats.projectChatRow(it)) }
-            .onFailure { if (it is NotificationConversationUnavailableException && current()) resolved(null) }
+        chats.resolveExactChat(owner, id, ::current, resolved)
     }
+}
+
+/** Wait for admitted removals, then reject a snapshot overtaken by a later membership change. */
+private suspend fun ChatsController.resolveExactChat(
+    owner: String,
+    id: String,
+    current: () -> Boolean,
+    resolved: (ChatListItem?) -> Unit,
+): ChatLookup {
+    val row = runCatchingException { readAfterRemovals { appState.readNotificationChatListProjection(owner, id) } }
+    currentCoroutineContext().ensureActive()
+    val exact = row.getOrNull()
+    if (current()) {
+        when {
+            exact != null -> resolved(projectChatRow(exact))
+            row.exceptionOrNull() is NotificationConversationUnavailableException -> resolved(null)
+            else -> return ChatLookup.RetryOnRemount
+        }
+    }
+    return ChatLookup.Finished
 }
