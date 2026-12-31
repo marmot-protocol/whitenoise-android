@@ -112,6 +112,7 @@ class AgentEndedTurnTest : AgentStopRoutesCase() {
     @Test
     fun aTurnLoadedWithOneFromBeforeTheUpgradeIsStillStopped() {
         native.records = sessions + old + upgraded
+        native.offPage = setOf(old.messageIdHex)
         assertWorksOnceGone(old)
     }
 
@@ -123,6 +124,22 @@ class AgentEndedTurnTest : AgentStopRoutesCase() {
         native.records = sessions + ended + running
         native.offPage = setOf(ended.messageIdHex)
         assertWorksOnceGone(ended)
+    }
+
+    /** A higher epoch on a pruned turn cannot end a post-upgrade turn from the same second. */
+    @Test
+    fun aTurnInTheSameSecondAsTheChatUpgradeIsStillStopped() {
+        val ended = claude.turn("n0", "new", 9).finished().copy(sourceEpoch = 40uL, retentionExpiresAt = 10uL)
+        native.records = sessions + ended + upgraded
+        native.failingSenders += claude.sender
+        open(loaded = native.records)
+        settle()
+        change {
+            takeFromChat(ended)
+            load(native.records)
+        }
+        recoverReads(claude)
+        assertWorks(upgraded)
     }
 
     /** A turn known from an edit alone moves to before the running one once its first event arrives. */
@@ -248,8 +265,7 @@ class AgentEndedTurnTest : AgentStopRoutesCase() {
     private fun assertWorksOnceGone(ended: TimelineMessageRecordFfi) {
         val running = native.records.last()
         native.failingSenders += claude.sender
-        open()
-        composeRule.runOnIdle { load(native.records - running) }
+        open(loaded = native.records - running)
         composeRule.runOnIdle { activity.show(claude.sender) }
         await { pagesOpened == 1 }
         settle()

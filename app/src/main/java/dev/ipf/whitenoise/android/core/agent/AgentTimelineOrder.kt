@@ -64,11 +64,11 @@ internal data class AgentRowMoment(
     val at: ULong,
 ) {
     /**
-     * Whether a row of this moment comes after one of [other] for certain: neither its epoch nor its time is earlier
-     * and one is later. Epochs start again once a chat is upgraded, and only MDK can order the rows of one moment.
+     * Whether this row is from a later second and has no earlier epoch than [other]. An epoch alone cannot order
+     * rows from the same second because the epoch can start over when a chat upgrades.
      */
     fun isAfter(other: AgentRowMoment): Boolean {
         if (epoch == null || other.epoch == null) return false
-        return epoch >= other.epoch && at >= other.at && this != other
+        return epoch >= other.epoch && at > other.at
     }
 }
