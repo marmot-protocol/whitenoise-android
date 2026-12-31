@@ -326,6 +326,57 @@ class ConversationDictationCallerAudioFailureTest {
             ),
         )
 
+    @Test
+    fun aMicrophoneSilencedJustBeforeFinishingReportsTheInterruption() {
+        val buffer = ConversationDictationAudioChunkBuffer(sessionId = 1L)
+        val silenced = AtomicBoolean(false)
+        val reads = AtomicInteger(0)
+        val secondRead = CountDownLatch(1)
+        val finishRead = CountDownLatch(1)
+        val closed = CountDownLatch(1)
+        val device =
+            object : ConversationDictationAudioCaptureDevice {
+                override val initialized = true
+                override val recording = true
+                override val silenced get() = silenced.get()
+
+                override fun start() = Unit
+
+                override fun stop() = Unit
+
+                override fun release() = Unit
+
+                override fun read(
+                    target: ShortArray,
+                    waitForSamples: Boolean,
+                ): Int =
+                    when (reads.incrementAndGet()) {
+                        1 -> target.size.also { target.fill(3_000) }
+                        2 -> {
+                            secondRead.countDown()
+                            finishRead.awaitSignal()
+                            target.size.also { target.fill(0) }
+                        }
+                        else -> 0
+                    }
+            }
+        val capture = ConversationDictationCallerAudio(device, buffer)
+        try {
+            assertTrue(capture.start())
+            secondRead.awaitSignal()
+            silenced.set(true)
+            capture.finish(closed::countDown)
+            finishRead.countDown()
+            closed.awaitSignal()
+
+            assertEquals(ConversationDictationCallerAudioFailure.Silenced, capture.acknowledgeRetainedFailure())
+            assertTrue(buffer.hasPending)
+        } finally {
+            finishRead.countDown()
+            capture.discard {}
+        }
+    }
+
     /** Records a second of speech and then the zeros of a silenced microphone into [buffer]. */
     private fun silencedMicrophoneStops(buffer: ConversationDictationAudioChunkBuffer) {
         val silenced = AtomicBoolean(false)

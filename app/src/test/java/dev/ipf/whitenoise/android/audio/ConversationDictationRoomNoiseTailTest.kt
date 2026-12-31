@@ -204,6 +204,28 @@ class ConversationDictationRoomNoiseTailTest : ConversationDictationRecordedAudi
         assertDelivered(f, "$words.", ConversationDictationDeliveryMode.SendOnFinish)
     }
 
+    @Test
+    fun aCorrectedReplayKeepsTheVoiceReferenceForTheNextPause() =
+        withPasteAndSend { mode ->
+            val f = recording(dictationSpeech(12), anchoredBuffer())
+            capture(f, room(10))
+            assertTrue(f.platform.audioBuffer!!.sealCurrentIfAtLeast(2))
+            capture(f, room(10))
+            finish(f, mode)
+            val words = dictationWords(18)
+            val corrected = words.replace("w100007", "newword")
+            f.platform.listener.onResult(words)
+            answerPieces(f, null)
+            f.scheduler.advanceBy(RESTART_MILLIS)
+            val replay = checkNotNull(f.platform.session.callerAudioRequest())
+            assertTrue(replay.replacedSpanId != null)
+
+            f.platform.listener.onResult(corrected)
+            answerPieces(f, null, null)
+
+            assertDelivered(f, corrected, mode)
+        }
+
     /** The second look covers the words before the pause too, so a lone question mark must not replace them. */
     @Test
     fun punctuationFromTheSecondLookDoesNotReplaceTheWords() =

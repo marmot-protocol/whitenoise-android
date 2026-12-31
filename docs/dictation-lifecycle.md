@@ -387,9 +387,10 @@ punctuation counts as no words for a piece and for a request with at least 8 sec
 voice. It also counts as no words when it would replace words already recognized from
 the same audio (the replay of a pause together with the words before it). A context replay
 with the same words leaves the voice reference unchanged even when punctuation or
-capitalization changes. Newly recognized speech below the measurement floor clears the
-prior voice reference, so earlier loud speech cannot cause a later unheard quiet word
-to be discarded as room noise. A short replay
+capitalization changes. A replay that corrects earlier words also keeps that reference
+when the new audio measures below the voice floor. In a fresh request, recognized
+speech below the floor resets the reference so a later unheard quiet word keeps its
+audio for Retry. A short replay
 of a span containing only punctuation can add a symbol, such as an emoji after a
 question mark. After three
 attempts without words, a piece is let go in two cases only. In the first case, the
@@ -451,7 +452,9 @@ receive 15-second requests keep their existing replay with context.
 When Android silences the microphone because another app took it, the recorder
 returns only zeros. After 2 seconds of zeros, White Noise checks with Android and
 stops the recording. It shows the "microphone in use" message and keeps the audio
-for Retry. When a queued recording silenced by Android starts its turn, it shows the
+for Retry. When capture finishes normally, White Noise checks for a microphone mute
+once more before releasing the recorder. This can catch an interruption shorter than
+two seconds. When a queued recording silenced by Android starts its turn, it shows the
 same message and keeps its audio for Retry. Paste or Send during the wait for
 another recognition attempt still reports a silenced microphone. If the microphone
 is silenced before Send has completed, Retry can recover the draft even after a failed

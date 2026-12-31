@@ -406,16 +406,20 @@ internal class ConversationDictationCallerAudio internal constructor(
         failure: ConversationDictationCallerAudioFailure?,
     ) {
         synchronized(this) {
+            val terminalFailure =
+                when {
+                    progress.stopReason == "buffer_full" -> ConversationDictationCallerAudioFailure.BufferFull
+                    progress.stopReason == SILENCED -> ConversationDictationCallerAudioFailure.Silenced
+                    failure != null -> failure
+                    // Android may silence the last read before the live two-second check can see it.
+                    finishing.get() && !discarded.get() && !recorderReleasing.get() && device.silenced ->
+                        ConversationDictationCallerAudioFailure.Silenced
+                    else -> null
+                }
             // A terminated recorder can replay PCM while native release is still pending.
             finishing.set(true)
             recording.set(false)
             if (!discarded.get()) buffer.finish()
-            val terminalFailure =
-                when (progress.stopReason) {
-                    "buffer_full" -> ConversationDictationCallerAudioFailure.BufferFull
-                    SILENCED -> ConversationDictationCallerAudioFailure.Silenced
-                    else -> failure
-                }
             terminalFailure?.let(::reportCaptureFailure)
         }
         runCatching(device::stop)
