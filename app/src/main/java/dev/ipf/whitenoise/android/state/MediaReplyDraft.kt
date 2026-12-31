@@ -86,6 +86,7 @@ internal fun MarmotInterface.stageMediaReply(
 ): MediaReplyDraft? {
     val selected = selectedMessageDraft(account, group)
     val draft = selected.draft
+    val redirected = draft != null && !draft.groupIdHex.equals(group, ignoreCase = true)
     val matched = matchReplyDraftAttachments(account, selected, attachments)
     val emptySlot = draft == null || (draft.content.isBlank() && draft.mediaAttachments.isEmpty())
     val savedContent = draft?.content?.trim().orEmpty()
@@ -94,7 +95,7 @@ internal fun MarmotInterface.stageMediaReply(
     val matchingCaption = savedContent == expectedDraftCaption
     val conflictingContent = !emptySlot && (matched == null || !matchingCaption)
     val conflictingReply = draft?.replyToMessageIdHex != null && draft.replyToMessageIdHex != target
-    if (conflictingContent || conflictingReply) return null
+    if (redirected || conflictingContent || conflictingReply) return null
     return if (attachments.any { it.isFileBacked }) {
         stageFileBackedMediaReply(account, group, selected, target, outgoingCaption, attachments, matched)
     } else {

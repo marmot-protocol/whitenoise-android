@@ -15,6 +15,12 @@ internal data class StagedSendAdmission(
     val tappedDraft: DraftSendClearToken? = null,
     val detached: Boolean = false,
 ) {
+    /** A detached reply must have its original chat guard before claiming the handover. */
+    fun matchesReply(
+        currentVersion: Long,
+        expectedVersion: Long,
+    ): Boolean = currentVersion == expectedVersion && (!detached || handover.detachedReply != null)
+
     /** What this send publishes for [caption]. */
     fun publishedCaption(caption: String): String = if (exactCaption) caption else caption.trim()
 }

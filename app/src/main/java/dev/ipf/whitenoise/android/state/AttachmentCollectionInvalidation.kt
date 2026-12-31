@@ -43,6 +43,27 @@ internal fun AttachmentCollectionOperation.onReadOnlyChat(
     }
 }
 
+private val resumingCollections = mutableSetOf<String>()
+
+/** Claims the resume of [operationId]; false while another resume of it is still in progress. */
+internal fun claimCollectionResume(operationId: String): Boolean {
+    synchronized(resumingCollections) {
+        return resumingCollections.add(operationId)
+    }
+}
+
+/** A Retry must leave the paused record unchanged while Resume reconciles its tokens. */
+internal fun collectionResumeInProgress(operationId: String): Boolean {
+    synchronized(resumingCollections) {
+        return operationId in resumingCollections
+    }
+}
+
+/** Ends a resume claim once the operation is no longer paused, or the resume gave up. */
+internal fun releaseCollectionResume(operationId: String) {
+    synchronized(resumingCollections) { resumingCollections.remove(operationId) }
+}
+
 /** Await the previous runner before reading the state of a paused operation for Resume. */
 internal suspend fun AttachmentCollectionRegistry.awaitPausedCollection(id: String): AttachmentCollectionOperation? =
     runners.withLock(id) { operations.value[id]?.takeIf { it.paused } }

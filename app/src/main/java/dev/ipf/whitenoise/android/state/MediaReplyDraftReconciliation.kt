@@ -63,6 +63,7 @@ internal fun MarmotInterface.reconcileTransformedReplyAttachments(
     repeat(MAX_ROLLBACK_RECONCILE_ATTEMPTS) {
         val current = selectedMessageDraft(account, staged.groupIdHex)
         val draft = current.draft ?: return true
+        if (!draft.groupIdHex.equals(staged.groupIdHex, ignoreCase = true)) return false
         try {
             val reconciled = buildReconciledRollbackInputs(account, current.revision, draft, staged, previousIds)
             val restoredContent = restoredContent(draft, staged)
@@ -105,6 +106,9 @@ internal fun MarmotInterface.consumeAcceptedReplyDraftAttachments(
     repeat(MAX_ROLLBACK_RECONCILE_ATTEMPTS) {
         val current = selectedMessageDraft(account, staged.groupIdHex)
         val draft = current.draft ?: return ReplyDraftCleanupOutcome.NOTHING_TO_CLEAN
+        if (!draft.groupIdHex.equals(staged.groupIdHex, ignoreCase = true)) {
+            return ReplyDraftCleanupOutcome.NOTHING_TO_CLEAN
+        }
         try {
             var removedAny = false
             val inputs =

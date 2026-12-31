@@ -2,7 +2,10 @@ package dev.ipf.whitenoise.android.ui.conversation
 
 import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.marmotkit.AppMessageRecordFfi
+import dev.ipf.whitenoise.android.audio.ConversationDictationSendRequest
+import dev.ipf.whitenoise.android.state.CollectionRecoveryTarget
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.DetachedAlbumDestination
 import dev.ipf.whitenoise.android.state.RetiredCollectionDictation
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.attachmentCollections
@@ -20,6 +23,32 @@ internal class DetachedChatReads(
     /** Reads the stored message a reply answers, or null when it is not there. */
     val reply: suspend (accountRef: String, groupIdHex: String, messageIdHex: String) -> AppMessageRecordFfi?,
 )
+
+/**
+ * A detached reply has no collection to recover its transcript. Keep the original revision even when
+ * staging the reply cannot supply a consuming revision, and return only the untranslated words on refusal.
+ */
+internal fun WhiteNoiseAppState.detachedReplyDestination(
+    request: ConversationDictationSendRequest,
+    origin: CollectionRecoveryTarget,
+    saved: SavedDraftShape,
+): DetachedAlbumDestination? {
+    if (request.replyToMessageIdHex.isNullOrBlank()) return null
+    val account = request.accountRef
+    val group = request.groupIdHex
+    val words = request.recoveryText
+    return DetachedAlbumDestination(
+        group,
+        saved.revision,
+        saved.text,
+        saved.reply,
+        onMismatch = { successor ->
+            if (successor != null) origin.follow(successor)
+            attachmentCollections.retiredDictations.keepSeparate(origin, words)
+        },
+        resolve = { detachedChatReads.group(account, group) },
+    )
+}
 
 /** A direct open of the replacement can miss the chat list's earlier upgrade event. */
 internal suspend fun WhiteNoiseAppState.followRetiredDictation(entry: RetiredCollectionDictation) {

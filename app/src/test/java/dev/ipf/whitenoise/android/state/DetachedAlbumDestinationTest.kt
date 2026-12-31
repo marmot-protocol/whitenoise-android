@@ -63,6 +63,43 @@ class DetachedAlbumDestinationTest {
             assertEquals(original, engine.current)
         }
 
+    /** A file-backed reply with no consuming revision must still supply the captured chat at admission. */
+    @Test
+    fun replyWithPreservedDraftCannotFollowUpgradeInsideAdmission() =
+        runBlocking {
+            var refused = 0
+            val reply =
+                RetainedMediaUpload(emptyList(), "translation", replyTarget = "target").apply {
+                    detachedAlbum =
+                        DetachedAlbumDestination("group", captured, "", null, onMismatch = { refused++ }) {
+                            error("already checked")
+                        }
+                }
+            val changed =
+                object : MarmotInterface by engine.marmot {
+                    override suspend fun sendPreparedMediaReplyWithClientToken(
+                        accountRef: String,
+                        groupIdHex: String,
+                        targetMessageId: String,
+                        attachments: List<MediaAttachmentReferenceFfi>,
+                        caption: String?,
+                        clientToken: String,
+                        consumingDraft: MessageDraftRevisionFfi?,
+                    ): LocalSendAcceptanceFfi {
+                        assertSame(captured, consumingDraft)
+                        throw MarmotKitException.MessageDraftRevisionConflict()
+                    }
+                }
+            val admission = DraftFilesAdmission(null, "token")
+            val failure =
+                runCatching {
+                    changed.publishRetainedMedia("account", "group", emptyList(), reply, admission)
+                }.exceptionOrNull()
+            assertTrue(failure is OptimisticSendCancelledException)
+            assertEquals(1, refused)
+            assertEquals(original, engine.current)
+        }
+
     /** The native draft stays with collection cleanup, even when its initial text differs from the caption. */
     @Test
     fun admissionKeepsTheShelfAndDoesNotSaveTheTranslation() =

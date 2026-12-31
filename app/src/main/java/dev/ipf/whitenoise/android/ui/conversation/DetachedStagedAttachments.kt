@@ -10,6 +10,7 @@ import dev.ipf.whitenoise.android.share.PrivateShareFiles
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.CollectionRecoveryTarget
 import dev.ipf.whitenoise.android.state.ComposerAgentPrompt
+import dev.ipf.whitenoise.android.state.DetachedAlbumDestination
 import dev.ipf.whitenoise.android.state.StagedAttachmentSendClaim
 import dev.ipf.whitenoise.android.state.StagedAttachmentSender
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -180,7 +181,8 @@ internal class DetachedStagedAttachmentSends {
         hold.draftIds = shelf.draftIds
         val known = collections.known(appState)
         val claim = { claimWhole(appState, request, hold, known, latest) }
-        val sender = shelf.sender(saved.text, targetIsCurrent, { hold.dispatched = true }, hold::release)
+        val reply = appState.detachedReplyDestination(request, origin, latest)
+        val sender = shelf.sender(saved.text, targetIsCurrent, { hold.dispatched = true }, hold::release, reply)
         val sent = sender.sendWithCaption(request.payload, claim, request.onPendingShown)
         return if (sent) DetachedStagedSendOutcome.SENT else DetachedStagedSendOutcome.REFUSED
     }
@@ -423,6 +425,7 @@ private class DetachedShelf(
         targetIsCurrent: () -> Boolean,
         onDispatched: () -> Unit,
         onSettled: () -> Unit,
+        reply: DetachedAlbumDestination?,
     ): StagedAttachmentSender =
         StagedAttachmentSender(
             hasStaged = { media.value.isNotEmpty() || documents.value.isNotEmpty() },
@@ -431,6 +434,7 @@ private class DetachedShelf(
                 staged.sendClaim.isHeld || draft.blocksSend(media.value, documents.value, isReply = isReply)
             },
             dispatch = { caption, handover, onResult ->
+                handover.detachedReply = reply
                 onDispatched()
                 val settle = { accepted: Boolean ->
                     onSettled()

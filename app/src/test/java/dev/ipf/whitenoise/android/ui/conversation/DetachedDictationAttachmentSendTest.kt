@@ -25,6 +25,7 @@ import dev.ipf.whitenoise.android.state.ReplyDraftAdmissionBoundary
 import dev.ipf.whitenoise.android.state.StateRecords
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.agentMessageTargetPreferences
+import dev.ipf.whitenoise.android.state.attachmentCollections
 import dev.ipf.whitenoise.android.state.collectionLifecycleController
 import dev.ipf.whitenoise.android.state.finishMediaFixture
 import dev.ipf.whitenoise.android.state.nativeBoundary
@@ -471,6 +472,43 @@ class DetachedDictationAttachmentSendTest {
             assertNull("the sent document left the draft", boundary.currentDraft)
         }
 
+    /** A replacement joining after a PDF reply queues must receive neither the file nor the words. */
+    @Test
+    fun queuedPdfReplyCannotFollowTheReplacement() = upgradePdfReply(duringUpload = false)
+
+    /** A replacement joining mid-transfer must stop admission and recover the original transcript. */
+    @Test
+    fun uploadingPdfReplyCannotFollowTheReplacement() = upgradePdfReply(duringUpload = true)
+
+    private fun upgradePdfReply(duringUpload: Boolean) =
+        closedDocumentChat("ghostscript") { boundary, state ->
+            val successor = group().copy(groupIdHex = "ba".repeat(16))
+            val reads = state.detachedChatReads
+            val upgrade = {
+                state.detachedStagedSends.reads = DetachedChatReads(reads.sender, { _, _ -> successor }, reads.reply)
+            }
+            if (duringUpload) boundary.onUploadStarted = upgrade
+            val events = mutableListOf<String>()
+            val request = documentDictation(state, events, TARGET).translated("translation")
+            val queued =
+                request.copy(onPendingShown = {
+                    request.onPendingShown()
+                    if (!duringUpload) upgrade()
+                })
+            state.sendDictationTranscriptIfOriginUnchanged(queued)
+            joinMutations(state)
+            assertTrue("reply was queued", "pending" in events)
+            assertNull(boundary.admittedCaption)
+            assertNull(boundary.admittedReplyTarget)
+            assertEquals(if (duringUpload) 1 else 0, boundary.uploadAttempts)
+            assertEquals(listOf(SHARED_DOC_ID), boundary.currentDraft?.mediaAttachments?.map { it.id })
+            assertEquals("", boundary.currentDraft?.content)
+            val notices = state.attachmentCollections.retiredDictations
+            val notice = notices.words.value.single()
+            assertEquals(successor.groupIdHex, notice.group)
+            assertEquals("spoken", notice.text)
+        }
+
     /** A saved PDF whose metadata cannot be removed needs an answer nobody can give here, so nothing is sent. */
     @Test
     fun aSavedDocumentThatNeedsAnAnswerRefusesAndStaysInTheDraft() =
@@ -540,7 +578,7 @@ class DetachedDictationAttachmentSendTest {
                         closed.retryMembers()
                         ConversationMediaSender(state, closed, context) {}
                     },
-                    group = { _, _ -> error("Single reply has no collection to recover") },
+                    group = { _, _ -> group() },
                     reply = { _, _, id -> replyRecord(id) },
                 )
             block(boundary, state)

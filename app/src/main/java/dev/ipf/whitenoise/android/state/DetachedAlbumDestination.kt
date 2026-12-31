@@ -13,14 +13,21 @@ internal class DetachedAlbumDestination(
     private val revision: MessageDraftRevisionFfi?,
     private val savedText: String,
     private val reply: String?,
+    private val onMismatch: ((String?) -> Unit)? = null,
     private val resolve: suspend () -> AppGroupRecordFfi?,
 ) {
     /** Check before transfer and publication. An unavailable lookup leaves the send retryable. */
     suspend fun requireOriginal(current: String) {
         val resolved = checkNotNull(resolve()) { "Cannot verify the original chat" }
         if (current != group || resolved.isStitchedSuccessorOf(group) || resolved.isRetired) {
-            throw OptimisticSendCancelledException()
+            reject(resolved.groupIdHex.takeIf { resolved.isStitchedSuccessorOf(group) })
         }
+    }
+
+    /** Albums have a journal watcher. Replies return their words directly after a definite refusal. */
+    fun reject(successor: String? = null): Nothing {
+        onMismatch?.invoke(successor)
+        throw OptimisticSendCancelledException()
     }
 
     /**
@@ -61,6 +68,6 @@ internal suspend fun MarmotInterface.admitPreparedSelection(
         }
     } catch (failure: MarmotKitException.MessageDraftRevisionConflict) {
         if (destination == null || failure.suppressed.isNotEmpty()) throw failure
-        throw OptimisticSendCancelledException()
+        destination.reject()
     }
 }
