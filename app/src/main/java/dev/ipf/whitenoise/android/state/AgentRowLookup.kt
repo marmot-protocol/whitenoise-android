@@ -7,7 +7,6 @@ import dev.ipf.marmotkit.TimelineMessageChangeFfi
 import dev.ipf.marmotkit.TimelineMessageQueryFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelinePageFfi
-import dev.ipf.whitenoise.android.core.agent.AgentTurnPlace
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 
@@ -86,7 +85,7 @@ internal class AgentHistory {
  * Where a row sits, with what a search matches it on. MDK orders rows by epoch first, and one built from an edit moves,
  * often within the same second, once the item's first event arrives.
  */
-private data class AgentRowPlace(
+internal data class AgentRowPlace(
     val messageIdHex: String,
     val timelineAt: ULong,
     val epoch: ULong?,
@@ -138,13 +137,13 @@ internal class AgentRowLookup(
     private var oldest: AgentRowPlace? = null
     private var reachedStart = false
 
-    /** Where the change stream last put each row it named since the last lookup. */
-    private val changed = HashMap<String, AgentRowPlace>()
+    /** Each row the change stream named since the last lookup, as it last was. */
+    private val changed = HashMap<String, TimelineMessageRecordFfi>()
 
     /** Rows a new search did not meet where they are, so they are older than [oldest] and not the newest. */
     private val olderRows = HashMap<String, AgentRowPlace>()
 
-    /** Session and turn rows last read as closed, until the change stream names them. */
+    /** Session and turn rows that were closed when they were last read or named by the change stream. */
     private val closedRows = HashSet<String>()
 
     /** How many pages were read back by looks for an open session or turn nearby. */
@@ -155,7 +154,7 @@ internal class AgentRowLookup(
 
     /** Notes a usable session or turn [row] that was added or changed. */
     fun changed(row: TimelineMessageRecordFfi) {
-        synchronized(changed) { changed[row.messageIdHex] = row.place() }
+        synchronized(changed) { changed[row.messageIdHex] = row }
     }
 
     /** Runs [block] over one consistent look at the history through [read], which blocks on native reads. */
@@ -175,7 +174,7 @@ internal class AgentRowLookup(
     }
 
     /** Notes since when [messages] show the agent at work on each session and turn, and which of those are closed. */
-    private fun note(messages: List<TimelineMessageRecordFfi>) {
+    private fun note(messages: Collection<TimelineMessageRecordFfi>) {
         for (row in messages.filter { it.isUsableAgentWork() }) {
             if (row.isOpenWork()) closedRows -= row.messageIdHex else closedRows += row.messageIdHex
         }
@@ -201,31 +200,11 @@ internal class AgentRowLookup(
         return latest.firstOrNull { it.messageIdHex !in closedRows }
     }
 
-    /**
-     * The rows that ended each open turn met so far and each of the [known] ones, given by row ID with their session:
-     * the later turns of that session, or of any for a turn without one, and the session's newest row when it is
-     * closed. A known turn that is not among the rows met is older than all of them. Also gives the IDs of those rows.
-     */
-    fun endings(known: Map<String, String?>): Pair<Map<String, List<String>>, Set<String>> {
-        val turns = places.filter { it.itemType == AGENT_TURN_ITEM }
-        val met = turns.filter { it.messageIdHex !in closedRows }
-        val open = known + met.associate { it.messageIdHex to it.session?.takeIf(String::isNotBlank) }
-        val ends =
-            open.mapValues { (turn, session) ->
-                val later = turns.drop(turns.indexOfFirst { it.messageIdHex == turn } + 1)
-                val closed = session?.let { kept(AGENT_SESSION_ITEM, it) }?.takeIf { it.messageIdHex in closedRows }
-                val own = later.filter { session == null || it.session == session }
-                (own + listOfNotNull(closed)).map { it.messageIdHex }
-            }
-        return ends to places.mapTo(HashSet()) { it.messageIdHex }
-    }
+    /** The usable session and turn rows met so far, oldest first as MDK orders them. */
+    val met: List<AgentRowPlace> get() = places.toList()
 
-    /** Where the turn rows met so far sit. */
-    val turnPlaces: List<AgentTurnPlace>
-        get() =
-            places.filter { it.itemType == AGENT_TURN_ITEM }.map {
-                AgentTurnPlace(it.messageIdHex, agent, it.session?.takeIf(String::isNotBlank), it.epoch, it.timelineAt)
-            }
+    /** Whether [row] was closed when it was last read or named by the change stream. */
+    fun isClosed(row: AgentRowPlace): Boolean = row.messageIdHex in closedRows
 
     /** The usable session and turn rows among [messages] that this lookup has not met, nor knows to be older. */
     private fun unmet(messages: List<TimelineMessageRecordFfi>): List<AgentRowPlace> {
@@ -304,7 +283,10 @@ internal class AgentRowLookup(
         private val read: (TimelineMessageQueryFfi) -> TimelinePageFfi,
     ) {
         private val rows = HashMap<String, TimelineMessageRecordFfi>()
-        private var caughtUp = false
+
+        /** Whether this look has read the messages after the newest one seen before. */
+        var caughtUp = false
+            private set
 
         /** Whether this look goes on from kept places, rather than from rows it has read itself. */
         private var resumed = newest != null
@@ -428,14 +410,15 @@ internal class AgentRowLookup(
         /** Reads the messages after the newest one seen, and starts over for a changed row that is not where it was. */
         private fun catchUp() {
             val named = synchronized(changed) { changed.toMap() }
-            closedRows -= named.keys
+            note(named.values)
             if (newest == null) startOver() else readNewer()
-            val missed = named.filterValues { it != olderRows[it.messageIdHex] && it !in places }
+            val moved = named.mapValues { (_, row) -> row.place() }
+            val missed = moved.filterValues { it != olderRows[it.messageIdHex] && it !in places }
             if (missed.isNotEmpty()) {
                 startOver()
                 olderRows += missed
             }
-            synchronized(changed) { named.forEach { (id, place) -> changed.remove(id, place) } }
+            synchronized(changed) { named.forEach { (id, row) -> changed.remove(id, row) } }
             caughtUp = true
         }
 

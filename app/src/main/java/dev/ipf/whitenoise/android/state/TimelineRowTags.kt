@@ -73,6 +73,30 @@ internal fun MarmotInterface.timelineRowById(
     return (lookup as? TimelineRowLookup.Found)?.row
 }
 
+/**
+ * Whether MDK still has the row [messageIdHex] that landed in second [at]. The lookup by ID reads as an absent row when
+ * it fails, so only a read of that second, which throws when it fails, shows that the row is gone.
+ */
+internal fun MarmotInterface.hasTimelineRow(
+    account: String,
+    groupIdHex: String,
+    messageIdHex: String,
+    at: ULong,
+): Boolean {
+    if (timelineRowById(account, groupIdHex, messageIdHex) != null) return true
+    var before: TimelineMessageRecordFfi? = null
+    do {
+        val newest =
+            TimelineMessageQueryFfi.page(groupIdHex, null, null, null, null, null, CONVERSATION_WINDOW_MAX_ROWS)
+        val second = newest.copy(since = at, until = at + 1uL)
+        val page =
+            timelineMessages(account, second.copy(before = before?.timelineAt, beforeMessageId = before?.messageIdHex))
+        if (page.messages.any { it.messageIdHex == messageIdHex }) return true
+        before = page.messages.firstOrNull()
+    } while (before != null && page.hasMoreBefore)
+    return false
+}
+
 /** Steps to the row through its neighbours for [timelineRowById]; a cursor on an absent row throws. */
 private fun MarmotInterface.steppedTimelineRow(
     account: String,

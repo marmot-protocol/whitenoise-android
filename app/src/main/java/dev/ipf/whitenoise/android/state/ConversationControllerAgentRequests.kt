@@ -15,7 +15,7 @@ import dev.ipf.whitenoise.android.core.agent.AgentRequestEncoder
 import dev.ipf.whitenoise.android.core.agent.AgentRequestEvent
 import dev.ipf.whitenoise.android.ui.conversation.agent.allowsSecretAnswerTo
 import dev.ipf.whitenoise.android.ui.conversation.agent.isOver
-import dev.ipf.whitenoise.android.ui.conversation.agent.noteEnded
+import dev.ipf.whitenoise.android.ui.conversation.agent.noting
 import dev.ipf.whitenoise.android.ui.conversation.agent.secretAnswersAllowed
 
 /**
@@ -100,9 +100,10 @@ internal suspend fun ConversationController.sendAgentRequest(
                         if (request is AgentRequest.Interrupt && item.body is AgentItemBody.Turn) {
                             val turn =
                                 appState.lookUpAgent(this, account, groupId, target.agent) {
-                                    currentTurn(item).also { noteEnded(this.history, listOf(item)) }
+                                    noting(agentTimeline.sessionReads.over, listOf(item)) { currentTurn(item) }
                                 }
-                            // Its deadline can pass during either of the reads before, so it is checked last.
+                            // A failed read refuses this Stop, but the turn still offers it. The deadline comes
+                            // last, since it can pass during either read.
                             check(turn != null && !isOver(this, turn) && !hasDisappeared(turn))
                         }
                         admitAgentRequest(account, groupId, target, event, token)

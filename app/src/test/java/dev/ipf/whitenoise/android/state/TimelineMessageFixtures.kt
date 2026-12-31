@@ -48,6 +48,7 @@ private fun projectedRecordFor(record: AppMessageRecordFfi): TimelineMessageReco
         kind = record.kind,
         timelineAt = record.recordedAt,
         receivedAt = record.receivedAt,
+        sourceEpoch = record.sourceEpoch,
     )
 
 private fun emptyMarkdown(): MarkdownDocumentFfi = stateBMarkdown()

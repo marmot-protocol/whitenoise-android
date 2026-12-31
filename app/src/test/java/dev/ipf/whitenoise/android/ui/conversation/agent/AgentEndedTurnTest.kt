@@ -1,6 +1,8 @@
 package dev.ipf.whitenoise.android.ui.conversation.agent
 
 import androidx.compose.ui.test.onAllNodesWithText
+import dev.ipf.marmotkit.MarmotKitException
+import dev.ipf.marmotkit.TimelineMessageQueryFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.core.agent.AgentRequest
 import dev.ipf.whitenoise.android.state.sendAgentRequest
@@ -26,33 +28,8 @@ class AgentEndedTurnTest : AgentStopRoutesCase() {
     private val left = claude.turn("n0", "new", 8)
     private val later = claude.turn("n1", "new", 9).finished()
     private val sessions = listOf(claude.session("old", 0), claude.session("new", 1))
-    private val running = claude.turn("n1", "new", 902)
-
-    /** The later turn ran when the chat read it and then expired. Nothing had met the one before it until then. */
-    @Test
-    fun aTurnFirstReadOnceItsSuccessorExpiredIsOver() {
-        openBeforeTheEarlierTurn()
-        change { takeFromChat(running) }
-        assertOver(left)
-    }
-
-    /** So is one whose successor only the chat's messages showed, since every read failed until it had expired. */
-    @Test
-    fun aTurnFirstReadOnceALoadedSuccessorExpiredIsOver() {
-        native.records = sessions + left + running
-        native.offPage = setOf(left.messageIdHex)
-        native.failingSenders += claude.sender
-        open(loaded = sessions + running)
-        await { working.map { it.rowId } == listOf(running.messageIdHex) }
-        composeRule.runOnIdle {
-            takeFromChat(running)
-            load(sessions)
-        }
-        settle()
-        native.failingSenders -= claude.sender
-        change { native.put(claude.messages(1, from = 950).single()) }
-        assertOver(left)
-    }
+    private val old = claude.turn("n0", "new", 8).finished().copy(sourceEpoch = 40uL)
+    private val upgraded = claude.turn("n1", "new", 9).copy(sourceEpoch = 1uL)
 
     /** A Stop was refused for a later turn that no surface had heard of. Its expiry admits no other Stop. */
     @Test
@@ -93,6 +70,110 @@ class AgentEndedTurnTest : AgentStopRoutesCase() {
         assertOverFromTheLog(offLatestPage = setOf(left.messageIdHex, later.messageIdHex), loaded = sessions + left)
     }
 
+    /** Reads see the later turn but fail further back, and it has expired once one succeeds. */
+    @Test
+    fun aReplacementMetByAFailedReadStillCounts() {
+        native.records = sessions + left + claude.messages(250, from = 9) + claude.turn("n1", "new", 300).finished()
+        native.failingOlderPages = true
+        open(loaded = sessions + left)
+        settle()
+        assertTrue("no read failed", native.failures > 0)
+        native.failingOlderPages = false
+        change { takeFromChat(native.records.last()) }
+        assertOver(left)
+    }
+
+    /** The row of a closed session with a turn left open is sent again while the agent works in a newer session. */
+    @Test
+    fun aClosedSessionThatChangesStaysClosed() {
+        val closed = claude.session("old", 0).finished()
+        val open = claude.turn("o1", "old", 2)
+        val running = claude.turn("n1", "new", 9)
+        native.records = listOf(closed, open, claude.session("new", 5), running)
+        openAndRead(loaded = native.records.takeLast(2))
+        val again = claude.session("old", 0, version = 3)
+        change { native.put(again.finished()) }
+        change { native.remove(closed) }
+        change { native.put(claude.turn("n1", "new", 9, version = 2).finished()) }
+        assertOver(open)
+    }
+
+    /** A turn from before the chat's upgrade expired. Epochs started again since, so its own one is the higher. */
+    @Test
+    fun aTurnAfterAChatUpgradeIsStillStopped() {
+        native.records = sessions + old
+        openAndRead(loaded = native.records)
+        change { takeFromChat(old) }
+        change { native.put(upgraded) }
+        assertWorks(upgraded)
+    }
+
+    /** So is one that the chat's messages showed beside the old one, while no read could tell their order. */
+    @Test
+    fun aTurnLoadedWithOneFromBeforeTheUpgradeIsStillStopped() {
+        native.records = sessions + old + upgraded
+        assertWorksOnceGone(old)
+    }
+
+    /** Of two turns of one second, MDK has the running one last, although the row ID of the ended one sorts later. */
+    @Test
+    fun aTurnOfTheSameSecondAsAnEndedOneIsStillStopped() {
+        val ended = claude.turn("n9", "new", 9).finished()
+        val running = claude.turn("n1", "new", 9)
+        native.records = sessions + ended + running
+        native.offPage = setOf(ended.messageIdHex)
+        assertWorksOnceGone(ended)
+    }
+
+    /** A turn known from an edit alone moves to before the running one once its first event arrives. */
+    @Test
+    fun aTurnThatMovedBeforeTheRunningOneDidNotEndIt() {
+        val edited = claude.turn("n1", "new", 9).finished().copy(agentItemFirstEventMissing = true)
+        native.records = sessions + left + edited
+        openAndRead(loaded = sessions + left)
+        change {
+            native.move(claude.turn("n1", "new", 7).finished(), index = sessions.size)
+            native.remove(edited)
+        }
+        assertWorks(left)
+    }
+
+    /** The later turn is deleted while no read works, so the one before it counts again at once. */
+    @Test
+    fun aDeletedReplacementCountsNoLongerWhileReadsFail() {
+        native.records = sessions + left + later
+        native.failingSenders += claude.sender
+        open(loaded = native.records)
+        settle()
+        assertEquals(emptyList<String>(), working.map { it.rowId })
+        composeRule.runOnIdle {
+            native.put(later.copy(deleted = true))
+            load(native.records)
+        }
+        await { working.map { it.rowId } == listOf(left.messageIdHex) }
+    }
+
+    /**
+     * MDK fails to look the deleted later turn up by its ID, with the error it also gives for a row that is gone. Its
+     * second still has it, so the turn before it runs.
+     */
+    @Test
+    fun aFailedLookupDoesNotReadAsAPrunedRow() {
+        deleteLater { it.sender == null && it.since == null }
+        assertWorks(left)
+    }
+
+    /** That read fails too, so the agent is read again without anything new, and until then a Stop does not leave. */
+    @Test
+    fun aReadThatCannotTellIsRepeated() {
+        deleteLater { it.sender == null }
+        sendStop(left)
+        assertStopped()
+        native.failingWhen = { false }
+        await { working.map { it.rowId } == listOf(left.messageIdHex) }
+        assertWorks(left)
+    }
+
     /**
      * The turn's deadline passes while a Stop asks MDK whether the deleted turn that took its place is still stored. It
      * is, so the turn counts again, but it has expired by then.
@@ -105,8 +186,10 @@ class AgentEndedTurnTest : AgentStopRoutesCase() {
         change { native.put(left.copy(retentionExpiresAt = expiry.toULong())) }
         assertEquals(listOf(left.messageIdHex), working.map { it.rowId })
 
+        val turns = listOf(left, later).mapNotNull(controller.agentTimeline::itemFor)
+        assertEquals(2, turns.size)
         val over = controller.agentTimeline.sessionReads.over
-        over.learn(left.messageIdHex, listOf(later.messageIdHex), emptySet())
+        over.learn(turns)
         var askedAt = Long.MAX_VALUE
         native.failingWhen = { query ->
             if (query.sender == null && query.beforeMessageId == later.messageIdHex) {
@@ -150,17 +233,33 @@ class AgentEndedTurnTest : AgentStopRoutesCase() {
         assertEquals(0, stops(claude))
     }
 
+    /** Opens the chat on a replaced turn and deletes the later one, while MDK answers no read that [fails] names. */
+    private fun deleteLater(fails: (TimelineMessageQueryFfi) -> Boolean) {
+        native.records = sessions + left + later
+        openAndRead(loaded = sessions + left)
+        native.failingWhen = { query -> if (fails(query)) throw MarmotKitException.Runtime("busy") else false }
+        change { native.put(later.copy(deleted = true)) }
+    }
+
     /**
-     * Opens the chat with the later turn [running], whose session has sent its row again. The turn before it is far
-     * behind that row, where no read looks and no page reaches.
+     * Opens the whole history while Claude's reads fail. [ended] is gone once they work again, and the turn after it
+     * is the running one.
      */
-    private fun openBeforeTheEarlierTurn() {
-        val recent = listOf(claude.session("new", 901), running)
-        native.records = listOf(left) + claude.messages(800, from = 100) + recent
-        native.offPage = setOf(left.messageIdHex)
-        openAndRead(loaded = recent)
-        assertEquals(listOf(running.messageIdHex), working.map { it.rowId })
-        assertEquals("no read went back to it", 0, native.olderPages(claude.sender))
+    private fun assertWorksOnceGone(ended: TimelineMessageRecordFfi) {
+        val running = native.records.last()
+        native.failingSenders += claude.sender
+        open()
+        composeRule.runOnIdle { load(native.records - running) }
+        composeRule.runOnIdle { activity.show(claude.sender) }
+        await { pagesOpened == 1 }
+        settle()
+        composeRule.runOnIdle {
+            takeFromChat(ended)
+            load(native.records)
+        }
+        settle()
+        recoverReads(claude)
+        assertWorks(running)
     }
 
     /** Opens the chat with [loaded] and waits for its first read, by which Claude does nothing. */
@@ -186,6 +285,16 @@ class AgentEndedTurnTest : AgentStopRoutesCase() {
         assertEquals(0, stops(claude))
         sendStop(turn)
         assertStopped()
+    }
+
+    /** Every surface shows [turn] as work, and a Stop for it leaves. */
+    private fun assertWorks(turn: TimelineMessageRecordFfi) {
+        assertEquals(listOf(turn.messageIdHex), working.map { it.rowId })
+        composeRule.runOnIdle { activity.show(claude.sender) }
+        settle()
+        assertEquals(1, stops(claude))
+        sendStop(turn)
+        assertStopped(turn)
     }
 
     /** Sends the Stop that a surface would have offered for [turn], and waits until it was accepted or refused. */

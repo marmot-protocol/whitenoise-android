@@ -58,17 +58,17 @@ private val AgentItem.orderClass: Int
             else -> 2
         }
 
-/** Where the row of a turn sits: in its [session] of [agent], by its [epoch] and then the second [at] it landed. */
-internal data class AgentTurnPlace(
-    val rowId: String,
-    val agent: String,
-    val session: String?,
+/** The [epoch] and second [at] of a row, which can tell its place without a list that MDK ordered. */
+internal data class AgentRowMoment(
     val epoch: ULong?,
     val at: ULong,
 ) {
-    /** Whether this turn began after [other] in the same session. Only MDK can tell for two of one second. */
-    fun follows(other: AgentTurnPlace): Boolean {
-        val together = agent == other.agent && session == other.session
-        return together && compareValuesBy(this, other, { it.epoch }, { it.at }) > 0
+    /**
+     * Whether a row of this moment comes after one of [other] for certain: neither its epoch nor its time is earlier
+     * and one is later. Epochs start again once a chat is upgraded, and only MDK can order the rows of one moment.
+     */
+    fun isAfter(other: AgentRowMoment): Boolean {
+        if (epoch == null || other.epoch == null) return false
+        return epoch >= other.epoch && at >= other.at && this != other
     }
 }

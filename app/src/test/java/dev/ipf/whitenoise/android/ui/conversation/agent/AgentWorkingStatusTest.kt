@@ -169,8 +169,10 @@ class AgentWorkingStatusTest : AgentStopRoutesCase() {
         return read?.turns.orEmpty().map { it.turn }
     }
 
-    /** Has MDK drop [row], and lets the read that follows succeed. */
+    /** Has MDK drop [row], as it does once that has expired, and lets the read that follows succeed. */
     private fun prune(row: TimelineMessageRecordFfi) {
+        composeRule.runOnIdle { putOnPage(row.copy(retentionExpiresAt = 5uL)) }
+        settle()
         val before = native.queries.size
         composeRule.runOnIdle { takeFromChat(row) }
         await { native.queries.size > before }

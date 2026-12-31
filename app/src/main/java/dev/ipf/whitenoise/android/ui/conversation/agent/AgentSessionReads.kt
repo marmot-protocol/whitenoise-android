@@ -143,23 +143,16 @@ internal fun List<AgentItem>.latestTurns(read: AgentSelectorRead?): List<AgentIt
     val all = found.values.fold(this) { rows, turn -> rows.withRowsOf(listOf(turn)) }
     val latest =
         all.groupBy { it.namedSession }.mapNotNull { (session, rows) ->
-            rows.lastTurn(found.values, read).takeUnless { session !in found && read?.hasChecked(it) == true }
+            val turn = found[session]
+            if (turn == null) {
+                rows.last().takeUnless { read?.hasChecked(it) == true }
+            } else {
+                val since = rows.dropWhile { it.rowId != turn.rowId }
+                since.lastOrNull { it.rowId == turn.rowId || read?.hasChecked(it) != true }
+            }
         }
     val ids = latest.mapTo(HashSet()) { it.rowId }
     return all.filter { it.rowId in ids }
-}
-
-/**
- * The last of these turns of one session, oldest first. When the [read] has [found] one of them to be that, only a
- * later one it did not know can be: MDK alone knows the order of turns of one moment.
- */
-internal fun List<AgentItem>.lastTurn(
-    found: Collection<AgentItem>,
-    read: AgentSelectorRead?,
-): AgentItem {
-    val ids = found.mapTo(HashSet()) { it.rowId }
-    val since = dropWhile { it.rowId !in ids }
-    return since.lastOrNull { it.rowId in ids || read?.hasChecked(it) != true } ?: last()
 }
 
 /**
@@ -272,8 +265,7 @@ internal class AgentSessionReads {
 
     /**
      * The turns of [agent] that a read should tell about: those among [loaded], met elsewhere, in the last read or
-     * seen to leave the chat since. Which of them are [over] is noted first, since the later one can already be
-     * missing from what the read finds.
+     * seen to leave the chat since.
      */
     fun turnsToCheck(
         agent: String,
@@ -282,9 +274,7 @@ internal class AgentSessionReads {
         val key = agent.lowercase()
         val own = loaded.filter { it.agentPubkeyHex.lowercase() == key }.withRowsOf(met[key].orEmpty())
         val others = latest[key]?.turns.orEmpty() + lost[key].orEmpty()
-        val turns = others.fold(own) { rows, turn -> rows.withRowsOf(listOf(turn)) }
-        over.learn(turns, latest[key])
-        return turns
+        return others.fold(own) { rows, turn -> rows.withRowsOf(listOf(turn)) }
     }
 
     /**
@@ -358,11 +348,14 @@ internal class AgentSessionReads {
                 all.filterNot { it.rowId in gone }.map { it.dated(deadlines, expiring) }
             }
         if (known != met) met = known
-        known.forEach { (agent, turns) -> over.learn(turns, latest[agent]) }
         val learned = latest.mapValues { (agent, read) -> read.learning(met[agent].orEmpty(), newlyGone) }
         val displaced = latest.mapValues { (agent, read) -> read.displacedIn(learned.getValue(agent), newlyGone) }
         lose(displaced)
         if (learned != latest) latest = learned
+        over.drop(newlyGone)
+        known.forEach { (agent, turns) ->
+            over.learn(turns.withRowsOf(latest[agent]?.turns.orEmpty()).filterNot { it.rowId in gone })
+        }
         val unread =
             latest.flatMap { (agent, read) ->
                 met[agent].orEmpty().filter { it.state.isOpen && !read.knows(it) && asked[it.rowId] != it.version }
@@ -501,7 +494,7 @@ internal suspend fun <T : Any> ConversationController.lookUpAgentRows(
         appState.marmotIo {
             val native = this
             appState.lookUpAgent(native, account, group.groupIdHex, agent) {
-                read(native).also { noteEnded(history, known) }
+                noting(agentTimeline.sessionReads.over, known) { read(native) }
             }
         }
     }.getOrNull()
