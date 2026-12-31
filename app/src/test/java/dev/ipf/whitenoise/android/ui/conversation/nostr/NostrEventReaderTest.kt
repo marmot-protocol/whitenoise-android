@@ -13,10 +13,10 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -124,10 +124,7 @@ class NostrEventReaderTest {
             first.performClick()
             val reader = composeRule.onNodeWithTag(NOSTR_EVENT_READER_BODY_TAG)
             reader.performScrollToIndex(4)
-            composeRule.waitUntil(10_000) {
-                composeRule.onAllNodesWithContentDescription("Second photo").fetchSemanticsNodes().isNotEmpty()
-            }
-            composeRule.onNodeWithContentDescription("Second photo").assertIsDisplayed()
+            assertPhotoLoaded("Second photo")
             composeRule.onNodeWithText(viewLabel).assertDoesNotExist()
             composeRule.runOnIdle { assertEquals(2, downloads.get()) }
         } finally {
@@ -171,22 +168,24 @@ class NostrEventReaderTest {
             actions[1].assertExists().assertIsNotDisplayed()
             assertTrue(requests.isEmpty())
             actions[0].performClick()
-            composeRule.waitUntil(10_000) {
-                composeRule.onAllNodesWithContentDescription("Visible photo").fetchSemanticsNodes().isNotEmpty()
-            }
+            assertPhotoLoaded("Visible photo")
             assertEquals(listOf(firstUrl), requests.toList())
 
             val reader = composeRule.onNodeWithTag(NOSTR_EVENT_READER_BODY_TAG)
             repeat(4) { reader.performTouchInput { swipeUp() } }
-            composeRule.waitUntil(10_000) {
-                composeRule.onAllNodesWithContentDescription("Later photo").fetchSemanticsNodes().isNotEmpty()
-            }
-            composeRule.onNodeWithContentDescription("Later photo").assertIsDisplayed()
+            assertPhotoLoaded("Later photo")
             assertEquals(listOf(firstUrl, laterUrl), requests.toList())
         } finally {
             AvatarImageLoader.clear()
             AvatarImageLoader.resetProfileImageFetcherForTests()
         }
+    }
+
+    /** The loading indicator announces the same description, so require the viewer action too. */
+    private fun assertPhotoLoaded(description: String) {
+        val photo = hasContentDescription(description) and hasClickAction()
+        composeRule.waitUntil(10_000) { composeRule.onAllNodes(photo).fetchSemanticsNodes().isNotEmpty() }
+        composeRule.onNode(photo).assertIsDisplayed()
     }
 
     /** An authored URL label stays atomic across style runs even when it also appears in the event tags. */
@@ -347,10 +346,7 @@ class NostrEventReaderTest {
                     .boundsInRoot.height,
             )
             composeRule.onNodeWithText(retryLabel).performTouchInput { click() }
-            composeRule.waitUntil(10_000) {
-                composeRule.onAllNodesWithContentDescription(photo).fetchSemanticsNodes().isNotEmpty()
-            }
-            composeRule.onNodeWithContentDescription(photo).assertIsDisplayed()
+            assertPhotoLoaded(photo)
             assertEquals(
                 textHeight,
                 text
