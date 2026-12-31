@@ -284,7 +284,7 @@ class AttachmentCollectionResumeRaceTest {
                 assertTrue(fixture.operation?.paused == true)
                 assertTrue(rows.first().id !in reopened.optimisticMessages)
                 assertTrue(rows.last().id in reopened.optimisticMessages)
-                assertEquals(op.chunks.last().clientToken, fixture.operation?.chunks?.last()?.clientToken)
+                assertEquals(op.chunks.last().clientToken, requireNotNull(fixture.operation).chunks.last().clientToken)
                 reopened.discardPausedCollection(op.id) { CollectionTokenStatus.NOT_ACCEPTED }
                 assertTrue(fixture.operation == null)
                 assertEquals(2, fixture.server.attempts.size)
@@ -317,7 +317,7 @@ class AttachmentCollectionResumeRaceTest {
             assertEquals(2, fixture.server.attempts.size)
             assertTrue(row.id !in fixture.controller.optimisticMessages)
         }
-        }
+    }
 
     /** A failed-looking bubble can still have an unresolved or accepted native send. */
     @Test

@@ -33,8 +33,10 @@ internal suspend fun ConversationController.reconcilePausedPublications(
 internal suspend fun ConversationController.missingCollectionRowStatuses(
     paused: AttachmentCollectionOperation,
     lookup: suspend (String) -> CollectionTokenStatus?,
-): Map<String, CollectionTokenStatus> =
-    collectionTokenStatuses(paused, { collectionChunkKey(it) in optimisticMessages }, lookup)
+): Map<String, CollectionTokenStatus> {
+    val queued = { token: String -> collectionChunkKey(token) in optimisticMessages }
+    return collectionTokenStatuses(paused, queued, lookup)
+}
 
 /**
  * Once admission was dispatched a failed bubble cannot prove the file is unsent, even after cache eviction.

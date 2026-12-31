@@ -3,8 +3,8 @@
 package dev.ipf.whitenoise.android.state
 
 import android.net.Uri
-import dev.ipf.marmotkit.MarmotInterface
 import androidx.compose.runtime.snapshots.Snapshot
+import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.whitenoise.android.ui.conversation.AttachmentCollectionSender
 import dev.ipf.whitenoise.android.ui.conversation.CollectionRun
 import dev.ipf.whitenoise.android.ui.conversation.ConversationMediaSender
@@ -114,22 +114,21 @@ internal fun RaceServer.openController(state: WhiteNoiseAppState): ConversationC
 internal fun withRaceServer(
     native: MarmotInterface? = null,
     block: suspend TestScope.(RaceFixture) -> Unit,
-) =
-    runTest {
-        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
-        val state = native?.let { scriptedMediaSendAppState(Dispatchers.IO, it) } ?: mediaSendReconciliationAppState()
-        val server = RaceServer()
-        val controller = server.openController(state)
-        try {
-            controller.retryMembers()
-            val context = state.appContext
-            val sender = ConversationMediaSender(state, controller, context, fileBackedLimits = { null }) {}
-            block(RaceFixture(state, controller, sender, server))
-        } finally {
-            finishMediaFixture(controller, state)
-            Dispatchers.resetMain()
-        }
+) = runTest {
+    Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+    val state = native?.let { scriptedMediaSendAppState(Dispatchers.IO, it) } ?: mediaSendReconciliationAppState()
+    val server = RaceServer()
+    val controller = server.openController(state)
+    try {
+        controller.retryMembers()
+        val context = state.appContext
+        val sender = ConversationMediaSender(state, controller, context, fileBackedLimits = { null }) {}
+        block(RaceFixture(state, controller, sender, server))
+    } finally {
+        finishMediaFixture(controller, state)
+        Dispatchers.resetMain()
     }
+}
 
 /** Lets queued work and the failure's settle time run, before a test asserts that nothing more happened. */
 internal fun TestScope.settleSend() {
