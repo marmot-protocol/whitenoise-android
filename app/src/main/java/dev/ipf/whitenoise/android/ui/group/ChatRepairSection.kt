@@ -27,6 +27,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ChatRepairNotice
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.hasRepairableCopy
 import dev.ipf.whitenoise.android.state.isActive
 import dev.ipf.whitenoise.android.state.linkedDeviceRoster
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
@@ -42,14 +43,15 @@ internal const val CHAT_REPAIR_ACTION_TAG = "chat_info.repair"
 internal const val CHAT_REPAIR_NOTICE_TAG = "chat_info.repair_notice"
 
 /**
- * Offers to repair this chat from another linked device, for a chat the account is still in while it has one. Device
+ * Offers to repair this chat from another linked device, for a chat the account is still in while it has one. A
+ * copy MDK froze is offered it even when its member list cannot be read, since that copy needs the repair most. Device
  * groups need no check: MDK never lists them as chats and refuses to repair them.
  */
 @Composable
 internal fun ChatRepairSection(inputs: GroupDetailsOverviewInputs) {
     val appState = inputs.sheets.appState
     val controller = inputs.sheets.controller
-    val repairable = controller.isSelfMember && !inputs.readOnlyInvite && !inputs.groupTerminal
+    val repairable = controller.hasRepairableCopy && !inputs.readOnlyInvite && !inputs.groupTerminal
     if (!repairable || !rememberHasOtherDevices(appState, controller)) return
     val recovery = controller.groupRecovery
     ChatRepairCard(

@@ -354,10 +354,7 @@ internal class ConversationGroupRecovery(
         return published
     }
 
-    /**
-     * An advisory read that has never succeeded for a group this account just created is not evidence of anything; see
-     * [groupRecoveryReadFailureIsPresentable].
-     */
+    /** Shows a failed read, unless [groupRecoveryReadFailureIsPresentable] says it is evidence of nothing. */
     private fun publishReadFailure(
         call: GroupRecoveryCall,
         failure: Throwable,
@@ -389,12 +386,14 @@ internal class ConversationGroupRecovery(
         }
     }
 
+    /** Snapshots the account, group, runtime generation and group lifetime before a call. Null when it may not run. */
     private fun captureRecoveryCall(): GroupRecoveryCall? =
         host.conversationAccountRef
             ?.let { account ->
                 GroupRecoveryCall(account, host.groupIdHex, host.runtimeGeneration, groupRecoveryLifetime.capture())
             }?.takeIf(::ownsRecovery)
 
+    /** Whether the account, group and runtime of [call] are still the ones shown, checked again before publication. */
     @Suppress("MaxLineLength") // One call reads best as a single predicate.
     private fun ownsRecovery(call: GroupRecoveryCall): Boolean = with(call) { ownsGroupRecoveryRead(accountRef, groupIdHex, runtimeGeneration) }
 

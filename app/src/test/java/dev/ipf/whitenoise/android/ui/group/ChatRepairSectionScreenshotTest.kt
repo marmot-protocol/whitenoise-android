@@ -59,6 +59,7 @@ class ChatRepairSectionScreenshotTest : ShotsComposeTest() {
     /** The longest result wraps without clipping at 200% text in a right-to-left layout. */
     @Test fun failedLargeRtl() = capture("failed", failed, FeatureShotTheme.LARGE_RTL)
 
+    /** Records the card with the result of [repair], after checking that the result is on screen. */
     private fun capture(
         state: String,
         repair: SiblingChatRecoveryStatusFfi,
@@ -69,6 +70,7 @@ class ChatRepairSectionScreenshotTest : ShotsComposeTest() {
         composeRule.onRoot().captureRoboImage("src/test/snapshots/chat_repair_${state}_${theme.slug}.png")
     }
 
+    /** Shows the card as Chat info lays it out, without a result when [repair] is null. */
     private fun show(
         repair: SiblingChatRecoveryStatusFfi?,
         theme: FeatureShotTheme,

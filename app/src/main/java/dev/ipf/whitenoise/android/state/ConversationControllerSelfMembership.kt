@@ -57,3 +57,13 @@ internal fun AppGroupRecordFfi.isJoinedAfterLeave(): Boolean =
         !pendingConfirmation &&
         !isRetired &&
         !disbanding
+
+/**
+ * Whether this account still has a copy of the chat that another of its devices could repair. A frozen copy may have
+ * no readable member list, so for that one MDK's record decides, unless the user left or was removed.
+ */
+internal val ConversationController.hasRepairableCopy: Boolean
+    get() {
+        val departed = selfMembership.selfLeft || group.selfMembership.isNonMember()
+        return isSelfMember || (group.unrecoverable && !departed && !inviteAcceptanceResolutionPending)
+    }

@@ -262,6 +262,7 @@ class ConversationChatRepairTest {
     @Test
     fun aGroupEventShowsTheRepairsProgress() =
         runTest(UnconfinedTestDispatcher()) {
+            // Counts the status reads of an event loop that meets one event for [groupIdHex], or none when it is null.
             fun readsAfter(groupIdHex: String?): Int {
                 stored = null
                 reads = 0
@@ -335,14 +336,19 @@ class ConversationChatRepairTest {
             override fun destroy() = Unit
         }
 
+    /** Lets the waiting repair request return a status with [repair]. */
     private fun answer(repair: SiblingChatRecoveryStatusFfi) = resume(recovery(repair))
 
+    /** Lets the waiting repair request return [status]. */
     private fun resume(status: GroupRecoveryStatusFfi) = takeWaiting().resumeWith(Result.success(status))
 
+    /** Lets the waiting repair request fail with the MDK refusal [code]. */
     private fun refuse(code: String) = takeWaiting().resumeWithException(MarmotKitException.Refused(code))
 
+    /** The one request that waits now; a second answer to it fails the test. */
     private fun takeWaiting() = checkNotNull(waiting) { "no repair request is waiting" }.also { waiting = null }
 
+    /** The recovery status of the test's chat with [repair] as its latest repair. */
     private fun recovery(repair: SiblingChatRecoveryStatusFfi?): GroupRecoveryStatusFfi {
         val status = featureRecoveryStatus(groupIdHex = GROUP_ID)
         return status.copy(siblingRecovery = repair)
@@ -362,6 +368,7 @@ class ConversationChatRepairTest {
             historyNoticesReader = { emptyList() },
         )
 
+    /** An app with one signed-in account over the scripted [runtime]. */
     private fun testAppState() =
         WhiteNoiseAppState(
             context = ApplicationProvider.getApplicationContext<Context>(),

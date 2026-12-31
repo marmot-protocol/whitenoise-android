@@ -20,12 +20,14 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
+import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.marmotkit.GroupRecoveryStatusFfi
 import dev.ipf.marmotkit.GroupRejoinInvitationFfi
 import dev.ipf.marmotkit.LinkedDeviceFfi
 import dev.ipf.marmotkit.LinkedDeviceStatusFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MarmotKitException
+import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.marmotkit.SiblingChatRecoveryStateFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
@@ -53,6 +55,8 @@ class ChatRepairSectionTest {
     @get:Rule
     val composeRule = createComposeRule()
     private val app: Application = ApplicationProvider.getApplicationContext()
+    private val self = AppGroupMemberRecordFfi(memberIdHex = SELF_HEX, account = ACCOUNT_REF, local = true)
+    private val peer = AppGroupMemberRecordFfi(memberIdHex = PEER_HEX, account = null, local = false)
     private var devices: () -> List<LinkedDeviceFfi> = { listOf(device("this", isThisDevice = true), device("other")) }
     private var status = featureRecoveryStatus(groupIdHex = GROUP_HEX)
     private val requests = mutableListOf<List<Any?>>()
@@ -167,12 +171,50 @@ class ChatRepairSectionTest {
     /** An account that has left the chat has no copy to repair. */
     @Test
     fun aChatTheAccountLeftIsNotOfferedTheRepair() {
-        render(isMember = false)
+        render(members = listOf(peer))
         composeRule.onNodeWithTag(CHAT_REPAIR_ACTION_TAG).assertDoesNotExist()
     }
 
-    /** Composes the real details screen over a runtime that answers from this test's fields. */
-    private fun render(isMember: Boolean = true) {
+    /** A frozen copy needs the repair most, and its member list may never load. */
+    @Test
+    fun aFrozenChatWithoutAMemberListIsOfferedTheRepair() {
+        render(members = emptyList()) { copy(unrecoverable = true) }
+        composeRule.onNodeWithTag(CHAT_REPAIR_ACTION_TAG).performScrollTo().assertIsEnabled()
+    }
+
+    /** Leaving ends the offer for a frozen copy too. */
+    @Test
+    fun aFrozenChatTheAccountLeftIsNotOfferedTheRepair() {
+        render(members = emptyList()) { copy(unrecoverable = true, selfMembership = SelfMembershipFfi.LEFT) }
+        composeRule.onNodeWithTag(CHAT_REPAIR_ACTION_TAG).assertDoesNotExist()
+    }
+
+    /** So does being removed from it. */
+    @Test
+    fun aFrozenChatTheAccountWasRemovedFromIsNotOfferedTheRepair() {
+        render(members = emptyList()) { copy(unrecoverable = true, selfMembership = SelfMembershipFfi.REMOVED) }
+        composeRule.onNodeWithTag(CHAT_REPAIR_ACTION_TAG).assertDoesNotExist()
+    }
+
+    /** An invitation that was not accepted has nothing to repair, frozen or not. */
+    @Test
+    fun aFrozenInvitationIsNotOfferedTheRepair() {
+        render(members = emptyList()) { copy(unrecoverable = true, pendingConfirmation = true) }
+        composeRule.onNodeWithTag(CHAT_REPAIR_ACTION_TAG).assertDoesNotExist()
+    }
+
+    /** A chat that ended stays ended. */
+    @Test
+    fun aFrozenChatThatWasDisbandedIsNotOfferedTheRepair() {
+        render(members = emptyList()) { copy(unrecoverable = true, disbanded = true) }
+        composeRule.onNodeWithTag(CHAT_REPAIR_ACTION_TAG).assertDoesNotExist()
+    }
+
+    /** Composes the real details screen of a [group] with [members], over a runtime that answers from this test. */
+    private fun render(
+        members: List<AppGroupMemberRecordFfi> = listOf(self, peer),
+        group: AppGroupRecordFfi.() -> AppGroupRecordFfi = { this },
+    ) {
         val appState =
             WhiteNoiseAppState(
                 context = app,
@@ -184,13 +226,11 @@ class ChatRepairSectionTest {
                 initialMarmotRuntime = AppMarmotRuntime("test", runtime()),
                 marmotIoDispatcher = Dispatchers.Unconfined,
             )
-        val self = AppGroupMemberRecordFfi(memberIdHex = SELF_HEX, account = ACCOUNT_REF, local = true)
-        val peer = AppGroupMemberRecordFfi(memberIdHex = PEER_HEX, account = null, local = false)
         val controller =
             ConversationController(
                 appState = appState,
-                initialGroup = UiOtherFixtures.groupRecord(GROUP_HEX, "nostr-$GROUP_HEX").copy(name = "Hikers"),
-                initialMemberSnapshot = GroupMemberSnapshot(if (isMember) listOf(self, peer) else listOf(peer)),
+                initialGroup = UiOtherFixtures.groupRecord(GROUP_HEX, "nostr-$GROUP_HEX").copy(name = "Hikers").group(),
+                initialMemberSnapshot = GroupMemberSnapshot(members),
                 initialIsDm = false,
                 groupRecoveryStatusReader = { _, _ -> status },
                 historyNoticesReader = { emptyList() },
@@ -226,11 +266,13 @@ class ChatRepairSectionTest {
             }
         } as MarmotInterface
 
+    /** Records which chat the repair was asked for and answers with [status]. */
     private fun answerRepair(arguments: Array<out Any?>): GroupRecoveryStatusFfi {
         requests += arguments.dropLast(1)
         return status
     }
 
+    /** An active linked device in [slot]. */
     private fun device(
         slot: String,
         isThisDevice: Boolean = false,

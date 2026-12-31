@@ -488,6 +488,10 @@ internal fun ConversationController.applyGroupState(incoming: AppGroupRecordFfi)
     }
 }
 
+/**
+ * Applies each group update until the stream ends, and makes the page read-only when one says this device is out. Every
+ * update refreshes the members here and the recovery status in [recoveryReads].
+ */
 private suspend fun ConversationController.runGroupStateSubscriptionLoop(
     groupStream: ConversationGroupStateSubscriptionHandle,
     recoveryReads: CoroutineScope,
