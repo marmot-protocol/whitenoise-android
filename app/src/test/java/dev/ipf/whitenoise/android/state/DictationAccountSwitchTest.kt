@@ -111,6 +111,25 @@ internal class DictationAccountSwitchTest {
         assertWordsOnlyInTheirOwnAccount()
     }
 
+    /** Send still waits for the words when the chat closes, and later nobody could ask it about the reply. */
+    @Test
+    fun aReplyIsGivenUpAsItsChatClosesOnlyIfItsMessageIsGone() {
+        val target = hexId(1)
+        chat.replyingTo = timelineAppMessage(target)
+        start(reply = target)
+        recorder.say()
+        dictation.send()
+        sayTheLastWord()
+
+        app.detachConversationController(chat)
+        assertNull(dictation.originReplyInvalidatedSessionId)
+
+        app.attachConversationController(chat)
+        chat.removeDepartedRows(setOf(target))
+        app.detachConversationController(chat)
+        assertEquals(checkNotNull(dictation.state.sessionId), dictation.originReplyInvalidatedSessionId)
+    }
+
     /** Exchanges only the hardware behind the app's controller, which has no other way in. */
     private fun replaceTheSpeechService(controller: ConversationDictationController) {
         val owner = ConversationDictationCaptureOwner { capture }
@@ -129,11 +148,11 @@ internal class DictationAccountSwitchTest {
         ).also(app::attachConversationController)
 
     /** Starts to dictate behind the text of the speaking account's draft, and agrees to the first-use notice. */
-    private fun start() {
+    private fun start(reply: String? = null) {
         app.setDraft(SPEAKING, CHAT, TextFieldValue("Mine"))
         app.setDraft(OTHER, CHAT, TextFieldValue("Theirs"))
         land(SPEAKING)
-        dictation.requestStart(SPEAKING, CHAT, TextFieldValue("Mine", TextRange("Mine".length)))
+        dictation.requestStart(SPEAKING, CHAT, TextFieldValue("Mine", TextRange("Mine".length)), reply)
         dictation.acceptDisclosure()
         dictation.onDurableServiceReady(checkNotNull(dictation.notificationSessionToken) { "${dictation.state}" })
     }

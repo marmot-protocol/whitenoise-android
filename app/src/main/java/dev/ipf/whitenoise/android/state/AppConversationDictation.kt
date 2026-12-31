@@ -109,14 +109,20 @@ internal class AppConversationDictation(
     /** True while words wait whose chat this person can no longer write in. */
     private val chatGone: Boolean get() = initialized?.draftTargetRemoved == true
 
-    /** Notifies an active dictation before a conversation screen detaches so reply/edit mismatches stay latched. */
+    /**
+     * Notifies an active dictation before a conversation screen detaches so reply/edit mismatches stay latched.
+     * A reply to a message that the chat knows to be gone counts as closed too, as nobody can ask the chat later.
+     */
     internal fun noteConversationControllerDetaching(controller: ConversationController) {
-        initialized?.noteMountedOriginDetaching(
-            accountRef = controller.boundAccountRef,
-            groupIdHex = controller.group.groupIdHex,
-            replyToMessageIdHex = controller.replyingTo?.messageIdHex,
-            editingMessageId = controller.editingMessageId,
-        )
+        val reply = controller.replyingTo?.messageIdHex
+        for (shown in if (controller.lostReplyTarget(reply)) listOf(reply, null) else listOf(reply)) {
+            initialized?.noteMountedOriginDetaching(
+                accountRef = controller.boundAccountRef,
+                groupIdHex = controller.group.groupIdHex,
+                replyToMessageIdHex = shown,
+                editingMessageId = controller.editingMessageId,
+            )
+        }
     }
 
     private val owner =
