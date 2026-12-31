@@ -108,6 +108,38 @@ class MarkdownTableColumnSizingCoverageTest {
         assertTrue(textLayout(UNBROKEN).lineCount > 1)
     }
 
+    /** Captions beside inline media keep the alignment and width of their table column. */
+    @Test fun inlineImageCaptionsFollowTheirColumnAlignment() {
+        val url = "https://images.example/photo.png"
+        val image = mdImage(url)
+        val document =
+            mdDoc(
+                mdTable(
+                    header = listOf(mdCell("Centered description"), mdCell("Right aligned description")),
+                    rows = listOf(listOf(mdCell(image, mdText("Center")), mdCell(image, mdText("Right")))),
+                    alignments = listOf(MarkdownAlignmentFfi.CENTER, MarkdownAlignmentFfi.RIGHT),
+                ),
+            )
+        val media =
+            MarkdownInlineMedia(
+                resolve = { inline -> url.takeIf { inline === image } },
+                render = { _, _ -> Box(Modifier.width(20.dp)) },
+            )
+        composeRule.setUiOtherContent {
+            CompositionLocalProvider(LocalMarkdownInlineMedia provides media) {
+                Box(Modifier.width(300.dp)) { MarkdownMessageBody(document = document) }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val center = textLayout("Center")
+        val right = textLayout("Right")
+        assertEquals(bounds("Centered description").width, center.size.width.toFloat(), EDGE_TOLERANCE)
+        assertEquals(bounds("Right aligned description").width, right.size.width.toFloat(), EDGE_TOLERANCE)
+        assertEquals(center.getLineLeft(0), center.size.width - center.getLineRight(0), EDGE_TOLERANCE)
+        assertEquals(right.size.width.toFloat(), right.getLineRight(0), EDGE_TOLERANCE)
+    }
+
     /** Narrowing and restoring the host returns the exact same allocation, with no width oscillation. */
     @Test fun repeatedLayoutSettlesOnTheSameWidths() {
         var width by mutableStateOf(300.dp)

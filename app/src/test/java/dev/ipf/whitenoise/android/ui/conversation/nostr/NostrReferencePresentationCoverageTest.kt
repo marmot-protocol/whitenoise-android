@@ -15,6 +15,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -68,6 +69,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.atomic.AtomicInteger
 
 /** Invariant gate for #3317: an event a card represents has one visible rich representation. */
 @RunWith(RobolectricTestRunner::class)
@@ -181,6 +183,118 @@ class NostrReferencePresentationCoverageTest {
         composeRule.waitForIdle()
         assertEquals("nostr:$NOTE", clipboardText())
         resolver.close()
+    }
+
+    /** Opening a resolved note keeps the card's playable body video even when image metadata fills the scan budget. */
+    @Test
+    @Config(qualifiers = "en-w400dp-h1400dp-mdpi")
+    fun cardAndReaderKeepBodyVideoWhenImageTagsFillTheMediaBudget() {
+        val clip = "https://cdn.example/body.mp4"
+        val tags = List(MAX_READER_IMAGES) { listOf("imeta", "url https://cdn.example/photo-$it.png", "m image/png") }
+        val card = EVENT.copy(tags = tags, content = clip).toCardModel()
+        assertCardAndReaderKeepVideoAndImages(card, document(paragraph(webAutolink(clip))))
+    }
+
+    /** Places the video link first so it would otherwise consume a slot in the reader scan. */
+    @Test
+    @Config(qualifiers = "en-w400dp-h1400dp-mdpi")
+    fun cardAndReaderKeepEightBodyImagesAlongsideTheSelectedVideo() {
+        val images = List(MAX_READER_IMAGES) { "https://cdn.example/photo-$it.png" }
+        val urls = listOf("https://cdn.example/body.mp4") + images
+        val card = EVENT.copy(tags = emptyList(), content = urls.joinToString("\n\n")).toCardModel()
+        val body = document(*urls.map { paragraph(webAutolink(it)) }.toTypedArray())
+        assertCardAndReaderKeepVideoAndImages(card, body)
+    }
+
+    /** The reader keeps the card's explicit photo action if its own Markdown parse fails. */
+    @Test
+    fun cardImageSurvivesReaderParseFailure() {
+        val text = "The original post"
+        val card = EVENT.copy(tags = emptyList(), content = text).toCardModel().copy(summary = text)
+        val loaded = NostrEventCardState.Loaded(card)
+        val resolver =
+            NostrEventCardResolver(
+                scope,
+                readCached = { refs -> refs.map { loaded } },
+                refresh = { error("Offline") },
+            )
+        val parses = AtomicInteger()
+        try {
+            composeRule.setContent {
+                WhiteNoiseTheme {
+                    NostrEventCards(
+                        references = nostrEventReferences(document(paragraph(uri(NOTE)))),
+                        resolver = resolver,
+                        authorDisplayName = { "Alex" },
+                        mentionDisplayName = { null },
+                        onNostrProfileTap = {},
+                        parseMarkdown = {
+                            check(parses.incrementAndGet() == 1) { "Reader parser unavailable" }
+                            document(paragraph(webAutolink("https://cdn.example/preview.png")))
+                        },
+                        contentColor = Color.Black,
+                    )
+                }
+            }
+            val view = hasText(string(R.string.nostr_event_view_image))
+            composeRule.waitUntil(WAIT_MILLIS) { composeRule.onAllNodes(view).fetchSemanticsNodes().isNotEmpty() }
+            composeRule.onNodeWithContentDescription(string(R.string.nostr_event_expand)).performClick()
+            val inReader = hasAnyAncestor(hasTestTag(NOSTR_EVENT_READER_BODY_TAG))
+            composeRule.waitUntil(WAIT_MILLIS) {
+                composeRule.onAllNodes(hasText(text) and inReader).fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNode(view and inReader).assertIsDisplayed()
+            assertEquals(2, parses.get())
+        } finally {
+            resolver.close()
+        }
+    }
+
+    private fun webAutolink(url: String) = autolinkFixture(url, MarkdownAutolinkKindFfi.URI, LINK_WEB)
+
+    /** Checks the playable preview and reader, including the image actions after expansion. */
+    private fun assertCardAndReaderKeepVideoAndImages(
+        card: NostrEventCardModel,
+        body: MarkdownDocumentFfi,
+    ) {
+        val references = nostrEventReferences(document(paragraph(uri(NOTE))))
+        val resolver =
+            NostrEventCardResolver(
+                parentScope = scope,
+                readCached = { refs -> refs.map { NostrEventCardState.Loaded(card) } },
+                refresh = { error("Offline") },
+            )
+        try {
+            composeRule.setContent {
+                WhiteNoiseTheme {
+                    NostrEventCards(
+                        references = references,
+                        resolver = resolver,
+                        authorDisplayName = { "Alex" },
+                        mentionDisplayName = { null },
+                        onNostrProfileTap = {},
+                        parseMarkdown = { body },
+                        contentColor = Color.Black,
+                    )
+                }
+            }
+            val play = hasText(string(R.string.nostr_event_play_video))
+            val inCard = hasAnyAncestor(hasTestTag(NOSTR_EVENT_CARD_BOUNDS_TAG))
+            val inReader = hasAnyAncestor(hasTestTag(NOSTR_EVENT_READER_BODY_TAG))
+            composeRule.waitUntil(WAIT_MILLIS) {
+                composeRule.onAllNodes(play and inCard).fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNode(play and inCard).assertIsDisplayed()
+            composeRule.onNodeWithContentDescription(string(R.string.nostr_event_expand)).performClick()
+            composeRule.waitUntil(WAIT_MILLIS) {
+                composeRule.onAllNodes(play and inReader).fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNode(play and inReader).assertIsDisplayed()
+            val image = hasText(string(R.string.nostr_event_view_image))
+            composeRule.onAllNodes(image and inReader).assertCountEquals(MAX_READER_IMAGES)
+        } finally {
+            resolver.close()
+        }
     }
 
     /** A failed refresh leaves both copy actions using the cached relay hints. */

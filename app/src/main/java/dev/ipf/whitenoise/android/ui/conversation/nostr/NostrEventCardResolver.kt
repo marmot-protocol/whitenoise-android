@@ -64,6 +64,8 @@ internal data class NostrEventCardModel(
     val rawEventData: NostrEventRawData? = null,
     /** The relay-hinted nostr: URI supplied by MDK for copying this event or coordinate. */
     val shareReference: String? = null,
+    /** Preview-discovered images available when the reader falls back to plain text. */
+    val readerFallbackImageUrls: List<String> = emptyList(),
 )
 
 internal val NostrEventCardModel.literalReaderBody: Boolean
