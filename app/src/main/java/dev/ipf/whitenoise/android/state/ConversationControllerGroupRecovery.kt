@@ -249,6 +249,8 @@ internal class ConversationGroupRecovery(
                         }
                     }
             }
+            // A group update can make the answer stale without reading the status itself, so it is read here.
+            if (chatRepair.needsStatus) refreshGroupRecoveryStatus()
         } finally {
             chatRepair.ended()
             groupRecoveryMutationInFlight = false
@@ -312,27 +314,27 @@ internal class ConversationGroupRecovery(
     }
 
     /**
-     * Re-reads group recovery after each authoritative group-state edge. The parked flag is read separately, by the
-     * raw-event loop, so this open-path read stays a single account-worker command. Refreshes that wait together share
-     * one read, and one that arrives during a read gets another, since its edge may be newer. The lock is free between
-     * the attempts of a transient failure.
+     * Re-reads group recovery after each group-state edge. The raw-event loop reads the parked flag, so this open-path
+     * read stays a single account-worker command. Refreshes that wait together share one read, and one that arrives
+     * during a read gets another, since its edge may be newer. The lock is free between a transient failure's attempts.
      */
     @Suppress("TooGenericExceptionCaught") // Every non-cancellation native failure is classified for presentation.
-    suspend fun refreshGroupRecoveryStatus() {
-        val call = captureRecoveryCall() ?: return
-        val begunBefore = recoveryReadsBegun
-        try {
-            retryTransientGroupRecoveryRead {
-                recoveryLock.withLock {
-                    if (recoveryReadEnded <= begunBefore) readGroupRecoveryStatus(call, throwTransient = true)
+    suspend fun refreshGroupRecoveryStatus() =
+        chatRepair.checking {
+            val call = captureRecoveryCall() ?: return@checking
+            val begunBefore = recoveryReadsBegun
+            try {
+                retryTransientGroupRecoveryRead {
+                    recoveryLock.withLock {
+                        if (recoveryReadEnded <= begunBefore) readGroupRecoveryStatus(call, throwTransient = true)
+                    }
                 }
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (failure: Throwable) {
+                recoveryLock.withLock { if (recoveryReadEnded <= begunBefore) publishReadFailure(call, failure) }
             }
-        } catch (cancel: CancellationException) {
-            throw cancel
-        } catch (failure: Throwable) {
-            recoveryLock.withLock { if (recoveryReadEnded <= begunBefore) publishReadFailure(call, failure) }
         }
-    }
 
     /**
      * Reads and publishes the status for a [caller] that still applies and holds [recoveryLock]. With [throwTransient]
@@ -499,9 +501,8 @@ internal class ConversationGroupRecovery(
     /**
      * Reads the parked flag on entry and on each raw group-state event for this chat, which MDK fires whenever the
      * group's state changes, parks and resumes included. It starts only after the first open settles, so the open
-     * path never waits on this account-worker read. Every successful open, the first included, reads it and the
-     * recovery status once, since an edge may pass before the stream exists. A stream that ends or fails is destroyed
-     * and reopened after a pause.
+     * path never waits on this account-worker read. Every successful open reads it and the recovery status once, since
+     * an edge may pass before the stream exists. A stream that ends or fails is destroyed and reopened after a pause.
      */
     @VisibleForTesting
     suspend fun runGroupConvergenceEventLoop(

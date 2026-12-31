@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.state
 
 import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.SiblingChatRecoveryStateFfi
@@ -15,10 +16,16 @@ internal data class ChatRepairNotice(
     val isError: Boolean = false,
     /** The other device's copy replaces this one only after the user accepts one of the rejoin invitations. */
     val needsConfirmation: Boolean = false,
+    /** MDK took the request, but its result could not be read. Only another check, never a repair, is offered. */
+    val needsCheck: Boolean = false,
 )
 
 /** Shown from the tap until MDK answers the request. */
 internal val chatRepairRequestedNotice = ChatRepairNotice(R.string.chat_repair_looking, inProgress = true)
+
+/** Shown when the result of a sent request could not be read, with progress while it is [checking] again. */
+internal fun chatRepairUncheckedNotice(checking: Boolean) =
+    ChatRepairNotice(R.string.group_recovery_check_failed, inProgress = checking, isError = true, needsCheck = true)
 
 /**
  * The one place that words MDK's repair states. It has no `else`, so a state that a later MarmotKit adds must be
@@ -69,6 +76,10 @@ internal class ChatRepairRequest {
     // Sent to MDK, and neither answered nor followed by any newer status yet.
     private var unanswered by mutableStateOf(false)
 
+    // Status checks that run or wait, and whether all of them ended while the request was still unanswered.
+    private var checks by mutableIntStateOf(0)
+    private var unchecked by mutableStateOf(false)
+
     // The last request MDK did not accept, with the repair status it left, so any newer status replaces it.
     private var refusal by mutableStateOf<Pair<ChatRepairNotice, SiblingChatRecoveryStatusFfi?>?>(null)
 
@@ -78,6 +89,7 @@ internal class ChatRepairRequest {
     /** The notice beside MDK's [latest] repair status. */
     fun notice(latest: SiblingChatRecoveryStatusFfi?): ChatRepairNotice? =
         when {
+            !running && unanswered && unchecked -> chatRepairUncheckedNotice(checking = checks > 0)
             running || unanswered -> chatRepairRequestedNotice
             else -> refusal?.takeIf { it.second == latest }?.first ?: latest?.repairNotice()
         }
@@ -91,6 +103,26 @@ internal class ChatRepairRequest {
     /** MDK is being asked now, so every status published from here on is newer than the request. */
     fun sent() {
         unanswered = true
+        unchecked = false
+    }
+
+    /** Whether MDK was asked and no newer status is known yet, so one must be read. */
+    val needsStatus: Boolean get() = unanswered
+
+    /** Runs [check], a status read with its retries. The result is unknown once no check is left to bring it. */
+    suspend fun checking(check: suspend () -> Unit) {
+        checks++
+        try {
+            check()
+        } finally {
+            checks--
+            noteUnchecked()
+        }
+    }
+
+    /** Remembers that nothing runs any more that could still answer the request. */
+    private fun noteUnchecked() {
+        if (unanswered && !running && checks == 0) unchecked = true
     }
 
     /** A status was published with [latest]. */
@@ -116,5 +148,12 @@ internal class ChatRepairRequest {
     /** The request is over, whether it was answered or not. */
     fun ended() {
         running = false
+        noteUnchecked()
     }
+}
+
+/** Reads the status again for a repair whose result is unknown, once per tap. It never asks for a repair. */
+internal suspend fun ConversationGroupRecovery.recheckChatRepair() {
+    val notice = chatRepairNotice ?: return
+    if (notice.needsCheck && !notice.inProgress) refreshGroupRecoveryStatus()
 }

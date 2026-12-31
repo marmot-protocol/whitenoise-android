@@ -15,6 +15,8 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.GroupRejoinInvitationFfi
 import dev.ipf.marmotkit.SiblingChatRecoveryStateFfi
 import dev.ipf.marmotkit.SiblingChatRecoveryStatusFfi
+import dev.ipf.whitenoise.android.state.ChatRepairNotice
+import dev.ipf.whitenoise.android.state.chatRepairUncheckedNotice
 import dev.ipf.whitenoise.android.state.repairNotice
 import dev.ipf.whitenoise.android.state.siblingRepair
 import dev.ipf.whitenoise.android.ui.FeatureShotTheme
@@ -59,13 +61,20 @@ class ChatRepairSectionScreenshotTest : ShotsComposeTest() {
     /** The longest result wraps without clipping at 200% text in a right-to-left layout. */
     @Test fun failedLargeRtl() = capture("failed", failed, FeatureShotTheme.LARGE_RTL)
 
+    /** An unknown result offers only another check, and the repair action stays off. */
+    @Test fun uncheckedLight() = capture("unchecked", null, FeatureShotTheme.LIGHT, chatRepairUncheckedNotice(false))
+
+    /** While that check runs its button shows progress. */
+    @Test fun checkingDark() = capture("checking", null, FeatureShotTheme.DARK, chatRepairUncheckedNotice(true))
+
     /** Records the card with the result of [repair], after checking that the result is on screen. */
     private fun capture(
         state: String,
-        repair: SiblingChatRecoveryStatusFfi,
+        repair: SiblingChatRecoveryStatusFfi?,
         theme: FeatureShotTheme,
+        notice: ChatRepairNotice? = repair?.repairNotice(),
     ) {
-        show(repair, theme)
+        show(repair, theme, notice)
         composeRule.onNodeWithTag(CHAT_REPAIR_NOTICE_TAG).assertIsDisplayed()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/chat_repair_${state}_${theme.slug}.png")
     }
@@ -74,8 +83,8 @@ class ChatRepairSectionScreenshotTest : ShotsComposeTest() {
     private fun show(
         repair: SiblingChatRecoveryStatusFfi?,
         theme: FeatureShotTheme,
+        notice: ChatRepairNotice? = repair?.repairNotice(),
     ) {
-        val notice = repair?.repairNotice()
         val invitation = GroupRejoinInvitationFfi("welcome", "own", epoch = 1uL, localStateToken = "token")
         composeRule.setFeatureShotContent(theme.darkTheme, theme.amoled, theme.fontScale, theme.rtl) {
             Column(
@@ -93,6 +102,7 @@ class ChatRepairSectionScreenshotTest : ShotsComposeTest() {
                     busy = false,
                     ownerKey = Unit,
                     onRepair = {},
+                    onCheckAgain = {},
                     inviterName = { "Marmot Friend" },
                     inviterIdentity = { "npub1trustedinviter" },
                     onConfirmRejoin = {},

@@ -148,23 +148,55 @@ class ConversationChatRepairTest {
             assertEquals(R.string.chat_repair_running, controller.groupRecovery.chatRepairNotice?.message)
         }
 
-    /** A group update makes the answer stale. If the read after it fails too, the earlier success stays hidden. */
+    /**
+     * A group update makes the answer stale and the read after it fails. The result is then unknown: the earlier
+     * success stays hidden, and Retry reads the status once per tap without asking for another repair.
+     */
     @Test
-    fun aDroppedAnswerDoesNotBringTheOldSuccessBack() =
+    fun aStaleAnswerWithAFailedReadOffersOnlyAnotherCheck() =
         runTest(UnconfinedTestDispatcher()) {
             stored = siblingRepair(SiblingChatRecoveryStateFfi.HEALED)
             val controller = controller()
-            controller.groupRecovery.refreshGroupRecoveryStatus()
-            launch { controller.groupRecovery.requestChatRepair() }
-            controller.groupRecovery.advanceLifetime()
+            val recovery = controller.groupRecovery
+            recovery.refreshGroupRecoveryStatus()
+            launch { recovery.requestChatRepair() }
+            recovery.advanceLifetime()
             readStatus = { error("MDK cannot answer") }
             answer(siblingRepair(SiblingChatRecoveryStateFfi.GRANTED))
-            controller.groupRecovery.refreshGroupRecoveryStatus()
-            assertEquals(R.string.chat_repair_looking, controller.groupRecovery.chatRepairNotice?.message)
+            assertEquals(chatRepairUncheckedNotice(checking = false), recovery.chatRepairNotice)
+            recovery.recheckChatRepair()
+            assertEquals(chatRepairUncheckedNotice(checking = false), recovery.chatRepairNotice)
+            assertEquals(3, reads)
 
-            readStatus = { siblingRepair(SiblingChatRecoveryStateFfi.GRANTED) }
-            controller.groupRecovery.refreshGroupRecoveryStatus()
-            assertEquals(R.string.chat_repair_running, controller.groupRecovery.chatRepairNotice?.message)
+            val retried = holdNextRead()
+            repeat(2) { launch { recovery.recheckChatRepair() } }
+            assertEquals(chatRepairUncheckedNotice(checking = true), recovery.chatRepairNotice)
+            retried.complete(siblingRepair(SiblingChatRecoveryStateFfi.GRANTED))
+            assertEquals(R.string.chat_repair_running, recovery.chatRepairNotice?.message)
+            assertEquals("the second tap read nothing", 4, reads)
+            recovery.recheckChatRepair()
+            assertEquals("a known status needs no check", 4, reads)
+            assertEquals("no check asked for a repair", 1, requests.size)
+        }
+
+    /** Not every group update reads the status, so a stale answer is always followed by one read, shared if it can. */
+    @Test
+    fun aStaleAnswerIsFollowedByOneRead() =
+        runTest(UnconfinedTestDispatcher()) {
+            for (updateReadsToo in listOf(false, true)) {
+                reads = 0
+                stored = siblingRepair(SiblingChatRecoveryStateFfi.GRANTED)
+                val recovery = controller().groupRecovery
+                launch { recovery.requestChatRepair() }
+                recovery.advanceLifetime()
+                if (updateReadsToo) launch { recovery.refreshGroupRecoveryStatus() }
+                val read = holdNextRead()
+                answer(siblingRepair(SiblingChatRecoveryStateFfi.PROBING))
+                assertEquals(chatRepairRequestedNotice, recovery.chatRepairNotice)
+                read.complete(stored)
+                assertEquals(R.string.chat_repair_running, recovery.chatRepairNotice?.message)
+                assertEquals(1, reads)
+            }
         }
 
     /** A cancelled call, whether it was waiting or already asking MDK, lets the next one through. */
@@ -235,8 +267,9 @@ class ConversationChatRepairTest {
                     launch { controller.groupRecovery.requestChatRepair() }
                     left(controller)
                     reply()
-                    assertNull(controller.groupRecoveryStatus)
-                    assertEquals(chatRepairRequestedNotice, controller.groupRecovery.chatRepairNotice)
+                    assertNull(controller.groupRecoveryStatus?.siblingRecovery)
+                    val shown = controller.groupRecovery.chatRepairNotice
+                    assertTrue("neither the answer nor the refusal shows", shown == null || shown.needsCheck)
                     assertFalse(controller.groupRecoveryMutationInFlight)
                 }
             }
@@ -250,8 +283,8 @@ class ConversationChatRepairTest {
             val controller = controller()
             launch { controller.groupRecovery.requestChatRepair() }
             resume(recovery(siblingRepair(SiblingChatRecoveryStateFfi.HEALED)).copy(groupIdHex = "cc".repeat(32)))
-            assertNull(controller.groupRecoveryStatus)
-            assertEquals(chatRepairRequestedNotice, controller.groupRecovery.chatRepairNotice)
+            assertNull(controller.groupRecoveryStatus?.siblingRecovery)
+            assertNull("this chat's own status was read instead", controller.groupRecovery.chatRepairNotice)
         }
 
     /**

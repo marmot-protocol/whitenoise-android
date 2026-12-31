@@ -3,6 +3,7 @@
 package dev.ipf.whitenoise.android.ui.group
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -30,8 +31,10 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.hasRepairableCopy
 import dev.ipf.whitenoise.android.state.isActive
 import dev.ipf.whitenoise.android.state.linkedDeviceRoster
+import dev.ipf.whitenoise.android.state.recheckChatRepair
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.ui.common.ConfirmDialog
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseCallout
 import dev.ipf.whitenoise.android.ui.conversation.GroupRejoinInvitations
 import dev.ipf.whitenoise.android.ui.settings.SettingsAction
@@ -60,6 +63,7 @@ internal fun ChatRepairSection(inputs: GroupDetailsOverviewInputs) {
         busy = controller.groupRecoveryMutationInFlight,
         ownerKey = Triple(controller, controller.conversationAccountRef, appState.runtimeGeneration),
         onRepair = { appState.launchMutation { recovery.requestChatRepair() } },
+        onCheckAgain = { appState.launchMutation { recovery.recheckChatRepair() } },
         inviterName = appState::displayName,
         inviterIdentity = appState::npubForDisplay,
         onConfirmRejoin = { appState.launchMutation { controller.confirmGroupRejoin(it) } },
@@ -101,6 +105,7 @@ internal fun ChatRepairCard(
     busy: Boolean,
     ownerKey: Any,
     onRepair: () -> Unit,
+    onCheckAgain: () -> Unit,
     inviterName: (String) -> String,
     inviterIdentity: (String) -> String,
     onConfirmRejoin: (GroupRejoinInvitationFfi) -> Unit,
@@ -108,7 +113,8 @@ internal fun ChatRepairCard(
 ) {
     var confirming by remember(ownerKey) { mutableStateOf(false) }
     val inProgress = notice?.inProgress == true
-    val active = inProgress || status?.siblingRecovery?.isActive == true
+    val needsCheck = notice?.needsCheck == true
+    val active = inProgress || needsCheck || status?.siblingRecovery?.isActive == true
     SettingsGroup(modifier = Modifier.padding(top = WhiteNoiseSpacing.FormField)) {
         row("repair") { rowContext ->
             SettingsAction(
@@ -117,12 +123,13 @@ internal fun ChatRepairCard(
                 onClick = { confirming = true },
                 modifier = Modifier.testTag(CHAT_REPAIR_ACTION_TAG),
                 enabled = !busy && !active,
-                leading = { DangerLeading(icon = R.drawable.ic_devices, inProgress = busy || inProgress) },
+                leading = { DangerLeading(R.drawable.ic_devices, inProgress = busy || (inProgress && !needsCheck)) },
             )
         }
     }
     if (notice != null) {
-        ChatRepairResult(notice, ownMessagesMissing = status.ownMessagesMissing) {
+        ChatRepairResult(notice, ownMessagesMissing = !needsCheck && status.ownMessagesMissing) {
+            if (needsCheck) ChatRepairCheckButton(checking = inProgress, busy, onCheckAgain)
             if (notice.needsConfirmation) {
                 GroupRejoinInvitations(status, busy, inviterName, inviterIdentity, onConfirmRejoin, onDeclineRejoin)
             }
@@ -143,6 +150,24 @@ internal fun ChatRepairCard(
             onDismiss = { confirming = false },
             confirmEnabled = !busy && !active,
         )
+    }
+}
+
+/** Reads the repair's status again. It shows progress and takes no second tap while it runs. */
+@Composable
+private fun ChatRepairCheckButton(
+    checking: Boolean,
+    busy: Boolean,
+    onCheckAgain: () -> Unit,
+) {
+    WhiteNoiseButton(
+        onClick = onCheckAgain,
+        enabled = !busy,
+        loading = checking,
+        loadingLabel = stringResource(R.string.group_convergence_retrying),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(stringResource(R.string.retry))
     }
 }
 

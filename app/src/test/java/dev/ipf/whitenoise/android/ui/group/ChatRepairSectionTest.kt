@@ -59,6 +59,9 @@ class ChatRepairSectionTest {
     private val peer = AppGroupMemberRecordFfi(memberIdHex = PEER_HEX, account = null, local = false)
     private var devices: () -> List<LinkedDeviceFfi> = { listOf(device("this", isThisDevice = true), device("other")) }
     private var status = featureRecoveryStatus(groupIdHex = GROUP_HEX)
+    private var readStatus: () -> GroupRecoveryStatusFfi = { status }
+    private var afterRequest: () -> Unit = {}
+    private lateinit var controller: ConversationController
     private val requests = mutableListOf<List<Any?>>()
     private val confirmed = mutableListOf<Any?>()
 
@@ -123,6 +126,7 @@ class ChatRepairSectionTest {
                 busy = false,
                 ownerKey = Unit,
                 onRepair = { error("a repair is already running") },
+                onCheckAgain = {},
                 inviterName = { it },
                 inviterIdentity = { it },
                 onConfirmRejoin = {},
@@ -166,6 +170,33 @@ class ChatRepairSectionTest {
         devices = { throw MarmotKitException.Refused("roster_unsupported") }
         render()
         composeRule.onNodeWithTag(CHAT_REPAIR_ACTION_TAG).assertDoesNotExist()
+    }
+
+    /** A group update during the request and a failed read leave the result unknown: Retry checks it, and only that. */
+    @Test
+    fun anUnknownResultOffersACheckAndNoSecondRepair() {
+        status = status.copy(siblingRecovery = siblingRepair(SiblingChatRecoveryStateFfi.HEALED))
+        render()
+        afterRequest = {
+            controller.applyGroupStateForTest(controller.group)
+            readStatus = { error("MDK cannot answer") }
+        }
+        composeRule.onNodeWithTag(CHAT_REPAIR_ACTION_TAG).performScrollTo().performClick()
+        composeRule.onNodeWithTag("confirmation.confirm").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(CHAT_REPAIR_ACTION_TAG).assertIsNotEnabled()
+        composeRule.onNodeWithText(app.getString(R.string.chat_repair_done)).assertDoesNotExist()
+        composeRule
+            .onNodeWithText(app.getString(R.string.group_recovery_check_failed))
+            .performScrollTo()
+            .assertIsDisplayed()
+
+        readStatus = { status.copy(siblingRecovery = siblingRepair(SiblingChatRecoveryStateFfi.GRANTED)) }
+        composeRule.onNodeWithText(app.getString(R.string.retry)).performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(app.getString(R.string.chat_repair_running)).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(app.getString(R.string.retry)).assertDoesNotExist()
+        assertEquals(1, requests.size)
     }
 
     /** An account that has left the chat has no copy to repair. */
@@ -226,13 +257,13 @@ class ChatRepairSectionTest {
                 initialMarmotRuntime = AppMarmotRuntime("test", runtime()),
                 marmotIoDispatcher = Dispatchers.Unconfined,
             )
-        val controller =
+        controller =
             ConversationController(
                 appState = appState,
                 initialGroup = UiOtherFixtures.groupRecord(GROUP_HEX, "nostr-$GROUP_HEX").copy(name = "Hikers").group(),
                 initialMemberSnapshot = GroupMemberSnapshot(members),
                 initialIsDm = false,
-                groupRecoveryStatusReader = { _, _ -> status },
+                groupRecoveryStatusReader = { _, _ -> readStatus() },
                 historyNoticesReader = { emptyList() },
             )
         composeRule.setUiOtherContent(darkTheme = false) {
@@ -269,6 +300,7 @@ class ChatRepairSectionTest {
     /** Records which chat the repair was asked for and answers with [status]. */
     private fun answerRepair(arguments: Array<out Any?>): GroupRecoveryStatusFfi {
         requests += arguments.dropLast(1)
+        afterRequest()
         return status
     }
 
