@@ -12,7 +12,9 @@ import android.content.pm.ServiceInfo
 import android.content.pm.Signature
 import android.content.pm.SigningInfo
 import androidx.test.core.app.ApplicationProvider
+import app.offlinetranslator.aidl.ITranslationCallback
 import dev.ipf.whitenoise.android.appModuleFile
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -269,6 +271,114 @@ class TranslationEngineDiscoveryTest {
                 clock.runCurrent()
                 Dispatchers.resetMain()
             }
+        }
+
+    /** The third message uses its original budget and can retry when it scrolls back into view. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    @Config(sdk = [36])
+    fun thirdMessageUsesOneDeadlineAcrossBothPerfectQueues() =
+        withScheduledMain { clock, requests ->
+            val provider = TranslationProvider.PERFECT_OFFLINE_TRANSLATOR
+            installEngine("1.7.1", 23L, publisherSignature("perfect-translator-public.crt"), provider = provider)
+            TranslationPreferences(context).selectProvider(provider)
+            val callbacks = List(3) { CompletableDeferred<ITranslationCallback>() }
+            val services =
+                callbacks.map { callback ->
+                    BoundPerfectTranslatorRequestTest.TestService { callback.complete(it) }
+                }
+            val respondingService = BoundPerfectTranslatorRequestTest.TestService()
+            val binds = AtomicInteger()
+            val client = OfflineTranslatorClient(bindTestServices(services + respondingService, binds))
+            val session =
+                ConversationTranslationSession(
+                    requests,
+                    { client },
+                    ownerCurrent = { true },
+                    perfectDeadline = { PerfectTranslationDeadline(clock.timeSource) },
+                )
+            val first = TranslationSource("one", "First message", "es")
+            val second = TranslationSource("two", "Second message", "es")
+            val third = TranslationSource("three", "Third message", "es")
+            session.requestAutomatic(listOf(first))
+            clock.pumpIoUntil { callbacks[0].isCompleted }
+            session.requestAutomatic(listOf(second))
+            session.requestAutomatic(listOf(third))
+            clock.runCurrent()
+            assertEquals(setOf(first, second, third), session.pendingSources)
+            assertEquals(1, binds.get())
+
+            clock.finishPair(callbacks)
+            assertEquals("Uno", session.renditions[first]?.text)
+            assertEquals("Dos", session.renditions[second]?.text)
+            assertEquals(listOf(third.text, "", third.target), services[2].submission)
+
+            clock.advanceTimeBy(provider.requestTimeoutMs - clock.currentTime - 1L)
+            assertEquals(setOf(third), session.pendingSources)
+            clock.advanceTimeBy(1L)
+            clock.runCurrent()
+            assertTrue("The third message remains pending at 150 seconds", session.pendingSources.isEmpty())
+            clock.pumpIoUntil { services[2].cancelled.isCompleted }
+            assertEquals("active", services[2].cancelled.getCompleted())
+            callbacks[2].getCompleted().onTranslationResult("active", "Late", "en")
+            clock.runCurrent()
+            assertNull(session.renditions[third])
+            assertNull(session.failure)
+
+            session.requestAutomatic(listOf(third))
+            assertTrue(session.pendingSources.isEmpty())
+            clock.runCurrent()
+            assertEquals(3, binds.get())
+            session.rowExited(third)
+            session.requestAutomatic(listOf(third))
+            clock.pumpIoUntil { session.renditions[third] != null }
+            assertEquals(4, binds.get())
+        }
+
+    /** Run only the session and its service connection on virtual Main so the Binder workers can make progress. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun withScheduledMain(test: suspend (TestCoroutineScheduler, CoroutineScope) -> Unit) =
+        runBlocking {
+            val clock = TestCoroutineScheduler()
+            val dispatcher = StandardTestDispatcher(clock)
+            val requests = CoroutineScope(SupervisorJob() + dispatcher)
+            Dispatchers.setMain(dispatcher)
+            try {
+                test(clock, requests)
+            } finally {
+                requests.cancel()
+                clock.runCurrent()
+                Dispatchers.resetMain()
+            }
+        }
+
+    /** Free the conversation slot at 100 seconds and Perfect's provider slot at 130 seconds. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private suspend fun TestCoroutineScheduler.finishPair(callbacks: List<CompletableDeferred<ITranslationCallback>>) {
+        advanceTimeBy(100_000L)
+        callbacks[0].getCompleted().onTranslationResult("active", "Uno", "en")
+        pumpIoUntil { callbacks[1].isCompleted }
+        advanceTimeBy(30_000L)
+        callbacks[1].getCompleted().onTranslationResult("active", "Dos", "en")
+        pumpIoUntil { callbacks[2].isCompleted }
+    }
+
+    /** Bind successive requests to separate callbacks so the test can finish or stall each one independently. */
+    private fun bindTestServices(
+        services: List<BoundPerfectTranslatorRequestTest.TestService>,
+        binds: AtomicInteger,
+    ): Context =
+        object : ContextWrapper(context) {
+            override fun bindService(
+                intent: Intent,
+                connection: ServiceConnection,
+                flags: Int,
+            ): Boolean {
+                connection.onServiceConnected(checkNotNull(intent.component), services[binds.getAndIncrement()])
+                return true
+            }
+
+            override fun unbindService(connection: ServiceConnection) = Unit
         }
 
     /** Discovery and Binder use real workers. Pump Main without advancing simulated request deadlines. */

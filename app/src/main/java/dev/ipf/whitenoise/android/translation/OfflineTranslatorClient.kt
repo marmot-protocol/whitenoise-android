@@ -9,9 +9,9 @@ import android.os.RemoteException
 import dev.davidv.translator.ITranslationService
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.ArrayBlockingQueue
@@ -52,24 +52,20 @@ internal class OfflineTranslatorClient(
             TranslationProvider.PERFECT_OFFLINE_TRANSLATOR -> translatePerfectRequest(text, source, target)
         }
 
-    /** A request that had to queue can expire without using the provider's full time budget. */
+    /** Reuse the incoming message's deadline, or start one for a standalone provider call. */
     private suspend fun translatePerfectRequest(
         text: String,
         source: String,
         target: String,
     ): String {
-        var deadlineFailure = TranslationFailure.TIMEOUT
-        return withTimeoutOrNull(provider.requestTimeoutMs) {
-            if (!perfectRequests.tryAcquire()) {
-                deadlineFailure = TranslationFailure.REQUEST_DEADLINE
-                return@withTimeoutOrNull perfectRequests.withPermit { translateRequest(text, source, target) }
-            }
-            try {
-                translateRequest(text, source, target)
-            } finally {
-                perfectRequests.release()
-            }
-        } ?: throw TranslationException(deadlineFailure)
+        val translate: suspend () -> String = {
+            perfectRequests.withTranslationPermit { translateRequest(text, source, target) }
+        }
+        return if (currentCoroutineContext()[PerfectTranslationDeadline] != null) {
+            translate()
+        } else {
+            PerfectTranslationDeadline().within(translate)
+        }
     }
 
     /** Binds for this request only, submitting nothing the discovered release's own catalog cannot resolve. */

@@ -8,7 +8,7 @@ internal const val PERFECT_TRANSLATOR_DESCRIPTOR = "app.offlinetranslator.aidl.I
 internal const val PERFECT_TRANSLATOR_SIGNER = "110a3c62e1f70810ff43ff3e689a2b7674eddcd6fea7ec6a4b7bc69681502860"
 private const val OFFLINE_TRANSLATOR_TIMEOUT_MS = 30_000L
 
-// Protocol v1 gives Perfect's inference 120 seconds after acquiring its queue.
+// Protocol v1 allows 120 seconds for inference. White Noise also budgets for queuing and binding.
 private const val PERFECT_TRANSLATOR_TIMEOUT_MS = 150_000L
 
 /** The supported services and the Android identities a request may bind to. */

@@ -11,10 +11,10 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import java.util.concurrent.TimeUnit
 
 /**
@@ -79,6 +79,7 @@ internal class ConversationTranslationSession(
     private val detectIncoming: suspend (String) -> String? = { null },
     private val incomingChoice: () -> TranslationChoice = { TranslationChoice(enabled = false, target = null) },
     val implicitTarget: () -> String = { OfflineTranslatorLanguageCatalog.systemTarget() },
+    private val perfectDeadline: () -> PerfectTranslationDeadline? = { null },
 ) {
     /** This chat's effective automatic translation choice; reading it in composition follows its changes. */
     val incoming: TranslationChoice get() = incomingChoice()
@@ -116,7 +117,11 @@ internal class ConversationTranslationSession(
         if (!automatic && (admitted || source in pending)) explicit += source
         if (!admitted) return
         val requestGeneration = epoch
-        val job = scope.launch(start = CoroutineStart.LAZY) { performRequest(source, from, requestGeneration) }
+        val deadline = perfectDeadline()
+        val job =
+            scope.launch(start = CoroutineStart.LAZY) {
+                performRequest(source, from, requestGeneration, deadline)
+            }
         pending[source] = job
         job.start()
     }
@@ -135,38 +140,28 @@ internal class ConversationTranslationSession(
         if (room.admit(wanted.toSet(), onScreen, pending.keys)) wanted.forEach { request(it, automatic = true) }
     }
 
-    private suspend fun currentRequest(
-        source: TranslationSource,
-        generation: Long,
-    ): Boolean = generation == epoch && ownerCurrent() && pending[source] === currentCoroutineContext().job
-
-    /** Translate first and detect source language locally only for a successful incoming rendition. */
+    /** Keep the admitted job as owner while the deadline creates a child coroutine for the translation. */
     private suspend fun performRequest(
         source: TranslationSource,
         from: String,
         requestGeneration: Long,
+        deadline: PerfectTranslationDeadline?,
     ) {
+        val requestJob = currentCoroutineContext().job
+        val current = {
+            requestJob.isActive && requestGeneration == epoch && ownerCurrent() && pending[source] === requestJob
+        }
+        val translate: suspend () -> Unit = { translateAndCache(source, from, current) }
         try {
-            slots.withPermit {
-                if (requestGeneration != epoch || !ownerCurrent()) return@withPermit
-                val translated = translateSource(source, from, requestGeneration)
-                if (!currentRequest(source, requestGeneration)) return@withPermit
-                val language = source.incomingRecordedAt?.let { identifyIncoming(source.text, detectIncoming) }
-                if (!currentRequest(source, requestGeneration)) return@withPermit
-                // Read the choice before adding a part can evict the only cached part that records it.
-                val showTranslation = messageShowsTranslation(source)
-                val rendition =
-                    TranslationRendition(translated, showTranslation = showTranslation, sourceLanguage = language)
-                cache.add(source, rendition, asked = source in explicit, givenUp = replyLanguage::retain)
-            }
+            if (deadline == null) translate() else deadline.within(translate)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: TranslationException) {
-            if (currentRequest(source, requestGeneration)) recordFailure(source, error.failure)
+            if (current()) recordFailure(source, error.failure)
         } catch (_: Exception) {
-            if (currentRequest(source, requestGeneration)) failure = TranslationFailure.CONNECTION
+            if (current()) failure = TranslationFailure.CONNECTION
         } finally {
-            if (pending[source] === currentCoroutineContext().job) {
+            if (pending[source] === requestJob) {
                 pending.remove(source)
                 explicit.remove(source)
                 room.requestEnded(source)
@@ -174,11 +169,32 @@ internal class ConversationTranslationSession(
         }
     }
 
+    /** Detect source language locally only after a successful translation, then publish to the current owner. */
+    private suspend fun translateAndCache(
+        source: TranslationSource,
+        from: String,
+        current: () -> Boolean,
+    ) {
+        slots.withTranslationPermit {
+            if (!current()) return@withTranslationPermit
+            val translated = translateSource(source, from, current)
+            if (!current()) return@withTranslationPermit
+            val language = source.incomingRecordedAt?.let { identifyIncoming(source.text, detectIncoming) }
+            currentCoroutineContext().ensureActive()
+            if (!current()) return@withTranslationPermit
+            // Read the choice before adding a part can evict the only cached part that records it.
+            val showTranslation = messageShowsTranslation(source)
+            val rendition =
+                TranslationRendition(translated, showTranslation = showTranslation, sourceLanguage = language)
+            cache.add(source, rendition, asked = source in explicit, givenUp = replyLanguage::retain)
+        }
+    }
+
     /** Give visible automatic work one delayed retry when the provider is temporarily busy. */
     private suspend fun translateSource(
         source: TranslationSource,
         from: String,
-        generation: Long,
+        current: () -> Boolean,
     ): String {
         val translator = engine()
         return try {
@@ -186,7 +202,7 @@ internal class ConversationTranslationSession(
         } catch (error: TranslationException) {
             if (error.failure != TranslationFailure.ENGINE_BUSY || source in explicit) throw error
             delay(ENGINE_BUSY_RETRY_MS)
-            if (!currentRequest(source, generation)) throw CancellationException("Translation request retired")
+            if (!current()) throw CancellationException("Translation request retired")
             translateWithPrivacyGate(translator, source.text, from, source.target)
         }
     }

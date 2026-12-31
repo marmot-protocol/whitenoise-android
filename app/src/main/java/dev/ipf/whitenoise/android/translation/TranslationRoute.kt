@@ -66,6 +66,7 @@ internal fun rememberConversationTranslation(
     val runtime = appState.runtimeGeneration
     val active by rememberUpdatedState(routeActive)
     val provider by rememberUpdatedState(rememberTranslationProvider())
+    val preferences = rememberTranslationPreferences()
     val detector = IncomingLanguageDetector.shared(context.applicationContext.resources)
     val incoming =
         remember(account, group) { derivedStateOf { appState.translationChoiceForChat(account, group, provider) } }
@@ -78,6 +79,13 @@ internal fun rememberConversationTranslation(
                 detectIncoming = { text -> withContext(Dispatchers.Default) { detector.detect(text) } },
                 incomingChoice = { incoming.value },
                 implicitTarget = { OfflineTranslatorLanguageCatalog.systemTarget(provider) },
+                perfectDeadline = {
+                    if (preferences.provider() == TranslationProvider.PERFECT_OFFLINE_TRANSLATOR) {
+                        PerfectTranslationDeadline()
+                    } else {
+                        null
+                    }
+                },
             )
         }
     var ownedNotice by remember(session) { mutableStateOf<TransientNotice?>(null) }

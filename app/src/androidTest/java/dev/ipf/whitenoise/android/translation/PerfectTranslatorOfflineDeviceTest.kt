@@ -95,6 +95,7 @@ class PerfectTranslatorOfflineDeviceTest {
                     { selectedTranslationEngine(context) },
                     { true },
                     incomingChoice = { app.translationChoiceForChat(controller.boundAccountRef, group.groupIdHex) },
+                    perfectDeadline = { PerfectTranslationDeadline() },
                 )
             val composer =
                 ComposerTranslationState(
