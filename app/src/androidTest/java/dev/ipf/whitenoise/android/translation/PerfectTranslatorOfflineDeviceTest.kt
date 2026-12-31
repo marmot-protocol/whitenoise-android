@@ -49,10 +49,10 @@ class PerfectTranslatorOfflineDeviceTest {
 
     private val fixtureSettingsName = "perfect-translator-fixture-${System.nanoTime()}"
 
-    /** Remove the chat settings written through the test package's preferences. */
+    /** Remove the fixture's dedicated preferences file from the target app. */
     @After
     fun removeFixtureSettings() {
-        InstrumentationRegistry.getInstrumentation().context.deleteSharedPreferences(fixtureSettingsName)
+        InstrumentationRegistry.getInstrumentation().targetContext.deleteSharedPreferences(fixtureSettingsName)
     }
 
     /** Qualify the recovery path before downloading a model into the signed app. */
@@ -81,8 +81,7 @@ class PerfectTranslatorOfflineDeviceTest {
             }
             val group = conversationTimelineTestGroup()
             val live = ScriptedConversationLiveSubscriptions(emptyList(), group)
-            val fixtureSettings =
-                instrumentation.context.getSharedPreferences(fixtureSettingsName, Context.MODE_PRIVATE)
+            val fixtureSettings = context.getSharedPreferences(fixtureSettingsName, Context.MODE_PRIVATE)
             val app = conversationTimelineTestAppState(live.subscriptions, preferences = fixtureSettings)
             val chat = checkNotNull(app.translationScope(ConversationTimelineTestIds.ACCOUNT_REF, group.groupIdHex))
             app.saveSetting(TRANSLATION_ENABLED_SETTING, chat, false).getOrThrow()
