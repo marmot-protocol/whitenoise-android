@@ -93,7 +93,10 @@ internal object MediaReplyDraftAdmissionFixture {
     }
 
     /** Builds a group conversation controller with verified membership containing the viewer and both test agents. */
-    fun replyController(state: WhiteNoiseAppState): ConversationController {
+    fun replyController(
+        state: WhiteNoiseAppState,
+        onPrepare: () -> Unit = {},
+    ): ConversationController {
         val members =
             listOf(
                 AppGroupMemberRecordFfi(ACCOUNT_ID, ACCOUNT_REF, true),
@@ -116,7 +119,10 @@ internal object MediaReplyDraftAdmissionFixture {
             initialMemberSnapshot = GroupMemberSnapshot(members),
             groupRosterReader = { _, _ -> testRoster() },
             mediaImetaTagsBuilder = { _, _, _ -> listOf(ConversationMediaSendFixtures.mediaImetaTag()) },
-            markdownParser = { EMPTY_MARKDOWN_DOCUMENT },
+            markdownParser = {
+                onPrepare()
+                EMPTY_MARKDOWN_DOCUMENT
+            },
         ).apply { membersVerified = true }
     }
 
@@ -315,7 +321,9 @@ internal class ReplyDraftAdmissionBoundary(
         val priorBodies = HashMap(draftBodies)
         val nextDescriptors = mutableListOf<SelectedMessageDraftAttachmentFfi>()
         val nextBodies = linkedMapOf<String, ByteArray>()
-        inputs.forEach { input ->
+        // The input API retains unnamed rows, including every attachment on a text-only revision advance.
+        val changes = inputs.ifEmpty { priorDescriptors.keys.map { MessageDraftAttachmentInputFfi.Retained(it) } }
+        changes.forEach { input ->
             when (input) {
                 is MessageDraftAttachmentInputFfi.Inline -> {
                     val item = input.attachment
@@ -353,6 +361,12 @@ internal class ReplyDraftAdmissionBoundary(
                 3L,
             )
         return SelectedMessageDraftFfi(currentRevision, currentDraft)
+    }
+
+    /** MDK moves the draft and its stored rows to the joined successor under a new revision. */
+    fun moveDraftTo(group: String) {
+        currentRevision = mediaReplyRevisionStub()
+        currentDraft = currentDraft?.copy(groupIdHex = group)
     }
 
     /** Simulates a concurrent draft text (and optional reply/attachment) save advancing [currentRevision]. */

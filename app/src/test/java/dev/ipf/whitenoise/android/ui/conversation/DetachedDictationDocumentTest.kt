@@ -1,0 +1,224 @@
+package dev.ipf.whitenoise.android.ui.conversation
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import dev.ipf.whitenoise.android.audio.ConversationDictationSendRequest
+import dev.ipf.whitenoise.android.media.pdf.pdfFixture
+import dev.ipf.whitenoise.android.state.ConversationMediaSendFixtures.ACCOUNT_REF
+import dev.ipf.whitenoise.android.state.ConversationMediaSendFixtures.group
+import dev.ipf.whitenoise.android.state.MediaReplyDraftAdmissionFixture.GROUP_ID
+import dev.ipf.whitenoise.android.state.MediaReplyDraftAdmissionFixture.SHARED_DOC_ID
+import dev.ipf.whitenoise.android.state.MediaReplyDraftAdmissionFixture.joinMutations
+import dev.ipf.whitenoise.android.state.MediaReplyDraftAdmissionFixture.replyAppState
+import dev.ipf.whitenoise.android.state.MediaReplyDraftAdmissionFixture.replyController
+import dev.ipf.whitenoise.android.state.MediaReplyDraftAdmissionFixture.replyRecord
+import dev.ipf.whitenoise.android.state.PendingAttachment
+import dev.ipf.whitenoise.android.state.ReplyDraftAdmissionBoundary
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.attachmentCollections
+import dev.ipf.whitenoise.android.state.collectionLifecycleController
+import dev.ipf.whitenoise.android.state.finishMediaFixture
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** Closed-chat PDF sends through the real attachment queue and a revision-aware native boundary. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], qualifiers = "en")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class DetachedDictationDocumentTest {
+    /** After the shelf checks, the final native draft read may already return a migrated reply. */
+    @Test
+    fun preparingPdfReplyRecoversBeforeHandingOver() {
+        val successor = "ba".repeat(16)
+        closedDocumentChat("ghostscript", onPrepare = { it.moveDraftTo(successor) }) { boundary, state ->
+            val events = mutableListOf<String>()
+            val request = documentDictation(state, events, TARGET).translated("translation")
+            assertFalse(state.sendDictationTranscriptIfOriginUnchanged(request))
+            joinMutations(state)
+            assertTrue(events.isEmpty())
+            assertEquals(0, boundary.uploadAttempts)
+            assertNull(boundary.admittedCaption)
+            assertEquals(listOf(SHARED_DOC_ID), boundary.currentDraft?.mediaAttachments?.map { it.id })
+            assertEquals("", boundary.currentDraft?.content)
+            assertNull(boundary.currentDraft?.replyToMessageIdHex)
+            val notices = state.attachmentCollections.retiredDictations
+            val notice = notices.words.value.single()
+            assertEquals(successor, notice.group)
+            assertEquals("spoken", notice.text)
+        }
+    }
+
+    /** A saved PDF leaves once in the message that carries the dictated text. */
+    @Test
+    fun aSavedDocumentLeavesWithTheDictation() =
+        closedDocumentChat("ghostscript") { _, state ->
+            val events = mutableListOf<String>()
+            state.detachedStagedSends.reads =
+                DetachedChatReads(
+                    sender = { _, _ ->
+                        val closed =
+                            collectionLifecycleController(
+                                state,
+                                upload = { events += "upload ${it.attachments.single().fileName}" },
+                                publish = { events += "publish $it" },
+                            )
+                        closed.retryMembers()
+                        ConversationMediaSender(state, closed, state.appContext) {}
+                    },
+                    group = { _, _ -> group() },
+                    reply = { _, _, _ -> null },
+                )
+            val sent = async { state.sendDictationTranscriptIfOriginUnchanged(documentDictation(state, events, null)) }
+            assertTrue("the dictation was handed over", sent.await())
+            joinMutations(state)
+            assertEquals(listOf("handover", "pending", "upload notes.pdf", "publish spoken"), events)
+        }
+
+    /**
+     * A saved PDF leaves once with a dictated reply, which quotes the message the reply was started on. The reply is
+     * admitted against the draft the dictation left: the document, and no text.
+     */
+    @Test
+    fun aSavedDocumentLeavesWithADictatedReply() =
+        closedDocumentChat("ghostscript") { boundary, state ->
+            val events = mutableListOf<String>()
+            val request = documentDictation(state, events, TARGET)
+            val sent = async { state.sendDictationTranscriptIfOriginUnchanged(request) }
+            joinMutations(state)
+
+            assertTrue("the dictation was handed over", sent.await())
+            assertEquals(listOf("handover", "pending"), events)
+            assertEquals("spoken", boundary.admittedCaption)
+            assertEquals(TARGET, boundary.admittedReplyTarget)
+            assertEquals(listOf("notes.pdf"), boundary.uploadedFileNames)
+            assertNull("the sent document left the draft", boundary.currentDraft)
+        }
+
+    /** A replacement joining after a PDF reply queues must receive neither the file nor the words. */
+    @Test
+    fun queuedPdfReplyCannotFollowTheReplacement() = upgradePdfReply(duringUpload = false)
+
+    /** A replacement joining mid-transfer must stop admission and recover the original transcript. */
+    @Test
+    fun uploadingPdfReplyCannotFollowTheReplacement() = upgradePdfReply(duringUpload = true)
+
+    private fun upgradePdfReply(duringUpload: Boolean) =
+        closedDocumentChat("ghostscript") { boundary, state ->
+            val successor = group().copy(groupIdHex = "ba".repeat(16))
+            val reads = state.detachedChatReads
+            val upgrade = {
+                boundary.moveDraftTo(successor.groupIdHex)
+                state.detachedStagedSends.reads = DetachedChatReads(reads.sender, { _, _ -> successor }, reads.reply)
+            }
+            if (duringUpload) boundary.onUploadStarted = upgrade
+            val events = mutableListOf<String>()
+            val request = documentDictation(state, events, TARGET).translated("translation")
+            val queued =
+                request.copy(onPendingShown = {
+                    request.onPendingShown()
+                    if (!duringUpload) upgrade()
+                })
+            state.sendDictationTranscriptIfOriginUnchanged(queued)
+            joinMutations(state)
+            assertTrue("reply was queued", "pending" in events)
+            assertNull(boundary.admittedCaption)
+            assertNull(boundary.admittedReplyTarget)
+            assertEquals(if (duringUpload) 1 else 0, boundary.uploadAttempts)
+            assertEquals(listOf(SHARED_DOC_ID), boundary.currentDraft?.mediaAttachments?.map { it.id })
+            assertEquals("", boundary.currentDraft?.content)
+            assertNull(boundary.currentDraft?.replyToMessageIdHex)
+            assertEquals(successor.groupIdHex, boundary.currentDraft?.groupIdHex)
+            val notices = state.attachmentCollections.retiredDictations
+            val notice = notices.words.value.single()
+            assertEquals(successor.groupIdHex, notice.group)
+            assertEquals("spoken", notice.text)
+        }
+
+    /** A saved PDF whose metadata cannot be removed needs an answer nobody can give here, so nothing is sent. */
+    @Test
+    fun aSavedDocumentThatNeedsAnAnswerRefusesAndStaysInTheDraft() =
+        closedDocumentChat("signed") { boundary, state ->
+            val events = mutableListOf<String>()
+            val sent = async { state.sendDictationTranscriptIfOriginUnchanged(documentDictation(state, events, null)) }
+            joinMutations(state)
+
+            assertFalse("nothing was handed over", sent.await())
+            assertEquals(listOf("rejected"), events)
+            assertEquals(0, boundary.uploadAttempts)
+            assertEquals(listOf(SHARED_DOC_ID), boundary.currentDraft?.mediaAttachments?.map { it.id })
+        }
+
+    /** A dictation of "spoken" for the document fixture's chat, answering [reply] when one is given. */
+    private fun documentDictation(
+        state: WhiteNoiseAppState,
+        events: MutableList<String>,
+        reply: String?,
+    ) = ConversationDictationSendRequest(
+        accountRef = ACCOUNT_REF,
+        groupIdHex = GROUP_ID,
+        expectedDraftRevision = state.composerDraftGeneration(ACCOUNT_REF, GROUP_ID),
+        expectedDraftText = "",
+        payload = "spoken",
+        replyToMessageIdHex = reply,
+        beginDispatch = {
+            events += "handover"
+            true
+        },
+        onDispatchRejectedBeforeTransport = { events += "rejected" },
+        onPendingShown = { events += "pending" },
+    )
+
+    /**
+     * Runs [block] on a chat with no composer shown whose saved draft holds the PDF fixture [pdf] and no text, over a
+     * native boundary that keeps the draft, uploads and reply admissions.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun closedDocumentChat(
+        pdf: String,
+        onPrepare: (ReplyDraftAdmissionBoundary) -> Unit = {},
+        block: suspend TestScope.(ReplyDraftAdmissionBoundary, WhiteNoiseAppState) -> Unit,
+    ) = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val boundary = ReplyDraftAdmissionBoundary(expectedTarget = TARGET)
+        val state = replyAppState(context, dispatcher, boundary)
+        try {
+            val document = PendingAttachment(pdfFixture(pdf), "application/pdf", "notes.pdf")
+            boundary.installDraft("", listOf(SHARED_DOC_ID to document))
+            state.detachedStagedSends.reads =
+                DetachedChatReads(
+                    sender = { _, _ ->
+                        val closed = replyController(state) { onPrepare(boundary) }
+                        closed.retryMembers()
+                        ConversationMediaSender(state, closed, context) {}
+                    },
+                    group = { _, _ -> group() },
+                    reply = { _, _, id -> replyRecord(id) },
+                )
+            block(boundary, state)
+        } finally {
+            finishMediaFixture(state = state)
+            Dispatchers.resetMain()
+        }
+    }
+
+    private companion object {
+        val TARGET = "e6".repeat(32)
+    }
+}

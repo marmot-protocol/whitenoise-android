@@ -1667,7 +1667,7 @@ class ConversationController(
         "ReturnCount",
         "TooGenericExceptionCaught",
     ) // Admission guards precede the single optimistic publication and cancel timing on any preparation failure.
-    suspend fun queueAttachments(
+    internal suspend fun queueAttachments(
         attachments: List<PendingAttachment>,
         caption: String?,
         canQueue: () -> Boolean = { true },
@@ -1678,6 +1678,7 @@ class ConversationController(
         stageReplyInDraft: Boolean = true,
         presentationId: String? = null,
         draftCaption: String? = caption,
+        detachedReply: DetachedAlbumDestination? = null,
     ): QueuedAttachmentSend? {
         if (!canQueue()) return null
         val account = conversationAccountRef?.takeIf(::mediaUploadSessionStillCurrent) ?: return null
@@ -1693,7 +1694,6 @@ class ConversationController(
         val now = nowSeconds()
         val retentionSnapshot = group.disappearingMessageSecs
         val outgoingCaption = caption?.takeIf { it.isNotBlank() }
-        val trimmedDraftCaption = draftCaption?.trim()?.takeIf { it.isNotBlank() }
         val optimistic =
             try {
                 appState.measureHostPerformance(HostPerformanceOperationFfi.MEDIA_PREPARE) {
@@ -1723,14 +1723,13 @@ class ConversationController(
                 canQueue,
                 beforeQueue,
                 stageReplyInDraft,
-                trimmedDraftCaption,
+                draftCaption?.trim()?.takeIf { it.isNotBlank() },
+                detachedReply,
             ) ?: return null.also { outboundVisibleAttempt.cancel() }
         val retentionAtSendSeconds = rememberRetentionAtSend(tempId, retentionSnapshot)
         val optimisticOrder = nextOptimisticTimelineOrder()
         retainedMediaUploads.put(key, source.retainedUpload(attachments, outgoingCaption, target, replyVersion))
-        // Mark this slot as "still needed by a pending send" so the screen
-        // dispose hook's `clearRetainedUploads` won't wipe bytes for slots
-        // queued behind the one currently uploading.
+        // Protect queued upload bytes from the screen's dispose hook.
         activeUploadKeys.add(key)
         appState.trackInFlightMediaUpload(conversationAccountRef, group.groupIdHex, key)
         optimisticMessages[key] =

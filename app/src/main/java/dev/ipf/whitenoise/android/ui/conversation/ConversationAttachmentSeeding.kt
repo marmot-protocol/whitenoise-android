@@ -31,7 +31,6 @@ internal suspend fun ConversationMediaSender.seedPreparedAttachments(
     admission: StagedSendAdmission = StagedSendAdmission(draftCaption = caption),
 ): List<ConversationController.QueuedAttachmentSend> {
     if (replyTarget != null) {
-        val destination = admission.handover.detachedReply
         return listOfNotNull(
             controller
                 .queueAttachments(
@@ -45,12 +44,10 @@ internal suspend fun ConversationMediaSender.seedPreparedAttachments(
                     replyVersion = replyVersion,
                     beforeQueue = admission.handover::claim,
                     draftCaption = admission.draftCaption ?: caption,
+                    detachedReply = admission.handover.detachedReply,
                 )?.trackComposerAttachmentPrompt(controller)
                 // A reply settles only after its upload, but its message is already visible and final.
-                ?.also { queued ->
-                    controller.retainedMediaUploads.get(queued.key)?.detachedAlbum = destination
-                    admission.handover.published()
-                },
+                ?.also { admission.handover.published() },
         )
     }
     val seeded = mutableListOf<ConversationController.QueuedAttachmentSend>()

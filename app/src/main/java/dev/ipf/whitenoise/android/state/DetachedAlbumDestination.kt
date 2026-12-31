@@ -16,6 +16,17 @@ internal class DetachedAlbumDestination(
     private val onMismatch: ((String?) -> Unit)? = null,
     private val resolve: suspend () -> AppGroupRecordFfi?,
 ) {
+    /** A redirect found during preparation belongs to the pre-dispatch notice owner until the send is claimed. */
+    var redirectedBeforeClaim: String? = null
+        private set
+
+    /** Reject a migrated draft before matching or changing any of its rows. */
+    fun ownsDraft(selectedGroup: String): Boolean {
+        if (selectedGroup.equals(group, ignoreCase = true)) return true
+        redirectedBeforeClaim = selectedGroup
+        return false
+    }
+
     /** Check before transfer and publication. An unavailable lookup leaves the send retryable. */
     suspend fun requireOriginal(current: String) {
         val resolved = checkNotNull(resolve()) { "Cannot verify the original chat" }
