@@ -40,8 +40,8 @@ import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.ReactionParticipant
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.attachChatListKnowing
-import dev.ipf.whitenoise.android.state.foldGroupRecordForTest
 import dev.ipf.whitenoise.android.state.cacheKey
+import dev.ipf.whitenoise.android.state.foldGroupRecordForTest
 import dev.ipf.whitenoise.android.state.preWarmNotificationAvatars
 import dev.ipf.whitenoise.android.state.profileInvite
 import dev.ipf.whitenoise.android.ui.chats.ChatRow
@@ -240,7 +240,7 @@ class ContactPictureSurfacesTest {
         assertTrue(taps.isEmpty())
         composeRule.onNodeWithTag(DETAILS_TAG).assertIsEnabled().performClick()
         composeRule.awaitAvatarRequest { taps.isNotEmpty() }
-        composeRule.runOnIdle { direct?.let { installHeader(it, ready) } }
+        composeRule.runOnIdle { installHeader(direct, ready) }
         settle()
         assertTrue(composeRule.draws(DETAILS_TAG, STORED_COLOR))
         composeRule.runOnIdle { visible = null }
