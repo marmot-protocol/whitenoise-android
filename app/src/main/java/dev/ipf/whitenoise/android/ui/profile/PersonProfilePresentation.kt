@@ -98,6 +98,7 @@ internal data class PersonProfilePresentation(
     val titleIsPublicKey: Boolean = false,
     val publishedNameIsFallback: Boolean = false,
     val nip05Check: ProfileNip05Check? = null,
+    val avatarImage: androidx.compose.ui.graphics.ImageBitmap? = null,
 )
 
 /**

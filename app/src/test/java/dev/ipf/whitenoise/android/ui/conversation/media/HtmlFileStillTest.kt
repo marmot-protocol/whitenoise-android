@@ -369,6 +369,32 @@ class HtmlFileStillTest {
         awaitStill()
     }
 
+    /** A capture that has pixels but is waiting for its write still appears on a quick reopen. */
+    @Test
+    fun aChatReopenedBeforeTheWriteShowsTheStill() {
+        val permit = fixture.state.displayThumbnailWritePermit
+        assertTrue(permit.tryAcquire())
+        try {
+            save()
+            await { compose.runOnIdle { controller.attachmentPresentation.pendingHtmlStills[key()]?.bitmap != null } }
+            assertFalse(stored())
+            assertPlain()
+            compose.runOnIdle { open = false }
+            hide()
+            compose.runOnIdle {
+                visible = true
+                open = true
+            }
+            await { shown().fetchSemanticsNodes().isNotEmpty() }
+            assertFalse(stored())
+        } finally {
+            permit.release()
+        }
+        val bounds = still().getBoundsInRoot()
+        await(::stored)
+        assertEquals(bounds, still().getBoundsInRoot())
+    }
+
     /** A switch while the page is being copied saves nothing either, for the account that was left or the new one. */
     @Test
     fun anAccountSwitchDuringTheCopySavesNothing() {

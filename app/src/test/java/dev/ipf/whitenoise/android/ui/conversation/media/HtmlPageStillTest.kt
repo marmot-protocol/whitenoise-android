@@ -25,9 +25,9 @@ class HtmlPageStillTest {
     /** A still keeps the page's own pixels, and a large screen or a long page needs no more than a bounded size. */
     @Test
     fun theSizeIsThePagesOwnUpToABound() {
-        assertEquals("sharp at the width of a bubble", 1080 to 493, htmlStillSize(1080, 2000))
-        assertEquals(1280 to 585, htmlStillSize(4000, 30_000))
-        assertEquals("a reader wider than tall shows less", 1000 to 400, htmlStillSize(1000, 400))
+        assertEquals("sharp at the width of a bubble", 1080 to 720, htmlStillSize(1080, 2000))
+        assertEquals(1280 to 853, htmlStillSize(4000, 30_000))
+        assertEquals("a reader wider than tall shows less", 1000 to 500, htmlStillSize(1000, 500))
         assertEquals(1280 to 1, htmlStillSize(4000, 1))
         assertNull(htmlStillSize(0, 800))
         assertNull(htmlStillSize(800, 0))
@@ -158,6 +158,38 @@ class HtmlPageStillTest {
 
         assertEquals(41, still.height)
         assertEquals(Color.RED, still.getPixel(0, 39))
+    }
+
+    /** A full-width chart with no gap keeps all its visible bands, including when a wide card shows fewer rows. */
+    @Test
+    fun aGaplessChartKeepsItsVisibleBands() {
+        val chart = Bitmap.createBitmap(768, 512, Bitmap.Config.ARGB_8888)
+        for (y in 0 until chart.height) {
+            val colour =
+                when {
+                    y < 200 -> Color.BLUE
+                    y < 330 -> Color.RED
+                    else -> Color.GREEN
+                }
+            chart.setPixels(IntArray(chart.width) { colour }, 0, chart.width, 0, y, chart.width, 1)
+        }
+
+        assertSame(chart, chart.finished())
+        assertNull(chart.lowestGap(rows = 350))
+    }
+
+    /** A full-width block with the page's background on either end trims even near the bottom of the still. */
+    @Test
+    fun aSolidBlockLeavesNoEmptyBand() {
+        val page = Bitmap.createBitmap(768, 512, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.WHITE) }
+        val block = IntArray(page.width) { Color.RED }
+        for (y in 20 until 420) page.setPixels(block, 0, page.width, 0, y, page.width, 1)
+
+        val still = page.finished()
+
+        assertEquals(444, still.height)
+        assertEquals(Color.RED, still.getPixel(0, 419))
+        assertEquals(Color.WHITE, still.getPixel(0, 443))
     }
 
     /** The colour of line [y] of a page that gets darker from top to bottom. */

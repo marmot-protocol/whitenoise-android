@@ -10,6 +10,40 @@ For current procedures, see [manual RC sync](#manual-rc-sync-for-develop),
 [consumer validation](#3-validate-the-consumer). The adoption records below
 preserve the evidence for individual pins.
 
+### Staging candidate 0.26.0-rc.3
+
+[MDK publishing run 52871529138](https://github.com/marmot-protocol/mdk/actions/runs/52871529138)
+built source `019889c2795b8a66b5365591c5188362134eb956` with
+[builder `495e5786`](https://github.com/marmot-protocol/mdk/blob/495e5786ef018e5ae3a513b9e1561809a44d5827/.github/workflows/bindings.yaml).
+The [Android ZIP](https://github.com/marmot-protocol/mdk/actions/runs/52871529138/job/163726489137)
+has SHA-256 `d6db09eeede098539a5f78fb3995bc7cd4f86246014d58f36d8c16ad62a3b7d7`.
+Feature selection is builder-verified from the job logs below. The manifest
+omits the feature field, so the manifest feature check remains unverified.
+
+| Android input | OTLP | Product analytics | Performance |
+| --- | --- | --- | --- |
+| [Kotlin](https://github.com/marmot-protocol/mdk/actions/runs/52871529138/job/163717184468) | `OTLP_EXPORT: 1` | `PRODUCT_ANALYTICS_EXPORT: 1` | `APP_PERFORMANCE_TELEMETRY: 1` |
+| [arm64-v8a](https://github.com/marmot-protocol/mdk/actions/runs/52871529138/job/163717184469) | `OTLP_EXPORT: 1` | `PRODUCT_ANALYTICS_EXPORT: 1` | `APP_PERFORMANCE_TELEMETRY: 1` |
+| [armeabi-v7a](https://github.com/marmot-protocol/mdk/actions/runs/52871529138/job/163717184478) | `OTLP_EXPORT: 1` | `PRODUCT_ANALYTICS_EXPORT: 1` | `APP_PERFORMANCE_TELEMETRY: 1` |
+| [x86](https://github.com/marmot-protocol/mdk/actions/runs/52871529138/job/163717184594) | `OTLP_EXPORT: 1` | `PRODUCT_ANALYTICS_EXPORT: 1` | `APP_PERFORMANCE_TELEMETRY: 1` |
+| [x86_64](https://github.com/marmot-protocol/mdk/actions/runs/52871529138/job/163717184718) | `OTLP_EXPORT: 1` | `PRODUCT_ANALYTICS_EXPORT: 1` | `APP_PERFORMANCE_TELEMETRY: 1` |
+
+The [workflow defaults](https://github.com/marmot-protocol/mdk/blob/495e5786ef018e5ae3a513b9e1561809a44d5827/.github/workflows/bindings.yaml#L56-L58)
+enable all three flags. The [Android matrix](https://github.com/marmot-protocol/mdk/blob/495e5786ef018e5ae3a513b9e1561809a44d5827/.github/workflows/bindings.yaml#L619-L724)
+takes the performance flag from metadata. The [feature script](https://github.com/marmot-protocol/mdk/blob/495e5786ef018e5ae3a513b9e1561809a44d5827/crates/marmot-uniffi/binding-features.sh#L1-L15)
+maps these flags to the Cargo features `otlp-export`, `product-analytics-export`
+and `app-performance-telemetry` used for [Kotlin and native builds](https://github.com/marmot-protocol/mdk/blob/495e5786ef018e5ae3a513b9e1561809a44d5827/crates/marmot-uniffi/kotlin-bindings.sh#L225-L263).
+
+[RC2 to RC3](https://github.com/marmot-protocol/mdk/compare/765e273844ea85c8d5568813fb62a35ef720749e...019889c2795b8a66b5365591c5188362134eb956)
+adds `requestExplicitAvatarAssets`, `requestSiblingChatResync`, three sibling
+recovery types and an optional sibling status on group recovery. Android
+uses the explicit command only for the selected picture on a tap. Ordinary
+requests let MDK apply its current relationship and network policy.
+Account migrations 0272–0275 add durable avatar approvals, linked-device
+recovery and a retry for earlier restricted picture refusals. See
+[INT-010](manual-release-testing/cases/INT-010.md) for the upgrade and
+[CHL-017](manual-release-testing/cases/CHL-017.md) for avatar behavior.
+
 ### Staging candidate 0.26.0-rc.2
 
 [MDK publishing run 52647121283](https://github.com/marmot-protocol/mdk/actions/runs/52647121283)

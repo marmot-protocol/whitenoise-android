@@ -52,6 +52,7 @@
     <string name="link_device_compare_detail">Убедитесь, что на обоих устройствах показаны одинаковые эмодзи в одинаковом порядке.</string>
     <string name="link_device_emoji_position">%1$d из %2$d: %3$s</string>
     <string name="link_device_they_match">Совпадают</string>
+    <string name="link_device_they_dont_match">Не совпадают</string>
     <string name="link_device_waiting_other_title">Ожидание другого устройства</string>
     <string name="link_device_waiting_other_detail">Вы подтвердили эмодзи. Подтвердите и на другом устройстве.</string>
     <string name="link_device_joining_title">Связывание этого устройства</string>

@@ -41,7 +41,6 @@ import dev.ipf.whitenoise.android.ui.conversation.media.HTML_STILL_EDGE_PX
 import dev.ipf.whitenoise.android.ui.conversation.media.SINGLE_MEDIA_MAX_EXTENT_DP
 import dev.ipf.whitenoise.android.ui.conversation.media.fileAttachmentCardTestTag
 import dev.ipf.whitenoise.android.ui.conversation.media.finished
-import dev.ipf.whitenoise.android.ui.conversation.media.htmlStillSize
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsClockRule
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsLook
 import dev.ipf.whitenoise.android.ui.screenshot.setScaledContent
@@ -144,34 +143,54 @@ class HtmlFileStillScreenshotTest : MessageBubbleScreenshotFixtures() {
         assertEquals(SINGLE_MEDIA_MAX_EXTENT_DP, (still.bottom - still.top).value, 1f)
     }
 
-    /** When capture finds a gap above a cut line, the wide card shows the whole last line and its lower margin. */
+    /** Where the still is higher than a photo, a wide screen shows no line that its lower edge would cut through. */
     @Test
     @Config(qualifiers = "en-rUS-w900dp-h720dp-mdpi")
-    fun aWideScreenPreservesTheCapturedLowerMargin() {
-        val (width, height) = checkNotNull(htmlStillSize(560, 900))
-        val bitmap =
-            Bitmap
-                .createBitmap(width, height, Bitmap.Config.ARGB_8888)
-                .apply {
-                    eraseColor(Color.WHITE)
-                    val brush = Paint().apply { color = Color.BLACK }
-                    Canvas(this).apply {
-                        drawRect(100f, 170f, 460f, 200f, brush)
-                        drawRect(100f, 245f, 460f, 290f, brush)
-                    }
-                }.finished()
-        appState.cacheMediaPlaintext(key(lightPage), byteArrayOf(1, 2, 3, 4))
-        appState.cacheMediaThumbnail(key(lightPage), bitmap, HTML_STILL_EDGE_PX)
-        composeRule.setScaledContent(ShotsLook.Light) { Chat(listOf(lightPage)) }
-        composeRule.awaitFileCardActionsReady(expectedCards = 1)
-        val pixels =
-            composeRule
-                .onNodeWithTag(HTML_FILE_STILL_TEST_TAG, useUnmergedTree = true)
-                .captureToImage()
-                .toPixelMap()
-        assertEquals(bitmap.height, pixels.height)
-        assertEquals(androidx.compose.ui.graphics.Color.Black, pixels[pixels.width / 2, 185])
-        assertEquals(androidx.compose.ui.graphics.Color.White, pixels[pixels.width / 2, pixels.height - 2])
+    fun aWideScreenCutsNoLine() = assertNoCutLine("wide", lightPage, darkPage)
+
+    /** The same on a phone that lies on its side, which has the height for one card. */
+    @Test
+    @Config(qualifiers = "en-rUS-w891dp-h411dp-land-420dpi")
+    fun aPhoneOnItsSideCutsNoLine() = assertNoCutLine("landscape", darkPage)
+
+    /** Shows [pages] of text, dark ones with a sidebar, and finds only the background at each still's lower edge. */
+    private fun assertNoCutLine(
+        name: String,
+        vararg pages: TimelineMessage,
+    ) {
+        val backgrounds = pages.map { if (it === darkPage) Color.rgb(16, 24, 40) else Color.WHITE }
+        pages.zip(backgrounds).forEach { (message, background) ->
+            appState.cacheMediaPlaintext(key(message), byteArrayOf(1, 2, 3, 4))
+            val still = textPage(background, sidebar = message === darkPage)
+            appState.cacheMediaThumbnail(key(message), still, HTML_STILL_EDGE_PX)
+        }
+        composeRule.setScaledContent(ShotsLook.Light) { Chat(pages.toList()) }
+        composeRule.awaitFileCardActionsReady(expectedCards = pages.size)
+        val stills = composeRule.onAllNodesWithTag(HTML_FILE_STILL_TEST_TAG, useUnmergedTree = true)
+        backgrounds.forEachIndexed { index, background ->
+            val plain =
+                androidx.compose.ui.graphics
+                    .Color(background)
+            composeRule.waitUntil("no cut line in still $index", 10_000) {
+                val shown = stills[index].captureToImage().toPixelMap()
+                (shown.width / 4 until shown.width * 3 / 4).all { shown[it, shown.height - 2] == plain }
+            }
+        }
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/html_file_still_$name.png")
+    }
+
+    /** The still of a page full of text lines, one of which every wide card's lower edge cuts through. */
+    private fun textPage(
+        background: Int,
+        sidebar: Boolean,
+    ): Bitmap {
+        val still = Bitmap.createBitmap(1080, 720, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(still).apply { drawColor(background) }
+        val paint = Paint().apply { color = if (background == Color.WHITE) Color.BLACK else Color.WHITE }
+        for (y in 52 until 720 step 48) canvas.drawRect(260f, y.toFloat(), 1000f - y % 7 * 30f, y + 30f, paint)
+        paint.color = Color.rgb(70, 130, 220)
+        if (sidebar) canvas.drawRect(0f, 0f, 180f, 720f, paint)
+        return still.finished()
     }
 
     @Composable

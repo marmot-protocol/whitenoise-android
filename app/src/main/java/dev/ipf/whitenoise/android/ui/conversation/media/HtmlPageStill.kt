@@ -11,7 +11,6 @@ import android.webkit.WebView
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.graphics.createBitmap
 import dev.ipf.whitenoise.android.media.MediaPipeline
-import dev.ipf.whitenoise.android.ui.conversation.messages.MessageBubbleMaxWidth
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
@@ -20,8 +19,8 @@ import kotlin.math.abs
 /** Longest edge of a page's still: the largest size the encrypted display thumbnails keep, so text stays sharp. */
 internal const val HTML_STILL_EDGE_PX = MediaPipeline.THUMBNAIL_MAX_EDGE_PX
 
-/** At the widest bubble, a still still fits within a photo's height, including after a window resize. */
-internal val HTML_STILL_ASPECT = MessageBubbleMaxWidth.value / SINGLE_MEDIA_MAX_EXTENT_DP
+/** A still is as wide as the page and at most two thirds as tall, which on a phone is no taller than a photo. */
+internal const val HTML_STILL_ASPECT = 3f / 2f
 
 /** A window that is closing may never draw again. */
 private const val CAPTURE_TIMEOUT_MILLIS = 2_000L
@@ -112,21 +111,13 @@ internal fun Bitmap.isOneColour(): Boolean {
 
 /**
  * This picture as a card shows it: up to the end of what is on the page, with a small margin in the page's own
- * background, so a short page leaves no empty band. A line of text or a picture that the lower edge cuts through or
- * almost touches is left out. A page without a gap near that edge stays as it is. Call off main.
+ * background. A line of text or a picture that the lower edge cuts through or almost touches is left out when there
+ * is a gap above it. A page without a clear gap, including an unbroken band of colour, stays as it is. Call off main.
  */
 internal fun Bitmap.finished(): Bitmap {
-    val margin = width / LOWER_MARGIN
-    val top = height * 3 / 4
-    val lower = List(height - top) { line(top + it) }
-    val isPlain = { row: IntArray -> row.all { it == row[0] } }
-    // With a card's borders, a sidebar or a gradient, no line has one colour. A gap there is one that comes back often.
-    val comesBack = { row: IntArray -> lower.count(row::looksLike) > margin }
-    val inner = height - 1 - margin downTo top
-    val gap =
-        inner.firstOrNull { isPlain(lower[it - top]) } ?: inner.firstOrNull { comesBack(lower[it - top]) }
-            ?: return this
-    val empty = lower[gap - top]
+    val margin = stillMargin
+    val gap = lowestGap(rows = height, spare = margin) ?: return this
+    val empty = line(gap)
     // Each line is compared with the one below it, because a gradient from top to bottom changes on its way.
     var below = empty
     val last =
@@ -138,6 +129,46 @@ internal fun Bitmap.finished(): Bitmap {
     for (y in gap until end) setPixels(empty, 0, width, 0, y, width, 1)
     return Bitmap.createBitmap(this, 0, 0, width, end)
 }
+
+/**
+ * The lowest line between two parts of the page in the last quarter of the first [rows] lines, at least [spare] lines
+ * above their end. Null when there is none. Call off main.
+ */
+internal fun Bitmap.lowestGap(
+    rows: Int,
+    spare: Int = 0,
+): Int? {
+    val top = rows * 3 / 4
+    val lower = List(rows - top) { line(top + it) }
+    val inner = rows - 1 - spare downTo top
+    val plain =
+        inner.firstOrNull { y ->
+            val row = lower[y - top]
+            row.all { it == row[0] }
+        }
+    if (plain != null) return plain.takeUnless { startsSolidBand(it) }
+    // With a card's borders, a sidebar or a gradient, a gap is a line that comes back often.
+    return inner.firstOrNull { y -> lower.count(lower[y - top]::looksLike) > stillMargin }
+}
+
+/** Adjacent solid colours without a returning background may be bands in an image, so keep the full still. */
+private fun Bitmap.startsSolidBand(gap: Int): Boolean {
+    val ground = line(gap)
+    var below = ground.copyOf()
+    var scratch = IntArray(width)
+    for (y in gap - 1 downTo 0) {
+        val above = line(y, scratch)
+        if (!above.looksLike(below)) {
+            return above.all { it == above[0] } && (0 until y).none { line(it, scratch).looksLike(ground) }
+        }
+        scratch = below
+        below = above
+    }
+    return false
+}
+
+/** The lines that text and pictures keep from a still's lower edge. */
+internal val Bitmap.stillMargin get() = width / LOWER_MARGIN
 
 /** Reads line [y] into [row]. */
 private fun Bitmap.line(

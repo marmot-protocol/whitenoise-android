@@ -49,12 +49,16 @@ internal val ConversationDictationController.canContinueDictation: Boolean
 internal val ConversationDictationController.supportsFollowUpCapture: Boolean
     get() = runCatching(platform::followUpCaptureSupported).getOrDefault(false)
 
-/** Whether a recording for this conversation may wait behind the dictations already in progress. */
+/**
+ * Whether a recording for this conversation may wait behind the dictations already in progress. Not for a chat whose
+ * dictated message is still on its way beside the slot, as no Dictate starts for it then.
+ */
 internal fun ConversationDictationController.canQueueDictation(
     accountRef: String,
     groupIdHex: String,
 ): Boolean =
     followUp.queue.size < MAX_QUEUED &&
+        !sendBesideSlotFor(accountRef, groupIdHex) &&
         followUp.queue.all { it.phase == Phase.Sealed } &&
         !followUp.discardClosing &&
         !foregroundMicrophoneRequired &&
@@ -129,16 +133,25 @@ private fun rejectFollowUp(): Boolean {
     return false
 }
 
-/** Opens the follow-up recorder only after the previous one released the microphone. */
+/**
+ * Opens the follow-up recorder only after the previous one released the microphone.
+ *
+ * Android can block the microphone while the earlier dictation is still being transcribed. A recorder opened then
+ * would record silence, so access is read first and a blocked recording is dropped like any other that fails to
+ * start: nothing listens, and nothing is heard or felt.
+ */
 internal fun ConversationDictationController.armFollowUpCapture() {
     val pending = followUp.pending?.takeIf { it.phase == Phase.Arming } ?: return
     if (!inActiveRecognitionState || foregroundMicrophoneRequired || microphone.held) return
+    val access = runCatching { platform.microphoneAccess() }.getOrNull()
     val started =
-        microphone.acquire(pending.sessionId) &&
+        access == ConversationDictationMicrophoneAccess.Granted &&
+            microphone.acquire(pending.sessionId) &&
             runCatching { onBeforeRecognition(pending.target) }.isSuccess &&
             runCatching { platform.followUpCaptures()?.beginFollowUp(pending.sessionId) }.getOrNull() == true
     conversationDictationDiagnostic("event=follow_up action=capture started=$started")
     if (started) {
+        playListeningCue(pending.sessionId)
         followUp.replaceNewest(pending.copy(phase = Phase.Capturing))
         runCatching {
             platform.followUpCaptures()?.onFollowUpClosed(pending.sessionId) { sealEndedFollowUp(pending.sessionId) }
@@ -193,4 +206,17 @@ internal fun ConversationDictationController.followUpTakesCompletion(
     if (mode == null || automatic || !followUpAwaitingPrevious) return false
     if (followUpAcceptsCompletion == true) sealFollowUp(mode)
     return true
+}
+
+/**
+ * Applies how the dictation that just left the slot ended to the recordings that wait behind it: those for a chat
+ * that was removed are discarded, and after a Send that did not arrive a later Send for that chat keeps its words.
+ */
+internal fun ConversationDictationController.settleFinishedForFollowUps(previousDelivered: Boolean) {
+    val finished = followUp.drainingKey
+    if (draftTargetRemoved) {
+        draftTargetRemoved = false
+        discardFollowUps("target_removed") { it.key == finished }
+    }
+    if (finished != null && !previousDelivered) followUp.undelivered += finished
 }

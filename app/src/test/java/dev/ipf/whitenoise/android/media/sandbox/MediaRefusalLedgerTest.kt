@@ -84,6 +84,18 @@ class MediaRefusalLedgerTest {
         assertTrue("a fresh failure quarantines it again", first.refused("decode:512:0:$retried", NOW))
     }
 
+    /** Content is found by its digest alone, in any session and for any request, until its last refusal ends. */
+    @Test
+    fun refusedContentIsFoundInEverySessionUntilItsExpiry() {
+        val content = "ef".repeat(32)
+        MediaRefusalLedger().refuse("0:512:0:" + "01".repeat(32), UNTIL)
+        assertFalse(MediaRefusalLedger.refusedAnywhere(content, NOW))
+        val session = MediaRefusalLedger().apply { refuse("0:512:0:$content", UNTIL) }
+        assertTrue(MediaRefusalLedger.refusedAnywhere(content, UNTIL - 1))
+        assertFalse(MediaRefusalLedger.refusedAnywhere(content, UNTIL))
+        assertEquals("looking changes nothing", 1, session.size())
+    }
+
     private companion object {
         const val LIMIT = 64
         const val THREADS = 8

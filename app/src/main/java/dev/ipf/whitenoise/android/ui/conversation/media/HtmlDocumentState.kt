@@ -36,7 +36,8 @@ internal class HtmlDocumentState(
 
     /**
      * The [page] as the file opened, before any picture was downloaded for it, and without the buttons for that. The
-     * same as [page] when it has none. Null when it could not be made.
+     * same as [page] when it has none. Null when it could not be made, or when it lacks a picture of the file that the
+     * next opening may show.
      */
     var openingPage: LocalHtmlDocument? = null
         private set
@@ -57,6 +58,7 @@ internal class HtmlDocumentState(
 
     private var rebuilt: LocalHtmlDocument? = null
     private var pictures = emptyMap<String, ReencodedPicture>()
+    private var incomplete = false
 
     // What downloads have cost this page so far, also those that failed or were cancelled.
     private var linkedBytes = 0
@@ -72,6 +74,7 @@ internal class HtmlDocumentState(
         waiting = emptyList()
         rebuilt = null
         pictures = emptyMap()
+        incomplete = false
         linkedBytes = 0
         attempts.clear()
     }
@@ -208,10 +211,12 @@ internal class HtmlDocumentState(
             try {
                 for (name in document.embedded) {
                     ensureActive()
-                    if (decoder.outOfTime) break
+                    incomplete = decoder.outOfTime
+                    if (incomplete) break
                     val encoded = bytes.payload(lifted.pictures[name.toInt()])
                     encoded?.let { decoder.decode(it, domain) }?.let { shown[name] = it }
                 }
+                incomplete = incomplete || decoder.missed
             } finally {
                 runCatching { IsolatedMediaDecoder.retireDomain(domain) }
             }
@@ -241,7 +246,8 @@ internal class HtmlDocumentState(
         val names = stillWaiting.mapTo(mutableSetOf()) { it.name }
         val ready = withContext(Dispatchers.Default) { document.withPictures(shown, names, attempts.keys, labels) }
         val emptied = withContext(Dispatchers.Default) { ready.blank && !document.blank }
-        val opening = if (rebuilt == null) withContext(Dispatchers.Default) { ready.asOpened(names) } else openingPage
+        val asOpened = rebuilt == null && !incomplete
+        val opening = if (asOpened) withContext(Dispatchers.Default) { ready.asOpened(names) } else openingPage
         if (!isCurrent()) return
         rebuilt = document
         pictures = shown

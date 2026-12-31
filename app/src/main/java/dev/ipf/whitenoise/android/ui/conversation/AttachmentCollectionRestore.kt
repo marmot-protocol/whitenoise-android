@@ -136,7 +136,7 @@ private suspend fun WhiteNoiseAppState.restoreCollectionOperation(
         if (!registry.adopt(restored, admission)) return
         when {
             reconciled.needsStoredDraftCleanup -> finishCollectionDraftCleanup(reconciled.id)
-            !unresolved && (reconciled.ownedByComposerDraft || reconciled.nextChunk == null) -> {
+            !unresolved && (reconciled.ownedByComposerDraft || reconciled.isFinished) -> {
                 val refreshed = registry.discard(reconciled.id)
                 if (!refreshed && journaled.items.any { it.storedDraft != null }) {
                     retainedConversationStates.recordNativeComposerCleanup(journaled.accountRef, journaled.groupIdHex)
@@ -201,11 +201,19 @@ internal suspend fun seedPreparedChunk(
                     replyVersion = 0L,
                     presentationId = operation.presentationId(chunk),
                 ).singleOrNull()
+        seeded?.let { queued ->
+            val uploads = sender.controller.retainedMediaUploads
+            uploads.get(queued.key)?.detachedAlbum = operation.liveCaption?.destination
+        }
     } finally {
         withContext(NonCancellable) {
             val adopted = adoptedStagedSources(sender.controller, listOfNotNull(seeded))
             releaseUnadoptedStagedSources(prepared.staged, adopted)
         }
+    }
+    if (seeded == null) {
+        val collections = sender.appState.detachedStagedSends.collections
+        collections.releaseUnqueued(sender.appState, operation)
     }
     return seeded
 }

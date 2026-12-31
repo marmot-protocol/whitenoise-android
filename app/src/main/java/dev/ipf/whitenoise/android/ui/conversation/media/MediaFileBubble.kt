@@ -69,7 +69,7 @@ internal fun fileAttachmentCardTestTag(
  * delivery state and invalidation warning as one contract. An own send not yet
  * delivered ([awaitingDelivery]) waits as preparing, with no fetch, cancel or
  * tap, for a body that has no native target yet. An HTML file with a still looks
- * like a photo instead, and as its message's only file it [fillsBubble].
+ * like a photo instead, in its [place].
  */
 @Composable
 internal fun MediaFileBubble(
@@ -87,7 +87,7 @@ internal fun MediaFileBubble(
     status: MessageStatus = MessageStatus.Received,
     footerWarningText: String? = null,
     awaitingDelivery: Boolean = false,
-    fillsBubble: Boolean = false,
+    place: FileCardPlace = FileCardPlace(),
 ) {
     val context = LocalContext.current
     val openAttachment = rememberAttachmentOpener()
@@ -329,7 +329,7 @@ internal fun MediaFileBubble(
     val policy = rememberFileCardPolicyState(fileTarget, transferState)
     val cardPress = remember { MutableInteractionSource() }
     val frame = still?.frame
-    val look = fileCardLook(frame, fillsBubble, ownsFooter = timestampText != null)
+    val look = fileCardLook(frame, place, ownsFooter = timestampText != null)
     val activate: () -> Unit = activate@{
         if (opening || heldUntilDelivered) return@activate
         // A file that is not on the device yet is only downloaded, in place: the reader, installer

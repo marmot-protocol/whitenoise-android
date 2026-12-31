@@ -158,7 +158,7 @@ internal fun MediaCaptionFrame(
         shape = shape,
         border = messageFrameBorder(presentation, mine, mentionedSelf, amoled),
     ) {
-        MediaCaptionContent(alignEnd, contentModifier, media, caption)
+        MediaCaptionContent(alignEnd, contentModifier, colorFromArgb(presentation.backgroundArgb), media, caption)
     }
 }
 
@@ -168,8 +168,7 @@ internal fun MediaCaptionFrame(
  * Media children intentionally retain their existing sizing policy. A normal
  * photo therefore keeps the same card width with or without a caption, while
  * callers may expand a narrow portrait only to the standard media canvas.
- * Captions wrap at that canvas width instead of turning media into a wide text bubble. Media that ends with its
- * own line of text can reach into the gap above the supplement.
+ * Captions wrap at that canvas width instead of turning media into a wide text bubble.
  */
 @Composable
 @Suppress("FunctionNaming")
@@ -208,12 +207,11 @@ internal fun MediaSupplementEnvelope(
                     maxWidth = envelopeWidth,
                 ),
             )
-        val supplementTop = mediaPlaceable.height - mediaPlaceable.reachIntoCaptionGap()
-        val measuredHeight = supplementTop + supplementPlaceable.height
+        val measuredHeight = mediaPlaceable.height + supplementPlaceable.height
         layout(envelopeWidth, constraints.constrainHeight(measuredHeight)) {
             val mediaX = ((envelopeWidth - mediaPlaceable.width) / 2).coerceAtLeast(0)
             mediaPlaceable.placeRelative(mediaX, 0)
-            supplementPlaceable.placeRelative(0, supplementTop)
+            supplementPlaceable.placeRelative(0, mediaPlaceable.height)
         }
     }
 }

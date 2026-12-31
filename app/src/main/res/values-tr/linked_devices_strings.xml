@@ -52,6 +52,7 @@
     <string name="link_device_compare_detail">İki cihazın da aynı emojileri aynı sırada gösterdiğini kontrol edin.</string>
     <string name="link_device_emoji_position">%1$d / %2$d: %3$s</string>
     <string name="link_device_they_match">Eşleşiyor</string>
+    <string name="link_device_they_dont_match">Eşleşmiyor</string>
     <string name="link_device_waiting_other_title">Diğer cihaz bekleniyor</string>
     <string name="link_device_waiting_other_detail">Emojileri onayladınız. Diğer cihazda da onaylayın.</string>
     <string name="link_device_joining_title">Bu cihaz bağlanıyor</string>

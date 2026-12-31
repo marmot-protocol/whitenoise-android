@@ -95,10 +95,12 @@ class MarkdownLinkClassificationCoverageTest {
                 "ui/MarkdownChatLinkHelpers.kt" to "collects in-app chat-link group ids for display naming",
                 "ui/MarkdownTimestamps.kt" to "collects timestamps from link labels",
                 "ui/MarkdownPreviewInlines.kt" to "plain-text chat-list and reply previews",
+                "ui/MarkdownInlineMedia.kt" to "lays out labels and preclassified image slots",
                 "ui/MarkdownSpeakableText.kt" to "text-to-speech wording",
                 "ui/conversation/messages/MessageDetailsContentText.kt" to
                     "checks sibling-window elision on child labels",
                 "ui/conversation/nostr/NostrEventReaderBlocks.kt" to "splits inlines for layout, keeping each label",
+                "ui/conversation/nostr/NostrReaderFormattingBounds.kt" to "checks inline label and child limits",
                 "core/NostrEventReferenceRepeats.kt" to "hides prose a card already represents",
                 "core/NostrEventReferenceTokens.kt" to "collects candidate event-reference tokens for off-main warming",
             )

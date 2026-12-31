@@ -35,6 +35,8 @@
     <string name="dictation_audio_state_unavailable">Saklanan ses kontrol edilemedi. Saklayıp yeniden deneyin.</string>
     <string name="dictation_original_conversation">Dikteyi ilk konuşmada tamamlayın.</string>
     <string name="dictation_unsaved_title">Dikte kaydedilmedi</string>
+    <string name="dictation_unsaved_upgraded">İlk sohbet sona erdi. Hâlâ gerekiyorsa metni kopyalayın.</string>
+    <string name="dictation_unsaved_changed">Ekler değişti. Hâlâ gerekiyorsa metni kopyalayın.</string>
     <string name="dictation_unsaved_text">Bu sohbete artık yazamazsınız. Hâlâ gerekiyorsa metni kopyalayın.</string>
     <string name="dictation_unsaved_show">Metni göster</string>
     <string name="dictation_provider_missing">Bu cihazda dikte etmek için Offline Speech to Text’i yükleyin.</string>

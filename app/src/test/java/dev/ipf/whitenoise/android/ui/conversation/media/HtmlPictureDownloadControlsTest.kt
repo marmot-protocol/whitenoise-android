@@ -2,6 +2,8 @@ package dev.ipf.whitenoise.android.ui.conversation.media
 
 import android.content.Context
 import android.net.Uri
+import android.view.InputDevice
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.WebResourceRequest
@@ -167,6 +169,8 @@ class HtmlPictureDownloadControlsTest {
         allowed.allow("account", listOf("a.example"))
         answer = testPicture()
         show("a.example", onPageDrawn = { _, _ -> })
+        compose.mainClock.advanceTimeBy(3_100)
+        compose.mainClock.autoAdvance = true
         compose.waitUntil(10_000) {
             compose.waitForIdle()
             requested.isNotEmpty() && browsers() == 1
@@ -212,12 +216,12 @@ class HtmlPictureDownloadControlsTest {
     fun aStuckCopyHoldsThePicturesForThreeSecondsAtMost() {
         allowed.allow("account", listOf("a.example"))
         show("a.example", onPageDrawn = { _, _ -> })
-        compose.mainClock.autoAdvance = false
-        sourceTab = true
+        compose.runOnIdle { sourceTab = true }
+        awaitBrowserCount(0)
         compose.mainClock.advanceTimeBy(2_500)
         assertTrue(requested.isEmpty())
         compose.mainClock.advanceTimeBy(700)
-        compose.waitUntil(5_000) { requested.isNotEmpty() }
+        awaitRequest()
     }
 
     /** A file that needs no still asks for its allowed pictures at once. */
@@ -253,11 +257,12 @@ class HtmlPictureDownloadControlsTest {
     private fun assertDroppedBy(change: () -> Unit) {
         val copied = showWaiting()
         compose.runOnIdle(change)
-        compose.waitForIdle()
+        advanceReader()
         compose.runOnIdle { copied.single()() }
-        compose.waitForIdle()
+        advanceReader()
         compose.runOnIdle {
             locked = false
+            current = true
             owner.lifecycle.currentState = Lifecycle.State.RESUMED
         }
         compose.mainClock.advanceTimeBy(5_000)
@@ -265,23 +270,83 @@ class HtmlPictureDownloadControlsTest {
         assertTrue("nothing may be requested any more", requested.isEmpty())
     }
 
-    /** A page that was scrolled while it covered the one with the buttons hands its position over. */
+    /** The interactive page gets the whole swipe and the cover disappears after the last event. */
     @Test
-    @Config(shadows = [DrawnWebView::class])
-    fun thePageUnderTheCoverTakesItsPositionOver() {
-        var copied: (() -> Unit)? = null
-        show("a.example", onPageDrawn = { _, done -> copied = done })
+    fun aSwipeThroughTheCoverReachesTheReader() = assertCoverGestureEndsWith(MotionEvent.ACTION_UP)
+
+    /** Cancel also reaches the reader and releases the cover. */
+    @Test
+    fun cancellingASwipeReleasesTheCover() = assertCoverGestureEndsWith(MotionEvent.ACTION_CANCEL)
+
+    private fun assertCoverGestureEndsWith(last: Int) {
+        show("a.example", onPageDrawn = { _, _ -> })
         val (page, cover) = compose.runOnIdle { allBrowsers() }
-        drawOpeningPage()
+        val received = mutableListOf<Int>()
+        val swipe = listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE, last)
         compose.runOnIdle {
-            shadowOf(page).webViewClient.onPageFinished(page, null)
-            assertEquals(0, page.scrollY)
-            cover.scrollTo(0, 400)
-            checkNotNull(copied)()
+            page.setOnTouchListener { _, event ->
+                received += event.actionMasked
+                true
+            }
+            sendMotion(MotionEvent.ACTION_DOWN, InputDevice.SOURCE_TOUCHSCREEN, cover::dispatchTouchEvent)
         }
-        compose.waitForIdle()
+        advanceReader()
+        assertSame(cover, compose.runOnIdle { allBrowsers().last() })
+        assertEquals(0f, compose.runOnIdle { cover.alpha }, 0f)
+        compose.runOnIdle {
+            for (action in swipe.drop(1)) {
+                sendMotion(action, InputDevice.SOURCE_TOUCHSCREEN, cover::dispatchTouchEvent)
+            }
+        }
+        assertReleasedCover(page)
+        assertEquals(swipe, received)
+    }
+
+    /** A mouse or trackpad scroll also goes to the reader while the cover is still visible. */
+    @Test
+    fun aWheelScrollThroughTheCoverReachesTheReader() {
+        show("a.example", onPageDrawn = { _, _ -> })
+        val (page, cover) = compose.runOnIdle { allBrowsers() }
+        val received = mutableListOf<Int>()
+        compose.runOnIdle {
+            assertTrue("the copy must not take keyboard focus", !cover.isFocusable)
+            page.setOnGenericMotionListener { _, event ->
+                received += event.actionMasked
+                true
+            }
+            sendMotion(MotionEvent.ACTION_SCROLL, InputDevice.SOURCE_MOUSE, cover::dispatchGenericMotionEvent)
+            assertEquals(0f, cover.alpha, 0f)
+            assertEquals(listOf(MotionEvent.ACTION_SCROLL), received)
+        }
+        assertReleasedCover(page)
+    }
+
+    private fun assertReleasedCover(page: WebView) {
+        val released = compose.mainClock.currentTime
+        awaitBrowserCount(1)
+        assertTrue("the cover was removed promptly", compose.mainClock.currentTime - released < 500)
         assertSame(page, compose.runOnIdle { allBrowsers() }.single())
-        assertEquals(400, compose.runOnIdle { page.scrollY })
+        assertTrue(requested.isEmpty())
+        compose.onNodeWithText(allow).assertDoesNotExist()
+    }
+
+    private fun awaitBrowserCount(expected: Int) =
+        compose.waitUntil(5_000) {
+            advanceReader()
+            compose.runOnIdle { allBrowsers().size == expected }
+        }
+
+    private fun sendMotion(
+        action: Int,
+        source: Int,
+        send: (MotionEvent) -> Boolean,
+    ) {
+        val event = MotionEvent.obtain(0, 0, action, 10f, 10f, 0).apply { this.source = source }
+        try {
+            assertTrue(send(event))
+        } finally {
+            event.recycle()
+        }
     }
 
     /** Opens a file with a picture of an allowed website, whose first page is being copied, and gives the copies. */
@@ -291,6 +356,7 @@ class HtmlPictureDownloadControlsTest {
         show("a.example", onPageDrawn = { _, done -> copied += done })
         drawOpeningPage()
         assertEquals(1, copied.size)
+        assertTrue("the copy is in progress", requested.isEmpty())
         return copied
     }
 
@@ -442,9 +508,14 @@ class HtmlPictureDownloadControlsTest {
     /** Waits until the first request was made. */
     private fun awaitRequest() =
         compose.waitUntil(5_000) {
-            compose.waitForIdle()
+            advanceReader()
             requested.isNotEmpty()
         }
+
+    private fun advanceReader() {
+        if (!compose.mainClock.autoAdvance) compose.mainClock.advanceTimeByFrame()
+        compose.waitForIdle()
+    }
 
     /** Shows the reader body with one linked picture from each of [websites] after the HTML in [before]. */
     private fun show(
@@ -475,6 +546,8 @@ class HtmlPictureDownloadControlsTest {
         val linked = websites.withIndex().joinToString("") { (index, name) -> "<img src='https://$name/$index'>" }
         val html = before + linked
         val session = HtmlReaderSession(state)
+        // A test driving the copy also drives its timeout.
+        if (onPageDrawn != null) compose.mainClock.autoAdvance = false
         compose.setContent {
             CompositionLocalProvider(LocalLifecycleOwner provides owner) {
                 WhiteNoiseTheme {
@@ -502,7 +575,7 @@ class HtmlPictureDownloadControlsTest {
             }
         }
         compose.waitUntil(5_000) {
-            compose.waitForIdle()
+            advanceReader()
             state.page != null && root?.let(::browserIn) != null
         }
     }

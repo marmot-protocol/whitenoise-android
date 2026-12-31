@@ -1,5 +1,7 @@
 package dev.ipf.whitenoise.android.ui.conversation.media
 
+import android.view.MotionEvent
+import android.view.View
 import android.webkit.WebView
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -103,8 +105,8 @@ internal fun HtmlDocumentReader(
         if (state.canDownload) session.requests++
     }
     val pageToCopy = if (onPageDrawn == null) null else session.pageToCopy
-    LaunchedEffect(pageToCopy, sourceTab) {
-        if (pageToCopy == null || sourceTab) return@LaunchedEffect
+    LaunchedEffect(pageToCopy) {
+        if (pageToCopy == null) return@LaunchedEffect
         delay(COVER_MILLIS)
         session.copiedPage = pageToCopy
     }
@@ -127,8 +129,8 @@ internal fun HtmlDocumentReader(
 
 /**
  * The [page] in its browser. While [onPageDrawn] copies the page as the file opened, that page covers this one if it
- * differs: it has no download buttons, which chat could not offer. Both have the same layout and reading position, so
- * nothing moves when the cover goes.
+ * differs: it has no download buttons, which chat could not offer. The cover only supplies pixels. The reader's
+ * browser receives gestures so a swipe can stay in the same page, including inside a scrolling panel.
  */
 @Composable
 @Suppress("FunctionNaming")
@@ -144,25 +146,68 @@ private fun RenderedHtml(
         onPageDrawn?.let { copy ->
             { view -> copy(view) { if (view.isAttachedToWindow) session.copiedPage = opening } }
         }
-    val cover = session.pageToCopy.takeIf { drawn != null && it !== page }
-    val reading = remember { ReadingPosition() }
-    val show: @Composable (LocalHtmlDocument, Boolean, ((WebView) -> Unit)?) -> Unit = { document, behind, onDrawn ->
+    val touch = remember(opening) { HtmlCoverTouch { session.copiedPage = opening } }
+    val cover = opening.takeIf { drawn != null && it !== page && (session.pageToCopy != null || touch.inProgress) }
+    Box(Modifier.fillMaxSize()) {
         LocalHtmlView(
-            document,
+            page,
             Modifier.fillMaxSize(),
             onLink = { if (actions.isCurrent()) session.follow(it) },
             onUnavailable = { state.fail(HtmlReaderError.Unavailable) },
-            reading = reading,
-            behind = behind,
-            onDrawn = onDrawn,
+            onBrowser = touch::attachReader,
+            onDrawn = drawn.takeIf { page === opening },
         )
-    }
-    Box(Modifier.fillMaxSize()) {
-        show(page, cover != null, drawn.takeIf { page === opening })
         if (cover != null) {
-            show(cover, false, drawn)
+            LocalHtmlView(
+                cover,
+                Modifier.fillMaxSize(),
+                onLink = {},
+                onUnavailable = { session.copiedPage = opening },
+                onBrowser = touch::attachCover,
+                onDrawn = drawn,
+            )
         } else if (state.downloading) {
             HtmlPictureProgress(Modifier.align(Alignment.Center))
+        }
+    }
+}
+
+/** Hides the cover on first touch but keeps forwarding the whole gesture to the reader it started on. */
+private class HtmlCoverTouch(
+    private val stopCopy: () -> Unit,
+) {
+    var inProgress by mutableStateOf(false)
+        private set
+    private var reader: WebView? = null
+    private var receiving: WebView? = null
+
+    /** The interactive page remains the touch target after the cover is removed. */
+    fun attachReader(view: WebView) {
+        reader = view
+    }
+
+    /** Forward touch coordinates from the cover without exposing a second page to accessibility services. */
+    fun attachCover(view: HtmlPageBrowser) {
+        view.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        view.isFocusable = false
+        view.forwardScroll = { event ->
+            view.alpha = 0f
+            stopCopy()
+            reader?.takeIf { it.isAttachedToWindow }?.dispatchGenericMotionEvent(event)
+        }
+        view.forwardTouch = { event ->
+            if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                receiving = reader?.takeIf { it.isAttachedToWindow }
+                inProgress = true
+                view.alpha = 0f
+                stopCopy()
+            }
+            // Both browsers fill the same box, so the cover's local coordinates are also the reader's.
+            receiving?.takeIf { it.isAttachedToWindow }?.dispatchTouchEvent(event)
+            if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {
+                receiving = null
+                inProgress = false
+            }
         }
     }
 }
@@ -195,10 +240,12 @@ private fun HtmlPictureDownloads(
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val waits by rememberUpdatedState(copying)
     LaunchedEffect(session, session.requests) {
+        fun canDownload() = actions.isCurrent() && !locked() && lifecycle.isAtLeast(Lifecycle.State.STARTED)
+
         if (session.requests == 0) return@LaunchedEffect
-        runWhile({ actions.isCurrent() && !locked() && lifecycle.isAtLeast(Lifecycle.State.STARTED) }) {
+        runWhile(::canDownload) {
             snapshotFlow { waits }.first { !it }
-            session.state.download()
+            if (canDownload()) session.state.download()
         }
     }
 }

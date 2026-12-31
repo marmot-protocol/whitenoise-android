@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.conversation.messages
 
 import dev.ipf.whitenoise.android.core.IndexedAttachment
+import dev.ipf.whitenoise.android.ui.conversation.media.FileCardPlace
 
 internal fun ttsBodyIsCollapsed(
     collapseEnabled: Boolean,
@@ -25,6 +26,9 @@ internal fun BubbleMedia.transcriptFooterVoice(
     footerAvailable: Boolean,
 ): IndexedAttachment? = audio.lastOrNull()?.takeIf { showReceivedVoice && footerAvailable && rejected.isEmpty() }
 
-/** True when one file is all there is above the message's text, so its card may fill the bubble. */
-internal val BubbleMedia.isOneFile: Boolean
-    get() = files.size == 1 && visuals.isEmpty() && audio.isEmpty() && rejected.isEmpty()
+/** Lets a file's card fill the bubble when that file is all there is above the message's text. */
+internal fun BubbleMedia.fileCardPlace(inMenu: Boolean) =
+    FileCardPlace(
+        fillsBubble = files.size == 1 && visuals.isEmpty() && audio.isEmpty() && rejected.isEmpty(),
+        inMenu = inMenu,
+    )

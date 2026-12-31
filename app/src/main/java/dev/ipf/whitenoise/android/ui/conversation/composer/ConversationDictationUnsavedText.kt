@@ -2,6 +2,7 @@
 
 package dev.ipf.whitenoise.android.ui.conversation.composer
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.heightIn
@@ -68,6 +69,7 @@ internal fun ConversationDictationUnsavedTextAction(transcript: String) {
 @Composable
 internal fun ConversationDictationUnsavedTextDialog(
     transcript: String,
+    @StringRes explanation: Int = R.string.dictation_unsaved_text,
     onClose: () -> Unit,
 ) {
     val copier = rememberClipboardCopier()
@@ -76,7 +78,7 @@ internal fun ConversationDictationUnsavedTextDialog(
         title = { Text(stringResource(R.string.dictation_unsaved_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(stringResource(R.string.dictation_unsaved_text))
+                Text(stringResource(explanation))
                 CompositionLocalProvider(publicSelectionClipboard()) {
                     SelectionContainer(Modifier.heightIn(max = UNSAVED_TEXT_MAX_HEIGHT).fadingVerticalScroll()) {
                         Text(

@@ -80,6 +80,8 @@ data class TimelineMessage(
     internal val mayHaveEmojiArtwork: Boolean = false,
     /** The poll this local send draws until MDK's own row replaces it. It has no option ids to vote for yet. */
     internal val localPoll: PollProjectionFfi? = null,
+    /** Survives eviction of failed upload bytes so collection Retry can check the original native token. */
+    internal val mediaAdmissionDispatched: Boolean = false,
 ) {
     /** MDK's poll, or the local one while MDK has no row for this send. */
     internal val poll: PollProjectionFfi? get() = if (projected != null) projected.poll else localPoll

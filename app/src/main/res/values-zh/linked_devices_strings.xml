@@ -52,6 +52,7 @@
     <string name="link_device_compare_detail">请确认两台设备以相同顺序显示相同的表情符号。</string>
     <string name="link_device_emoji_position">第 %1$d 个，共 %2$d 个：%3$s</string>
     <string name="link_device_they_match">一致</string>
+    <string name="link_device_they_dont_match">不一致</string>
     <string name="link_device_waiting_other_title">正在等待另一台设备</string>
     <string name="link_device_waiting_other_detail">你已确认表情符号。请在另一台设备上也确认。</string>
     <string name="link_device_joining_title">正在关联此设备</string>

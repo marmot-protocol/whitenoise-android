@@ -91,9 +91,9 @@ class OpenedPeerPictureSurfacesTest {
         AvatarImageLoader.resetProfileImageFetcherForTests()
     }
 
-    /** Opening the peer profile reveals HELD_FOR_POLICY, BLOCKED, and RETRY_SCHEDULED photos across all surfaces. */
+    /** Even an opened public preview must stay hidden on every surface when MDK selects a missing asset. */
     @Test
-    fun openedProfilePictureAppearsOnChatListHeaderAndDetailsForHeldAndBlockedAcquisitions() {
+    fun openedProfilePictureCannotOverrideNativeSelections() {
         val state = viewerWithSyntheticProfile()
         val initialRow = directRow(missingAsset(AvatarAcquisitionStateFfi.BLOCKED))
         chats = state.attachChatListKnowing(initialRow.group)
@@ -129,9 +129,9 @@ class OpenedPeerPictureSurfacesTest {
                 controllerState.value = directController(state, asset)
             }
             composeRule.awaitPictureWork()
-            assertTrue("Chat row should render opened photo for $acquisition", draws(ROW_TAG, PHOTO_COLOR))
-            assertTrue("DM header should render opened photo for $acquisition", draws(HEADER_TAG, PHOTO_COLOR))
-            assertTrue("Chat details should render opened photo for $acquisition", draws(DETAILS_TAG, PHOTO_COLOR))
+            assertFalse("Chat row must hide opened photo for $acquisition", draws(ROW_TAG, PHOTO_COLOR))
+            assertFalse("DM header must hide opened photo for $acquisition", draws(HEADER_TAG, PHOTO_COLOR))
+            assertFalse("Chat details must hide opened photo for $acquisition", draws(DETAILS_TAG, PHOTO_COLOR))
         }
         assertEquals(listOf(PHOTO_URL), fetchedUrls.toList())
     }
@@ -140,9 +140,9 @@ class OpenedPeerPictureSurfacesTest {
     @Test
     fun headerAndDetailsFailClosedForBlockedPendingNamedAndChangedUrls() {
         val state = viewerWithSyntheticProfile()
-        val blockedAsset = missingAsset(AvatarAcquisitionStateFfi.BLOCKED)
-        chats = state.attachChatListKnowing(directRow(blockedAsset).group)
-        val controllerState = mutableStateOf(directController(state, blockedAsset))
+        val legacyAsset: AvatarAssetFfi? = null
+        chats = state.attachChatListKnowing(directRow(legacyAsset).group)
+        val controllerState = mutableStateOf(directController(state, legacyAsset))
         val owner = PersonProfileOwner { true }
 
         composeRule.setContent {
@@ -158,22 +158,22 @@ class OpenedPeerPictureSurfacesTest {
         composeRule.runOnIdle { controllerState.value = directController(state, heldForBlocked) }
         assertHeaderAndDetails(expected = false)
 
-        composeRule.runOnIdle { controllerState.value = directController(state, blockedAsset, pending = true) }
+        composeRule.runOnIdle { controllerState.value = directController(state, legacyAsset, pending = true) }
         assertHeaderAndDetails(expected = false)
 
         composeRule.runOnIdle {
-            controllerState.value = directController(state, blockedAsset, name = "Team", isDm = false)
+            controllerState.value = directController(state, legacyAsset, name = "Team", isDm = false)
         }
         assertHeaderAndDetails(expected = false)
 
         composeRule.runOnIdle {
-            controllerState.value = directController(state, blockedAsset, url = "https://profiles.example/new.png")
+            controllerState.value = directController(state, legacyAsset, url = "https://profiles.example/new.png")
         }
         assertHeaderAndDetails(expected = false)
 
         // Unnamed 2-person chat owning its own group image fails closed even if header.selected lags as PEER_PROFILE.
         composeRule.runOnIdle {
-            controllerState.value = directController(state, blockedAsset, imageHashHex = "ee".repeat(32))
+            controllerState.value = directController(state, legacyAsset, imageHashHex = "ee".repeat(32))
         }
         assertHeaderAndDetails(expected = false)
         assertEquals(listOf(PHOTO_URL), fetchedUrls.toList())
@@ -183,9 +183,9 @@ class OpenedPeerPictureSurfacesTest {
     @Test
     fun headerAndDetailsFailClosedForRuntimeBlockPrivateOverrideAndCacheClear() {
         val state = viewerWithSyntheticProfile()
-        val blockedAsset = missingAsset(AvatarAcquisitionStateFfi.BLOCKED)
-        chats = state.attachChatListKnowing(directRow(blockedAsset).group)
-        val controller = directController(state, blockedAsset)
+        val legacyAsset: AvatarAssetFfi? = null
+        chats = state.attachChatListKnowing(directRow(legacyAsset).group)
+        val controller = directController(state, legacyAsset)
         val owner = PersonProfileOwner { true }
 
         composeRule.setContent {
@@ -228,11 +228,10 @@ class OpenedPeerPictureSurfacesTest {
     @Test
     fun headerShowsOpenedPeerPictureOnFirstFrameBeforeHeaderHydrates() {
         val state = viewerWithSyntheticProfile()
-        val blockedAsset = missingAsset(AvatarAcquisitionStateFfi.BLOCKED)
-        val row = directRow(blockedAsset)
+        val legacyAsset: AvatarAssetFfi? = null
+        val row = directRow(legacyAsset)
         chats =
             state.attachChatListKnowing(row.group).also { controller ->
-                controller.selectedAvatarAssetsByGroup += row.group.groupIdHex to blockedAsset
                 controller.selectedPresentationsByGroup += row.group.groupIdHex to peerPresentation()
                 controller.applyChatListRow(
                     StateRecords
@@ -270,10 +269,10 @@ class OpenedPeerPictureSurfacesTest {
     @Test
     fun chatListLeaveHidesOpenedPeerPictureOnHeaderAndDetailsWhileControllerStillReportsJoined() {
         val state = viewerWithSyntheticProfile()
-        val blockedAsset = missingAsset(AvatarAcquisitionStateFfi.BLOCKED)
-        val row = directRow(blockedAsset)
+        val legacyAsset: AvatarAssetFfi? = null
+        val row = directRow(legacyAsset)
         val listController = state.attachChatListKnowing(row.group).also { chats = it }
-        val controller = directController(state, blockedAsset)
+        val controller = directController(state, legacyAsset)
         val owner = PersonProfileOwner { true }
 
         composeRule.setContent {
@@ -381,7 +380,7 @@ class OpenedPeerPictureSurfacesTest {
     @Suppress("LongParameterList")
     private fun directController(
         state: WhiteNoiseAppState,
-        asset: AvatarAssetFfi,
+        asset: AvatarAssetFfi?,
         pending: Boolean = false,
         name: String = "",
         isDm: Boolean = true,
@@ -408,7 +407,7 @@ class OpenedPeerPictureSurfacesTest {
 
     /** Builds a chat-list row for the accepted DM carrying [asset] and [url]. */
     private fun directRow(
-        asset: AvatarAssetFfi,
+        asset: AvatarAssetFfi?,
         url: String = PHOTO_URL,
     ): ChatListItem =
         ChatListItem(

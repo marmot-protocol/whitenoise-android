@@ -113,6 +113,9 @@ internal interface ConversationDictationRecognitionSession {
 
     fun retryCallerAudioWithContext(): Boolean = false
 
+    /** Elapsed time when the native recorder first reported recording, independent of provider setup or retries. */
+    val recorderStartedAtMillis: Long? get() = null
+
     /** Whether this generation successfully started White Noise-owned microphone capture. */
     fun usesCallerAudioCapture(): Boolean = false
 }
@@ -255,6 +258,15 @@ internal interface ConversationDictationPlatform {
         onAnswer(OfflineSpeechModelReadiness.Unknown)
         return ConversationDictationTimeoutHandle {}
     }
+
+    /**
+     * Plays the short sound that says dictation is listening, and returns the way to stop it.
+     *
+     * It returns at once, and audio the app captures while the sound lasts is handed on as silence. Null means
+     * nothing was played: the ringer mode silences it, a screen reader is speaking, another cue still sounds, or
+     * it could not start within its deadline, which counts from [listeningAtElapsedMillis], when listening began.
+     */
+    fun playListeningCue(listeningAtElapsedMillis: Long): (() -> Unit)? = null
 
     /** Creates one recognition generation whose callbacks are owned by [listener]. */
     fun createSession(listener: ConversationDictationRecognitionListener): ConversationDictationRecognitionSession

@@ -154,12 +154,13 @@ internal fun ConversationController.isAccountTeardownRequested(): Boolean = time
  * Applies the opening snapshot as the first authoritative page. Every subscription open, including reconnects
  * with a retained window, consumes its bounded one-shot snapshot before waiting for live updates.
  */
-private suspend fun ConversationController.publishInitialTimelineSnapshot(
+internal suspend fun ConversationController.publishInitialTimelineSnapshot(
     account: String,
     opening: InitialTimelineSnapshot,
 ) {
     val snapshot = opening.page
     val timelineStream = opening.handle
+    awaitStoredStills(snapshot)
     windowPresentationTiming.begin(
         receivedAtElapsedMs = SystemClock.elapsedRealtime(),
         ticket = appState.productObservationTicket(),

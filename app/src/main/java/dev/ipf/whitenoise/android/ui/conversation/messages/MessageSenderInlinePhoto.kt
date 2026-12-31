@@ -10,7 +10,6 @@ import dev.ipf.whitenoise.android.media.MediaTrustDomain
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.hidesTranscriptSenderAvatars
-import dev.ipf.whitenoise.android.state.isRenderable
 import dev.ipf.whitenoise.android.state.remotePictureBlockedFor
 import dev.ipf.whitenoise.android.state.withholdsPictures
 import dev.ipf.whitenoise.android.ui.common.Avatar
@@ -44,7 +43,7 @@ internal fun rememberConversationSenderAvatarPicture(
 /** The durable avatar selected by the conversation window for this sender. */
 private fun ConversationController.storedSenderAvatar(id: String): AvatarAssetFfi? = window.identities[id]?.avatarAsset
 
-/** Resolves the bound account's URL when local bytes are unavailable, preserving private contact pictures. */
+/** MDK owns every projected avatar, including holds. A private override can still supply local pixels. */
 internal fun conversationSenderAvatarUrl(
     sender: String,
     controller: ConversationController,
@@ -53,8 +52,8 @@ internal fun conversationSenderAvatarUrl(
     val account = controller.boundAccountRef
     if (account != appState.activeAccountRef) return null
     val source = appState.contactAvatarSource(sender, account)
-    val hasStoredAvatar = controller.storedSenderAvatar(sender)?.isRenderable() == true
-    return source.takeIf { !hasStoredAvatar || PrivateContactAvatarLoader.isPrivate(it) }
+    if (controller.storedSenderAvatar(sender) == null) return source
+    return source?.let(PrivateContactAvatarLoader::withoutPublishedFallback)
 }
 
 /** The URL to hand [Avatar]: a decoded picture replaces it unless the source is a private contact avatar. */

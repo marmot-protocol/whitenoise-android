@@ -29,6 +29,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -37,7 +38,6 @@ import java.io.ByteArrayOutputStream
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.util.Base64
-import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
@@ -130,30 +130,54 @@ class LocalHtmlPicturesDeviceTest {
         }
     }
 
-    /**
-     * While the page is copied for chat it covers the one with the picture buttons. Where the user scrolled meanwhile
-     * is where the page with the buttons goes on.
-     */
+    /** Scrolling during capture starts and ends on the same interactive page, even inside a scrollable panel. */
     @Test
     fun scrollingDuringTheCopyIsKept() {
-        val filler = "<p>" + "Tomatoes and beans. ".repeat(2_000) + "</p>"
+        val panel =
+            "<div style='height:240px;overflow:auto'><div style='height:240px;background:blue'></div>" +
+                "<div style='height:300px;background:magenta'></div></div>"
         var copied: (() -> Unit)? = null
-        open("<body style='margin:0'><img src='https://a.example/x' width=100%>$filler", { _, done -> copied = done })
-        rule.waitUntil("the page as it opened", WAIT_MILLIS) { copied != null }
-        val offset = checkNotNull(onBrowsers { (_, cover) -> cover.apply { scrollTo(0, height) }.scrollY })
-        assertTrue(offset > 0)
-        val positions = CopyOnWriteArrayList<Int>()
-        rule.runOnUiThread {
-            val root = rule.activity.window.decorView
-            root.viewTreeObserver.addOnPreDrawListener {
-                browsersIn(root).singleOrNull()?.let { positions += it.scrollY }
-                true
-            }
-            checkNotNull(copied)()
+        open("<body style='margin:0'>$panel<img src='https://a.example/x' width=100%>", { _, done -> copied = done })
+        rule.waitUntil("the page as it opened", WAIT_MILLIS) {
+            copied != null && onBrowsers { it.size == 2 && it.all { page -> page.contentHeight > 0 } } == true
         }
-        rule.waitUntil("the other page", WAIT_MILLIS) { positions.isNotEmpty() }
-        Thread.sleep(500)
-        assertTrue("no frame shows another part than $offset: $positions", positions.all { abs(it - offset) < 50 })
+        val primary = checkNotNull(onBrowsers { it.first() })
+        swipePanel(primary)
+        rule.runOnUiThread { checkNotNull(copied)() }
+
+        rule.waitUntil("only the interactive page remains", WAIT_MILLIS) { onBrowsers { it.size } == 1 }
+        awaitPainted(Color.MAGENTA)
+        assertSame(primary, onBrowser { it })
+        assertEquals(0, onBrowser { it?.scrollY })
+    }
+
+    /** Scrolls within the page's panel, using screen coordinates just like a finger. */
+    private fun swipePanel(browser: WebView) {
+        val (x, y, density) =
+            checkNotNull(
+                onBrowser {
+                    val origin = IntArray(2).also(browser::getLocationOnScreen)
+                    Triple(
+                        origin[0] + browser.width / 2f,
+                        origin[1].toFloat(),
+                        browser.resources.displayMetrics.density,
+                    )
+                },
+            )
+        val start = SystemClock.uptimeMillis()
+        for (step in 0..10) {
+            val action =
+                when (step) {
+                    0 -> MotionEvent.ACTION_DOWN
+                    10 -> MotionEvent.ACTION_UP
+                    else -> MotionEvent.ACTION_MOVE
+                }
+            val position = y + (200 - 17 * step) * density
+            val event = MotionEvent.obtain(start, SystemClock.uptimeMillis(), action, x, position, 0)
+            InstrumentationRegistry.getInstrumentation().sendPointerSync(event)
+            event.recycle()
+            SystemClock.sleep(24)
+        }
     }
 
     /** A picture whose size the sender gave takes exactly the space its button held. */

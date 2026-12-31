@@ -37,6 +37,7 @@ internal class DictationFollowUpFixture(
     sendsAfterSilence: Boolean = false,
 ) {
     val platform = FakeFollowUpPlatform()
+    val scheduler = ConversationDictationControllerHarness.FakeTimeoutScheduler()
 
     /** What Send handed to the chat, translated without its composer. */
     val sent = mutableListOf<String>()
@@ -52,6 +53,9 @@ internal class DictationFollowUpFixture(
 
     /** Whether Android lets the foreground service start. */
     var serviceStarts = true
+
+    /** Simulates a queued service start whose Android callback has not arrived yet. */
+    var deferServiceReady = false
 
     /** How often the controller asked for the foreground service. */
     var serviceStartRequests = 0
@@ -89,7 +93,7 @@ internal class DictationFollowUpFixture(
             writeDraft = { _, group, expected, value -> write(group, expected, value) },
             providerDisclosureAccepted = { true },
             markProviderDisclosureAccepted = {},
-            scheduleTimeout = { _, _ -> ConversationDictationTimeoutHandle {} },
+            scheduleTimeout = scheduler::schedule,
             targetAvailable = { _, group -> group !in removed },
             targetReplyAvailable = { _, _, reply -> replyShown && reply !in lostReplies },
             targetValidator = membership?.let { answer -> { _, _ -> answer.await() } },
@@ -98,7 +102,7 @@ internal class DictationFollowUpFixture(
             silenceDeliveryMode = { if (sendsAfterSilence) SendOnFinish else PasteIntoDraft },
             startDurableSession = { _, ready ->
                 serviceStartRequests++
-                if (serviceStarts) ready()
+                if (serviceStarts && !deferServiceReady) ready()
                 serviceStarts
             },
             stopDurableSession = { serviceStops++ },
@@ -214,6 +218,17 @@ internal class FakeFollowUpPlatform : ConversationDictationPlatform {
 
     /** Whether the recorder of a cancelled session stays open until the test calls [closeSessionCapture]. */
     var holdsSessionCaptureClosure = false
+
+    /** Number of attempts to interrupt a stuck recorder, independent of native closure. */
+    var forcedCloseAttempts = 0
+        private set
+
+    /** A forced stop can still block. Only [closeSessionCapture] acknowledges native release. */
+    override fun forceCallerAudioCaptureClosure(onClosed: () -> Unit): Boolean {
+        forcedCloseAttempts++
+        return discardCallerAudio(onClosed)
+    }
+
     private val sessionCaptureClosures = mutableListOf<() -> Unit>()
 
     /** Whether the next recorder for a waiting recording refuses to open. */

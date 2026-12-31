@@ -95,6 +95,7 @@ class ConversationDictationForegroundLeaseTest {
     @Test
     fun aHandedOverLeaseKeepsItsTokenUntilItIsReleased() {
         assertTrue(lease.begin())
+        lease.markReady()
         lease.deferReleaseUntilCaptureClosed(captureGeneration = 4L, token = "token")
 
         assertFalse(lease.handOverAfterCaptureClosed(3L))

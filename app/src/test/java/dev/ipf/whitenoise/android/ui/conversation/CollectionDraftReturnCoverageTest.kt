@@ -151,22 +151,33 @@ class CollectionDraftReturnCoverageTest {
             )
         }
 
-    /** Retry wakes a stale sender and returns all its stored files after switching back. */
+    /** The switch wakes the waiting sender. Both originals return before a stale Retry can run. */
     @Test
-    fun retryAfterAccountSwitchReturnsTheOriginalToTheReopenedComposer() =
+    fun accountSwitchReturnsTheOriginalsBeforeRetryInTheReopenedComposer() =
         verifyCollectionDocumentReturn(failed = true, documentCount = 2) { controller, operation, reopenComposer ->
             val app = controller.appState
             val run = CollectionRun(operation.id, "account", operation.groupIdHex, app.mediaUploadSessionEpoch(), null)
             val sender = ConversationMediaSender(app, controller, app.appContext, onRevealSent = {})
+            // Both documents failed before admission. No pending upload can wake this runner for us.
+            app.attachmentCollections.update(operation.id) {
+                it.withChunkState(
+                    it.chunks.last().id,
+                    CollectionChunkState.FAILED,
+                    CollectionItemState.FAILED,
+                    app.attachmentCollections.now(),
+                )
+            }
             val drive = backgroundScope.launch { AttachmentCollectionSender { sender }.drive(run, lease = null) }
             try {
                 runCurrent()
                 assertTrue("runner is waiting on the pre-token failure", drive.isActive)
                 app.switchMediaSessionForTest("other-account")
                 app.switchMediaSessionForTest("account")
+                runCurrent()
+                assertTrue("the switch alone wakes the stale runner", drive.isCompleted)
+                assertNull(app.attachmentCollections.operations.value[operation.id])
                 reopenComposer()
                 controller.retryCollectionChunk(operation.id, operation.chunks.first().id)
-                drive.join()
                 assertNull(app.attachmentCollections.operations.value[operation.id])
             } finally {
                 drive.cancelAndJoin()
@@ -230,7 +241,7 @@ class CollectionDraftReturnCoverageTest {
             settle(controller, operation) {
                 owner.dispose()
                 owner = restoreOwner()
-                verifyHidden()
+                owner.updateInputs(emptyList(), emptyList(), "account")
             }?.let { finished ->
                 drainCollectionRelease()
                 val stillUploading = owner.restorePersistedAttachments()

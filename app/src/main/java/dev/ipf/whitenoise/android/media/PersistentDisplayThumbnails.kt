@@ -408,6 +408,19 @@ internal class PersistentDisplayThumbnails(
             synchronized(sourceIndex) { sourceIndex.clear() }
         }
 
+    /** Keeps readers and encoders out while [block] empties memory and the store, so none brings a picture back. */
+    suspend fun <T> whileClosed(block: suspend () -> T): T {
+        synchronized(requestLock) { fence.beginGlobalInvalidation() }
+        return try {
+            block()
+        } finally {
+            synchronized(requestLock) {
+                fence.endGlobalInvalidation()
+                removalsCompleted.value += 1L
+            }
+        }
+    }
+
     /** Fences matching requests before disk work and again after it, including requests admitted during removal. */
     private fun <T> invalidate(
         attachmentKey: String? = null,
@@ -554,21 +567,6 @@ private sealed interface StoredEdgeRead {
 }
 
 /**
- * The isolated worker returns ARGB_8888 pixels with alpha capability even for JPEGs. Inspect actual alpha off main
- * using one bounded row, rather than treating that storage capability as evidence of transparent content.
- */
-@Suppress("ReturnCount") // Opaque metadata fast path, transparent pixel early exit, then fully opaque result.
-internal fun displayThumbnailEncodingFormat(bitmap: Bitmap): Bitmap.CompressFormat {
-    if (!bitmap.hasAlpha()) return Bitmap.CompressFormat.JPEG
-    val row = IntArray(bitmap.width)
-    for (y in 0 until bitmap.height) {
-        bitmap.getPixels(row, 0, bitmap.width, 0, y, bitmap.width, 1)
-        if (row.any { it ushr DISPLAY_ALPHA_SHIFT != DISPLAY_OPAQUE_ALPHA }) return Bitmap.CompressFormat.WEBP_LOSSLESS
-    }
-    return Bitmap.CompressFormat.JPEG
-}
-
-/**
  * Decodes only this cache's own encrypted derivative payload directly into [Bitmap.Config.HARDWARE] when enabled,
  * falling back to immutable software `ARGB_8888` when hardware bitmaps are disabled or hardware decode fails.
  */
@@ -593,6 +591,3 @@ internal fun decodePersistentDisplayThumbnail(
         }
     return runCatching { BitmapFactory.decodeByteArray(bytes, offset, length, softwareOpts) }.getOrNull()
 }
-
-private const val DISPLAY_ALPHA_SHIFT = 24
-private const val DISPLAY_OPAQUE_ALPHA = 255

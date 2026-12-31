@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.media
 
+import android.graphics.Bitmap
 import java.util.concurrent.atomic.AtomicLong
 
 /** Source identity authenticated inside each derivative, independently of its recyclable storage slot. */
@@ -37,4 +38,22 @@ internal class DisplayThumbnailToken internal constructor(
         val accountCurrent = bodyToken?.let(AttachmentBodyFence::isCurrent) == true
         return revision.get() == capturedRevision && accountCurrent
     }
+}
+
+private const val DISPLAY_ALPHA_SHIFT = 24
+private const val DISPLAY_OPAQUE_ALPHA = 255
+
+/**
+ * The isolated worker returns ARGB_8888 pixels with alpha capability even for JPEGs. Inspect actual alpha off main
+ * using one bounded row, rather than treating that storage capability as evidence of transparent content.
+ */
+@Suppress("ReturnCount") // Opaque metadata fast path, transparent pixel early exit, then fully opaque result.
+internal fun displayThumbnailEncodingFormat(bitmap: Bitmap): Bitmap.CompressFormat {
+    if (!bitmap.hasAlpha()) return Bitmap.CompressFormat.JPEG
+    val row = IntArray(bitmap.width)
+    for (y in 0 until bitmap.height) {
+        bitmap.getPixels(row, 0, bitmap.width, 0, y, bitmap.width, 1)
+        if (row.any { it ushr DISPLAY_ALPHA_SHIFT != DISPLAY_OPAQUE_ALPHA }) return Bitmap.CompressFormat.WEBP_LOSSLESS
+    }
+    return Bitmap.CompressFormat.JPEG
 }

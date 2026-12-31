@@ -102,6 +102,7 @@ class AvatarAssetsTest {
     fun inFlightAcquisitionIsNotRepeated() {
         assertFalse(missing(AvatarAcquisitionStateFfi.QUEUED).wantsAcquisition())
         assertFalse(missing(AvatarAcquisitionStateFfi.FETCHING).wantsAcquisition())
+        assertFalse(missing(AvatarAcquisitionStateFfi.HELD_FOR_BLOCKED_ACCOUNT).wantsAcquisition())
         assertTrue(missing(AvatarAcquisitionStateFfi.RETRY_SCHEDULED).wantsAcquisition())
     }
 

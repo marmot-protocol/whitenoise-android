@@ -318,7 +318,7 @@ internal fun ColumnScope.BubbleMediaBlocks(
                 status = item.status,
                 footerWarningText = fileFooterWarning.takeIf { isFooterOwner },
                 awaitingDelivery = mine && controller.awaitingDelivery(item),
-                fillsBubble = bubbleMedia.isOneFile,
+                place = bubbleMedia.fileCardPlace(inMenu = focusedPreview),
             )
         }
     }

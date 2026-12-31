@@ -2,14 +2,15 @@
 <resources>
     <string name="attachment_collection_reselect">Göndermek için yeniden seçin veya yeniden paylaşın.</string>
     <string name="attachment_collection_progress">Ekler gönderiliyor: %2$d ekten %1$d tanesi gönderildi</string>
-    <string name="attachment_collection_blocked">Bir mesaj gönderilemedi. Sonraki ekler, yeniden deneyene veya atlayana kadar bekler.</string>
     <string name="attachment_collection_paused">Gönderim kesildi: %2$d ekten %1$d tanesi gönderildi.</string>
     <string name="attachment_collection_skip_failed">Başarısızları atla</string>
     <string name="attachment_collection_resume">Devam et</string>
     <string name="attachment_collection_cancel">Gönderimi iptal et</string>
     <string name="attachment_collection_show_items">Öğeleri göster</string>
     <string name="attachment_collection_hide_items">Öğeleri gizle</string>
-    <string name="attachment_collection_not_sent">%2$d öğeden %1$d tanesi gönderilmedi</string>
+    <string name="attachment_collection_sent_failed">%2$d ekten %1$d tanesi gönderildi, %3$d başarısız</string>
+    <string name="attachment_collection_retry_failed">Başarısızları tekrar dene</string>
+    <string name="attachment_collection_waiting_connection">Bağlantı bekleniyor</string>
     <string name="attachment_collection_hide_details">Ayrıntıları gizle</string>
     <string name="attachment_collection_state_queued">Bekliyor</string>
     <string name="attachment_collection_state_preparing">Hazırlanıyor</string>

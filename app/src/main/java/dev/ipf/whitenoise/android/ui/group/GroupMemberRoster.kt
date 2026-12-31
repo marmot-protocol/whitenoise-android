@@ -38,12 +38,12 @@ import dev.ipf.whitenoise.android.state.memberInviteNotice
 import dev.ipf.whitenoise.android.state.openingProfile
 import dev.ipf.whitenoise.android.state.presentProfileInGroup
 import dev.ipf.whitenoise.android.state.profileGroupContextFor
-import dev.ipf.whitenoise.android.state.remotePictureBlockedFor
 import dev.ipf.whitenoise.android.ui.chats.newchat.PersonRow
 import dev.ipf.whitenoise.android.ui.common.abbreviatesPublicKey
 import dev.ipf.whitenoise.android.ui.common.lookalikeSecondaryContent
 import dev.ipf.whitenoise.android.ui.common.publicKeyCopyAction
 import dev.ipf.whitenoise.android.ui.common.rememberMeasuredControlClick
+import dev.ipf.whitenoise.android.ui.conversation.rememberRosterPicture
 import dev.ipf.whitenoise.android.ui.settings.LocalSettingsNativeViewport
 import dev.ipf.whitenoise.android.ui.settings.rememberSettingsNativeSurface
 import dev.ipf.whitenoise.android.ui.settings.rememberViewport
@@ -358,6 +358,8 @@ private fun GroupMemberPersonRow(
                 )
             }
         }
+    val source = appState.cachedContactAvatarSource(member.memberIdHex, controller.boundAccountRef)
+    val picture = rememberRosterPicture(member.memberIdHex, source, controller)
     PersonRow(
         segmented = false,
         title = memberTitle,
@@ -370,7 +372,8 @@ private fun GroupMemberPersonRow(
         publicKey = profileNpub.takeIf { titleIsKey },
         publicKeyInTitle = true,
         avatarSeed = member.memberIdHex,
-        avatarUrl = appState.cachedContactAvatarSource(member.memberIdHex, controller.boundAccountRef),
+        avatarUrl = picture.url,
+        avatarImage = picture.image,
         followedAccount = member.memberIdHex,
         officialAccount = member.memberIdHex,
         agentAccount = member.memberIdHex.takeUnless { isSelfRow },
@@ -385,7 +388,7 @@ private fun GroupMemberPersonRow(
         trailing = memberRowTrailing(memberTitle, deviceBlock, chevron = !expired && opensProfile && open == null),
         titleMaxLines = if (expired) Int.MAX_VALUE else 1,
         avatarDomain = AvatarImageLoader.publicProfiles(),
-        allowRemoteAvatarFetch = !controller.remotePictureBlockedFor(member.memberIdHex),
+        allowRemoteAvatarFetch = picture.allowed,
     )
 }
 

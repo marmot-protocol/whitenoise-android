@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import android.graphics.Bitmap
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
@@ -37,14 +38,29 @@ internal class ConversationAttachmentPresentation(
     /** Cache keys of the HTML files whose still was saved since this chat was opened. Their cards change next time. */
     val newStills = mutableSetOf<String>()
 
+    /** Captures still being prepared or written, owned by this controller even if their original card closes. */
+    val pendingHtmlStills = mutableMapOf<String, PendingHtmlStill>()
+
     /** Counts how often this chat was opened. A chat that is opened again while it still closes stays the same one. */
     var visit by mutableIntStateOf(0)
         private set
 
-    /** The user opened the chat, so the cards may show what was saved during an earlier visit. */
+    private var visited = false
+
+    /**
+     * The user opened the chat, so the cards may show what was saved during an earlier visit. Until [endVisit] it stays
+     * the same visit, also when the app was locked or its activity was built anew in between.
+     */
     fun beginVisit() {
+        if (visited) return
+        visited = true
         newStills.clear()
         visit++
+    }
+
+    /** The user closed the chat. Opening it again starts a new visit, also while it still closes. */
+    fun endVisit() {
+        visited = false
     }
 
     /** Releases UI waiters; explicit native cancellation is a separate user action. */
@@ -361,6 +377,14 @@ internal class ConversationAttachmentPresentation(
         const val ATTACHMENT_REFERENCE_RESOLVE_ATTEMPTS = 3
         const val ATTACHMENT_REFERENCE_RESOLVE_BACKOFF_MILLIS = 150L
     }
+}
+
+/** A captured still may be shown by a later chat visit while its write is in flight. */
+internal class PendingHtmlStill(
+    val request: DisplayThumbnailRequest,
+    val visit: Int,
+) {
+    var bitmap: Bitmap? = null
 }
 
 /** Captures a pre-read body token from [request], or from the bound account only when [request] is absent. */

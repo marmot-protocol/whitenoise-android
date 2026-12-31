@@ -15,6 +15,7 @@ import dev.ipf.whitenoise.android.core.MessageAttachments
 import dev.ipf.whitenoise.android.media.MediaThumbnail
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.DisplayThumbnailRequest
+import dev.ipf.whitenoise.android.state.PendingHtmlStill
 import dev.ipf.whitenoise.android.state.cachePersistedThumbnail
 import dev.ipf.whitenoise.android.state.displayAttachmentNativeState
 import dev.ipf.whitenoise.android.state.displayThumbnailRequest
@@ -24,9 +25,12 @@ import dev.ipf.whitenoise.android.state.persistDisplayThumbnail
 import dev.ipf.whitenoise.android.state.readDisplayThumbnail
 import dev.ipf.whitenoise.android.state.removesDisplayThumbnail
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.launch
@@ -36,7 +40,9 @@ import java.lang.ref.WeakReference
 /** Tags the still on a file card. */
 internal const val HTML_FILE_STILL_TEST_TAG = "html_file_still"
 
-private const val RETENTION_RETRY_MILLIS = 250L
+/** How soon a card asks again whether its still may be shown, and how far that wait grows. */
+private const val FIRST_RETRY_MILLIS = 250L
+private const val LONGEST_RETRY_MILLIS = 30_000L
 
 /** What a card shows of an opened page: its still, or only the still's place while [bitmap] is read. */
 internal data class HtmlStillFrame(
@@ -56,6 +62,7 @@ internal class HtmlFileStill(
 ) {
     private val controller = target.controller
     private val appState = controller.appState
+    private val presentation = controller.attachmentPresentation
     private var saving: Job? = null
     private var copying: WebView? = null
     private val removed = target.stillRequest()?.let { appState.displayThumbnails.watchRemoval(it.source) } ?: { true }
@@ -69,9 +76,10 @@ internal class HtmlFileStill(
      * One saved since the chat was opened, or stored without its shape, is not shown, so nothing on screen moves.
      */
     private fun initialFrame(): HtmlStillFrame? {
-        val key = key()?.takeUnless { it in controller.attachmentPresentation.newStills } ?: return null
+        val key = key()?.takeUnless { it in presentation.newStills } ?: return null
         val shape = appState.displayThumbnails.shapeOf(key)
-        return inMemory()?.let(::HtmlStillFrame) ?: shape?.let { HtmlStillFrame(null, it) }
+        val pending = target.pendingStill(key)?.takeUnless { it.visit == presentation.visit }
+        return (inMemory() ?: pending?.bitmap)?.let(::HtmlStillFrame) ?: shape?.let { HtmlStillFrame(null, it) }
     }
 
     /** The name of this file's still in memory and in the store, or null without an account. */
@@ -85,18 +93,32 @@ internal class HtmlFileStill(
 
     /**
      * Reads a stored still into its place. As with a photo, what the card shows then stays, also when memory lets go of
-     * it or its old file is cleaned up. Clear cache, expiry, deletion and leaving the account end it.
+     * it or its old file is cleaned up. Clear cache, expiry, deletion and leaving the account end it. A place that is
+     * still empty asks again, ever more rarely, for as long as the card is shown.
      */
-    suspend fun follow() {
-        val store = appState.displayThumbnails
-        combine(appState.mediaThumbnailRevision, appState.mediaCacheRevision, store.removals) { _, _, _ -> }
-            .conflate()
-            .collect {
-                if (frame == null) return@collect
-                val next = if (removed()) null else currentFrame()
-                frame = if (removed()) forgotten() else next
-            }
-    }
+    suspend fun follow() =
+        coroutineScope {
+            val store = appState.displayThumbnails
+            val retries = MutableStateFlow(0)
+            var retry: Job? = null
+            var wait = FIRST_RETRY_MILLIS
+            val changes =
+                combine(appState.mediaThumbnailRevision, appState.mediaCacheRevision, store.removals) { _, _, _ -> }
+            combine(changes, retries) { _, _ -> }
+                .conflate()
+                .collect {
+                    if (frame == null) return@collect
+                    val next = if (removed()) null else currentFrame()
+                    frame = if (removed()) forgotten() else next
+                    if (frame?.bitmap != null || frame == null || retry?.isActive == true) return@collect
+                    retry =
+                        launch {
+                            delay(wait)
+                            wait = (wait * 2).coerceAtMost(LONGEST_RETRY_MILLIS)
+                            retries.value++
+                        }
+                }
+        }
 
     /** Memory is cleared before the store is, so a card can read its still back in between. That copy goes here. */
     private fun forgotten(): HtmlStillFrame? {
@@ -112,11 +134,7 @@ internal class HtmlFileStill(
         (frame?.bitmap ?: inMemory())?.let { return HtmlStillFrame(it) }
         awaitInFlightDisplayThumbnailWarm(controller, target.messageIdHex, target.attachmentIndex)
         inMemory()?.let { return HtmlStillFrame(it) }
-        val state =
-            target.phase() ?: run {
-                delay(RETENTION_RETRY_MILLIS)
-                target.phase()
-            } ?: return frame
+        val state = target.phase() ?: return frame
         if (!appState.displayThumbnailRequestCurrent(request)) return frame
         val still =
             state.takeUnless { it.removesDisplayThumbnail() }?.let {
@@ -131,7 +149,8 @@ internal class HtmlFileStill(
 
     /** What the reader does with the page it has drawn, or null when no still is needed. */
     fun saver(current: () -> Boolean): HtmlPageDrawn? {
-        if (key() == null || target.hasStoredStill()) return null
+        val key = key() ?: return null
+        if (target.hasStoredStill() || target.pendingStill(key) != null) return null
         return { page, copied -> save(page, current, copied) }
     }
 
@@ -145,13 +164,16 @@ internal class HtmlFileStill(
         current: () -> Boolean,
         copied: () -> Unit = {},
     ) {
-        val key = key()
-        val request = if (key != null && current() && !target.hasStoredStill()) target.stillRequest() else null
-        if (key == null || request == null || !beginCopy(page)) return copied()
+        val key = key() ?: return copied()
+        val request = if (current() && !target.hasStoredStill()) target.stillRequest() else null
+        if (request == null || target.pendingStill(key) != null || !beginCopy(page)) return copied()
+        val visit = presentation.visit
         saving =
             scope.launch {
                 val still = copy(page, copied)?.takeIf { current() } ?: return@launch
-                saveFinished(still, key, request)
+                controller.controllerScope.launch(start = CoroutineStart.UNDISPATCHED) {
+                    saveFinished(still, key, PendingHtmlStill(request, visit))
+                }
             }
     }
 
@@ -182,18 +204,32 @@ internal class HtmlFileStill(
     private suspend fun saveFinished(
         still: Bitmap,
         key: String,
-        request: DisplayThumbnailRequest,
+        pending: PendingHtmlStill,
     ) {
-        val finished =
-            withContext(Dispatchers.Default) { still.takeUnless { it.isOneColour() }?.finished() } ?: return
-        val plain = frame == null
-        if (plain) controller.attachmentPresentation.newStills += key
-        appState.persistDisplayThumbnail(request, WeakReference(finished), HTML_STILL_EDGE_PX)
-        if (plain && target.hasStoredStill() && appState.displayThumbnailRequestCurrent(request)) {
-            target.publishStill(MediaThumbnail(finished, HTML_STILL_EDGE_PX), request)
+        val request = pending.request
+        if (!appState.displayThumbnailRequestCurrent(request) || target.pendingStill(key) != null) return
+        presentation.pendingHtmlStills[key] = pending
+        try {
+            val finished =
+                withContext(Dispatchers.Default) { still.takeUnless { it.isOneColour() }?.finished() } ?: return
+            if (!appState.displayThumbnailRequestCurrent(request)) return
+            if (frame == null && pending.visit == presentation.visit) presentation.newStills += key
+            pending.bitmap = finished
+            appState.persistDisplayThumbnail(request, WeakReference(finished), HTML_STILL_EDGE_PX)
+            if (target.hasStoredStill() && appState.displayThumbnailRequestCurrent(request)) {
+                target.publishStill(MediaThumbnail(finished, HTML_STILL_EDGE_PX), request)
+            }
+        } finally {
+            presentation.pendingHtmlStills.remove(key, pending)
         }
     }
 }
+
+/** A write with a current account and cache token can supply the frame for a new visit. */
+private fun FileCardTarget.pendingStill(key: String) =
+    controller.attachmentPresentation.pendingHtmlStills[key]?.takeIf {
+        controller.appState.displayThumbnailRequestCurrent(it.request)
+    }
 
 /** What is known of the file itself, or null while that is unknown. */
 private suspend fun FileCardTarget.phase() = controller.displayAttachmentNativeState(messageIdHex, attachmentIndex)

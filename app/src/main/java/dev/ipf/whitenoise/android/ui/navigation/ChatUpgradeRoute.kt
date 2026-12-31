@@ -22,7 +22,7 @@ internal fun MainShellStateHolder.FollowChatUpgrade(
     controller: ConversationController?,
     chats: ChatsController,
 ) {
-    remember(controller) { controller?.attachmentPresentation?.apply { beginVisit() } }
+    NoteVisit(controller)
     if (controller == null || !controller.ownsRetainedForegroundPresentation) return
     val selected = selectedChat.value ?: return
     val previousId = selected.id
@@ -36,6 +36,21 @@ internal fun MainShellStateHolder.FollowChatUpgrade(
         LaunchedEffect(controller, previousId, live.groupIdHex, known, verified, chats.boundAccountRef) {
             refreshSelectedChatUpgrade(controller, chats, previousId)
         }
+    }
+}
+
+/**
+ * Tells the chat that the user opened or closed it. A shell that is only gone for a while, because the app is locked or
+ * the activity is built anew, closes nothing: its chat goes on where it was.
+ */
+@Suppress("FunctionNaming")
+@Composable
+private fun NoteVisit(controller: ConversationController?) {
+    val shown = remember { arrayOfNulls<ConversationController>(1) }
+    remember(controller) {
+        shown[0]?.attachmentPresentation?.endVisit()
+        shown[0] = controller?.apply { attachmentPresentation.beginVisit() }
+        shown
     }
 }
 

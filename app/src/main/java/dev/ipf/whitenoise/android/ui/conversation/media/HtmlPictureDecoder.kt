@@ -1,10 +1,14 @@
 package dev.ipf.whitenoise.android.ui.conversation.media
 
 import android.graphics.Bitmap
+import android.os.SystemClock
 import dev.ipf.whitenoise.android.media.MediaTrustDomain
 import dev.ipf.whitenoise.android.media.decodeOwnedMedia
 import dev.ipf.whitenoise.android.media.displayThumbnailEncodingFormat
 import dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
+import dev.ipf.whitenoise.android.media.sandbox.MediaDecodePolicy
+import dev.ipf.whitenoise.android.media.sandbox.MediaDecodeReply
+import dev.ipf.whitenoise.android.media.sandbox.MediaRefusalLedger
 import dev.ipf.whitenoise.android.media.sandbox.MediaTrustScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -89,6 +93,10 @@ internal class HtmlPictureDecoder(
     /** True once the time limit is used up, after which no picture is decoded. */
     val outOfTime get() = TimeUnit.NANOSECONDS.toMillis(nanosLeft) <= 0
 
+    /** True once a picture was left out only because the isolated decoder was busy, still starting or too slow. */
+    var missed = false
+        private set
+
     /**
      * The picture in [encoded], whatever its declared type, or null when it is damaged or past a limit. The caller may
      * have only [millisLeft] to wait for it. The isolated decoder also gives nothing while it is busy or starting, so
@@ -100,9 +108,25 @@ internal class HtmlPictureDecoder(
         millisLeft: Long = Long.MAX_VALUE,
     ): ReencodedPicture? {
         if (encoded.isEmpty() || encoded.size > HTML_PICTURE_MAX_BYTES) return null
-        return timed(millisLeft) {
-            (pixels(encoded, domain) ?: pixels(encoded, domain))?.let(::encode)
-        }
+        val before = nanosLeft
+        var drawn = false
+        var refused = false
+        val picture =
+            timed(millisLeft) {
+                val pixels = pixels(encoded, domain) ?: pixels(encoded, domain)
+                refused = pixels == null && encoded.isRefused()
+                pixels?.let(::encode).also { drawn = pixels != null }
+            }
+        // The isolated decoder also refuses a picture that took it too long, which can be quicker the next time.
+        val quick = TimeUnit.NANOSECONDS.toMillis(before - nanosLeft) < MediaDecodePolicy.WATCHDOG_MS
+        missed = missed || !(drawn || (refused && quick))
+        return picture
+    }
+
+    /** True when the isolated decoder had this picture and could not decode it. */
+    private fun ByteArray.isRefused(): Boolean {
+        val hash = MediaDecodeReply.sha256Hex(this)
+        return MediaRefusalLedger.refusedAnywhere(hash, SystemClock.elapsedRealtime())
     }
 
     /** Asks the isolated decoder once. */

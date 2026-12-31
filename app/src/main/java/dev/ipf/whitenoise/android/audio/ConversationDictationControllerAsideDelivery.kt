@@ -86,7 +86,8 @@ private fun ConversationDictationController.isPlainSend(
  * so, which leaves its words in the draft and shows the reason.
  */
 internal fun ConversationDictationController.returnAsideDelivery() {
-    if (state !is ConversationDictationState.Idle) return
+    // A recorder that is still closing keeps the slot until it reports that it is closed.
+    if (state !is ConversationDictationState.Idle || foregroundLease.releaseDeferred) return
     val delivery = asideDeliveries.takeNext() ?: return
     val resume = delivery.resume
     conversationDictationDiagnostic(
@@ -97,8 +98,7 @@ internal fun ConversationDictationController.returnAsideDelivery() {
     if (delivery.replyInvalidated) originReplyInvalidatedSessionId = delivery.sessionId
     if (delivery.translationInvalidated) originTranslationInvalidatedSessionId = delivery.sessionId
     finishRequested = true
-    // A recorder that is still closing keeps its microphone registration until it reports that it is closed.
-    if (!foregroundLease.releaseDeferred) foregroundMicrophoneRequired = false
+    foregroundMicrophoneRequired = false
     // A recording for this chat that still waits is judged by how this send ends.
     if (followUp.queue.isNotEmpty()) followUp.drainingKey = delivery.key
     notificationActionGeneration += 1L
@@ -137,21 +137,22 @@ private fun ConversationDictationController.makeWayAfterAsideSend() {
     if (!foregroundMicrophoneRequired) makeWayForFollowUp(failed)
 }
 
-/** A message that was handed over ends its dictation, in the session slot or beside it. */
+/** A send can finish in a recovery notice. Only a delivered message consumes the reply target. */
 internal fun ConversationDictationController.completeDelivery(
     sessionId: Long,
     target: ConversationDictationTarget,
+    delivered: Boolean = true,
 ) {
     val delivery = asideDeliveries.of(sessionId)
     if (delivery == null) {
-        complete(target)
+        complete(target, delivered)
         return
     }
     conversationDictationDiagnostic("event=session_finished outcome=completed aside_session=$sessionId")
     delivery.completion.dispatch.finishDispatch()
     asideDeliveries.remove(delivery)
     publishDraftRevision(target)
-    clearConsumedFollowUpReply(target)
+    if (delivered) clearConsumedFollowUpReply(target) else followUp.undelivered += delivery.key
     // A recording for this chat waited for exactly this message, and what holds the slot may make way for it.
     if (stepAsideForWaitingRecording()) return
     makeWayAfterAsideSend()

@@ -44,7 +44,6 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.accountDisplayNameCachedOrNull
 import dev.ipf.whitenoise.android.state.cachedNpub
 import dev.ipf.whitenoise.android.state.cachedUnnamedTitle
-import dev.ipf.whitenoise.android.state.remotePictureBlockedFor
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.chats.newchat.PersonRow
 import dev.ipf.whitenoise.android.ui.chats.newchat.personKeyPlacement
@@ -59,6 +58,7 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTerminalBottomSheet
 import dev.ipf.whitenoise.android.ui.common.abbreviatesPublicKey
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
 import dev.ipf.whitenoise.android.ui.common.rememberPickerKeys
+import dev.ipf.whitenoise.android.ui.conversation.rememberRosterPicture
 import dev.ipf.whitenoise.android.ui.testing.exposePerformanceTestTags
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSizes
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
@@ -136,11 +136,13 @@ internal fun TransferAdminSheet(
         ) { member, index, count, pick ->
             val memberName = controller.memberDisplayName(member)
             val keys = transferAdminKeyPlacement(controller, appState, member, memberName)
+            val picture = rememberRosterPicture(member.memberIdHex, controller.memberAvatarUrl(member), controller)
             PersonRow(
                 title = memberName,
                 subtitle = keys.subtitle,
                 avatarSeed = member.memberIdHex,
-                avatarUrl = controller.memberAvatarUrl(member),
+                avatarUrl = picture.url,
+                avatarImage = picture.image,
                 index = index,
                 count = count,
                 followedAccount = member.memberIdHex,
@@ -150,7 +152,7 @@ internal fun TransferAdminSheet(
                 publicKey = keys.publicKey,
                 publicKeyInTitle = keys.inTitle,
                 avatarDomain = AvatarImageLoader.publicProfiles(),
-                allowRemoteAvatarFetch = !controller.remotePictureBlockedFor(member.memberIdHex),
+                allowRemoteAvatarFetch = picture.allowed,
                 modifier = Modifier.testTag("entity.choice.${member.memberIdHex}"),
             )
         }
