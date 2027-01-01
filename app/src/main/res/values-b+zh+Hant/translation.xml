@@ -37,6 +37,7 @@
     <string name="translation_install_perfect">安裝 Perfect Offline Translator</string>
     <string name="translation_perfect_model_missing">在 Perfect Offline Translator 中安裝語言模型。</string>
     <string name="translation_perfect_unsupported_language">選擇 Perfect Offline Translator 支援的語言。</string>
+    <string name="translation_perfect_unsupported_source">Perfect Offline Translator 不支援這段文字的語言。</string>
     <string name="translation_perfect_input_too_long">訊息過長。翻譯上限為 8,000 個字元。</string>
     <string name="translation_perfect_busy">Perfect Offline Translator 忙碌中。請再試一次。</string>
     <string name="translation_perfect_connection_failed">無法連線至 Perfect Offline Translator。</string>

@@ -1,5 +1,7 @@
 package dev.ipf.whitenoise.android.translation
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
@@ -17,13 +19,15 @@ internal suspend fun translateWhileDictationOriginCurrent(
         null
     }
 
-/** Captured on the request coroutine and checked on the Binder worker at text submission. */
+/** Captured on the request coroutine and checked on Main just before the Binder worker submits text. */
 internal class DictationTranslationOrigin(
     private val current: () -> Boolean,
 ) : AbstractCoroutineContextElement(Key) {
-    /** Refuse text submission if the original dictation can no longer use this binding. */
+    /** The worker waits under the request deadline while Main reads the current composer and timeline. */
     fun checkCurrent() {
-        if (!current()) throw DictationTranslationOriginLost()
+        runBlocking(Dispatchers.Main.immediate) {
+            if (!current()) throw DictationTranslationOriginLost()
+        }
     }
 
     companion object Key : CoroutineContext.Key<DictationTranslationOrigin>

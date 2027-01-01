@@ -141,6 +141,8 @@ internal data class ConversationDictationSendRequest(
     val takeForNotice: () -> Boolean = { true },
     /** Composer text and caret before reservation cleared the draft. Used if the mounted text transport rejects it. */
     val reservedDraft: TextFieldValue? = null,
+    /** Called if the mounted transport writes recovered text into the composer after a rejection. */
+    val onDraftRestored: () -> Unit = {},
 ) {
     /** What a refused send gives back to the draft: never a translation, which the next send would translate again. */
     val recoveryText: String get() = untranslated ?: payload

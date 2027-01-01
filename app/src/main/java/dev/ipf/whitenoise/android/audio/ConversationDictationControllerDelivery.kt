@@ -69,6 +69,11 @@ internal fun ConversationDictationController.sendTranscriptOnFinish(
     transcript: String,
 ) {
     val owner = completionOf(sessionId)
+    if (owner.sendNeedsDraftReview) {
+        owner.sendNeedsDraftReview = false
+        blockSend(sessionId, target, transcript)
+        return
+    }
     // A saved recovery already holds the transcript in the draft, so the composer is the whole payload.
     val recovered = owner.draftRecovery.owns(sessionId, target)
     val recoveryHeld =
@@ -162,6 +167,7 @@ internal fun ConversationDictationController.launchGuardedDispatch(
                             completeDelivery(sessionId, target)
                         },
                         onSeparateNotice = { completeDelivery(sessionId, target, delivered = false) },
+                        onDraftRestored = { holdSendsAfterDraftRestored(sessionId, target) },
                         onAccepted = { claim ->
                             conversationDictationDiagnostic("event=send_outcome outcome=accepted")
                             if (claim.emptiedRevision == null) emptyDraftForDispatch(admissionTarget)

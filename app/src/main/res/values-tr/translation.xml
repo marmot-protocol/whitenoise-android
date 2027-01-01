@@ -37,6 +37,7 @@
     <string name="translation_install_perfect">Perfect Offline Translator\'ı yükle</string>
     <string name="translation_perfect_model_missing">Perfect Offline Translator\'da dil modelini yükleyin.</string>
     <string name="translation_perfect_unsupported_language">Perfect Offline Translator tarafından desteklenen bir dil seçin.</string>
+    <string name="translation_perfect_unsupported_source">Perfect Offline Translator bu metnin dilini desteklemiyor.</string>
     <string name="translation_perfect_input_too_long">Mesaj çok uzun. Çeviri sınırı 8.000 karakterdir.</string>
     <string name="translation_perfect_busy">Perfect Offline Translator meşgul. Tekrar deneyin.</string>
     <string name="translation_perfect_connection_failed">Perfect Offline Translator\'a bağlanılamadı.</string>

@@ -96,7 +96,7 @@ internal class OfflineTranslatorClient(
                 val connected = connectionResult.await()
                 binder = connected
                 connected.linkToDeath(death, 0)
-                val descriptor = runTranslatorBinderCall { connected.interfaceDescriptor }
+                val descriptor = runTranslatorBinderCall(provider) { connected.interfaceDescriptor }
                 if (descriptor != provider.descriptor) {
                     throw TranslationException(TranslationFailure.INCOMPATIBLE_ENGINE)
                 }
@@ -129,8 +129,8 @@ internal class OfflineTranslatorClient(
         val requestContext = currentCoroutineContext()
         val dictationOrigin = requestContext[DictationTranslationOrigin]
         val beforeTextSubmission: () -> Unit = {
-            verifyProviderSelection()
             dictationOrigin?.checkCurrent()
+            verifyProviderSelection()
             requestContext.ensureActive()
         }
         return when (provider) {
@@ -177,18 +177,23 @@ internal class OfflineTranslatorClient(
 // Perfect runs one inference at a time and shares its short queue with other callers.
 private val perfectRequests = Semaphore(1)
 
-// Binder ignores coroutine cancellation while a synchronous transaction is stalled. A bounded
-// pool leaves deadline and unbind ownership with the caller without creating unlimited threads.
-private val translatorBinderExecutor =
-    ThreadPoolExecutor(2, 2, 30L, TimeUnit.SECONDS, ArrayBlockingQueue(2)) { operation ->
-        Thread(operation, "offline-translator-binder").apply { isDaemon = true }
-    }.apply { allowCoreThreadTimeOut(true) }
+// A synchronous Binder stall can outlive cancellation. Each provider has its own bounded workers,
+// so switching to another app can still translate while the original provider is stalled.
+private val translatorBinderExecutors =
+    TranslationProvider.entries.associateWith { provider ->
+        ThreadPoolExecutor(2, 2, 30L, TimeUnit.SECONDS, ArrayBlockingQueue(2)) { operation ->
+            Thread(operation, "translator-binder-${provider.packageName}").apply { isDaemon = true }
+        }.apply { allowCoreThreadTimeOut(true) }
+    }
 
-internal suspend fun <T> runTranslatorBinderCall(operation: () -> T): T =
+internal suspend fun <T> runTranslatorBinderCall(
+    provider: TranslationProvider,
+    operation: () -> T,
+): T =
     suspendCancellableCoroutine { continuation ->
         try {
             val future =
-                translatorBinderExecutor.submit {
+                translatorBinderExecutors.getValue(provider).submit {
                     if (!continuation.isActive) return@submit
                     // Relay the executor's exact outcome; only Binder death changes its public failure type.
                     val result = runCatching(operation)
@@ -205,9 +210,12 @@ internal suspend fun <T> runTranslatorBinderCall(operation: () -> T): T =
     }
 
 /** Cancellation must never hold up the deadline or unbind behind another synchronous transaction. */
-internal fun cancelTranslatorRequest(cancel: () -> Unit) {
+internal fun cancelTranslatorRequest(
+    provider: TranslationProvider,
+    cancel: () -> Unit,
+) {
     try {
-        translatorBinderExecutor.execute { runCatching(cancel) }
+        translatorBinderExecutors.getValue(provider).execute { runCatching(cancel) }
     } catch (_: RejectedExecutionException) {
         // Unbinding still releases this request's service connection.
     }

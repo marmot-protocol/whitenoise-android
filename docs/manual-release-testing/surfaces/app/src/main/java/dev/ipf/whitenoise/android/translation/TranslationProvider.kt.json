@@ -74,6 +74,15 @@
           "SET-033",
           "SET-141"
         ]
+      },
+      {
+        "surface": "R.string.translation_perfect_unsupported_source",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationProvider.kt",
+        "anchor": "R.string.translation_perfect_unsupported_source",
+        "test_ids": [
+          "SET-033",
+          "SET-141"
+        ]
       }
     ]
   },

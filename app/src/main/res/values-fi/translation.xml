@@ -38,6 +38,7 @@
     <string name="translation_install_perfect">Asenna Perfect Offline Translator</string>
     <string name="translation_perfect_model_missing">Asenna kielimalli Perfect Offline Translator -sovelluksessa.</string>
     <string name="translation_perfect_unsupported_language">Valitse kieli, jota Perfect Offline Translator tukee.</string>
+    <string name="translation_perfect_unsupported_source">Perfect Offline Translator ei tue tämän tekstin kieltä.</string>
     <string name="translation_perfect_input_too_long">Viesti on liian pitkä. Käännöksen enimmäispituus on 8 000 merkkiä.</string>
     <string name="translation_perfect_busy">Perfect Offline Translator on varattu. Yritä uudelleen.</string>
     <string name="translation_perfect_connection_failed">Yhteyttä Perfect Offline Translator -sovellukseen ei saatu.</string>

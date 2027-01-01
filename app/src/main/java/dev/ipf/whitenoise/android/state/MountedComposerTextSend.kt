@@ -24,6 +24,7 @@ internal suspend fun WhiteNoiseAppState.sendMountedDictationText(
         claimHandover = { controller.editingMessageId == null && request.beginDispatch() },
         dictationRecovery =
             request.untranslated?.let { TextFieldValue(it, TextRange(it.length)) } ?: request.reservedDraft,
+        onDictationDraftRestored = request.onDraftRestored,
         onAccepted = request.onPendingShown,
     )
 
@@ -44,6 +45,7 @@ internal suspend fun WhiteNoiseAppState.sendConversationText(
     allowEdit: Boolean = true,
     claimHandover: () -> Boolean = { true },
     dictationRecovery: TextFieldValue? = null,
+    onDictationDraftRestored: () -> Unit = {},
     onAccepted: () -> Unit = {},
 ): Boolean {
     val account = controller.boundAccountRef ?: return false
@@ -81,7 +83,10 @@ internal suspend fun WhiteNoiseAppState.sendConversationText(
             if (toRestore != null) {
                 deferredRecovery?.cancel()
                 deferredRecovery =
-                    restoreMountedDraftOnFailure(toRestore, dictationRecovery, runtime) { acceptedClear = it }
+                    restoreMountedDraftOnFailure(toRestore, dictationRecovery, runtime) { restored ->
+                        acceptedClear = restored
+                        if (restored.generation != toRestore.generation) onDictationDraftRestored()
+                    }
             }
             onSendSettled(false)
         },
@@ -94,7 +99,7 @@ private fun WhiteNoiseAppState.restoreMountedDraftOnFailure(
     token: DraftSendClearToken,
     dictationDraft: TextFieldValue?,
     runtime: Int,
-    onRestored: (DraftSendClearToken?) -> Unit,
+    onRestored: (DraftSendClearToken) -> Unit,
 ): Job? {
     fun accountCurrent() = dictationDraftRecoveryAccountCurrent(token.accountRef, runtime)
 

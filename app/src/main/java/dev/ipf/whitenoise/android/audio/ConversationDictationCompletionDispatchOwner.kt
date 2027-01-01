@@ -107,6 +107,7 @@ internal class ConversationDictationCompletionDispatchOwner(
         val onAccepted: (ConversationDictationDispatchClaim) -> Unit,
         val onRetained: (ConversationDictationDispatchClaim, Boolean?) -> Unit,
         val onSeparateNotice: () -> Unit = {},
+        val onDraftRestored: () -> Unit = {},
     )
 
     internal data class DispatchCallbacks(
@@ -191,6 +192,7 @@ internal class ConversationDictationCompletionDispatchOwner(
         val unclaimed = { claimIsCurrent() && dispatchedSessionId == null }
         val reserve = { unclaimed() && reserveDraft(context, guards, claim) }
         return context.request.copy(
+            onDraftRestored = outcomes.onDraftRestored,
             onTextSendSettled = { durablyAccepted ->
                 val outcome = if (durablyAccepted) "durably_accepted" else "terminal_failure"
                 // The next dictation may already be active when this transport finishes.

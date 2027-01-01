@@ -30,7 +30,7 @@ internal suspend fun translateOnBoundTranslator(
     try {
         prepareSubmission(result)
         val callback = translationCallback(result)
-        runTranslatorBinderCall {
+        runTranslatorBinderCall(TranslationProvider.OFFLINE_TRANSLATOR) {
             beforeTextSubmission()
             service.translate(text, source, target, callback)
         }
@@ -50,7 +50,9 @@ private suspend fun awaitLegacyCatalog(
         prepareSubmission(ready)
         // Legacy services resolve language codes before waiting for their catalog. Wait for
         // the empty request's callback before sending message text on the same binding.
-        runTranslatorBinderCall { service.translate("", "", "", catalogReadyCallback(ready)) }
+        runTranslatorBinderCall(TranslationProvider.OFFLINE_TRANSLATOR) {
+            service.translate("", "", "", catalogReadyCallback(ready))
+        }
         ready.await()
     } finally {
         ready.cancel()

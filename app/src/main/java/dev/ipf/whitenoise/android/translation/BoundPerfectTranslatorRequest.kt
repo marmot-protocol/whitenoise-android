@@ -33,7 +33,7 @@ internal suspend fun translateOnBoundPerfectTranslator(
         if (!result.isActive) result.await()
         val callback = perfectCallback(result)
         val id =
-            runTranslatorBinderCall {
+            runTranslatorBinderCall(TranslationProvider.PERFECT_OFFLINE_TRANSLATOR) {
                 beforeTextSubmission()
                 noteSubmission?.invoke()
                 val submitted = perfectRequestId(service.translate(text, from, to, callback))
@@ -48,7 +48,9 @@ internal suspend fun translateOnBoundPerfectTranslator(
     } finally {
         result.cancel()
         val id = requestId.getAndSet(RETIRED_REQUEST)
-        if (!completed && id != null) cancelTranslatorRequest { service.cancel(id) }
+        if (!completed && id != null) {
+            cancelTranslatorRequest(TranslationProvider.PERFECT_OFFLINE_TRANSLATOR) { service.cancel(id) }
+        }
     }
 }
 
@@ -65,7 +67,7 @@ private suspend fun checkPerfectTranslatorReadiness(
     target: String,
 ) {
     val failure =
-        runTranslatorBinderCall {
+        runTranslatorBinderCall(TranslationProvider.PERFECT_OFFLINE_TRANSLATOR) {
             when {
                 service.protocolVersion != PERFECT_PROTOCOL_VERSION -> TranslationFailure.INCOMPATIBLE_ENGINE
                 !service.isModelInstalled -> TranslationFailure.MODEL_MISSING

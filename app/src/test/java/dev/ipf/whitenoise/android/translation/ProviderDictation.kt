@@ -36,7 +36,7 @@ internal class PerfectSubmissionContext(
         name: String,
         mode: Int,
     ): SharedPreferences {
-        if (Thread.currentThread().name == "offline-translator-binder") {
+        if (Thread.currentThread().name == "translator-binder-$PERFECT_TRANSLATOR_PACKAGE") {
             beforeWorkerRead.getAndSet(null)?.invoke()
         }
         return super.getSharedPreferences(name, mode)
@@ -60,7 +60,7 @@ internal suspend fun awaitTranslatorBinderWorkers() =
         val entered = CountDownLatch(2)
         List(2) {
             async {
-                runTranslatorBinderCall {
+                runTranslatorBinderCall(TranslationProvider.PERFECT_OFFLINE_TRANSLATOR) {
                     entered.countDown()
                     check(entered.await(5L, TimeUnit.SECONDS))
                 }
@@ -88,13 +88,17 @@ internal class ProviderDictation(
         private set
 
     private var resumed = true
+    private val mainThread = Thread.currentThread()
     private val composerMounted = AtomicBoolean(mounted)
     private val originKey = ConversationDictationKey.from(ACCOUNT, GROUP)
     private val choice = ConversationDictationTranslationChoice("es")
     private val case =
         fixture(
             TextFieldValue(""),
-            targetReplyAvailable = { reply -> if (composerMounted.get()) currentReply.get() == reply else null },
+            targetReplyAvailable = { reply ->
+                check(Thread.currentThread() === mainThread) { "The mounted reply must be read on Main" }
+                if (composerMounted.get()) currentReply.get() == reply else null
+            },
             targetValidationScope = scope,
             sendTranscriptIfOriginUnchanged = { request ->
                 request.beginDispatch().also { if (it) sent += request.payload }

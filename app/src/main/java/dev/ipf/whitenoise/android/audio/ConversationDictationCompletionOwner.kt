@@ -30,6 +30,8 @@ internal class ConversationDictationCompletionOwner(
 
     private var deferredWrite: DeferredWrite? = null
 
+    var sendNeedsDraftReview = false
+
     /** Retries the exact refused host operation; later editor revisions are never rebased or appended. */
     fun retryDeferred(
         sessionId: Long,
@@ -89,6 +91,7 @@ internal class ConversationDictationCompletionOwner(
     /** Recognition teardown retires validation and an unadmitted send. */
     fun reset() {
         deferredWrite = null
+        sendNeedsDraftReview = false
         validation.reset()
         dispatch.reset()
         transcript = ""

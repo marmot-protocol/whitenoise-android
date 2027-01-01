@@ -206,6 +206,44 @@ internal class DictationSendHandoverTest : ComposerExpansionDestructiveLifecycle
             }
         }
 
+    /** A second Send chosen before draft restoration keeps its words for review. */
+    @Test
+    fun aWaitingDictationDoesNotSendTextRestoredByAnEarlierRejection() =
+        runBlocking {
+            val fixture = fixture(sendResult = { throw MarmotKitException.Publish("relay rejected event") })
+            val app = fixture.appState
+            val calling = CountDownLatch(1)
+            val answer = CountDownLatch(1)
+            fixture.calls.onTokenSendAttempt = {
+                calling.countDown()
+                assertTrue(answer.await(WAIT_MS, TimeUnit.MILLISECONDS))
+            }
+            val platform = DictationForegroundTestPlatform()
+            try {
+                val dictation = sendDictation(fixture, platform = platform)
+                awaitUntil("the first send reaches MDK") { calling.count == 0L }
+                assertTrue(dictation.requestStart(ACCOUNT_REF, GROUP_ID, TextFieldValue("")))
+                dictation.send()
+
+                answer.countDown()
+                awaitUntil("the first send restores its draft") {
+                    app.draftFor(ACCOUNT_REF, GROUP_ID) == "Hello friend"
+                }
+                platform.listener.onResult("next")
+                awaitUntil("the next dictation settles") {
+                    fixture.calls.tokenSend.get() > 1 || dictation.state is ConversationDictationState.Failed
+                }
+
+                assertEquals(1, fixture.calls.tokenSend.get())
+                val failed = dictation.state as? ConversationDictationState.Failed
+                assertEquals(ConversationDictationFailure.SendBlocked, failed?.reason)
+                assertTrue(app.draftFor(ACCOUNT_REF, GROUP_ID).orEmpty().contains("next"))
+                assertEquals("Hello dictated friend", fixture.conversationController.timeline.single().record.plaintext)
+            } finally {
+                answer.countDown()
+            }
+        }
+
     /**
      * An open chat sends a dictation as its own message, which is pending before MDK is asked. Without the chat it
      * is pending once MDK accepts it. Either way one MDK call runs inside the text-send timing.
@@ -400,11 +438,11 @@ internal class DictationSendHandoverTest : ComposerExpansionDestructiveLifecycle
     private fun CoroutineScope.sendDictation(
         fixture: LifecycleFixture,
         spoken: String = "dictated",
+        platform: DictationForegroundTestPlatform = DictationForegroundTestPlatform(),
     ): ConversationDictationController {
         val app = fixture.appState
         val draft = TextFieldValue("Hello friend", TextRange(5))
         app.setDraft(ACCOUNT_REF, GROUP_ID, draft)
-        val platform = DictationForegroundTestPlatform()
         val dictation =
             ConversationDictationController(
                 platform = platform,

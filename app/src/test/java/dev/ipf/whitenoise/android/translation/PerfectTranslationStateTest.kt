@@ -96,6 +96,7 @@ class PerfectTranslationStateTest {
                 TranslationFailure.MISSING_ENGINE to R.string.translation_install_perfect,
                 TranslationFailure.MODEL_MISSING to R.string.translation_perfect_model_missing,
                 TranslationFailure.UNSUPPORTED_LANGUAGE to R.string.translation_perfect_unsupported_language,
+                TranslationFailure.UNSUPPORTED_MESSAGE_LANGUAGE to R.string.translation_perfect_unsupported_source,
                 TranslationFailure.INPUT_TOO_LONG to R.string.translation_perfect_input_too_long,
                 TranslationFailure.ENGINE_BUSY to R.string.translation_perfect_busy,
                 TranslationFailure.INCOMPATIBLE_ENGINE to R.string.translation_perfect_incompatible,

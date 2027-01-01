@@ -37,6 +37,7 @@
     <string name="translation_install_perfect">Instalar Perfect Offline Translator</string>
     <string name="translation_perfect_model_missing">Instala el modelo de idioma en Perfect Offline Translator.</string>
     <string name="translation_perfect_unsupported_language">Elige un idioma compatible con Perfect Offline Translator.</string>
+    <string name="translation_perfect_unsupported_source">Perfect Offline Translator no admite el idioma de este texto.</string>
     <string name="translation_perfect_input_too_long">El mensaje es demasiado largo. El límite de traducción es de 8000 caracteres.</string>
     <string name="translation_perfect_busy">Perfect Offline Translator está ocupado. Inténtalo de nuevo.</string>
     <string name="translation_perfect_connection_failed">No se pudo conectar con Perfect Offline Translator.</string>
