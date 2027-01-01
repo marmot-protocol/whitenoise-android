@@ -16,13 +16,11 @@ import dev.ipf.whitenoise.android.diagnostics.StartupDiagnostics
 import dev.ipf.whitenoise.android.ui.conversation.media.clearGiphyPictures
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
 
 /** Lifetime of the chats that startup could show before native start returned. */
 internal enum class EarlyStartupChats {
@@ -62,7 +60,6 @@ internal class NativeStart {
 
     /** Keeps startup and a picker projection from repeatedly superseding each other's inventory reads. */
     val inventoryRefresh = Mutex()
-    private val failedSetupDrain = Mutex()
 
     @Volatile
     var beganAtElapsedMs = 0L
@@ -106,11 +103,8 @@ internal class NativeStart {
     suspend fun resultAfterSetupDrain(closeSetup: suspend () -> Unit): Result<Unit> {
         val attempt = pending ?: return result()
         val outcome = attempt.await()
-        if (outcome.isFailure) {
-            failedSetupDrain.withLock {
-                if (pending === attempt) withContext(NonCancellable) { closeSetup() }
-            }
-        }
+        // Open Chats can be a waiter inside the controller being closed. Its wait must remain cancellable.
+        if (outcome.isFailure && pending === attempt) closeSetup()
         return outcome
     }
 

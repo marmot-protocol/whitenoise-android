@@ -20,10 +20,14 @@ import dev.ipf.whitenoise.android.state.whiteNoiseInboxRelays
 import dev.ipf.whitenoise.android.state.whiteNoiseNip65Relays
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 private const val ACCOUNT_LOG_PREFIX_LENGTH = 8
@@ -249,6 +253,7 @@ internal class AccountSetupCoordinator(
 
     private inner class Commands {
         private val offerTracker = SingleDeviceOfferTracker()
+        private val release = AccountSetupDrain(scope)
 
         /**
          * Drains any prior setup controller and mounts one bound to [snapshot], [owner], and [mayMount].
@@ -344,9 +349,7 @@ internal class AccountSetupCoordinator(
         suspend fun drain(): Long {
             val token = ++generation
             offerTracker.reset()
-            val previous = controller
-            controller = null
-            previous?.close()
+            release.close { controller.also { controller = null } }
             return token
         }
 
@@ -386,6 +389,28 @@ internal class AccountSetupCoordinator(
             }
             return activated
         }
+    }
+}
+
+/**
+ * Back, setup replacement and failed startup all join the detached editor's cleanup. The app owns the close
+ * because a controller command can itself enter this path. Cancelling that command must release its wait
+ * without abandoning the reader or its native relay preview.
+ */
+internal class AccountSetupDrain(
+    private val owner: CoroutineScope,
+) {
+    private val lock = Mutex()
+
+    /** Detach before suspending and drain outside the account lifetime needed by the native cleanup. */
+    suspend fun close(detach: () -> AccountSetupController?) {
+        val drain =
+            owner.async(start = CoroutineStart.UNDISPATCHED) {
+                lock.withLock {
+                    withContext(NonCancellable) { detach()?.close() }
+                }
+            }
+        drain.await()
     }
 }
 
