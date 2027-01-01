@@ -261,6 +261,43 @@ class KnownNamesScreensTest {
         awaitCount(hasText("Unofficial account"), 1)
     }
 
+    @Test
+    fun aClearedPublicNameInShareStopsWarning() {
+        assertOnlyTheCurrentPublicNameWarns { ContactPickerScreen(fixture.state, "Share user", selected, {}, {}) }
+    }
+
+    @Test
+    fun aClearedPublicNameInNewGroupStopsWarning() {
+        assertOnlyTheCurrentPublicNameWarns { NewGroupRecipientPickerScreen(fixture.state, selected, {}, {}) }
+    }
+
+    private fun assertOnlyTheCurrentPublicNameWarns(content: @Composable () -> Unit) {
+        startCold()
+        val state = fixture.state
+        val name = "White Noise"
+        val brandedProfile = profile(name)
+        val warning = hasText("Unofficial account")
+        state.profiles.applyAccountSwitchProfileSeed(AccountSwitchProfileSeed(STRANGER, brandedProfile, name, null))
+        val picked = state.resolvedRecipient(STRANGER)
+        assertEquals(name, picked.displayName)
+        selected.add(picked)
+        show(content)
+        arrival.complete(Unit)
+        awaitCount(warning, 1)
+
+        composeRule.runOnIdle {
+            val cleared = brandedProfile.copy(displayName = null, name = null)
+            state.profiles.applyAccountSwitchProfileSeed(AccountSwitchProfileSeed(STRANGER, cleared, null, null))
+        }
+        awaitCount(warning, 0)
+        awaitCount(hasText(name), 1)
+
+        composeRule.runOnIdle {
+            state.profiles.applyAccountSwitchProfileSeed(AccountSwitchProfileSeed(STRANGER, brandedProfile, name, null))
+        }
+        awaitCount(warning, 1)
+    }
+
     /** AI Agents needs the list for its agents and to warn about one that copies an older contact's stored name. */
     @Test
     fun aiAgentsReadsTheListOnce() {

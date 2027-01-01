@@ -526,6 +526,7 @@ private fun LazyListScope.pickedContactRows(
                         )
                     },
                     suggestionPictures = reviewPictures.permission,
+                    selectedRecipient = member,
                 ),
             modifier = profileModifier,
             index = index,

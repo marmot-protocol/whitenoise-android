@@ -41,6 +41,7 @@ internal data class NewMessagePerson(
     val subtitle: String?,
     val avatarUrl: String?,
     val suggestionPictures: PicturePermission? = null,
+    val selectedRecipient: RecipientSearch.Candidate? = null,
 )
 
 /** Screen callbacks stay with the existing flow owner, including QR and platform sharing. */

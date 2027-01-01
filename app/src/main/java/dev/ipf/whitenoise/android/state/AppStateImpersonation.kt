@@ -39,6 +39,8 @@ internal data class LookalikeMatchRequest(
     val candidateLabels: List<String>,
     val candidateNip05: String? = null,
     val candidatePictureUrl: String? = null,
+    /** A public label captured at selection, used while the local profile is unknown. */
+    val retainedLabel: String? = null,
 )
 
 /** Local trusted references and canonical trusted account IDs used by [ImpersonationDetector]. */
@@ -60,6 +62,7 @@ internal data class CachedPeerProfile(
 internal fun WhiteNoiseAppState.withCachedLookalikeProfile(
     candidate: LookalikeCandidate,
     pictureUrl: String?,
+    retainedLabel: String?,
 ): LookalikeCandidate {
     val profile = profiles.cachedUserProfile(candidate.accountIdHex)
     val rawNames = listOfNotNull(profile?.displayName, profile?.name).filter(String::isNotBlank)
@@ -68,6 +71,7 @@ internal fun WhiteNoiseAppState.withCachedLookalikeProfile(
             addAll(candidate.labels)
             addAll(rawNames)
             if (rawNames.isEmpty()) profiles.cachedDisplayName(candidate.accountIdHex)?.let(::add)
+            if (profile == null) retainedLabel?.let(::add)
         }.map(String::trim).filter(String::isNotEmpty).distinct()
     return candidate.copy(
         labels = labels,

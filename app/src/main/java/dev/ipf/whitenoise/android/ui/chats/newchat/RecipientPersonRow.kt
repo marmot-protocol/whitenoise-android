@@ -85,26 +85,34 @@ internal fun RecipientPersonRow(
             titleMaxLines = titleMaxLines,
             secondaryContent =
                 lookalikeSecondaryContent(
-                    candidate.takeUnless { isFollowed }?.lookalikeCandidate(),
+                    candidate.takeUnless { isFollowed }?.lookalikeCandidate(
+                        includeTitle = person.selectedRecipient == null,
+                    ),
                     secondaryContent,
                     candidatePictureUrl = candidate.searchProfile?.picture,
+                    retainedLabel = person.selectedRecipient?.publicDisplayName(),
                 ),
             trailing = trailing,
         )
     }
 }
 
-/** The row title can be newer than the profile cache. Only public labels count as name claims. */
-private fun RecipientSearch.Candidate.lookalikeCandidate() =
+/** A selected row can show a retained title. Its captured public label is a fallback for profile cache misses. */
+private fun RecipientSearch.Candidate.lookalikeCandidate(includeTitle: Boolean) =
     LookalikeCandidate(
         accountIdHex,
         listOfNotNull(
-            displayName.takeIf { displayNameIsRealName && !hasNickname },
+            publicDisplayName()?.takeIf { includeTitle },
             searchProfile?.displayName,
             searchProfile?.name,
         ),
         searchProfile?.nip05,
     )
+
+private fun RecipientSearch.Candidate.publicDisplayName(): String? =
+    displayName.takeIf {
+        displayNameIsRealName && !hasNickname
+    }
 
 /** Reject callbacks from an old picker even before Compose disposes it. */
 internal fun WhiteNoiseAppState.ownsRecipientPicker(

@@ -66,7 +66,7 @@ internal fun selectedGroupPickerPerson(
         candidate,
         suggestionPictures = pictures?.permission,
         published = pictures?.published?.get(candidate.accountIdHex),
-    )
+    ).copy(selectedRecipient = candidate)
 
 /** The direct chat already known for [accountIdHex], so a pasted or scanned key opens it like its listed row does. */
 internal fun List<RecipientSearch.Candidate>.knownDirectChatId(accountIdHex: String): String? =
