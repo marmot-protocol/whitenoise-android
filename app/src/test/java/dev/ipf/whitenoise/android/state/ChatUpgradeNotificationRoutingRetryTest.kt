@@ -98,8 +98,17 @@ class ChatUpgradeNotificationRoutingRetryTest {
         verifyLaterRecordedPredecessorAfterSwitch(laterBlocked = true)
     }
 
-    /** Changes account selection during the first keyed lookup. */
-    private fun verifyLaterRecordedPredecessorAfterSwitch(laterBlocked: Boolean) =
+    /** A later journal entry may still lead to this receipt through another upgrade. */
+    @Test
+    fun laterIndirectPredecessorRetainsReceiptAfterSwitch() {
+        verifyLaterRecordedPredecessorAfterSwitch(laterBlocked = false, destination = "dd44")
+    }
+
+    /** Changes account selection during the first keyed lookup, before the journal-only entry is read. */
+    private fun verifyLaterRecordedPredecessorAfterSwitch(
+        laterBlocked: Boolean,
+        destination: String = HEAD,
+    ) =
         runBlocking {
             val context = applicationWithChannels()
             val manager = checkNotNull(context.getSystemService(NotificationManager::class.java))
@@ -108,6 +117,7 @@ class ChatUpgradeNotificationRoutingRetryTest {
             withOneFastRetry {
                 withReceipt(
                     context,
+                    recordedDestinationResolvesTo = HEAD.takeIf { destination != HEAD },
                     beforePredecessorRead = pausedRead::onRead,
                     canSwitch = true,
                     predecessorIsCurrent = !laterBlocked,
@@ -116,13 +126,13 @@ class ChatUpgradeNotificationRoutingRetryTest {
                     // The vibration inventory scans OLD before the journal-only predecessor.
                     val vibration = ConversationVibrationPreferences(context)
                     vibration.setPattern(ACCOUNT, OLD, ConversationVibrationPattern.LONG)
-                    assertEquals(HEAD, resources.begin(ACCOUNT, INTERMEDIATE, HEAD) { true })
+                    assertEquals(destination, resources.begin(ACCOUNT, INTERMEDIATE, destination) { true })
                     if (laterBlocked) {
                         assertEquals(HEAD, resources.begin(ACCOUNT, OLD, HEAD) { true })
                         seedBlockedChild(manager, parent, INTERMEDIATE)
                     }
                     receiveWhileSwitching(fixture, pausedRead)
-                    assertEquals(HEAD, resources.pendingEntries(ACCOUNT)[INTERMEDIATE])
+                    assertEquals(destination, resources.pendingEntries(ACCOUNT)[INTERMEDIATE])
                     assertFallbackCard(fixture, parent, blocked = laterBlocked)
                 }
             }
@@ -137,6 +147,12 @@ class ChatUpgradeNotificationRoutingRetryTest {
     /** Android blocking still applies when the journaled predecessor cannot be verified. */
     @Test
     fun finalRetryHonorsTheUnresolvedPredecessorsAndroidBlock() = verifyUnresolvedRouteAtFinalRetry(blocked = true)
+
+    /** A member mute on a possible predecessor can veto the last quiet card. */
+    @Test
+    fun finalRetryHonorsTheUnresolvedPredecessorsMemberMute() {
+        verifyUnresolvedRouteAtFinalRetry(blocked = false, senderMuted = true)
+    }
 
     /** A still-signed-in account's receipt can use the fallback after its selection retires. */
     @Test
@@ -211,6 +227,7 @@ class ChatUpgradeNotificationRoutingRetryTest {
         blocked: Boolean,
         switchesAccount: Boolean = false,
         profileAllowsOnlyPredecessor: Boolean = false,
+        senderMuted: Boolean = false,
     ) = runBlocking {
         val context = applicationWithChannels()
         val parent = ConversationNotificationChannels.primaryMessageParent(isDm = false).id
@@ -228,6 +245,10 @@ class ChatUpgradeNotificationRoutingRetryTest {
                 canSwitch = switchesAccount,
             ) { fixture ->
                 rememberPendingMove(context)
+                if (senderMuted) {
+                    val sender = fixture.update.sender.accountIdHex
+                    fixture.appState.setMemberMutedInGroup(ACCOUNT, OLD, sender, muted = true)
+                }
                 if (profileAllowsOnlyPredecessor) enableProfileForPredecessor(fixture.appState.notificationProfiles)
                 val readsBeforeReceipt = reads.get()
                 if (switchesAccount) {
@@ -243,7 +264,7 @@ class ChatUpgradeNotificationRoutingRetryTest {
                     awaitMainLooper { !fixture.appState.notificationCandidateGate.retries.hasPending }
                     assertTrue("the receipt tried both retries", reads.get() >= readsBeforeReceipt + 3)
                 }
-                assertFallbackCard(fixture, parent, blocked || profileAllowsOnlyPredecessor)
+                assertFallbackCard(fixture, parent, blocked || profileAllowsOnlyPredecessor || senderMuted)
                 assertEquals(INTERMEDIATE, ChatUpgradeResources(context).pendingEntries(ACCOUNT)[OLD])
             }
         }

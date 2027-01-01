@@ -104,6 +104,30 @@ class ChatUpgradeChoicePrecedenceTest {
             app.prepareChatPreferences(ACCOUNT, latest) { _, _ -> latest }
         }
 
+    /** A recovered intermediate lookup can dismiss a veto without caching the failed predecessor lookup. */
+    @Test
+    fun aDifferentRecordedDestinationRulesOutTheWaitingGate() =
+        withFixture { fixture ->
+            val app = fixture.appState
+            val owner = checkNotNull(app.chatUpgradeOwner(ACCOUNT))
+            val move = ChatUpgradeMove(owner, old, latest, null, NotificationChannelWriteGuard.captureEpoch())
+            fixture.runWithMainLooperPumping {
+                val result =
+                    move.reconcileNotification(
+                        app,
+                        resolve = { _, id ->
+                            check(id == intermediate) { "predecessor read unavailable" }
+                            intermediate
+                        },
+                        recordedDestination = intermediate,
+                        verifyWithoutMoving = true,
+                    )
+                assertTrue(result.ruledOut)
+                assertFalse(result.complete)
+                assertNull(result.postGate)
+            }
+        }
+
     @Test
     fun firstPushDoesNotCopyAChoiceFromAnUnrelatedIntermediateChat() =
         withFixture { fixture ->

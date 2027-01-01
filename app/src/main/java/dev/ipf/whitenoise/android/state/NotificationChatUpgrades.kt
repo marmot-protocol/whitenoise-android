@@ -261,13 +261,14 @@ internal data class ChatUpgradeMove(
         // A recorded move still governs redacted delivery for its signed-in account after a selection change.
         val canVerify = if (recordedDestination == null) owns(app) else receiptCurrent(app)
         // Leave this check uncached until a fresh predecessor lookup succeeds.
+        val ruledOut = resolvedDestination != null && !knownPredecessor
         val gate =
-            if (!canVerify || (resolvedDestination != null && !knownPredecessor)) {
+            if (!canVerify || ruledOut) {
                 null
             } else {
                 NotificationUpgradePostGate.Verification(this, recordedDestination, knownPredecessor)
             }
-        return ChatUpgradeCheck(complete = false, postGate = gate)
+        return ChatUpgradeCheck(complete = false, postGate = gate, ruledOut = ruledOut)
     }
 }
 
@@ -304,6 +305,8 @@ internal data class ChatUpgradeCheck(
     val complete: Boolean,
     val postGate: NotificationUpgradePostGate? = null,
     val verifiedReplacement: String? = null,
+    /** This destination is unrelated to the receipt, even though the predecessor read cannot be cached. */
+    val ruledOut: Boolean = false,
 )
 
 /** Foreground captures are retired by a selection change, even after returning to the same account. */
@@ -519,7 +522,7 @@ internal class NotificationChatUpgrades {
             return postGates
         }
 
-        /** The signed-in receipt keeps direct journal matches for delivery after its selection retires. */
+        /** Retain unchecked journal entries after a switch. Only a direct match can authorize delivery. */
         private suspend fun reconcileReceiptPredecessor(
             app: WhiteNoiseAppState,
             move: ChatUpgradeMove,
@@ -532,14 +535,15 @@ internal class NotificationChatUpgrades {
                 } else {
                     ChatUpgradeCheck(complete = false)
                 }
-            if (result.postGate != null || result.complete || move.owns(app)) return result
-            return if (move.target.equals(recordedDestination, ignoreCase = true) && move.receiptCurrent(app)) {
+            val checked = result.postGate != null || result.complete || result.ruledOut
+            if (checked || move.owns(app)) return result
+            return if (recordedDestination != null && move.receiptCurrent(app)) {
                 result.copy(
                     postGate =
                         NotificationUpgradePostGate.Verification(
                             move,
                             recordedDestination,
-                            knownPredecessor = true,
+                            knownPredecessor = move.target.equals(recordedDestination, ignoreCase = true),
                         ),
                 )
             } else {

@@ -126,6 +126,8 @@ private class WaitingCandidate(
                 gate.recordedDestination,
                 verifyWithoutMoving,
             )
+        // A different verified destination releases the gate even when the predecessor read still needs a retry.
+        if (verified.ruledOut) return null
         return verified.postGate ?: gate.takeIf {
             !verified.complete && !move.owns(app) && move.notificationTarget == null
         }
