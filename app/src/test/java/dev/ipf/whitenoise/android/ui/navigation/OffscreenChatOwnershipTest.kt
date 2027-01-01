@@ -14,10 +14,13 @@ import dev.ipf.whitenoise.android.state.noteMaterializedGroupMembershipChanged
 import dev.ipf.whitenoise.android.state.removeChatRow
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.account.ProfileSwitcherSelection
+import dev.ipf.whitenoise.android.ui.chats.ChatListAccountSheets
 import dev.ipf.whitenoise.android.ui.chats.GlobalSearchSenderFilter
 import dev.ipf.whitenoise.android.ui.chats.GlobalSearchTransitions
+import dev.ipf.whitenoise.android.ui.chats.WelcomeAction
 import dev.ipf.whitenoise.android.ui.chats.rememberChatListAccountSheets
 import dev.ipf.whitenoise.android.ui.chats.rememberFolderChoice
+import dev.ipf.whitenoise.android.ui.chats.welcomeActions
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.runBlocking
@@ -302,6 +305,44 @@ class OffscreenChatOwnershipTest {
             }
         }
 
+    /** The picker and both Add Identity entries must retire a pending lookup before the next frame. */
+    @Test fun accountSheetsRetireOffscreenReturns() =
+        runBlocking {
+            val owner = ConversationTimelineTestIds.ACCOUNT_REF
+            lateinit var tap: () -> Unit
+            val fixture = ReturnFixture(beforeChatListRow = { tap() })
+            fixture.withOffscreenChat(SavedStateHandle()) { shell, chats ->
+                lateinit var sheets: ChatListAccountSheets
+                lateinit var search: MainShellGlobalSearchStateHolder
+                composeRule.setContent {
+                    val current = rememberChatListAccountSheets(1, shell.listInput::changed) {}
+                    val state = rememberMainShellGlobalSearchState(owner, 1)
+                    SideEffect {
+                        sheets = current
+                        search = state
+                    }
+                }
+                composeRule.waitForIdle()
+                val id = fixture.target.groupIdHex
+
+                suspend fun checkTap(action: () -> Unit) {
+                    shell.listInput.pendingReturn =
+                        PendingSearchReturn(id, owner, 1, shell.shellNavigator.revision, null)
+                    tap = action
+                    shell.reopenSearchOrigin(chats, id, search, { 1L }) { error("chat opened behind account sheet") }
+                    assertNull(shell.listInput.pendingReturn)
+                    assertTrue(sheets.isOpen)
+                }
+
+                checkTap { sheets.openSelector(fixture.appState) }
+                checkTap { sheets.openAddIdentity() }
+                assertTrue(sheets.addIdentityOpen && !sheets.addIdentitySignsIn && !sheets.selectorOpen)
+                sheets.addIdentityOpen = false
+                checkTap { sheets.welcomeActions { error("unexpected route") }(WelcomeAction.SignIn) }
+                assertTrue(sheets.addIdentityOpen && sheets.addIdentitySignsIn)
+            }
+        }
+
     /** Release the origin lookup before the accepted profile tap can dispatch its preload on Main. */
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
@@ -322,7 +363,7 @@ class OffscreenChatOwnershipTest {
                     val sheets = rememberChatListAccountSheets(1, shell.listInput::changed) {}
                     SideEffect {
                         search = state
-                        picker = ProfileSwitcherSelection(sheets.onSwitchAccepted)
+                        picker = ProfileSwitcherSelection(sheets.onNavigation)
                     }
                 }
                 val state = composeRule.runOnIdle { checkNotNull(search) }

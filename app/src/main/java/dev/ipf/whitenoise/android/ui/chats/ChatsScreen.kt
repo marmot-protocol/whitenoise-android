@@ -1297,13 +1297,17 @@ internal fun ChatsScreen(
                         chatsUnreadCount = appState.activeAccountMessageCount(),
                         selectedFolderId = selectedFolderId,
                         onSelect = selectFolder,
-                        onEditFolder = { folderHandoff.editingFolderId = it },
+                        onEditFolder = {
+                            onListNavigation()
+                            folderHandoff.editingFolderId = it
+                        },
                         onManageFolders = {
                             val sameOwner =
                                 appState.activeAccountRef == folderRouteAccount &&
                                     appState.runtimeGeneration == folderManagerRuntime
                             val available = !appState.signOutInProgress && !appState.wipeInProgress
                             if (sameOwner && available) {
+                                onListNavigation()
                                 folderManagerOpen = true
                             }
                         },

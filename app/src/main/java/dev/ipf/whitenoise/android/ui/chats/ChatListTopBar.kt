@@ -107,7 +107,7 @@ internal fun chatListFilterChipTag(folderId: String): String = "chats.folder.$fo
 
 /** Account sheets keep their own content in the header and expose their visibility to Chats. */
 internal class ChatListAccountSheets(
-    val onSwitchAccepted: () -> Unit = {},
+    val onNavigation: () -> Unit = {},
     private val onAccountActivated: () -> Unit = {},
 ) {
     var selectorOpen by mutableStateOf(false)
@@ -116,10 +116,18 @@ internal class ChatListAccountSheets(
 
     val isOpen: Boolean get() = selectorOpen || addIdentityOpen
 
-    /** Move from the profile picker to Add Identity without entering sign-in mode. */
-    fun openAddIdentity() {
+    /** Claim navigation at the tap, before any picker exit animation or profile preload. */
+    fun openSelector(appState: WhiteNoiseAppState) {
+        if (appState.signOutInProgress || appState.wipeInProgress) return
+        onNavigation()
+        selectorOpen = true
+    }
+
+    /** Both the picker and the welcome screen can start an identity flow. */
+    fun openAddIdentity(signIn: Boolean = false) {
+        onNavigation()
         selectorOpen = false
-        addIdentitySignsIn = false
+        addIdentitySignsIn = signIn
         addIdentityOpen = true
     }
 
@@ -164,11 +172,6 @@ internal fun ChatListTopBar(
             accountSheets.selectorOpen = false
             accountSheets.addIdentityOpen = false
         }
-    }
-
-    /** Opens the account selector unless sign-out or a wipe is in progress. */
-    fun openSelector() {
-        if (!appState.signOutInProgress && !appState.wipeInProgress) accountSheets.selectorOpen = true
     }
 
     /** Switches to the tapped account through the caller's handler or the app state. */
@@ -295,7 +298,7 @@ internal fun ChatListTopBar(
                                     onClick = {
                                         if (!appState.signOutInProgress && !appState.wipeInProgress) {
                                             if (appState.chatsAvatarOpensSelector()) {
-                                                openSelector()
+                                                accountSheets.openSelector(appState)
                                             } else {
                                                 onOpenSettings()
                                             }
@@ -325,7 +328,7 @@ internal fun ChatListTopBar(
                                         OtherAccountAvatarsRow(
                                             appState = appState,
                                             onSwitchAccount = ::switchTo,
-                                            onOpenSwitcher = ::openSelector,
+                                            onOpenSwitcher = { accountSheets.openSelector(appState) },
                                             barWidthDp = topBarWidthDp - if (showProfileAction) 48.dp else 0.dp,
                                             retainedAvatars = retainedAccountAvatars,
                                         )
@@ -373,8 +376,8 @@ internal fun ChatListTopBar(
             onDismiss = { accountSheets.selectorOpen = false },
             onAddAccountOrigin = { addIdentityOrigin = it },
             onAddAccountContour = { addIdentityContour = it },
-            onAddAccount = accountSheets::openAddIdentity,
-            onSwitchAccepted = accountSheets.onSwitchAccepted,
+            onAddAccount = { accountSheets.openAddIdentity() },
+            onSwitchAccepted = accountSheets.onNavigation,
             onAccountSwitched = accountSheets::closeAfterSwitch,
             onSettings = {
                 accountSheets.selectorOpen = false

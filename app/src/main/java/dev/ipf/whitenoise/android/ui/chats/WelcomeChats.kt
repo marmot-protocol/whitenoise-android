@@ -157,8 +157,7 @@ private fun SettingsGroupScope.welcomeRow(
 internal fun ChatListAccountSheets.welcomeActions(open: (WelcomeAction) -> Unit): (WelcomeAction) -> Unit =
     { action ->
         if (action == WelcomeAction.SignIn) {
-            addIdentitySignsIn = true
-            addIdentityOpen = true
+            openAddIdentity(signIn = true)
         } else {
             open(action)
         }
