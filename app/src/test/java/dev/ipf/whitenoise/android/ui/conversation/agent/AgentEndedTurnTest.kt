@@ -457,6 +457,25 @@ class AgentEndedTurnTest : AgentStopRoutesCase() {
         assertWorks(left)
     }
 
+    @Test
+    fun invalidatingAConfirmedReplacementReopensThePredecessorWhileReadsFail() {
+        val first = left.copy(sourceEpoch = 5uL)
+        val replacement = later.copy(sourceEpoch = 5uL)
+        native.records = sessions + first + replacement
+        openAndRead(loaded = native.records)
+        val item = checkNotNull(controller.agentTimeline.itemFor(first))
+        await { activity.sessions?.read(claude.sender)?.hasChecked(item) == true }
+
+        native.failingSenders += claude.sender
+        change {
+            native.remove(replacement, TimelineRemoveReasonFfi.INVALIDATED)
+            load(sessions + first)
+        }
+        await { working.map { it.rowId } == listOf(first.messageIdHex) }
+        recoverReads(claude)
+        assertWorks(first)
+    }
+
     /** A turn from before the chat's upgrade expired. Epochs started again since, so its own one is the higher. */
     @Test
     fun aTurnAfterAChatUpgradeIsStillStopped() {

@@ -8,6 +8,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
+import dev.ipf.marmotkit.TimelineRemoveReasonFfi
 import dev.ipf.whitenoise.android.core.IdentityFormatter
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -422,6 +423,43 @@ class AgentLineTurnTest : AgentStopRoutesCase() {
         settle()
         assertEquals(0, stops(claude))
         composeRule.onNodeWithText(status("Ended", older)).assertExists()
+    }
+
+    @Test
+    fun invalidationOutsideBothWindowsEndsTheOpenDetailsWhileReadsFail() {
+        open()
+        tap(older)
+        native.failingSenders += claude.sender
+        composeRule.runOnIdle {
+            pushOffPage(older)
+            load(native.records - older)
+        }
+        settle()
+        assertEquals(1, stops(claude))
+
+        composeRule.runOnIdle { native.remove(older, TimelineRemoveReasonFfi.INVALIDATED) }
+        await { stops(claude) == 0 }
+        composeRule.onNodeWithText(status("Ended", older)).assertExists()
+    }
+
+    @Test
+    fun openDetailsCanStopTheSelectedTurnAfterItsSessionChanges() {
+        open()
+        tap(older)
+        val moved = claude.turn("c1", "moved", at = 60, version = 2).copy(messageIdHex = older.messageIdHex)
+        composeRule.runOnIdle { show(native.records.map { if (it == older) moved else it }) }
+        await {
+            val turns =
+                activity.sessions
+                    ?.read(claude.sender)
+                    ?.turns
+                    .orEmpty()
+            turns.any { it.rowId == moved.messageIdHex && it.namedSession == "moved" }
+        }
+        settle()
+        composeRule.onNodeWithText(status("Working", moved)).assertExists()
+        detailsStop(claude).performClick()
+        assertStopped(moved)
     }
 
     /** The details say how the turn ended, also when the next one of its session began before they could read it. */

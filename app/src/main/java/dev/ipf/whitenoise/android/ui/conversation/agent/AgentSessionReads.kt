@@ -197,7 +197,10 @@ internal class AgentSessionReads {
     @Volatile
     private var gone = emptyMap<String, Long>()
 
-    /** Old reads cannot restore a checked entry for a turn whose replacement moved to another session. */
+    /** Rows the projection explicitly invalidated or deleted, until it publishes a usable copy. */
+    var projectionRemovals by mutableStateOf(emptySet<String>())
+
+    /** Old reads cannot restore a checked entry for a turn that lost its last ending. */
     private var reopened = emptyMap<String, Long>()
 
     /** Rows unavailable even if a background sender read still holds an old copy. */
@@ -361,8 +364,8 @@ internal class AgentSessionReads {
                 all.filterNot { it.rowId in gone }.map { it.dated(deadlines, expiring) }
             }
         if (known != met) met = known
-        observeSessions((seen + orderedTurns).associate { it.rowId to it.sessionTag })
-        over.drop(newlyGone)
+        reopen(over.observeSessions((seen + orderedTurns).associate { it.rowId to it.sessionTag }))
+        reopen(over.drop(newlyGone))
         over.learnWindow(orderedTurns, gone.keys)
         val learned = latest.mapValues { (agent, read) -> read.learning(met[agent].orEmpty(), newlyGone, over) }
         val displaced = latest.mapValues { (agent, read) -> read.displacedIn(learned.getValue(agent), newlyGone) }
@@ -380,9 +383,8 @@ internal class AgentSessionReads {
         return unread.isNotEmpty() || leaving.isNotEmpty() || displaced.values.any { it.isNotEmpty() }
     }
 
-    /** Uses a newer session tag to invalidate stale exclusions, including those from reads still in flight. */
-    fun observeSessions(sessions: Map<String, AgentSessionTag>) {
-        val restored = over.observeSessions(sessions)
+    /** Restores the known turns and invalidates published and in-flight exclusions. */
+    fun reopen(restored: Set<String>) {
         if (restored.isEmpty()) return
         reopened = reopened + restored.associateWith { nextSerial }
         asked = asked - restored

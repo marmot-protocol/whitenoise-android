@@ -362,6 +362,22 @@ class AgentPageTurnsTest : AgentStopRoutesCase() {
         assertEquals(0, stops(claude))
     }
 
+    @Test
+    fun anExpiredTurnDisappearsFromAnUnchangedActivityPage() {
+        val expiry = System.currentTimeMillis() / 1_000 + 8
+        val replacement = claude.turn("c2", "c", 5).finished().copy(retentionExpiresAt = expiry.toULong())
+        native.records += replacement
+        open(loaded = native.records - replacement)
+        composeRule.runOnIdle { activity.show(claude.sender) }
+        composeRule.onNodeWithText("Activity").performClick()
+        val finished = composeRule.onAllNodesWithText("Finished", substring = true)
+        await { finished.fetchSemanticsNodes().isNotEmpty() }
+
+        waitPast(expiry)
+        await { finished.fetchSemanticsNodes().isEmpty() }
+        assertTrue(replacement in native.records)
+    }
+
     /** Opens a chat where Claude has an older second session, and gives a later turn of that one, not yet sent. */
     private fun openOnTwoSessions(): TimelineMessageRecordFfi {
         native.records = listOf(claude.session("old", 0)) + native.records

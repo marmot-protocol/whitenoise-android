@@ -62,9 +62,48 @@ class AgentHistoryOrderTest : AgentStopRoutesCase() {
     /** A shared history read beats the earlier turn's newer timestamp, even while later reads fail. */
     @Test
     fun aSenderHistoryReadKeepsTheNewTurnWorkingWhenActivityMeetsTheOlderOne() {
+        assertSenderHistoryKeepsTheNewTurnWorking(runningAt = 8)
+    }
+
+    /** Native sequence also beats row ID when two turns have the same timestamp. */
+    @Test
+    fun aSenderHistoryReadKeepsTheNewTurnWorkingWhenBothTurnsShareASecond() {
+        assertSenderHistoryKeepsTheNewTurnWorking(runningAt = 20)
+    }
+
+    /** A pre-upgrade turn first shown on an older page cannot replace a live post-upgrade turn. */
+    @Test
+    fun anExpiredTurnFromBeforeAnUpgradeCannotHideTheCurrentTurn() {
+        val sessions = listOf(claude.session("old", 0), claude.session("new", 1))
+        val earlier = claude.turn("n9", "new", 20).finished().copy(sourceEpoch = 40uL, retentionExpiresAt = 21uL)
+        val running = claude.turn("n1", "new", 30).copy(sourceEpoch = 1uL)
+        native.records = sessions + earlier + running
+        open(loaded = sessions)
+        await { working.map { it.rowId } == listOf(running.messageIdHex) }
+        settle()
+
+        composeRule.runOnIdle {
+            native.failingSenders += claude.sender
+            native.offPage += running.messageIdHex
+            activity.show(claude.sender)
+        }
+        await {
+            val met = activity.sessions?.metTurns.orEmpty()
+            met[claude.sender].orEmpty().any { it.rowId == earlier.messageIdHex }
+        }
+        settle()
+        assertEquals(listOf(running.messageIdHex), working.map { it.rowId })
+        assertEquals(1, stops(claude))
+
+        recoverReads(claude)
+        detailsStop(claude).performClick()
+        assertStopped(running)
+    }
+
+    private fun assertSenderHistoryKeepsTheNewTurnWorking(runningAt: Int) {
         val sessions = listOf(claude.session("old", 0), claude.session("new", 1))
         val earlier = claude.turn("n9", "new", 20).finished().copy(sourceEpoch = 5uL, retentionExpiresAt = 21uL)
-        val running = claude.turn("n1", "new", 8).copy(sourceEpoch = 5uL)
+        val running = claude.turn("n1", "new", runningAt).copy(sourceEpoch = 5uL)
         native.records = sessions + earlier + running
         open(loaded = sessions)
         await { activity.sessions?.read(claude.sender) != null }

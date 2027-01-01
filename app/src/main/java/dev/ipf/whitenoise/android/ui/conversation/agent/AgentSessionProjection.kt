@@ -88,7 +88,8 @@ private suspend fun ConversationController.noteAgentProjectionChanges(event: Mar
     if (usable.isNotEmpty() || unusable.isNotEmpty()) {
         withContext(Dispatchers.Main.immediate) {
             val reads = agentTimeline.sessionReads
-            reads.observeSessions(sessions)
+            reads.projectionRemovals = (reads.projectionRemovals + unusable) - usable
+            reads.reopen(reads.over.observeSessions(sessions))
             reads.learn(retaggedTurns(rows), left = unusable, present = usable)
         }
     }

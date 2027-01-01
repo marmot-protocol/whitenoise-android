@@ -74,29 +74,41 @@ internal fun rememberAgentLineTurn(
     }
     val row = rows.firstOrNull { it.source.messageId == tapped.rowId }
     val left = rememberLeftChat(tapped.rowId, row, page)
-    val read by key(tapped.rowId) {
-        produceState(AgentTurnRead(tapped, running = true), latest, row?.source, left) {
-            controller.readTurn(tapped, left)?.let { value = it }
-        }
-    }
+    val invalidated = tapped.rowId in controller.agentTimeline.sessionReads.projectionRemovals
     val pageCopy = page.turns.firstOrNull { it.rowId == tapped.rowId }
     val known = latest.allTurns() + sessions.metTurns[agent.lowercase()].orEmpty()
     val knownCopies = known.filter { it.rowId == tapped.rowId }
     val seen = remember(tapped.rowId) { mutableStateOf(tapped) }
     // Of equal copies the first counts, and those on the screen are the ones that change.
-    val copies = listOfNotNull(row?.item, pageCopy) + knownCopies + listOfNotNull(read.item, seen.value)
-    val item = copies.maxWith(newestAgentCopy)
+    val copies = listOfNotNull(row?.item, pageCopy) + knownCopies
+    val shown = (copies + seen.value).maxWith(newestAgentCopy)
+    val read by key(shown.rowId, shown.session, shown.turn) {
+        produceState(AgentTurnRead(shown, running = true), latest, shown, row?.source, left, invalidated) {
+            if (!invalidated) controller.readTurn(shown, left)?.let { value = it }
+        }
+    }
+    val item = (copies + listOfNotNull(read.item, seen.value)).maxWith(newestAgentCopy)
     if (item != seen.value) SideEffect { seen.value = item }
-    val now = rememberForwardEligibilityNowSeconds(remember(item.expiresAt) { listOfNotNull(item.expiresAt) })
-    // A row can also have moved to where the page does not reach. Its place in the chat or a later read tells.
-    val gone = if (row != null) left else item.isExpired(now) || (left && !read.afterLeaving)
-    val over = item in sessions.overTurns || gone || latest?.hasChecked(item) == true
+    val gone = rememberLineTurnGone(item, row != null, left, read)
+    val over = item in sessions.overTurns || gone || invalidated || latest?.hasChecked(item) == true
     val running = read.running && item.state.isOpen && !over
     return AgentLineTurn(
         item = item,
         running = running,
         canStop = canSend && running && controller.allowedAgents(listOf(agent)).isNotEmpty(),
     )
+}
+
+/** Whether the loaded row or a later read shows the turn left the chat. An older page can omit live rows. */
+@Composable
+private fun rememberLineTurnGone(
+    item: AgentItem,
+    rowLoaded: Boolean,
+    left: Boolean,
+    read: AgentTurnRead,
+): Boolean {
+    val now = rememberForwardEligibilityNowSeconds(remember(item.expiresAt) { listOfNotNull(item.expiresAt) })
+    return if (rowLoaded) left else item.isExpired(now) || (left && !read.afterLeaving)
 }
 
 /** Every turn this read of the agent found, the shown one last. */

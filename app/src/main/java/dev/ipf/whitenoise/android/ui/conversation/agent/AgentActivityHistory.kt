@@ -2,6 +2,7 @@
 
 package dev.ipf.whitenoise.android.ui.conversation.agent
 
+import android.text.format.DateUtils
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -45,10 +46,12 @@ import dev.ipf.whitenoise.android.state.isRetentionExpiredForSearch
 import dev.ipf.whitenoise.android.state.isUsableAgentItem
 import dev.ipf.whitenoise.android.state.isUsableAgentSession
 import dev.ipf.whitenoise.android.state.openTimelineWithFallback
+import dev.ipf.whitenoise.android.state.retentionDeadlineForSearch
 import dev.ipf.whitenoise.android.state.retryConversationWindowJump
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.ui.common.StateAction
 import dev.ipf.whitenoise.android.ui.common.StateContent
+import dev.ipf.whitenoise.android.ui.conversation.rememberForwardEligibilityNowSeconds
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -83,10 +86,12 @@ internal fun AgentActivityHistory(
     ObserveAgentSettlements(controller, LocalAgentRequestProgress.current, history.settlementRows, subagentTask)
     val threadParents = rememberAgentThreadParents(controller, page, threadTaskId)
     val deleted = controller.deletedMessageIds
-    val rows by remember(history, deleted, threadTaskId, threadParents) {
+    val expiries = remember(page) { page?.messages.orEmpty().mapNotNull(::retentionDeadlineForSearch) }
+    val nowMillis = rememberForwardEligibilityNowSeconds(expiries).toLong() * DateUtils.SECOND_IN_MILLIS
+    val rows by remember(history, deleted, nowMillis, threadTaskId, threadParents) {
         derivedStateOf(structuralEqualityPolicy()) {
             history.page
-                ?.let { activityHistoryRows(it, deleted, threadTaskId = threadTaskId, threadParents = threadParents) }
+                ?.let { activityHistoryRows(it, deleted, nowMillis, threadTaskId, threadParents) }
                 .orEmpty()
         }
     }

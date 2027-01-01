@@ -34,7 +34,7 @@ internal class AgentOverTurns {
     /** Newer projection copies can arrive while a history read is still processing older rows. */
     private val observed = HashMap<String, AgentSessionTag>()
 
-    /** Earlier rows whose timestamps would put them later, keyed by the later row ID. */
+    /** Earlier rows the fallback would put later, keyed by the later row ID. */
     private var earlierByOrder by mutableStateOf(emptyMap<String, Set<String>>())
 
     /** Whether there is evidence that [turn] is over in its currently named session. */
@@ -149,11 +149,17 @@ internal class AgentOverTurns {
         tag: AgentSessionTag,
     ): Boolean = observed[rowId]?.let { it.version > tag.version && it.name != tag.name } == true
 
-    /** Takes that the turn rows [gone] no longer count, such as deleted ones, so they ended no turn. */
+    /** Removes [gone] as ending evidence and returns turns that lost their last ending. */
     @Synchronized
-    fun drop(gone: Set<String>) {
-        for ((turn, endings) in enders.toMap()) keep(turn, endings.copy(rows = endings.rows - gone))
-    }
+    fun drop(gone: Set<String>): Set<String> =
+        buildSet {
+            if (gone.isEmpty()) return@buildSet
+            for ((turn, endings) in enders.toMap()) {
+                val rows = endings.rows - gone
+                keep(turn, endings.copy(rows = rows))
+                if (rows.isEmpty()) add(turn)
+            }
+        }
 
     /**
      * Whether the turn [rowId], which MDK takes for running, is over all the same. A row that ended it and that MDK
@@ -188,12 +194,17 @@ internal class AgentOverTurns {
     }
 }
 
-/** Keeps native order where the moments alone would reverse it. */
+/** Keeps native order where the fallback's epoch, time or row ID order would reverse it. */
 private fun Map<String, Set<String>>.withOrder(ordered: List<Pair<String, AgentRowMoment>>): Map<String, Set<String>> {
     val known = toMutableMap()
     for ((index, item) in ordered.withIndex()) {
         val (id, moment) = item
-        val earlier = ordered.take(index).filter { (_, other) -> other.isAfter(moment) }
+        if (moment.epoch == null) continue
+        val earlier =
+            ordered.take(index).filter { other ->
+                other.second.epoch != null &&
+                    compareValuesBy(other, item, { it.second.epoch }, { it.second.at }, { it.first }) > 0
+            }
         if (earlier.isNotEmpty()) known[id] = known[id].orEmpty() + earlier.map { it.first }
     }
     return known
