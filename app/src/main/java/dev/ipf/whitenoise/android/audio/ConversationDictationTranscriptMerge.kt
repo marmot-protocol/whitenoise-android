@@ -271,12 +271,44 @@ internal fun compareConversationDictationReplayWords(
     if (first == text) return ConversationDictationReplayWords.Unchanged
     val opening = transcriptWords(first).map(TranscriptWord::key)
     val words = transcriptWords(text).map(TranscriptWord::key)
-    return when {
-        opening == words -> ConversationDictationReplayWords.Unchanged
-        words.size > opening.size && words.joinToString("") != opening.joinToString("") ->
-            ConversationDictationReplayWords.Extended
-        else -> ConversationDictationReplayWords.Corrected
+    if (opening == words) return ConversationDictationReplayWords.Unchanged
+    val openingSpelling = opening.joinToString("")
+    val replaySpelling = words.joinToString("")
+    if (replaySpelling == openingSpelling) return ConversationDictationReplayWords.Corrected
+    if (words.size > opening.size) return ConversationDictationReplayWords.Extended
+
+    // A joined word can hide an added word in the token count. The previous speech must end at a replay word boundary.
+    val addsWordsAfterJoining =
+        openingSpelling.isNotEmpty() &&
+            replaySpelling.startsWith(openingSpelling) &&
+            words
+                .asSequence()
+                .runningFold(0) { length, word -> length + word.length }
+                .any { it == openingSpelling.length }
+    return if (addsWordsAfterJoining || addsWordsAfterAWordJoinAndCorrection(opening, words)) {
+        ConversationDictationReplayWords.Extended
+    } else {
+        ConversationDictationReplayWords.Corrected
     }
+}
+
+/** Counts adjacent words with identical joined spelling as one, even across a separate word correction. */
+private fun addsWordsAfterAWordJoinAndCorrection(
+    opening: List<String>,
+    replay: List<String>,
+): Boolean {
+    var firstIndex = 0
+    var replayIndex = 0
+    while (firstIndex < opening.size && replayIndex < replay.size) {
+        val first = opening[firstIndex++]
+        val next = replay[replayIndex++]
+        if (first == next) continue
+        when {
+            firstIndex < opening.size && first + opening[firstIndex] == next -> firstIndex += 1
+            replayIndex < replay.size && next + replay[replayIndex] == first -> replayIndex += 1
+        }
+    }
+    return firstIndex == opening.size && replayIndex < replay.size
 }
 
 /** Whether [text] contains the words of [first] in their original order. */
@@ -315,6 +347,17 @@ private fun transcriptWords(text: String): List<TranscriptWord> {
         }
         start = end
     }
+
+    /** Whether [codePoint] after [previous] begins the next word. */
+    fun startsWord(
+        codePoint: Int,
+        previous: Int,
+    ): Boolean =
+        Character.isWhitespace(codePoint) ||
+            Character.isLetterOrDigit(codePoint) &&
+            !Character.isWhitespace(previous) &&
+            (isUnspaced(codePoint) || isUnspaced(previous))
+
     var index = 0
     while (index < text.length) {
         val codePoint = text.codePointAt(index)
@@ -324,16 +367,6 @@ private fun transcriptWords(text: String): List<TranscriptWord> {
     finish(text.length)
     return words
 }
-
-/** Whether [codePoint] after [previous] begins the next word. */
-private fun startsWord(
-    codePoint: Int,
-    previous: Int,
-): Boolean =
-    Character.isWhitespace(codePoint) ||
-        Character.isLetterOrDigit(codePoint) &&
-        !Character.isWhitespace(previous) &&
-        (isUnspaced(codePoint) || isUnspaced(previous))
 
 /** Scripts that write words without spaces between them, with their punctuation. */
 private fun isUnspaced(codePoint: Int): Boolean =

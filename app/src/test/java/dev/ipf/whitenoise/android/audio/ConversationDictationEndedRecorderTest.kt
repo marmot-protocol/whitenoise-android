@@ -14,6 +14,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.util.concurrent.CountDownLatch
 
 /**
  * The recorder ends by itself while its audio still waits for the speech service. A recording that the person finished
@@ -248,6 +249,7 @@ internal class ConversationDictationEndedRecorderTest : ConversationDictationEnd
         heard.reset()
         session = null
         dictationFailureAction(failed, controller, action, RuntimeEnvironment.getApplication())()
+        endRecorder()
         openRequest()
         draftsRefused = false
         answer("last")
@@ -277,6 +279,39 @@ internal class ConversationDictationEndedRecorderTest : ConversationDictationEnd
 
         assertTrue("$sent", sent.isEmpty())
         assertEquals("first last", drafts["second"]?.text)
+    }
+
+    @Test
+    fun retryTappedBeforeTheMutedRecorderClosesStillRecoversBothPhrases() {
+        phrases = 2
+        silencedMicrophone = true
+        releaseAllowed = CountDownLatch(1)
+        promoteWhileRecording(lost = false)
+        answer("first")
+        session = null
+        openRequest()
+        controller.interruptForAudioFocusLoss()
+        assertTrue(controller.state is ConversationDictationState.Failed)
+        assertTrue(owner.hasPending())
+        assertFalse(captures.last().closed)
+
+        timers.clear()
+        heard.reset()
+        session = null
+        controller.retry()
+        passFirstRetry()
+        recorderGoesOn.countDown()
+        releaseStarted.awaitSignal("the sealed recorder never reached native release")
+        shadowOf(Looper.getMainLooper()).idle()
+        openRequest()
+        assertFalse("the recorder must still be held in native release", captures.last().closed)
+        releaseAllowed.countDown()
+        endRecorder()
+        answer("last")
+
+        assertTrue("$sent", sent.isEmpty())
+        assertEquals("first last", drafts["second"]?.text)
+        assertEquals(1, captures.size)
     }
 
     /** Taps Retry and lets its request open. */

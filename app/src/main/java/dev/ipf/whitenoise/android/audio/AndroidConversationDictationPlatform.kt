@@ -480,8 +480,9 @@ internal class AndroidConversationDictationPlatform(
     /** Uses capture activity rather than recognizer callbacks delayed by chunk buffering. */
     override fun callerAudioSilenceMillis(): Long? = callerAudio.silenceMillis()
 
-    /** Returns recorder closure on the main thread before creating another recognizer. */
     override fun finishCallerAudioCapture(onClosed: () -> Unit): Boolean = callerAudio.finish(onClosed)
+
+    override fun whenCallerAudioSealed(onSealed: () -> Unit) = callerAudio.whenSealed(onSealed)
 
     override fun forceCallerAudioCaptureClosure(onClosed: () -> Unit): Boolean = callerAudio.forceClose(onClosed)
 

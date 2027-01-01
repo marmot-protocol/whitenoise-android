@@ -164,6 +164,13 @@ internal class ConversationDictationCaptureOwner(
         return true
     }
 
+    /** Lets Retry drain completed PCM without waiting for native microphone release. */
+    fun whenSealed(onSealed: () -> Unit): Boolean {
+        val capture = current ?: return false
+        capture.onCaptureSealed(mainThreadDictationCaptureClosure(onSealed))
+        return true
+    }
+
     fun forceClose(onClosed: () -> Unit): Boolean {
         val capture = current ?: closing ?: return false
         capture.forceFinish(mainThreadDictationCaptureClosure(onClosed))

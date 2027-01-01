@@ -239,6 +239,9 @@ internal interface ConversationDictationPlatform {
     /** Seals the current caller-audio tail when no provider generation currently owns it. */
     fun finishCallerAudioCapture(onClosed: () -> Unit): Boolean = false
 
+    /** Observes the sealed caller-audio tail and its terminal report, independently of native release. */
+    fun whenCallerAudioSealed(onSealed: () -> Unit): Boolean = finishCallerAudioCapture(onSealed)
+
     /** Interrupts a stalled recorder without discarding its already captured PCM. */
     fun forceCallerAudioCaptureClosure(onClosed: () -> Unit): Boolean = false
 

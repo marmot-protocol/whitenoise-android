@@ -282,34 +282,53 @@ class ConversationDictationRoomNoiseTailTest : ConversationDictationRecordedAudi
         }
 
     @Test
-    fun quietWordsAddedAtTheEndOfAReplayKeepTheNextUnheardWord() = assertLongerQuietReplayKeepsNextWord(false)
+    fun quietWordsAddedAtTheEndOfAReplayKeepTheNextUnheardWord() {
+        val first = dictationWords(18)
+        assertLongerQuietReplayKeepsNextWord(first, "$first speak softly now")
+    }
 
     /** A replay can correct a word while it adds speech from the newly quiet part. */
     @Test
-    fun aReplayWithACorrectionAndMoreQuietWordsKeepsTheNextUnheardWord() = assertLongerQuietReplayKeepsNextWord(true)
+    fun aReplayWithACorrectionAndMoreQuietWordsKeepsTheNextUnheardWord() {
+        val first = dictationWords(18)
+        val corrected = first.replaceFirst("w100000", "corrected")
+        assertLongerQuietReplayKeepsNextWord(first, "$corrected speak softly now")
+    }
 
-    private fun assertLongerQuietReplayKeepsNextWord(correctFirstWord: Boolean) =
-        withPasteAndSend { mode ->
-            val f = recording(dictationSpeech(12), anchoredBuffer())
-            capture(f, dictationSpeech(12, voice = 60, room = ROOM))
-            assertTrue(f.platform.audioBuffer!!.sealCurrentIfAtLeast(2))
-            capture(f, room(4) + dictationPcm(List(10) { 120 }) + room(5))
-            finish(f, mode)
-            val first = dictationWords(18)
-            val corrected = if (correctFirstWord) first.replaceFirst("w100000", "corrected") else first
-            val extended = "$corrected speak softly now"
-            f.platform.listener.onResult(first)
-            answerPieces(f, null)
-            f.scheduler.advanceBy(RESTART_MILLIS)
-            assertEquals(24, seconds(f))
-            f.platform.listener.onResult(extended)
-            f.scheduler.advanceBy(RESTART_MILLIS)
-            assertEquals(10, seconds(f))
+    @Test
+    fun aJoinedWordAndANewWordInTheReplayKeepTheNextQuietWord() {
+        val first = dictationWords(18).replaceFirst("w100000", "book shop")
+        assertLongerQuietReplayKeepsNextWord(first, "${first.replaceFirst("book shop", "bookshop")} now")
+    }
 
-            untilItEnds(f) { f.platform.listener.onError(ConversationDictationFailure.NoMatch) }
+    @Test
+    fun aJoinedWordWithACorrectionStillKeepsTheNextQuietWord() {
+        val first = dictationWords(18).replaceFirst("w100000", "book shop")
+        val corrected = first.replaceFirst("book shop", "bookshop").replaceFirst("w100001", "corrected")
+        assertLongerQuietReplayKeepsNextWord(first, "$corrected now")
+    }
 
-            assertEquals(extended, assertKeptForRetry(f).retainedTranscript)
-        }
+    private fun assertLongerQuietReplayKeepsNextWord(
+        first: String,
+        extended: String,
+    ) = withPasteAndSend { mode ->
+        val f = recording(dictationSpeech(12), anchoredBuffer())
+        capture(f, dictationSpeech(12, voice = 60, room = ROOM))
+        assertTrue(f.platform.audioBuffer!!.sealCurrentIfAtLeast(2))
+        capture(f, room(4) + dictationPcm(List(10) { 120 }) + room(5))
+        finish(f, mode)
+        f.platform.listener.onResult(first)
+        answerPieces(f, null)
+        f.scheduler.advanceBy(RESTART_MILLIS)
+        assertEquals(24, seconds(f))
+        f.platform.listener.onResult(extended)
+        f.scheduler.advanceBy(RESTART_MILLIS)
+        assertEquals(10, seconds(f))
+
+        untilItEnds(f) { f.platform.listener.onError(ConversationDictationFailure.NoMatch) }
+
+        assertEquals(extended, assertKeptForRetry(f).retainedTranscript)
+    }
 
     /** Words that only come out together with the audio before them are still found. */
     @Test

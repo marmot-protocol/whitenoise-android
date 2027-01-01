@@ -38,6 +38,8 @@ internal abstract class ConversationDictationEndingRecorderHarness {
 
     /** The recorder delivers its words at once and then waits for this before it goes on. */
     protected var recorderGoesOn = CountDownLatch(0)
+    protected val releaseStarted = CountDownLatch(1)
+    protected var releaseAllowed = CountDownLatch(0)
 
     /** The answer the first chat's send waits for: whether it is handed over. */
     protected val firstSend = CompletableDeferred<Boolean>()
@@ -100,6 +102,7 @@ internal abstract class ConversationDictationEndingRecorderHarness {
     @After
     fun tearDown() {
         recorderGoesOn.countDown()
+        releaseAllowed.countDown()
         captures.forEach { it.discard {} }
     }
 
@@ -175,7 +178,15 @@ internal abstract class ConversationDictationEndingRecorderHarness {
     /** Records [RECORDED] [phrases] times into a buffer that has no room for more. */
     private fun newCapture() =
         ConversationDictationCallerAudio(
-            device = EndingRecorder(phrases, lostMicrophone, silencedMicrophone, recorderGoesOn),
+            device =
+                EndingRecorder(
+                    phrases,
+                    lostMicrophone,
+                    silencedMicrophone,
+                    recorderGoesOn,
+                    releaseStarted,
+                    releaseAllowed,
+                ),
             buffer =
                 ConversationDictationAudioChunkBuffer(
                     sessionId = 2L,
@@ -197,6 +208,8 @@ internal abstract class ConversationDictationEndingRecorderHarness {
         private val fails: Boolean,
         override val silenced: Boolean,
         private val goesOn: CountDownLatch,
+        private val releaseStarted: CountDownLatch,
+        private val releaseAllowed: CountDownLatch,
     ) : ConversationDictationAudioCaptureDevice {
         private var delivered = 0
         override val initialized = true
@@ -223,7 +236,10 @@ internal abstract class ConversationDictationEndingRecorderHarness {
 
         override fun stop() = Unit
 
-        override fun release() = Unit
+        override fun release() {
+            releaseStarted.countDown()
+            releaseAllowed.await()
+        }
     }
 
     protected companion object {

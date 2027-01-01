@@ -7,7 +7,6 @@ import android.media.MediaRecorder
 import android.os.SystemClock
 import android.system.Os
 import java.io.FileDescriptor
-import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
@@ -159,13 +158,12 @@ internal class ConversationDictationCallerAudio internal constructor(
     private val finishing = AtomicBoolean(false)
     private val postActionReadsRemaining = AtomicInteger(0)
     private val postActionDrainDeadline = AtomicLong(Long.MAX_VALUE)
-    private val captureClosed = AtomicBoolean(false)
+    private val captureClosed = ConversationDictationCaptureSignal()
     private val recorderReleasing = AtomicBoolean(false)
     private val recorderReleased = AtomicBoolean(false)
-    private val captureSealed = AtomicBoolean(false)
+    private val captureSealed = ConversationDictationCaptureSignal()
     private val captureThreadStarted = AtomicBoolean(false)
     private val discarded = AtomicBoolean(false)
-    private val captureClosedCallbacks = ConcurrentLinkedQueue<() -> Unit>()
     private val activeStream = AtomicReference<ConversationDictationCallerAudioStream?>(null)
 
     // Guarded by this capture's monitor together with stream attachment and settlement.
@@ -178,7 +176,7 @@ internal class ConversationDictationCallerAudio internal constructor(
     @Suppress("ReturnCount")
     fun start(): Boolean {
         if (discarded.get()) return false
-        if (captureClosed.get() || finishing.get()) return buffer.hasPending
+        if (captureClosed.published || finishing.get()) return buffer.hasPending
         if (recording.get()) return true
         if (!recording.compareAndSet(false, true)) return recording.get()
         val started =
@@ -269,10 +267,10 @@ internal class ConversationDictationCallerAudio internal constructor(
 
     /** Native release proves microphone closure even if a broken driver never returns its read. */
     private fun sealReleasedRecorderAfterGrace() {
-        if (captureSealed.get() || !recorderReleased.get()) return
+        if (captureSealed.published || !recorderReleased.get()) return
         if (runCatching { Thread.sleep(FORCED_CAPTURE_SEAL_GRACE_MILLIS) }.isFailure) return
         synchronized(this) {
-            if (!captureSealed.get() && recorderReleased.get()) {
+            if (!captureSealed.published && recorderReleased.get()) {
                 // Preserve every read completed during the grace period. Later driver completions
                 // are outside the bounded tail and cannot mutate the sealed recovery buffer.
                 if (!discarded.get()) buffer.finish()
@@ -304,7 +302,7 @@ internal class ConversationDictationCallerAudio internal constructor(
     fun pendingMillis(): Long = synchronized(buffer) { buffer.bufferedBytes } * MILLIS_PER_SECOND / PCM_BYTES_PER_SECOND
 
     /** Parking requires both sealed samples and acknowledged native recorder release. */
-    val closed: Boolean get() = captureClosed.get()
+    val closed: Boolean get() = captureClosed.published
 
     /** Measures quiet capture time only after actual PCM speech, independently of provider callbacks. */
     fun silenceMillis(): Long? =
@@ -374,7 +372,7 @@ internal class ConversationDictationCallerAudio internal constructor(
                     progress.listen(read, peak)
                     val silenced = progress.silentTooLong && !finishing.get() && device.silenced
                     synchronized(this) {
-                        if (captureSealed.get()) return@synchronized
+                        if (captureSealed.published) return@synchronized
                         if (silenced && !finishing.get()) progress.stopReason = SILENCED
                         // Keep completed reads until sealing, including reads that return after stop().
                         chunkHasSpeech = appendCapturedAudio(encoded, read, peak, progress, chunkHasSpeech)
@@ -425,7 +423,8 @@ internal class ConversationDictationCallerAudio internal constructor(
             finishing.set(true)
             recording.set(false)
             if (!discarded.get()) buffer.finish()
-            terminalFailure?.let(::reportCaptureFailure)
+            if (!captureSealed.published) terminalFailure?.let(::reportCaptureFailure)
+            captureSealed.publish()
         }
         runCatching(device::stop)
         releaseRecorder()
@@ -436,7 +435,7 @@ internal class ConversationDictationCallerAudio internal constructor(
     @Synchronized
     private fun unexpectedCaptureFailure(): ConversationDictationCallerAudioFailure? =
         ConversationDictationCallerAudioFailure.CaptureFailed.takeIf {
-            recording.get() && !discarded.get() && !captureSealed.get()
+            recording.get() && !discarded.get() && !captureSealed.published
         }
 
     /** Quiet words may hide in anything but digital silence, so only that may be left out without a visible stop. */
@@ -486,18 +485,14 @@ internal class ConversationDictationCallerAudio internal constructor(
     }
 
     /** Runs a closure observer once, including registration racing with recorder release. */
-    internal fun onCaptureClosed(callback: () -> Unit) {
-        if (captureClosed.get()) {
-            callback()
-            return
-        }
-        captureClosedCallbacks.add(callback)
-        if (captureClosed.get() && captureClosedCallbacks.remove(callback)) callback()
-    }
+    internal fun onCaptureClosed(callback: () -> Unit) = captureClosed.observe(callback)
+
+    /** An explicit Retry can read the complete buffer while native cleanup is still running. */
+    internal fun onCaptureSealed(callback: () -> Unit) = captureSealed.observe(callback)
 
     /** Releases the device and delivers closure observers once across stop and cancellation races. */
     private fun releaseRecorder(sealed: Boolean = true) {
-        if (sealed) captureSealed.set(true)
+        if (sealed) captureSealed.publish()
         if (recorderReleasing.compareAndSet(false, true)) {
             val released = runCatching(device::release).isSuccess
             if (!released) {
@@ -509,8 +504,7 @@ internal class ConversationDictationCallerAudio internal constructor(
         }
         // The last read must be sealed, and native release must have returned, before
         // completion can drop microphone ownership or deliver the final transcript.
-        if (!captureSealed.get() || !recorderReleased.get() || !captureClosed.compareAndSet(false, true)) return
-        while (captureClosedCallbacks.isNotEmpty()) captureClosedCallbacks.poll()?.invoke()
+        if (captureSealed.published && recorderReleased.get()) captureClosed.publish()
     }
 
     companion object {

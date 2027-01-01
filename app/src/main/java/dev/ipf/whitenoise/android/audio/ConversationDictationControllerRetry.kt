@@ -80,27 +80,35 @@ internal fun ConversationDictationController.retainSupersededSendDraft(
 
 /** Retranscribes the sealed audio while preserving its original completion intent. */
 internal fun ConversationDictationController.retryRetainedCallerAudio(failed: ConversationDictationState.Failed) {
-    // A recorder report can arrive after this failure. Retry reads sealed PCM without a microphone.
-    takeCaptureEnd(failed.sessionId)
-    state = ConversationDictationState.Starting(failed.sessionId, failed.target)
+    val waiting = ConversationDictationState.Starting(failed.sessionId, failed.target)
+    state = waiting
     armCallerAudioDrainTimeout(failed.sessionId, failed.target)
-    recognition.resetFailure()
     // Retry starts a fresh finish measurement; the failed attempt's clock was cleared when it failed.
     finishTiming.tap(elapsedRealtime())
-    val failure = failed.cause ?: failed.reason
-    val delayMillis =
-        failure.retainedCallerAudioRetryDelayMillis(if (failure.hasProviderCapacityBackoff) 1 else 0)
-    conversationDictationDiagnostic(
-        "event=caller_audio_retry_requested source=failure delay_ms=$delayMillis",
-    )
-    if (delayMillis == 0L) {
-        startRecognition(failed.sessionId, failed.target)
-    } else {
-        scheduleRetainedCallerAudioRetry(failed.sessionId, failed.target, delayMillis)
-        // Pending foreground ownership protects a background return during provider backoff.
-        // Promotion acknowledgment cannot start recognition before this timer completes.
-        ensureDurableSession(failed.sessionId, failed.target)
+    // Foreground promotion can complete during closure. The pending restart keeps it from draining early.
+    val waitingRestart = restart.reserve()
+    val resume: () -> Unit = resume@{
+        if (state !== waiting || !restart.consume(waitingRestart)) return@resume
+        takeCaptureEnd(failed.sessionId)
+        recognition.resetFailure()
+        val failure = failed.cause ?: failed.reason
+        val delayMillis =
+            failure.retainedCallerAudioRetryDelayMillis(if (failure.hasProviderCapacityBackoff) 1 else 0)
+        conversationDictationDiagnostic(
+            "event=caller_audio_retry_requested source=failure delay_ms=$delayMillis",
+        )
+        if (delayMillis == 0L) {
+            startRecognition(failed.sessionId, failed.target)
+        } else {
+            scheduleRetainedCallerAudioRetry(failed.sessionId, failed.target, delayMillis)
+            // Promotion acknowledgment cannot start recognition before this timer completes.
+            ensureDurableSession(failed.sessionId, failed.target)
+        }
     }
+    // A mute report may arrive with the last read. Native release can take longer than sealing.
+    val waitingForSeal =
+        foregroundMicrophoneRequired && runCatching { platform.whenCallerAudioSealed(resume) }.getOrNull() != false
+    if (!waitingForSeal) resume()
 }
 
 /**
