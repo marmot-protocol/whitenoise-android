@@ -35,9 +35,9 @@ import org.junit.runner.RunWith
 class MemberReadinessAccessibilityDeviceTest {
     @get:Rule
     val scenario = ActivityScenarioRule(BackOptInFixtureActivity::class.java)
-    private val instrumentation = InstrumentationRegistry.getInstrumentation()
-    private val context = instrumentation.targetContext
-    private val automation get() = instrumentation.getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES)
+    private val runner = InstrumentationRegistry.getInstrumentation()
+    private val context = runner.targetContext
+    private val automation get() = runner.getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES)
 
     /** Drives the actual dialog, popup and removal chip through Android accessibility actions. */
     @Test
@@ -101,7 +101,8 @@ class MemberReadinessAccessibilityDeviceTest {
             automation.rootInActiveWindow?.takeIf { it.packageName == context.packageName }?.let(pending::addLast)
             while (pending.isNotEmpty()) {
                 val node = pending.removeFirst()
-                if (node.isVisibleToUser && (node.text?.toString() == label || node.contentDescription?.toString() == label) && matches(node)) {
+                val labelled = node.text?.toString() == label || node.contentDescription?.toString() == label
+                if (node.isVisibleToUser && labelled && matches(node)) {
                     return node
                 }
                 repeat(node.childCount) { index -> node.getChild(index)?.let(pending::addLast) }
