@@ -47,7 +47,7 @@ internal data class AgentSelectorRead(
     val unread: Set<String?> = emptySet(),
     val began: Long = serial,
     val since: ULong = 0uL,
-    val returnedTurns: List<AgentRowPlace> = emptyList(),
+    val returnedWork: List<AgentRowPlace> = emptyList(),
 ) {
     /** The name of the [session] the agent's surfaces show, or null without one. */
     val shownSession: String? get() = session?.session?.takeIf(String::isNotBlank)
@@ -356,6 +356,7 @@ internal class AgentSessionReads {
      * turns of one moment, so a read has the last word. Turns that [expiring] names expire at the unix second it gives,
      * which a page can tell without showing the turn. [present] clears removals for rows the projection restored
      * outside the visible windows. [orderedTurns] are from one authoritative window and keep its order.
+     * [invalidated] renews a withdrawal even when a page already lost the row and a later read found it again.
      */
     fun learn(
         seen: List<AgentItem>,
@@ -363,10 +364,11 @@ internal class AgentSessionReads {
         expiring: Map<String, ULong> = emptyMap(),
         present: Set<String> = emptySet(),
         orderedTurns: List<AgentItem> = emptyList(),
+        invalidated: Set<String> = emptySet(),
     ): Boolean =
         learnWindow(
             seen.filter { it.rowId !in projectionRemovals && over.accepts(it) },
-            left,
+            (left - windowRemovals.keys) + invalidated,
             expiring - projectionRemovals.rows,
             present,
             orderedTurns.filter { it.rowId !in projectionRemovals && over.accepts(it) },
@@ -374,17 +376,16 @@ internal class AgentSessionReads {
 
     private fun learnWindow(
         seen: List<AgentItem>,
-        left: Set<String>,
+        newlyGone: Set<String>,
         expiring: Map<String, ULong>,
         present: Set<String>,
         orderedTurns: List<AgentItem>,
     ): Boolean {
         if (present.isNotEmpty()) {
             windowRemovals = windowRemovals - present
-            if (left.isEmpty() && seen.isEmpty() && expiring.isEmpty()) return false
+            if (newlyGone.isEmpty() && seen.isEmpty() && expiring.isEmpty()) return false
         }
         deadlines = deadlines + expiring
-        val newlyGone = left - windowRemovals.keys
         windowRemovals = windowRemovals - seen.mapTo(HashSet()) { it.rowId } + newlyGone.associateWith { nextSerial }
         val leaving =
             (met.keys + latest.keys)
@@ -511,9 +512,9 @@ internal suspend fun ConversationController.readAgentSessionAndTurn(
             val whole = if (unread.isEmpty() && behind.isSuccess) serial else previous.serial
             val read = selectorRead(session, turn, running, known, unread)
             val eligible = agentTimeline.sessionReads.awaitingReturn(serial)
-            read.copy(serial = whole, began = serial, since = since, returnedTurns = returnedTurns(eligible))
+            read.copy(serial = whole, began = serial, since = since, returnedWork = returnedWork(eligible))
         }.getOrElse {
-            previous.withSessionOf(selectorRead(session, turn = null)).copy(returnedTurns = emptyList())
+            previous.withSessionOf(selectorRead(session, turn = null)).copy(returnedWork = emptyList())
         }
     }
 }

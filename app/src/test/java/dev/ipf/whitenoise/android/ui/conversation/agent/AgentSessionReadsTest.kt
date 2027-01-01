@@ -54,6 +54,22 @@ class AgentSessionReadsTest {
         assertFalse(next.rowId in reads.projectionRemovals)
     }
 
+    /** A page departure can be disproved by a read. A subsequent deletion must withdraw the run again. */
+    @Test
+    fun anExplicitRemovalAfterAPageDepartureRejectsAnInFlightRead() {
+        finish(running)
+        val removed = setOf(running.rowId)
+        reads.learn(emptyList(), left = removed)
+        finish(running)
+        assertEquals(listOf(running), open())
+        val stale = AgentSelectorRead(null, running, 0uL, serial = reads.begin())
+        reads.learn(emptyList(), invalidated = removed)
+        assertEquals(emptyList<AgentItem>(), open())
+        reads.finish(AGENT, stale)
+        assertEquals(emptyList<AgentItem>(), open())
+        assertEquals(reads.nextSerial, reads.windowRemovals[running.rowId])
+    }
+
     /** Both sources must predate the read that restores a turn. */
     @Test
     fun aNewerWindowRemovalWinsOverAnOlderProjectionRemoval() {

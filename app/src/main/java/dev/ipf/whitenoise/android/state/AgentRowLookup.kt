@@ -356,13 +356,14 @@ internal class AgentRowLookup(
             }
         }
 
-        /** Confirms the place and current version of withdrawn turns this lookup has encountered. */
-        fun returnedTurns(withdrawn: Set<String>): List<AgentRowPlace> {
+        /** Rechecks withdrawn sessions and turns independently so one failed probe cannot discard a current run. */
+        fun returnedWork(withdrawn: Set<String>): List<AgentRowPlace> {
             if (withdrawn.isEmpty()) return emptyList()
             return history.met.mapNotNull { place ->
-                if (place.messageIdHex !in withdrawn || place.itemType != AGENT_TURN_ITEM) return@mapNotNull null
-                val row = rows[place.messageIdHex] ?: readAgain(place) ?: return@mapNotNull null
-                row.takeIf { it.isUsableAgentItem(AGENT_TURN_ITEM) }?.place()?.takeIf(place::samePlace)?.also {
+                val id = place.messageIdHex
+                if (id !in withdrawn) return@mapNotNull null
+                val row = rows[id] ?: runCatchingCancellable { readAgain(place) }.getOrNull() ?: return@mapNotNull null
+                row.takeIf { it.isUsableAgentWork() }?.place()?.takeIf(place::samePlace)?.also {
                     updateKeptVersion(place, row)
                 }
             }

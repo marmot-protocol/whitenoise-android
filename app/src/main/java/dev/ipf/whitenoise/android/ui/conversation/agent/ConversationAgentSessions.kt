@@ -119,6 +119,7 @@ internal class ConversationAgentSessions(
             val opened = CompletableDeferred<Unit>()
             launch { observeAgentSessionChanges(controller, account, group, requests, opened) }
             launch {
+                var previousInvalidations = emptySet<String>()
                 snapshotFlow { agentRowStamp(controller.agentTimeline.rows) }
                     .collect {
                         val rows = controller.agentTimeline.rows
@@ -126,7 +127,13 @@ internal class ConversationAgentSessions(
                             rows
                                 .filter { it.source.authoritativeOrder != null }
                                 .sortedBy { it.source.authoritativeOrder }
-                        learn(rows.usableTurns(), rows.unusableTurnIds(), orderedTurns = ordered.usableTurns())
+                        val invalidated = rows.unusableTurnIds()
+                        chatReads.learn(
+                            rows.usableTurns(),
+                            orderedTurns = ordered.usableTurns(),
+                            invalidated = invalidated - previousInvalidations,
+                        )
+                        previousInvalidations = invalidated
                         requests.trySend(Unit)
                     }
             }

@@ -76,12 +76,12 @@ internal class AgentProjectionRemovals {
 /** Rows removed by any window or the projection before this selector started. */
 internal fun AgentSessionReads.awaitingReturn(began: Long) = projectionRemovals.awaitingRead(began, windowRemovals)
 
-/** Versions this selector found after removal, including turns it did not choose to display. */
+/** Versions of sessions and turns this selector found after removal, including work outside the visible window. */
 internal fun AgentSessionReads.seenAfterRemoval(read: AgentSelectorRead): Map<String, Long> {
     val eligible = awaitingReturn(read.began)
     if (eligible.isEmpty()) return emptyMap()
     val chosen = (read.turns + listOfNotNull(read.turn)).associate { it.rowId to it.version }
-    val returned = read.returnedTurns.associate { it.messageIdHex to it.version }
+    val returned = read.returnedWork.associate { it.messageIdHex to it.version }
     return (chosen + returned).filterKeys { it in eligible }
 }
 
@@ -152,10 +152,8 @@ private suspend fun ConversationController.noteAgentProjectionChanges(event: Mar
         withContext(Dispatchers.Main.immediate) {
             val reads = agentTimeline.sessionReads
             reads.projectionRemovals.note(unusable, usable, reads.nextSerial)
-            // A fresh history might have used a still-withdrawn row before the read reaches the UI.
-            val alreadyRemoved = unusable.intersect(reads.absentRows)
-            reads.reopen(reads.over.observeSessions(sessions, fromProjection = true) + reads.over.drop(alreadyRemoved))
-            reads.learn(retaggedTurns(rows), left = unusable, present = usable)
+            reads.reopen(reads.over.observeSessions(sessions, fromProjection = true))
+            reads.learn(retaggedTurns(rows), invalidated = unusable, present = usable)
         }
     }
 }
