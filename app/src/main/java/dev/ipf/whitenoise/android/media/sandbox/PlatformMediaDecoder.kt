@@ -32,7 +32,7 @@ internal object PlatformMediaDecoder {
         oriented: Boolean,
     ): Bitmap? = decodeWithInspection(bytes, edge, oriented)?.bitmap
 
-    /** Decodes a sampled bitmap and calls [onRejected] only when the source fails admission. */
+    /** Decodes a sampled bitmap and calls [onRejected] when its source or encoded pixels cannot be read. */
     @Suppress("ReturnCount") // Source and output budgets precede raster allocation.
     fun decodeWithInspection(
         bytes: ByteArray,
@@ -46,7 +46,7 @@ internal object PlatformMediaDecoder {
             onRejected()
             return null
         }
-        val bitmap = MediaPipeline.decodeSampledBitmapInDecoder(bytes, edge, oriented) ?: return null
+        val bitmap = MediaPipeline.decodeSampledBitmapInDecoder(bytes, edge, oriented, onRejected) ?: return null
         return DecodedImage(bitmap, info)
     }
 

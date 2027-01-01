@@ -196,6 +196,22 @@ class HtmlFileStillDeviceTest {
         assertEquals(1, cancellations.get())
     }
 
+    /** The browser can lay out an untouched right-to-left page wider than its viewport. */
+    @Test
+    fun anUntouchedWideRtlPageGivesAStill() {
+        val html =
+            "<html dir='rtl'><body style='margin:0'>" +
+                "<div style='width:2000px;height:3000px;background:${css(TOP)}'>עברית</div></body></html>"
+        show(HtmlChatFile(html, sent = false))
+
+        open()
+
+        rule.waitUntil("the page scrolls horizontally", WAIT_MILLIS) {
+            onBrowser { it.canScrollHorizontally(-1) || it.canScrollHorizontally(1) } == true
+        }
+        rule.waitUntil("the untouched page saves a still", WAIT_MILLIS) { chat.stored(0) }
+    }
+
     /**
      * A new text size loads the page again and returns to where the user was reading. What the user reads there never
      * becomes the still.

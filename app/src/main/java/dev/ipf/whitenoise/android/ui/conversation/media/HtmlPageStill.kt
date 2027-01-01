@@ -59,13 +59,14 @@ internal fun htmlStillSize(
 internal suspend fun captureHtmlStill(page: WebView): Bitmap? {
     val (width, height) = htmlStillSize(page.width, page.height) ?: return null
     val (vertical, horizontal) = page.isVerticalScrollBarEnabled to page.isHorizontalScrollBarEnabled
+    val openingX = page.scrollX
     return try {
         // Scroll bars are not part of the page.
         page.isVerticalScrollBarEnabled = false
         page.isHorizontalScrollBarEnabled = false
         withTimeoutOrNull(CAPTURE_TIMEOUT_MILLIS) {
             awaitMediaViewerEntryFrame(page)
-            if (page.showsItsTop()) page.copyTop(width, height)?.takeIf { page.showsItsTop() } else null
+            if (page.showsItsTop(openingX)) page.copyTop(width, height)?.takeIf { page.showsItsTop(openingX) } else null
         }
     } finally {
         page.isVerticalScrollBarEnabled = vertical
@@ -73,10 +74,10 @@ internal suspend fun captureHtmlStill(page: WebView): Bitmap? {
     }
 }
 
-/** False once the page may have moved, or left the reader, whose window then shows something else. */
-private fun WebView.showsItsTop(): Boolean {
+/** An untouched wide RTL page can start away from the left edge. Moving from its opening position ends the copy. */
+private fun WebView.showsItsTop(openingX: Int): Boolean {
     val touched = (this as? HtmlPageBrowser)?.touched == true
-    return isAttachedToWindow && scrollX == 0 && scrollY == 0 && !touched
+    return isAttachedToWindow && scrollX == openingX && scrollY == 0 && !touched
 }
 
 /** Copies the first [height] of [width] parts of this view from its window, or gives null when that fails. */

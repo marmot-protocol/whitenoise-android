@@ -16,6 +16,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.core.graphics.createBitmap
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.marmotkit.AttachmentTransferStateFfi
 import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -248,6 +249,25 @@ class HtmlFileStillVisitTest {
         scope.launch { still.follow() }
         await { compose.runOnIdle { still.frame == null } }
         assertNull(fixture.thumbnails.shapeOf(key))
+    }
+
+    /** A derivative that is still indexed cannot keep a place when no original backs it. */
+    @Test
+    fun anUnbackedStillDropsItsReservedFrameBeforeReconciliation() {
+        save()
+        val still =
+            compose.runOnIdle {
+                fixture.state.clearInMemoryMediaCaches()
+                checkNotNull(controller).attachmentPresentation.plainHtmlCards.clear()
+                HtmlFileStill(target(checkNotNull(controller)), scope)
+            }
+        assertNull(checkNotNull(still.frame).bitmap)
+        fixture.setNativePhase(0, AttachmentTransferStateFfi.NOT_REQUESTED)
+
+        scope.launch { still.follow() }
+
+        await { compose.runOnIdle { still.frame == null } }
+        assertTrue(fixture.thumbnails.shapeOf(key) != null)
     }
 
     /** Opens the chat as the shell does, with its first page still to come. */

@@ -288,11 +288,13 @@ object MediaPipeline {
                 .decode(bytes, maxEdgePx, honorExifOrientation)
         }
 
+    /** Reports a rejected payload separately from an allocation failure while decoding it. */
     @Suppress("ReturnCount") // Reject invalid bounds and native allocation failure before returning pixels.
     internal fun decodeSampledBitmapInDecoder(
         bytes: ByteArray,
         maxEdgePx: Int,
-        honorExifOrientation: Boolean = false,
+        honorExifOrientation: Boolean,
+        onRejected: () -> Unit,
     ): Bitmap? {
         if (bytes.isEmpty()) return null
         val orientation =
@@ -318,8 +320,11 @@ object MediaPipeline {
             try {
                 BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
             } catch (_: OutOfMemoryError) {
-                null
-            } ?: return null
+                return null
+            } ?: run {
+                onRejected()
+                return null
+            }
         return scaleAndOrientBitmap(decoded, target.rawWidth, target.rawHeight, orientation)
     }
 

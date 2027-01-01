@@ -45,6 +45,24 @@ class HtmlMissedPictureDeviceTest {
         assertNotNull(state.openingPage)
     }
 
+    /** A valid PNG header can be read even when the image data fails to decode. */
+    @Test
+    fun aReadableHeaderWithDamagedPixelsStillAllowsAStill() {
+        IsolatedMediaDecoder.install(context)
+        val tag = "IDAT".encodeToByteArray()
+        val headerEnd =
+            picture.indices.first { start ->
+                start + tag.size <= picture.size && tag.indices.all { picture[start + it] == tag[it] }
+            } + tag.size
+        val damaged = picture.copyOf().apply { fill(0, fromIndex = headerEnd, toIndex = headerEnd + 2) }
+        assertNotNull(IsolatedMediaDecoder.inspect(damaged))
+
+        val state = open(damaged)
+
+        assertEquals(0, checkNotNull(state.page).pictures.size)
+        assertNotNull(state.openingPage)
+    }
+
     /** A decoder that gives nothing at all is busy or starting. The next opening has the picture and the still. */
     @Test
     fun aBusyDecoderGivesNoStillUntilTheNextOpening() {

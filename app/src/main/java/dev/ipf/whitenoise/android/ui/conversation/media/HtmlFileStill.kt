@@ -20,10 +20,13 @@ import dev.ipf.whitenoise.android.state.cachePersistedThumbnail
 import dev.ipf.whitenoise.android.state.displayAttachmentNativeState
 import dev.ipf.whitenoise.android.state.displayThumbnailRequest
 import dev.ipf.whitenoise.android.state.displayThumbnailRequestCurrent
+import dev.ipf.whitenoise.android.state.hostHoldsOriginal
+import dev.ipf.whitenoise.android.state.keepsDisplayThumbnail
 import dev.ipf.whitenoise.android.state.mediaCacheKey
 import dev.ipf.whitenoise.android.state.persistDisplayThumbnail
 import dev.ipf.whitenoise.android.state.readDisplayThumbnail
 import dev.ipf.whitenoise.android.state.removesDisplayThumbnail
+import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -148,7 +151,14 @@ internal class HtmlFileStill(
             target.publishStill(still, request)
             return HtmlStillFrame(still.bitmap)
         }
-        return if (target.hasStoredStill()) frame else forgotten()
+        if (!target.hasStoredStill()) return forgotten()
+        val backed =
+            withContext(Dispatchers.IO) {
+                runCatchingCancellable {
+                    state.keepsDisplayThumbnail { appState.hostHoldsOriginal(request.source.attachmentKey) }
+                }.getOrNull()
+            }
+        return if (backed == false && appState.displayThumbnailRequestCurrent(request)) forgotten() else frame
     }
 
     /** What the reader does with the page it has drawn, or null when no still is needed. */
