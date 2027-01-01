@@ -94,14 +94,15 @@ internal fun RecipientPersonRow(
     }
 }
 
-/**
- * The name the row shows and what discovery found can both be ahead of the shared profile cache. A generated name is
- * nobody's claim, and a private nickname belongs to someone the user knows, who never gets a warning.
- */
+/** The row title can be newer than the profile cache. Only public labels count as name claims. */
 private fun RecipientSearch.Candidate.lookalikeCandidate() =
     LookalikeCandidate(
         accountIdHex,
-        listOfNotNull(displayName.takeIf { displayNameIsRealName }, searchProfile?.displayName, searchProfile?.name),
+        listOfNotNull(
+            displayName.takeIf { displayNameIsRealName && !hasNickname },
+            searchProfile?.displayName,
+            searchProfile?.name,
+        ),
         searchProfile?.nip05,
     )
 

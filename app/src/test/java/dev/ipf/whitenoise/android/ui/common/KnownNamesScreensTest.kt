@@ -27,6 +27,7 @@ import dev.ipf.whitenoise.android.ui.chats.newchat.ContactPickerScreen
 import dev.ipf.whitenoise.android.ui.chats.newchat.NewGroupCreationFlow
 import dev.ipf.whitenoise.android.ui.chats.newchat.NewGroupRecipientPickerScreen
 import dev.ipf.whitenoise.android.ui.chats.newchat.NewMessageScreen
+import dev.ipf.whitenoise.android.ui.chats.newchat.resolvedRecipient
 import dev.ipf.whitenoise.android.ui.common.DirectChatPeersFixture.Companion.GROUP
 import dev.ipf.whitenoise.android.ui.common.DirectChatPeersFixture.Companion.KNOWN
 import dev.ipf.whitenoise.android.ui.common.DirectChatPeersFixture.Companion.NAME
@@ -43,10 +44,12 @@ import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
 import dev.ipf.whitenoise.android.ui.profile.ProfileSheet
 import dev.ipf.whitenoise.android.ui.settings.AiAgentsDetailRoute
 import dev.ipf.whitenoise.android.ui.share.ACCOUNT_REF
+import dev.ipf.whitenoise.android.ui.share.profile
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -225,6 +228,37 @@ class KnownNamesScreensTest {
     @Test
     fun contactPickerDoesNotWarnAboutAGeneratedLabel() {
         assertOnlyAnAuthoredNameWarns { ContactPickerScreen(fixture.state, "Add", selected, {}, {}) }
+    }
+
+    /** A selected row can retain a removed private nickname. Only the published claim warns. */
+    @Test
+    fun aClearedNicknameInShareIsNotABrandClaim() {
+        startCold()
+        val state = fixture.state
+        val nickname = "White Noise"
+        state.setContactNickname(STRANGER, nickname)
+        val picked = state.resolvedRecipient(STRANGER)
+        assertEquals(nickname, picked.displayName)
+        assertTrue(picked.hasNickname)
+        selected.add(picked)
+        show { ContactPickerScreen(state, "Share user", selected, {}, {}) }
+        arrival.complete(Unit)
+        awaitCount(hasText(nickname), 1)
+
+        composeRule.runOnIdle {
+            state.setContactNickname(STRANGER, "")
+            selected.add(
+                RecipientSearch.Candidate(
+                    "47".repeat(32),
+                    "Public profile",
+                    "",
+                    searchProfile = profile("Public profile", name = "whitenoiseapp"),
+                ),
+            )
+        }
+        awaitCount(hasText("Unofficial account"), 1)
+        assertListRead(times = 1)
+        awaitCount(hasText("Unofficial account"), 1)
     }
 
     /** AI Agents needs the list for its agents and to warn about one that copies an older contact's stored name. */
