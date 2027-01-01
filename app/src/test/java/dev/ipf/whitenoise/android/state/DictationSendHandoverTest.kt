@@ -1,10 +1,12 @@
 package dev.ipf.whitenoise.android.state
 
+import android.os.Looper
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import dev.ipf.marmotkit.BlockListSnapshotFfi
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.whitenoise.android.audio.ConversationDictationController
+import dev.ipf.whitenoise.android.audio.ConversationDictationController.Companion.GENERATION_RESTART_DELAY_MILLIS
 import dev.ipf.whitenoise.android.audio.ConversationDictationDraftSnapshot
 import dev.ipf.whitenoise.android.audio.ConversationDictationFailure
 import dev.ipf.whitenoise.android.audio.ConversationDictationState
@@ -23,8 +25,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowTrace
+import java.time.Duration
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -223,13 +227,15 @@ internal class DictationSendHandoverTest : ComposerExpansionDestructiveLifecycle
                 val dictation = sendDictation(fixture, platform = platform)
                 awaitUntil("the first send reaches MDK") { calling.count == 0L }
                 assertTrue(dictation.requestStart(ACCOUNT_REF, GROUP_ID, TextFieldValue("")))
+                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(GENERATION_RESTART_DELAY_MILLIS))
+                assertEquals("the second recording owns the listener", 2, platform.sessionsCreated)
                 dictation.send()
+                assertTrue(dictation.state is ConversationDictationState.Processing)
 
                 answer.countDown()
                 awaitUntil("the first send restores its draft") {
                     app.draftFor(ACCOUNT_REF, GROUP_ID) == "Hello friend"
                 }
-                assertEquals("the second recording owns the listener", 2, platform.sessionsCreated)
                 platform.listener.onResult("next")
                 awaitUntil("the next dictation settles") {
                     fixture.calls.tokenSend.get() > 1 || dictation.state is ConversationDictationState.Idle
