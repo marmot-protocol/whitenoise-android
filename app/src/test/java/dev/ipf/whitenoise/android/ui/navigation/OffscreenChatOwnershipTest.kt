@@ -6,6 +6,8 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.lifecycle.SavedStateHandle
+import dev.ipf.whitenoise.android.audio.tts.TtsConversationDestination
+import dev.ipf.whitenoise.android.audio.tts.TtsPassage
 import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds
 import dev.ipf.whitenoise.android.state.MembershipRemoval
 import dev.ipf.whitenoise.android.state.noteMaterializedGroupMembershipChanged
@@ -183,6 +185,30 @@ class OffscreenChatOwnershipTest {
                 assertEquals("family", folder)
                 assertEquals(listOf(fixture.target.groupIdHex), opened)
                 assertEquals(2, reads.get())
+            }
+        }
+
+    /** The playback lookup starts during the read. Even if it never opens a chat, the old return has ended. */
+    @Test fun playbackTapRetiresTheInFlightSearchReturn() =
+        runBlocking {
+            val owner = ConversationTimelineTestIds.ACCOUNT_REF
+            val source = TtsConversationDestination(owner, "source", 9L, TtsPassage("message", sentenceIndex = 0))
+            var request: TtsDestinationNavigationRequest? = null
+            lateinit var tap: () -> Unit
+            val fixture = ReturnFixture(beforeChatListRow = { tap() })
+            fixture.withOffscreenChat(SavedStateHandle()) { shell, chats ->
+                var search: MainShellGlobalSearchStateHolder? = null
+                composeRule.setContent {
+                    val state = rememberMainShellGlobalSearchState(owner, 1)
+                    SideEffect { search = state }
+                }
+                val state = composeRule.runOnIdle { checkNotNull(search) }
+                val id = fixture.target.groupIdHex
+                shell.listInput.pendingReturn = PendingSearchReturn(id, owner, 1, shell.shellNavigator.revision, "work")
+                tap = { request = shell.listInput.openPlaybackSource(3L, source) }
+                shell.reopenSearchOrigin(chats, id, state, { 1L }) { error("stale search opened") }
+                assertEquals(TtsDestinationNavigationRequest(3L, owner, "source", 9L), request)
+                assertNull(shell.listInput.pendingReturn)
             }
         }
 

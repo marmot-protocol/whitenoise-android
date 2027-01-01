@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import dev.ipf.whitenoise.android.audio.PlaybackConversationDestination
 import dev.ipf.whitenoise.android.notifications.NotificationConversationUnavailableException
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ChatsController
@@ -116,6 +117,20 @@ internal class ChatListActions(
         private set
 
     var pendingReturn by mutableStateOf<PendingSearchReturn?>(null)
+
+    /** An accepted playback tap owns navigation even if its source turns out to be unavailable. */
+    fun openPlaybackSource(
+        requestId: Long,
+        destination: PlaybackConversationDestination,
+    ): TtsDestinationNavigationRequest {
+        changed()
+        return TtsDestinationNavigationRequest(
+            requestId,
+            destination.accountRef,
+            destination.groupIdHex,
+            destination.sessionId,
+        )
+    }
 
     /** A deliberate list action supersedes an older pending chat open. */
     fun changed() {

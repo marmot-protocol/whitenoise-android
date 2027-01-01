@@ -322,12 +322,7 @@ internal fun MainShell(
             nextTtsDestinationRequestId += 1L
             pendingTtsAccountSwitchOwnership = null
             pendingTtsDestinationNavigation =
-                TtsDestinationNavigationRequest(
-                    requestId = nextTtsDestinationRequestId,
-                    accountRef = destination.accountRef,
-                    groupIdHex = destination.groupIdHex,
-                    sessionId = destination.sessionId,
-                )
+                shellStateHolder.listInput.openPlaybackSource(nextTtsDestinationRequestId, destination)
         }
     }
     val currentSourceOpen by rememberUpdatedState(requestTtsDestinationOpen)
