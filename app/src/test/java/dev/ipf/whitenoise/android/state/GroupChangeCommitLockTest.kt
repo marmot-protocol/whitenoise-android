@@ -170,63 +170,62 @@ class GroupChangeCommitLockTest {
     private fun interruptCatchUp(
         cancel: Boolean,
         queued: Boolean = true,
-    ) =
-        runBlocking {
-            val started = CompletableDeferred<Unit>()
-            val observed = CompletableDeferred<Throwable?>()
-            val finish = CountDownLatch(1)
-            val state =
-                appState(
-                    runtime { name ->
-                        check(name == "catchUpGroup")
-                        started.complete(Unit)
-                        check(finish.await(TIMEOUT_SECONDS, TimeUnit.SECONDS))
-                        GroupCatchUpOutcomeFfi.CAUGHT_UP
-                    },
-                )
-            var attempts = 0
-            val change =
-                async(Dispatchers.Default) {
-                    runCatching {
-                        val wanted: () -> Boolean = if (queued) QueuedRosterCheck { true } else ({ true })
-                        state.runGroupChange(ACCOUNT, GROUP, stillWanted = wanted) {
-                            attempts++
-                            if (attempts == 1) throw MarmotKitException.GroupCatchingUp(GROUP)
-                        }
-                    }.exceptionOrNull().also { observed.complete(it) }
-                }
-            try {
-                withTimeout(TIMEOUT_SECONDS * MILLIS_PER_SECOND) { started.await() }
-                withTimeout(MILLIS_PER_SECOND) {
-                    state.withGroupCommitLock(ACCOUNT, GROUP) {
-                        if (cancel) {
-                            change.cancel()
-                        } else {
-                            val switch = state.accountSwitchHandoff.beginRequest("bob")
-                            state.accountSwitchHandoff.finishRequest(switch)
-                            assertEquals(ACCOUNT, state.activeAccountRef)
-                            assertTrue(state.staysInView(ACCOUNT))
-                        }
+    ) = runBlocking {
+        val started = CompletableDeferred<Unit>()
+        val observed = CompletableDeferred<Throwable?>()
+        val finish = CountDownLatch(1)
+        val state =
+            appState(
+                runtime { name ->
+                    check(name == "catchUpGroup")
+                    started.complete(Unit)
+                    check(finish.await(TIMEOUT_SECONDS, TimeUnit.SECONDS))
+                    GroupCatchUpOutcomeFfi.CAUGHT_UP
+                },
+            )
+        var attempts = 0
+        val change =
+            async(Dispatchers.Default) {
+                runCatching {
+                    val wanted: () -> Boolean = if (queued) QueuedRosterCheck { true } else ({ true })
+                    state.runGroupChange(ACCOUNT, GROUP, stillWanted = wanted) {
+                        attempts++
+                        if (attempts == 1) throw MarmotKitException.GroupCatchingUp(GROUP)
+                    }
+                }.exceptionOrNull().also { observed.complete(it) }
+            }
+        try {
+            withTimeout(TIMEOUT_SECONDS * MILLIS_PER_SECOND) { started.await() }
+            withTimeout(MILLIS_PER_SECOND) {
+                state.withGroupCommitLock(ACCOUNT, GROUP) {
+                    if (cancel) {
+                        change.cancel()
+                    } else {
+                        val switch = state.accountSwitchHandoff.beginRequest("bob")
+                        state.accountSwitchHandoff.finishRequest(switch)
+                        assertEquals(ACCOUNT, state.activeAccountRef)
+                        assertTrue(state.staysInView(ACCOUNT))
                     }
                 }
-            } finally {
-                finish.countDown()
             }
-            withTimeout(TIMEOUT_SECONDS * MILLIS_PER_SECOND) {
-                change.join()
-                assertEquals("free", state.withGroupCommitLock(ACCOUNT, GROUP) { "free" })
-            }
-            val failure = withTimeout(MILLIS_PER_SECOND) { observed.await() }
-            if (cancel) {
-                assertTrue(failure is CancellationException && failure !is GroupChangeDeclinedException)
-            } else if (!queued) {
-                assertTrue(failure is GroupChangeDeclinedException)
-            } else {
-                assertNull(failure)
-            }
-            assertEquals(if (cancel || !queued) 1 else 2, attempts)
-            assertNull(state.groupChangeConfirmations.pending)
+        } finally {
+            finish.countDown()
         }
+        withTimeout(TIMEOUT_SECONDS * MILLIS_PER_SECOND) {
+            change.join()
+            assertEquals("free", state.withGroupCommitLock(ACCOUNT, GROUP) { "free" })
+        }
+        val failure = withTimeout(MILLIS_PER_SECOND) { observed.await() }
+        if (cancel) {
+            assertTrue(failure is CancellationException && failure !is GroupChangeDeclinedException)
+        } else if (!queued) {
+            assertTrue(failure is GroupChangeDeclinedException)
+        } else {
+            assertNull(failure)
+        }
+        assertEquals(if (cancel || !queued) 1 else 2, attempts)
+        assertNull(state.groupChangeConfirmations.pending)
+    }
 
     /** A cancelled native wait and a revoked roster decision both end the operation before another change. */
     @Test

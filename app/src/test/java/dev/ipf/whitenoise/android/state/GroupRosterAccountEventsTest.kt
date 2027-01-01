@@ -454,6 +454,40 @@ class GroupRosterAccountEventsTest {
         }
     }
 
+    /** Both waiting for the question and waiting after a stale answer stop on a completed teardown. */
+    @Test
+    fun teardownWhileWaitingForTheOwnerDropsOnlyCompletedDepartures() {
+        for (afterAnswer in listOf(false, true)) {
+            forEachTeardown { begin, completes ->
+                withHeldRosterRemoval(MarmotKitException.GroupCatchingUp("group")) { second ->
+                    val reading = if (afterAnswer) continueUntilRosterRead() else null
+                    if (!afterAnswer) openQuestion()
+                    appState.switchTo(OTHER)
+                    beforeSnapshot = {}
+                    reading?.complete(Unit)
+                    awaitQuestionClosed()
+                    settleMain()
+                    val teardown = begin()
+                    settleMain()
+                    assertFalse(second.isCompleted)
+                    assertEquals(1, refusals.size)
+                    if (completes) appState.finishSignOut(ACCOUNT)
+                    teardown.complete(Unit)
+                    if (!completes) {
+                        appState.switchTo(ACCOUNT)
+                        openQuestion().answer(proceed = true)
+                    }
+                    assertEquals(!completes, finish(second))
+                    settleMain()
+                    assertEquals(if (completes) 0 else 1, secondAccepted)
+                    assertEquals(secondAccepted, acknowledgements.size)
+                    assertNull(appState.groupChangeConfirmations.pending)
+                    assertNull(appState.toast)
+                }
+            }
+        }
+    }
+
     /** A teardown closes an open question. If it is refused the change is asked about again and made once. */
     @Test
     fun aTeardownWithTheQuestionOpenAsksAgainOnlyIfItIsRefused() {

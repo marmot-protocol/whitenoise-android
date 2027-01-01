@@ -87,4 +87,7 @@ internal suspend fun WhiteNoiseAppState.catchUpForChange(
 private fun WhiteNoiseAppState.stillOnCatchUpTurn(
     accountRef: String,
     turn: Long?,
-): Boolean = (turn == null || accountSwitchHandoff.captureForAccount(accountRef) == turn) && !teardownRunning(accountRef)
+): Boolean {
+    val sameTurn = turn == null || accountSwitchHandoff.captureForAccount(accountRef) == turn
+    return sameTurn && !teardownRunning(accountRef)
+}
