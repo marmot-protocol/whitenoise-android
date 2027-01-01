@@ -42,7 +42,8 @@ class ComposerTimestampPickerScreenshotTest : ShotsComposeTest() {
         instrumentedPackages = ["androidx.compose.material3.internal.CalendarModelImpl"],
         shadows = [TimestampCalendarToday::class],
     )
-    @Test fun expandedCalendarAmoled() {
+    @Test
+    fun expandedCalendarAmoled() {
         render(ShotsLook.Amoled)
         // Invoke the accessible actions directly so the snapshots exclude transient touch ripples.
         composeRule.onNodeWithTag(COMPOSER_TIMESTAMP_DATE_BUTTON_TAG).performSemanticsAction(SemanticsActions.OnClick)
