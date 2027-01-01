@@ -561,6 +561,8 @@ internal class DetachedDictationSendLifecycleTest : ComposerExpansionDestructive
         Shadow
             .extract<ShadowBiometricManager>(context.getSystemService(BiometricManager::class.java))
             .setCanAuthenticate(true)
+        appState.suppression = appState.suppression.onForeground()
+        appState.appLock.onAppForegrounded()
         appState.appLock.updateRequired(true)
         assertTrue(appState.appLock.screenVisible)
         assertNull(translation?.currentEpoch())

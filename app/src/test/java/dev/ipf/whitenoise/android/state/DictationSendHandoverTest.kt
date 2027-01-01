@@ -260,13 +260,14 @@ internal class DictationSendHandoverTest : ComposerExpansionDestructiveLifecycle
                     SecondSend.Confirmed -> dictation.send()
                 }
                 platform.listener.onResult("next")
-                awaitUntil("the next dictation settles") {
-                    fixture.calls.tokenSend.get() > 1 || dictation.state is ConversationDictationState.Idle
-                }
-
                 if (second == SecondSend.Confirmed) {
+                    // The slot can become idle before an admitted Send beside it reaches MDK.
+                    awaitUntil("the confirmed Send reaches MDK") { fixture.calls.tokenSend.get() == 2 }
                     assertEquals(2, fixture.calls.tokenSend.get())
                 } else {
+                    awaitUntil("the next dictation settles") {
+                        fixture.calls.tokenSend.get() > 1 || dictation.state is ConversationDictationState.Idle
+                    }
                     assertEquals(1, fixture.calls.tokenSend.get())
                     assertEquals(ConversationDictationState.Idle, dictation.state)
                     assertEquals("Hello friend next", app.draftFor(ACCOUNT_REF, GROUP_ID))
