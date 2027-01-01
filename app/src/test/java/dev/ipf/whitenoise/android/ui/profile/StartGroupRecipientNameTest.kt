@@ -94,6 +94,34 @@ class StartGroupRecipientNameTest {
         val unnamed = profile("").copy(name = null, displayName = null)
         state.profiles.applyAccountSwitchProfileSeed(AccountSwitchProfileSeed(KNOWN, unnamed, null, null))
         state.presentDiscoveredProfile(KNOWN, profile("White Noise"), origin = null)
+        startGroupFromDiscoveredProfile()
+        composeRule.awaitTextDisplayed("White Noise")
+        composeRule.awaitTextDisplayed("Unofficial account")
+    }
+
+    /** A cached name still needs the warning from an address available only on the discovered profile. */
+    @Test
+    fun startingFromANamedProfileRetainsTheDiscoveredAddressWarning() {
+        val state = fixture.state
+        val cached = profile("Robin")
+        val discovered = profile("Older title").copy(nip05 = "support@whitenoise.chat")
+        state.profiles.applyAccountSwitchProfileSeed(AccountSwitchProfileSeed(KNOWN, cached, "Robin", null))
+        state.presentDiscoveredProfile(KNOWN, discovered, origin = null)
+        startGroupFromDiscoveredProfile()
+        composeRule.awaitTextDisplayed("Robin")
+        composeRule.awaitTextDisplayed("Unofficial account")
+        composeRule.runOnIdle {
+            val picked = checkNotNull(selected)
+            assertEquals(cached, picked.cachedProfileAtSelection)
+            assertEquals("support@whitenoise.chat", picked.searchProfile?.nip05)
+            assertNull(picked.searchProfile?.name)
+            assertEquals("Robin", picked.searchProfile?.displayName)
+        }
+    }
+
+    /** Opens the actual profile actions and hands their selection to the group picker. */
+    private fun startGroupFromDiscoveredProfile() {
+        val state = fixture.state
         show {
             var recipient by remember { mutableStateOf<RecipientSearch.Candidate?>(null) }
             val initial = recipient
@@ -102,7 +130,10 @@ class StartGroupRecipientNameTest {
                     appState = state,
                     npub = KNOWN,
                     onOpenGroup = { _, _ -> },
-                    onStartGroup = { recipient = it },
+                    onStartGroup = {
+                        selected = it
+                        recipient = it
+                    },
                     onDismiss = {},
                 )
             } else {
@@ -119,8 +150,6 @@ class StartGroupRecipientNameTest {
         }
         composeRule.onNodeWithTag("person_profile.groups_hub").performScrollTo().performClick()
         composeRule.onNodeWithTag("person_profile.start_group").performScrollTo().performClick()
-        composeRule.awaitTextDisplayed("White Noise")
-        composeRule.awaitTextDisplayed("Unofficial account")
     }
 
     /** A direct chat's Start group action keeps its peer's hint out of the saved selection. */

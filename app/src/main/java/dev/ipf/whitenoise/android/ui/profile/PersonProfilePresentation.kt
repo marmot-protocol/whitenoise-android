@@ -36,10 +36,22 @@ internal fun WhiteNoiseAppState.profileGroupRecipient(
     nickname: String?,
 ): RecipientSearch.Candidate {
     val cached = profiles.cachedUserProfile(accountIdHex)
-    // A locally published identity supersedes a discovery result while the profile is open.
+    // A cached name can supersede a stale directory name while discovery still supplies the address.
     val discovered =
-        pendingProfileMetadata?.takeIf {
-            cached?.name.isNullOrBlank() && cached?.displayName.isNullOrBlank() && cached?.nip05.isNullOrBlank()
+        pendingProfileMetadata?.let { result ->
+            val avatar = profiles.cachedPresentation(accountIdHex)?.avatarUrl
+            val local = resolveProfileSheetMetadata(cached, null, avatar)
+            val shown = resolveProfileSheetMetadata(cached, result, avatar)
+            val addsClaim =
+                shown.displayName != local.displayName ||
+                    shown.nip05 != local.nip05 ||
+                    shown.pictureUrl != local.pictureUrl
+            result.takeIf { addsClaim }?.copy(
+                name = null,
+                displayName = shown.displayName,
+                nip05 = shown.nip05,
+                picture = shown.pictureUrl,
+            )
         }
     return RecipientSearch.Candidate(
         accountIdHex,
