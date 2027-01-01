@@ -5,6 +5,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import dev.ipf.whitenoise.android.audio.ConversationDictationSendRequest
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -75,7 +76,13 @@ internal suspend fun WhiteNoiseAppState.sendConversationText(
             durablyAccepted = true
             deferredRecovery?.cancel()
             prompt.modelChoices.forEach(progress::finishModelPrompt)
-            acceptedClear?.let { clearDraftAfterSuccessfulSend(it, textOnly = true) }
+            acceptedClear?.let {
+                clearDraftAfterSuccessfulSend(
+                    it,
+                    textOnly = true,
+                    preserveEmptyTextGeneration = dictationRecovery != null,
+                )
+            }
             onSendSettled(true)
         },
         onTerminalFailure = {
@@ -119,7 +126,9 @@ private fun WhiteNoiseAppState.restoreMountedDraftOnFailure(
         }
         else ->
             mutationsScope.launch {
-                snapshotFlow { !accountCurrent() || recoveryAllowed() }.first { it }
+                snapshotFlow { !accountCurrent() || recoveryAllowed() }
+                    .combine(appLock.admissionRevision) { _, _ -> !accountCurrent() || recoveryAllowed() }
+                    .first { it }
                 if (accountCurrent() && recoveryAllowed()) restore()
             }
     }

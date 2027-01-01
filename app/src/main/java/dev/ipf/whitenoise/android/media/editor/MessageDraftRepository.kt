@@ -342,7 +342,11 @@ internal class MessageDraftCoordinatedOperations(
         accountRef: String,
         groupIdHex: String,
         expected: MessageDraftGeneration,
-    ): MessageDraftGeneration? = mutationGenerations.advanceIfTextCurrent(DraftKey(accountRef, groupIdHex), expected)
+        fencesText: Boolean = true,
+    ): MessageDraftGeneration? {
+        val key = DraftKey(accountRef, groupIdHex)
+        return mutationGenerations.advanceIfTextCurrent(key, expected, fencesText)
+    }
 
     fun generation(
         accountRef: String,

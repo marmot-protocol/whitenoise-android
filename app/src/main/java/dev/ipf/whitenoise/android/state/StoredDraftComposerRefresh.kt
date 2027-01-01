@@ -42,12 +42,13 @@ internal fun WhiteNoiseAppState.captureDraftForSend(
 internal fun WhiteNoiseAppState.clearDraftAfterSuccessfulSend(
     pendingClear: DraftSendClearToken,
     textOnly: Boolean = false,
+    preserveEmptyTextGeneration: Boolean = false,
 ) {
     val keep =
         textOnly ||
             pendingClear.keepAttachments ||
             hasCollectionDrafts(pendingClear.accountRef, pendingClear.groupIdHex)
-    composerDraftExpansionBridge.clearAfterDurableAcceptance(pendingClear, keepAttachments = keep)
+    composerDraftExpansionBridge.clearAfterDurableAcceptance(pendingClear, keep, preserveEmptyTextGeneration)
 }
 
 /** Refreshes the exact conversation's restored shelf when stored files have been durably accepted. */

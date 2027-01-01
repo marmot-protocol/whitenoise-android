@@ -57,6 +57,7 @@ name: settings-translation
 - tapOn: "Cancel"
 - assertNotVisible:
     id: "translation.provider_switch"
+- assertVisible: "^(Translation app[,\\n ]+)?Offline Translator$"
 - tapOn: "Back"
 - assertVisible:
     id: "settings.voice_language.group"

@@ -42,13 +42,12 @@ internal class MessageDraftMutationGenerations {
     private val lock = Any()
     private val lifetimes = mutableMapOf<DraftKey, StalenessGuard>()
 
-    // The newest generation per key that was not an attachment-only mutation; text accepted before it is stale.
+    // The newest generation per key that supersedes earlier text writes.
     private val textFences = mutableMapOf<DraftKey, Long>()
 
     /**
-     * Accepts a new mutation for [key] and returns its guarded generation. With [fencesText] false, for a mutation that
-     * changes only attachments, it still supersedes send cleanup and hydration captured before it, but text already
-     * accepted stays current and is still written.
+     * Accepts a new mutation for [key] and returns its guarded generation. With [fencesText] false, it still supersedes
+     * earlier cleanup and hydration while preserving text writes for attachment changes and empty send cleanup.
      */
     fun advance(
         key: DraftKey,
@@ -94,9 +93,10 @@ internal class MessageDraftMutationGenerations {
     fun advanceIfTextCurrent(
         key: DraftKey,
         expected: MessageDraftGeneration,
+        fencesText: Boolean = true,
     ): MessageDraftGeneration? =
         synchronized(lock) {
-            if (isTextCurrentLocked(key, expected)) advance(key) else null
+            if (isTextCurrentLocked(key, expected)) advance(key, fencesText) else null
         }
 
     private fun isTextCurrentLocked(

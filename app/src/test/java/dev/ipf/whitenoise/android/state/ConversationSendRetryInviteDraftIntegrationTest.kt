@@ -20,6 +20,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -230,6 +231,107 @@ internal class ConversationSendRetryInviteDraftIntegrationTest : ConversationSen
             }
         }
 
+    /** Empty cleanup from one Send must not fence another Send's original words. */
+    @Test
+    fun rejectedSecondDictationRecoversAfterAnEarlierSendSucceeds() =
+        runMainFixtureTest { cleanup ->
+            val gateway = InMemoryMessageDraftGateway()
+            val appState = appStateWithNativeDrafts(gateway, StandardTestDispatcher(testScheduler))
+            val first = SendGate()
+            cleanup.releaseOnCleanup(first)
+            val controller =
+                cleanup.track(
+                    textController(appState) { _, _, _, text ->
+                        if (text != "first translation") throw MarmotKitException.Publish("relay rejected event")
+                        first.pause()
+                        successfulSendSummary()
+                    },
+                )
+            val bridge = appState.composerDraftExpansionBridge
+            val generation = bridge.generation(ACCOUNT_REF, GROUP_ID)
+            val firstRequest = ConversationDictationSendRequest(ACCOUNT_REF, GROUP_ID, generation, "", "first words")
+            val nextRequest = ConversationDictationSendRequest(ACCOUNT_REF, GROUP_ID, generation, "", "next words")
+            val firstSend =
+                async { appState.sendMountedDictationText(controller, firstRequest.translated("first translation")) }
+            first.entered.await()
+            val nextSend =
+                async { appState.sendMountedDictationText(controller, nextRequest.translated("next translation")) }
+            runCurrent()
+            assertFalse(nextSend.isCompleted)
+
+            first.open()
+            assertTrue(firstSend.await())
+            assertFalse(nextSend.await())
+            bridge.flushText(ACCOUNT_REF, GROUP_ID)
+            assertEquals("next words", appState.draftFor(ACCOUNT_REF, GROUP_ID))
+            assertEquals("next words", gateway.current?.content)
+        }
+
+    /** The credential probe may grant background grace without showing or dismissing App Lock. */
+    @Test
+    fun rejectedDictationRecoversWhenBackgroundGraceIsGranted() =
+        runMainFixtureTest { cleanup ->
+            val credentialScheduler = TestCoroutineScheduler()
+            // Drain the off-main probe and persistence tasks before fixture teardown joins their scopes.
+            cleanup.onCleanup {
+                repeat(2) {
+                    runCurrent()
+                    credentialScheduler.runCurrent()
+                }
+            }
+            val gateway = InMemoryMessageDraftGateway()
+            val appState =
+                appStateWithNativeDrafts(
+                    gateway,
+                    StandardTestDispatcher(testScheduler),
+                    StandardTestDispatcher(credentialScheduler),
+                )
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            Shadow
+                .extract<ShadowBiometricManager>(context.getSystemService(BiometricManager::class.java))
+                .setCanAuthenticate(true)
+            appState.setAppInForeground(true)
+            appState.appLock.updateDelay(AppLockDelay.OneMinute)
+            appState.appLock.updateRequired(true)
+            runCurrent()
+            credentialScheduler.runCurrent()
+            runCurrent()
+            assertTrue(appState.appLock.screenVisible)
+            appState.appLock.markUnlockSucceeded(dismissRetainedVisibleConversation = false)
+            runCurrent()
+            credentialScheduler.runCurrent()
+            runCurrent()
+            val bridge = appState.composerDraftExpansionBridge
+            val gate = SendGate()
+            cleanup.releaseOnCleanup(gate)
+            val controller =
+                cleanup.track(
+                    textController(appState) { _, _, _, _ ->
+                        gate.pause()
+                        throw MarmotKitException.Publish("relay rejected event")
+                    },
+                )
+            val generation = bridge.generation(ACCOUNT_REF, GROUP_ID)
+            val request = ConversationDictationSendRequest(ACCOUNT_REF, GROUP_ID, generation, "", "original words")
+            val send = async { appState.sendMountedDictationText(controller, request.translated("translated words")) }
+            withContext(Dispatchers.Default) { withTimeout(5_000L) { gate.entered.await() } }
+            appState.setAppInForeground(false)
+            assertFalse(appState.appLock.dictationWorkAllowed)
+            gate.open()
+            assertFalse(withContext(Dispatchers.Default) { withTimeout(5_000L) { send.await() } })
+            Snapshot.sendApplyNotifications()
+            runCurrent()
+            assertNull(appState.draftFor(ACCOUNT_REF, GROUP_ID))
+
+            credentialScheduler.runCurrent()
+            runCurrent()
+            assertTrue(appState.appLock.dictationWorkAllowed)
+            assertFalse(appState.appLock.screenVisible)
+            assertEquals("original words", appState.draftFor(ACCOUNT_REF, GROUP_ID))
+            bridge.flushText(ACCOUNT_REF, GROUP_ID)
+            assertEquals("original words", gateway.current?.content)
+        }
+
     /** A terminal failure must keep recovery in memory until App Lock releases the draft. */
     @Test
     fun rejectedTranslatedDictationWritesItsDraftOnlyAfterUnlock() = checkRecoveryAfterUnlock()
@@ -407,6 +509,7 @@ internal class ConversationSendRetryInviteDraftIntegrationTest : ConversationSen
     private fun appStateWithNativeDrafts(
         gateway: InMemoryMessageDraftGateway,
         dispatcher: CoroutineDispatcher,
+        appLockDispatcher: CoroutineDispatcher = Dispatchers.IO,
     ) = WhiteNoiseAppState(
         context = ApplicationProvider.getApplicationContext(),
         draftStore = DraftStore(StateBNoDrafts),
@@ -414,6 +517,7 @@ internal class ConversationSendRetryInviteDraftIntegrationTest : ConversationSen
         accounts = listOf(StateRecords.accountSummary(label = ACCOUNT_REF, accountIdHex = ACCOUNT_ID)),
         activeAccountRef = ACCOUNT_REF,
         messageDraftRepository = MessageDraftRepository(gateway, EditorSessionStore(NoOpEditorStringStore), dispatcher),
+        appLockPersistenceDispatcher = appLockDispatcher,
     )
 
     /** A stale durable callback cannot remove geometry selected for a newer draft generation. */
