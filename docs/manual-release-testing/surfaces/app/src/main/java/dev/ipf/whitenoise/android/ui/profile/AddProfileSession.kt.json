@@ -37,8 +37,10 @@
         "surface": "R.string.sign_in_profile_saved_not_opened",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/AddProfileSession.kt",
         "anchor": "R.string.sign_in_profile_saved_not_opened",
-        "test_ids": [],
-        "coverage_exception": "Release builds include no fault injection to trigger the post-save inventory read failure in the add-profile sheet. AddProfileSessionTest.nativeAmberSavedProfileShowsOnlyFreshFeedback proves that the latest saved-not-opened Amber feedback reaches the sheet, and SavedProfileSignInMessageTest.addProfileKeepsTheSavedProfileNoticeAfterClearingTheSubmittedKey proves that the nsec notice stays visible after clearing input."
+        "test_ids": [
+          "ONB-006",
+          "ONB-012"
+        ]
       }
     ]
   },
