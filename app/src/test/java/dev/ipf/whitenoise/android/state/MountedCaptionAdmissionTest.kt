@@ -26,18 +26,20 @@ import org.robolectric.annotation.GraphicsMode
 class MountedCaptionAdmissionTest {
     /** The engine accepted the token, then lost both the result and the confirming read. */
     @Test
-    fun uncertainAcceptanceOnlyRetriesTheOriginalToken() =
-        earlyPhotoConversation { fixture ->
+    fun uncertainAcceptanceOnlyRetriesTheOriginalToken() {
+        var admitted = false
+        var offline = true
+        val probes = mutableListOf<String>()
+        val engine =
+            nativeBoundary { method, args ->
+                check(method == "localSendStatus")
+                probes += args.last() as String
+                if (!admitted) return@nativeBoundary null
+                check(!offline)
+                LocalSendStatusFfi.EngineOwned("ab".repeat(32))
+            }
+        earlyPhotoConversation(runtime = AppMarmotRuntime("test", engine)) { fixture ->
             val row = fixture.installRow()
-            var admitted = false
-            var offline = true
-            val engine =
-                nativeBoundary { method, args ->
-                    check(method == "localSendStatus" && args.last() == TOKEN)
-                    if (!admitted) return@nativeBoundary null
-                    check(!offline)
-                    LocalSendStatusFfi.EngineOwned("ab".repeat(32))
-                }
             row.admissionDispatched = true
             val failure =
                 runCatching {
@@ -47,8 +49,9 @@ class MountedCaptionAdmissionTest {
                     }
                 }.exceptionOrNull()
             assertTrue(admitted && failure?.suppressed?.size == 1)
-            row.prepareForRetry(fixture.controller, TOKEN, requireNotNull(failure))
-            testScheduler.runCurrent()
+            val recovery = requireNotNull(row.prepareForRetry(fixture.controller, TOKEN, requireNotNull(failure)))
+            awaitUntil("recovery status check") { recovery.isCompleted }
+            assertEquals(listOf(TOKEN, TOKEN, TOKEN), probes)
             assertEquals("", fixture.draftText)
             offline = false
             val recovered =
@@ -56,7 +59,9 @@ class MountedCaptionAdmissionTest {
                     error("Retry must not publish twice")
                 }
             assertEquals(listOf("ab".repeat(32)), recovered.messageIds)
+            assertEquals(listOf(TOKEN, TOKEN, TOKEN, TOKEN), probes)
         }
+    }
 
     /** A successful lookup proving no admission lets the failed row return the original words. */
     @Test

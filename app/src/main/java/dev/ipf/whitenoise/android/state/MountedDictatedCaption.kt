@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.state
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import dev.ipf.whitenoise.android.media.editor.MessageDraftGeneration
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -42,15 +43,15 @@ internal class MountedDictatedCaption(
         key: String,
         token: String,
         retained: RetainedMediaUpload,
-    ) {
-        if (restoredWords != null) return
+    ): Job? {
+        if (restoredWords != null) return null
         val state = controller.appState
         val callbacks = controller.durableAcceptanceCallbacks
-        val original = callbacks[key] ?: return
+        val original = callbacks[key] ?: return null
         val attempt = ++recoveryAttempt
-        state.mutationsScope.launch {
+        return state.mutationsScope.launch {
             if (!canRestore(state, retained, token)) return@launch
-            state.appLock.admissionRevision.first { !state.appLock.screenVisible && !state.appLock.evaluationPending }
+            state.appLock.admissionRevision.first { state.appLock.notificationActionsAllowed }
             val row = state.retainedMediaUploads(account, group).get(key) ?: return@launch
             if (attempt != recoveryAttempt || row !== retained) return@launch
             if (callbacks[key] !== original || row.dictatedCaption !== this@MountedDictatedCaption) return@launch
@@ -112,8 +113,8 @@ internal fun RetainedMediaUpload.prepareForRetry(
     key: String,
     failure: Throwable,
     token: String = key,
-) {
+): Job? {
     forgetUploadAfter(failure)
     clearTransferProgress()
-    dictatedCaption?.restoreOnce(controller, key, token, this)
+    return dictatedCaption?.restoreOnce(controller, key, token, this)
 }

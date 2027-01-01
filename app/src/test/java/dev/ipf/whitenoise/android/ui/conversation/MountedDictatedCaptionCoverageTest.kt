@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui.conversation
 import android.hardware.biometrics.BiometricManager
 import android.net.Uri
 import androidx.compose.ui.text.input.TextFieldValue
+import dev.ipf.whitenoise.android.state.AppLockDelay
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.PendingAttachment
 import dev.ipf.whitenoise.android.state.StagedAttachmentSender
@@ -19,6 +20,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadow.api.Shadow
 import org.robolectric.shadows.ShadowBiometricManager
+import org.robolectric.shadows.ShadowSystemClock
+import java.time.Duration
 
 /** A staged caption has distinct editable and outgoing words, including after a failed upload (#6632). */
 @RunWith(RobolectricTestRunner::class)
@@ -48,6 +51,53 @@ class MountedDictatedCaptionCoverageTest {
     /** Do not hydrate the composer under the lock screen. */
     @Test
     fun lockDefersRestorationUntilUnlock() = checkCaption(lock = true)
+
+    /** An expired background session has no visible lock screen until the app returns. */
+    @Test
+    fun expiredGraceDefersWordsUntilAuthenticated() {
+        val release = CompletableDeferred<Unit>()
+        earlyPhotoConversation(beforeUpload = {
+            release.await()
+            error("upload refused")
+        }) { fixture ->
+            val controller = fixture.controller
+            controller.stagedAttachmentSender = fixture.documentSender()
+            fixture.state.attachConversationController(controller)
+            assertTrue(fixture.state.sendDictationTranscriptIfOriginUnchanged(fixture.dictation()))
+            enableLock(fixture)
+            val lock = fixture.state.appLock
+            lock.updateDelay(AppLockDelay.OneMinute)
+            lock.markUnlockSucceeded(dismissRetainedVisibleConversation = false)
+            fixture.state.setAppInForeground(false)
+            lock.activeProbeJob.get()?.join()
+            assertTrue(lock.notificationActionsAllowed)
+            ShadowSystemClock.advanceBy(Duration.ofMinutes(2))
+            assertTrue(!lock.notificationActionsAllowed && !lock.screenVisible && !lock.evaluationPending)
+            release.complete(Unit)
+            awaitUntil("failed while backgrounded") {
+                controller.optimisticMessages.values
+                    .singleOrNull()
+                    ?.status == MessageStatus.Failed
+            }
+            assertEquals("", fixture.draftText)
+            fixture.state.setAppInForeground(true)
+            awaitUntil("expired grace prompts") { lock.screenVisible }
+            assertEquals("", fixture.draftText)
+            lock.markUnlockSucceeded(dismissRetainedVisibleConversation = false)
+            awaitUntil("restoration after authentication") { fixture.draftText == "spoken" }
+        }
+    }
+
+    /** Start a foreground session before enabling the credential prompt. */
+    private fun TestScope.enableLock(fixture: EarlyPhotoFixture) {
+        fixture.state.setAppInForeground(true)
+        val manager = fixture.state.appContext.getSystemService(BiometricManager::class.java)
+        Shadow
+            .extract<ShadowBiometricManager>(manager)
+            .setCanAuthenticate(true)
+        fixture.state.appLock.updateRequired(true)
+        awaitUntil("app lock") { fixture.state.appLock.screenVisible }
+    }
 
     /** Clearing a new edit while preparation is suspended supersedes the original empty reservation. */
     @Test
@@ -122,14 +172,7 @@ class MountedDictatedCaptionCoverageTest {
         lock: Boolean,
         switch: Boolean,
     ) {
-        if (lock) {
-            val manager = fixture.state.appContext.getSystemService(BiometricManager::class.java)
-            Shadow
-                .extract<ShadowBiometricManager>(manager)
-                .setCanAuthenticate(true)
-            fixture.state.appLock.updateRequired(true)
-            awaitUntil("app lock") { fixture.state.appLock.screenVisible }
-        }
+        if (lock) enableLock(fixture)
         if (switch && !lock) fixture.state.switchMediaSessionForTest("other")
         release.complete(Unit)
         awaitUntil("failed upload") {

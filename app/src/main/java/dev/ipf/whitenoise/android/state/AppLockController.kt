@@ -116,7 +116,7 @@ internal class AppLockController(
     var evaluationPending by mutableStateOf(false)
         private set
 
-    /** Monotonic revision bumped whenever lock visibility or pending foreground evaluation settles on Main. */
+    /** Wakes admission waiters when lock visibility, foreground evaluation or background grace changes. */
     internal val admissionRevision = MutableStateFlow(0L)
 
     val sessions = AppUnlockSessionController()
@@ -270,6 +270,7 @@ internal class AppLockController(
         if (pendingBackgroundBaseline != null) scheduleTtsStopAtLockBoundary() else cancelTtsBoundary()
         maybeShowForForeground(nowMillis)
         foregroundEvaluated = true
+        notifyAdmissionChanged()
     }
 
     /** Evaluates whether returning to the foreground must show App Lock or defer while probing off-main. */
@@ -351,6 +352,7 @@ internal class AppLockController(
                 credentialAvailable = true
                 if (required && !appInForeground() && !screenVisible) {
                     notificationBackgroundedAt = capturedBaseline.elapsedRealtimeMillis
+                    notifyAdmissionChanged()
                     lastUnlockBaseline = capturedBaseline
                     persistTimestamp(capturedBaseline)
                 }
