@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.ui.chats.newchat
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
@@ -81,9 +80,9 @@ private fun NewGroupRecipientAccountScreen(
     val runtime = remember { appState.runtimeGeneration }
     val owner = remember { GroupCreationSession { appState.ownsRecipientPicker(account, runtime) } }
     DisposableEffect(owner) { onDispose { owner.dispose() } }
-    val listState = rememberLazyListState()
     val queryState = rememberTextFieldState()
     val query = queryState.text.toString()
+    val listState = rememberPickerListState(query, selected.isNotEmpty())
     val selectedFilter = rememberSelectedFilterState(selectedCount = selected.size, query = query)
     var scannerSession by remember { mutableStateOf<Long?>(null) }
     var nextScannerSession by remember { mutableLongStateOf(0L) }
@@ -126,7 +125,6 @@ private fun NewGroupRecipientAccountScreen(
             }
         } else if (added && input.isNotBlank() && !isPlainNameQuery(input, appState::accountIdHexForMention)) {
             queryState.replaceRecipientText("")
-            listState.requestScrollToItem(0)
         }
     }
 

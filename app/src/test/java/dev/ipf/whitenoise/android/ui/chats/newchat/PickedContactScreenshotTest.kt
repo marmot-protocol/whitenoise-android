@@ -131,7 +131,7 @@ class PickedContactScreenshotTest : ShotsComposeV2Test() {
                 )
             }
         }
-        uncheckFirstPinnedContact(index = 1)
+        uncheckFirstPinnedContact(index = 2)
     }
 
     /** Removing a pick far down Selected keeps neighboring picks within reach in New Group. */
@@ -163,11 +163,11 @@ class PickedContactScreenshotTest : ShotsComposeV2Test() {
         val picked = showLongPicker(picker)
         val search = composeRule.onNode(hasSetTextAction())
         search.performTextReplacement("Picker contact")
-        // The pinned New Group search no longer occupies a lazy item. Capture the same contact as the baseline.
-        composeRule.onNode(hasScrollToIndexAction()).performScrollToIndex(if (picker == Picker.NewGroup) 11 else 12)
+        // Both lists have a filter slot and a heading above the search results.
+        composeRule.onNode(hasScrollToIndexAction()).performScrollToIndex(11)
         val name = visibleBrowseNames().first()
         val row = composeRule.onNodeWithText(name)
-        val offset = rowViewportOffset(name)
+        val offset = rowTopInRoot(name)
         if (picker == Picker.NewGroup) {
             composeRule.onRoot().captureRoboImage("src/test/snapshots/new_group_scrolled_name_search_amoled.png")
         }
@@ -179,12 +179,37 @@ class PickedContactScreenshotTest : ShotsComposeV2Test() {
         }
         search.assertIsDisplayed().assertTextEquals("Picker contact")
         row.assertIsDisplayed().assertIsSelected()
-        assertEquals(offset, rowViewportOffset(name), 0.5f)
+        assertEquals(offset, rowTopInRoot(name), 0.5f)
         composeRule.runOnIdle { assertEquals(name, picked.last().displayName) }
         row.performClick()
         search.assertIsDisplayed().assertTextEquals("Picker contact")
         row.assertIsNotSelected()
-        assertEquals(offset, rowViewportOffset(name), 0.5f)
+        assertEquals(offset, rowTopInRoot(name), 0.5f)
+        row.performClick()
+        search.performTextReplacement("")
+        assertEquals(name, visibleBrowseNames().first())
+        row.assertIsDisplayed().assertIsSelected()
+    }
+
+    /** Clearing from the first page must not anchor the list to the old Contacts heading. */
+    @Test fun shareUserShowsPicksFirstAfterClearingAnUnscrolledSearch() {
+        showLongPicker(Picker.ShareUser)
+        val search = composeRule.onNode(hasSetTextAction())
+        search.performTextReplacement("Picker contact")
+        val name = visibleBrowseNames()[2]
+        composeRule.onNodeWithText(name).performClick()
+        search.performTextReplacement("")
+        assertEquals(name, visibleBrowseNames().first())
+        composeRule.onNodeWithText(name).assertIsSelected().assertIsDisplayed()
+    }
+
+    /** A first pick at the top of All stays visible above the remaining contacts. */
+    @Test fun addMembersKeepsAnUnscrolledPickInView() {
+        showLongPicker(Picker.AddMembers)
+        val name = visibleBrowseNames()[2]
+        composeRule.onNodeWithText(name).performClick()
+        assertEquals(name, visibleBrowseNames().first())
+        composeRule.onNodeWithText(name).assertIsSelected().assertIsDisplayed()
     }
 
     /** Use a stable neighbor to measure the viewport after the first row leaves the directory. */
@@ -193,12 +218,12 @@ class PickedContactScreenshotTest : ShotsComposeV2Test() {
         val list = composeRule.onNode(hasScrollToIndexAction())
         list.performScrollToIndex(12)
         val (first, next) = visibleBrowseNames()
-        val offset = rowViewportOffset(next)
+        val offset = rowTopInRoot(next)
 
         composeRule.onNodeWithText(first).performClick()
 
         composeRule.onNodeWithText(next).assertIsDisplayed()
-        assertEquals(offset, rowViewportOffset(next), 0.5f)
+        assertEquals(offset, rowTopInRoot(next), 0.5f)
         list.performScrollToIndex(0)
         composeRule.onNodeWithText(first).assertIsDisplayed().assertIsSelected()
     }
@@ -250,16 +275,9 @@ class PickedContactScreenshotTest : ShotsComposeV2Test() {
             .sortedBy { it.boundsInRoot.top }
             .map { node -> node.config[SemanticsProperties.Text].first { it.text.startsWith("Picker contact ") }.text }
 
-    /** Measure the row against its viewport so the pinned header is outside the measurement. */
-    private fun rowViewportOffset(name: String): Float =
-        composeRule
-            .onNodeWithText(name)
-            .fetchSemanticsNode()
-            .boundsInRoot.top -
-            composeRule
-                .onNode(hasScrollToIndexAction())
-                .fetchSemanticsNode()
-                .boundsInRoot.top
+    /** Include movement of the list itself when the selection filter appears or disappears. */
+    private fun rowTopInRoot(name: String): Float =
+        composeRule.onNodeWithText(name).fetchSemanticsNode().boundsInRoot.top
 
     private enum class Picker { NewGroup, AddMembers, ShareUser }
 
@@ -282,7 +300,7 @@ class PickedContactScreenshotTest : ShotsComposeV2Test() {
         }
         val picker = if (newGroup) "new_group" else "contact_picker"
         composeRule.onNodeWithTag("$picker.filter.selected").performClick()
-        composeRule.onNode(hasScrollToIndexAction()).performScrollToIndex(if (newGroup) 21 else 19)
+        composeRule.onNode(hasScrollToIndexAction()).performScrollToIndex(if (newGroup) 21 else 20)
         composeRule.onNodeWithText("Person 20").assertIsDisplayed()
         composeRule.onNodeWithText("Person 19").assertIsSelected().performClick()
         composeRule.onNodeWithText("Person 20").assertIsSelected().assertIsDisplayed()

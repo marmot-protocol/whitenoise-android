@@ -31,7 +31,6 @@ import dev.ipf.whitenoise.android.ui.account.StartingAccountIndicator
 import dev.ipf.whitenoise.android.ui.common.LocalInvitePictureHold
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseEmptyState
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
-import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSelectedFilter
 import dev.ipf.whitenoise.android.ui.common.rememberSelectedFilterState
 import dev.ipf.whitenoise.android.ui.common.selectionConfirmLabel
 import dev.ipf.whitenoise.android.ui.settings.SettingsNativeViewport
@@ -105,13 +104,8 @@ internal fun NewGroupRecipientContent(
                     state = listState,
                     contentPadding = PaddingValues(bottom = 24.dp),
                 ) {
-                    item {
-                        WhiteNoiseSelectedFilter(
-                            selectedCount = selected.size,
-                            showingSelected = showingSelected,
-                            onShowSelected = { query.switchSelectedFilter(it) { show -> showSelectedFilter = show } },
-                            tagPrefix = "new_group.filter",
-                        )
+                    pickerSelectionFilter(selected.size, showingSelected, "new_group.filter") { show ->
+                        query.switchSelectedFilter(show) { showSelectedFilter = it }
                     }
                     item { SettingsSection(stringResource(R.string.new_message_people)) }
                     if (showingSelected) {

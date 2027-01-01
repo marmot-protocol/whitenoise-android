@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ScaffoldDefaults
@@ -43,7 +42,6 @@ import dev.ipf.whitenoise.android.ui.common.SectionHeader
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseEmptyState
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseScaffold
-import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSelectedFilter
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSelectionConfirmBar
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTopBar
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTopBarNavigation
@@ -197,7 +195,7 @@ internal fun ContactPickerScreen(
     )
     val showingSelected = showSelectedFilter && selection.isNotEmpty()
 
-    val listState = rememberLazyListState()
+    val listState = rememberPickerListState(query, selection.isNotEmpty())
 
     /** Toggles an eligible candidate in the selection owned by this picker. */
     fun toggle(candidate: RecipientSearch.Candidate) {
@@ -209,7 +207,6 @@ internal fun ContactPickerScreen(
         }
         if (identifierQuery && (!removed || addingMembers)) {
             queryState.replaceRecipientText("")
-            if (!removed) listState.requestScrollToItem(0)
         } else if (!showingSelected && query.isBlank()) {
             listState.keepPickerNeighborVisible(hex) { key ->
                 val picks = eligibleContactSelection(selected, excludeAccountIdHexes)
@@ -260,14 +257,10 @@ internal fun ContactPickerScreen(
                 onScanQr = { showScanner = true },
                 modifier = Modifier.padding(horizontal = Dimens.spaceLg, vertical = Dimens.spaceSm),
             )
-            WhiteNoiseSelectedFilter(
-                selectedCount = selection.size,
-                showingSelected = showingSelected,
-                onShowSelected = { queryState.switchSelectedFilter(it) { show -> showSelectedFilter = show } },
-                tagPrefix = "contact_picker.filter",
-            )
-            // The bar's tint follows the list position, so a search that shrinks the list to the top clears it.
             ContactPickerList(appState, listState, Modifier.weight(1f)) {
+                pickerSelectionFilter(selection.size, showingSelected, "contact_picker.filter") { show ->
+                    queryState.switchSelectedFilter(show) { showSelectedFilter = it }
+                }
                 if (showingSelected || pinSelection) {
                     if (!showingSelected && matches.isNotEmpty()) {
                         item(key = "contact-picker-selected-heading") {
