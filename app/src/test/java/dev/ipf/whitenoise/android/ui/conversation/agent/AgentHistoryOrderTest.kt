@@ -1,6 +1,8 @@
 package dev.ipf.whitenoise.android.ui.conversation.agent
 
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import dev.ipf.marmotkit.TimelineRemoveReasonFfi
 import dev.ipf.whitenoise.android.core.agent.AgentRequest
 import dev.ipf.whitenoise.android.state.sendAgentRequest
 import kotlinx.coroutines.CoroutineScope
@@ -98,6 +100,220 @@ class AgentHistoryOrderTest : AgentStopRoutesCase() {
         recoverReads(claude)
         detailsStop(claude).performClick()
         assertStopped(running)
+    }
+
+    @Test
+    fun anActivityReplacementAfterAnUpgradeKeepsStopWhileSenderReadsFail() {
+        val sessions = listOf(claude.session("old", 0), claude.session("new", 1))
+        val earlier = claude.turn("n9", "new", 20).copy(sourceEpoch = 40uL)
+        val running = claude.turn("n1", "new", 25).copy(sourceEpoch = 1uL)
+        native.records = sessions + earlier
+        open(loaded = sessions)
+        await {
+            activity.sessions
+                ?.read(claude.sender)
+                ?.turns
+                ?.singleOrNull()
+                ?.rowId == earlier.messageIdHex
+        }
+        settle()
+
+        composeRule.runOnIdle { activity.show(claude.sender) }
+        await {
+            activity.sessions
+                ?.metTurns
+                ?.get(claude.sender)
+                .orEmpty()
+                .any { it.rowId == earlier.messageIdHex }
+        }
+        settle()
+
+        composeRule.runOnIdle {
+            native.failingSenders += claude.sender
+            putOnPage(running)
+        }
+        await {
+            activity.sessions
+                ?.metTurns
+                ?.get(claude.sender)
+                .orEmpty()
+                .any { it.rowId == running.messageIdHex }
+        }
+        settle()
+        assertEquals(listOf(running.messageIdHex), working.map { it.rowId })
+        assertEquals(1, stops(claude))
+
+        recoverReads(claude)
+        detailsStop(claude).performClick()
+        assertStopped(running)
+    }
+
+    @Test
+    fun aRebuiltSenderReadAcceptsAWithdrawnSessionVersion() {
+        val session = claude.session("new", 1)
+        val original = claude.turn("n1", "new", 20)
+        val moved = claude.turn("n1", "other", 20, version = 2)
+        native.records = listOf(session, original)
+        open(loaded = native.records)
+        await {
+            activity.sessions
+                ?.read(claude.sender)
+                ?.turn
+                ?.rowId == original.messageIdHex
+        }
+        settle()
+
+        composeRule.runOnIdle {
+            native.put(moved)
+            load(listOf(session))
+        }
+        await {
+            activity.sessions
+                ?.read(claude.sender)
+                ?.turn
+                ?.namedSession == "other"
+        }
+
+        composeRule.runOnIdle {
+            native.records = listOf(session, original)
+            activity.sessions?.refresh()
+        }
+        await {
+            activity.sessions
+                ?.read(claude.sender)
+                ?.turn
+                ?.namedSession == "new"
+        }
+        assertEquals(listOf("new"), working.map { it.namedSession })
+    }
+
+    @Test
+    fun loadedDeadlineOnlyUpdateSurvivesWhenTheTurnLeavesTheTranscript() {
+        val session = claude.session("new", 1)
+        val running = claude.turn("n1", "new", 20)
+        native.records = listOf(session, running)
+        open(loaded = native.records)
+        await {
+            activity.sessions
+                ?.read(claude.sender)
+                ?.turn
+                ?.rowId == running.messageIdHex
+        }
+        settle()
+
+        val expiresAt = unixSecondsNow() + 120uL
+        composeRule.runOnIdle {
+            native.failingSenders += claude.sender
+            load(listOf(session, running.copy(retentionExpiresAt = expiresAt)))
+        }
+        await {
+            activity.sessions
+                ?.metTurns
+                ?.get(claude.sender)
+                .orEmpty()
+                .any { it.rowId == running.messageIdHex && it.expiresAt == expiresAt }
+        }
+        composeRule.runOnIdle { load(listOf(session)) }
+        settle()
+        assertEquals(expiresAt, working.single().expiresAt)
+    }
+
+    @Test
+    fun overlappingWindowsKeepTheNativePredecessorFromEndingTheCurrentTurn() {
+        val sessions = listOf(claude.session("old", 0), claude.session("new", 1))
+        val earlier = claude.turn("n9", "new", 20).finished().copy(sourceEpoch = 5uL)
+        val middle = claude.turn("n2", "new", 7).finished().copy(sourceEpoch = 5uL)
+        val running = claude.turn("n1", "new", 8).copy(sourceEpoch = 5uL)
+        native.records = sessions + running
+        open(loaded = sessions)
+        await { working.map { it.rowId } == listOf(running.messageIdHex) }
+        settle()
+
+        composeRule.runOnIdle {
+            native.failingSenders += claude.sender
+            val timeline = controller.agentTimeline
+            val first = checkNotNull(timeline.itemFor(earlier))
+            val between = checkNotNull(timeline.itemFor(middle))
+            val last = checkNotNull(timeline.itemFor(running))
+            timeline.sessionReads.learn(listOf(between, last), orderedTurns = listOf(between, last))
+            timeline.sessionReads.learn(listOf(first), orderedTurns = listOf(first, between))
+            activity.show(claude.sender, last)
+        }
+        settle()
+        assertEquals(listOf(running.messageIdHex), working.map { it.rowId })
+        assertEquals(1, stops(claude))
+    }
+
+    @Test
+    fun aDelayedActivityPageCannotRestoreAnInvalidatedReplacement() {
+        val earlier = claudeTurn
+        val replacement = claude.turn("c2", "c", 12)
+        val sessions = listOf(claude.session("c", 1))
+        native.records = sessions + earlier
+        open(loaded = sessions)
+        await {
+            activity.sessions
+                ?.read(claude.sender)
+                ?.turns
+                ?.singleOrNull()
+                ?.rowId == earlier.messageIdHex
+        }
+        settle()
+
+        composeRule.runOnIdle {
+            native.failingSenders += claude.sender
+            native.put(replacement)
+            native.remove(replacement, TimelineRemoveReasonFfi.INVALIDATED)
+        }
+        val timeline = controller.agentTimeline
+        await { replacement.messageIdHex in timeline.sessionReads.projectionRemovals }
+        composeRule.runOnIdle {
+            val first = checkNotNull(timeline.itemFor(earlier))
+            val stale = checkNotNull(timeline.itemFor(replacement))
+            timeline.sessionReads.learn(listOf(stale), orderedTurns = listOf(first, stale))
+            activity.show(claude.sender, first)
+        }
+        settle()
+        assertEquals(listOf(earlier.messageIdHex), working.map { it.rowId })
+        assertEquals(1, stops(claude))
+        assertTrue(replacement.messageIdHex in timeline.sessionReads.absentRows)
+
+        recoverReads(claude)
+        detailsStop(claude).performClick()
+        assertStopped(earlier)
+    }
+
+    @Test
+    fun openDetailsRecoverStopWhenTheReplacementIsInvalidatedDuringReadFailure() {
+        val earlier = claudeTurn
+        val replacement = claude.turn("c2", "c", 12)
+        val sessions = listOf(claude.session("c", 1))
+        native.records = sessions + earlier
+        open()
+        await {
+            activity.sessions
+                ?.read(claude.sender)
+                ?.turns
+                ?.singleOrNull()
+                ?.rowId == earlier.messageIdHex
+        }
+        composeRule.onNodeWithTag(earlier.messageIdHex).performClick()
+        await { stops(claude) == 1 }
+
+        composeRule.runOnIdle { putOnPage(replacement) }
+        await { stops(claude) == 0 }
+        settle()
+        composeRule.runOnIdle {
+            native.failingSenders += claude.sender
+            native.remove(replacement, TimelineRemoveReasonFfi.INVALIDATED)
+        }
+        await { working.map { it.rowId } == listOf(earlier.messageIdHex) }
+        settle()
+        assertEquals(1, stops(claude))
+
+        recoverReads(claude)
+        detailsStop(claude).performClick()
+        assertStopped(earlier)
     }
 
     private fun assertSenderHistoryKeepsTheNewTurnWorking(runningAt: Int) {

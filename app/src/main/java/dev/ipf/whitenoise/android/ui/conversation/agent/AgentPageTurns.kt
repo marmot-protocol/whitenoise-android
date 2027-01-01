@@ -140,4 +140,7 @@ internal fun TimelinePageFfi.turnsRemovedSince(previous: TimelinePageFfi?): Set<
 /** True for a turn item's row, whether or not it still counts. */
 internal fun TimelineMessageRecordFfi.isAgentTurn(): Boolean = agentItem?.itemType == AGENT_TURN_ITEM
 
+/** The current Unix time in seconds. */
+internal fun unixSecondsNow(): ULong = (System.currentTimeMillis().coerceAtLeast(0L) / MILLIS_PER_SECOND).toULong()
+
 private const val MILLIS_PER_SECOND = 1_000L

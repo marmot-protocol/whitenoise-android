@@ -303,7 +303,8 @@ internal class AgentRowLookup(
             private set
 
         /** Whether this look goes on from kept places, rather than from rows it has read itself. */
-        private var resumed = newest != null
+        var resumed = newest != null
+            private set
         private var oldestChecked = !resumed
 
         /** The lookup this look is part of, with all the rows met so far. */

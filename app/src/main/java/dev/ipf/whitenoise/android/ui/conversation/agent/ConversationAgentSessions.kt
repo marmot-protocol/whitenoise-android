@@ -256,11 +256,18 @@ internal data class AgentRowVersion(
     val version: ULong,
     val usable: Boolean,
     val authoritativeOrder: ULong?,
+    val expiresAt: ULong?,
 )
 
 /** The loaded timeline's agent rows, in order. */
 internal fun agentRowStamp(timeline: List<AgentTimelineRow>): List<AgentRowVersion> =
     timeline.map { row ->
         val source = row.source
-        AgentRowVersion(source.messageId, source.item.version, source.usable, source.authoritativeOrder)
+        AgentRowVersion(
+            source.messageId,
+            source.item.version,
+            source.usable,
+            source.authoritativeOrder,
+            source.input?.expiresAt,
+        )
     }

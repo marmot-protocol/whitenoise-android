@@ -29,7 +29,10 @@ internal fun mergeAgentTurns(
     over: AgentOverTurns = AgentOverTurns(),
 ): List<AgentItem> {
     val loaded = window.mapTo(HashSet()) { it.rowId }
-    val known = met.values.fold(window) { rows, turns -> rows.withRowsOf(turns) }
+    val known =
+        met.values.fold(window.filter(over::accepts)) { rows, turns ->
+            rows.withRowsOf(turns.filter(over::accepts))
+        }
     val turns = known.groupBy { it.agentPubkeyHex.lowercase() }
     val stops =
         (turns.keys + reads.keys).mapNotNull { agent ->

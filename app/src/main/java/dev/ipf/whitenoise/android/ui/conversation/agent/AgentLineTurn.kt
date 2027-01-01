@@ -74,7 +74,8 @@ internal fun rememberAgentLineTurn(
     }
     val row = rows.firstOrNull { it.source.messageId == tapped.rowId }
     val left = rememberLeftChat(tapped.rowId, row, page)
-    val invalidated = tapped.rowId in controller.agentTimeline.sessionReads.projectionRemovals
+    val reads = controller.agentTimeline.sessionReads
+    val invalidated = tapped.rowId in reads.projectionRemovals
     val pageCopy = page.turns.firstOrNull { it.rowId == tapped.rowId }
     val known = latest.allTurns() + sessions.metTurns[agent.lowercase()].orEmpty()
     val knownCopies = known.filter { it.rowId == tapped.rowId }
@@ -82,7 +83,7 @@ internal fun rememberAgentLineTurn(
     // Of equal copies the first counts, and those on the screen are the ones that change.
     val copies = listOfNotNull(row?.item, pageCopy) + knownCopies
     val shown = (copies + seen.value).maxWith(newestAgentCopy)
-    val read by key(shown.rowId, shown.session, shown.turn) {
+    val read by key(shown.rowId, shown.session, shown.turn, reads.reopened[shown.rowId]) {
         produceState(AgentTurnRead(shown, running = true), latest, shown, row?.source, left, invalidated) {
             if (!invalidated) controller.readTurn(shown, left)?.let { value = it }
         }

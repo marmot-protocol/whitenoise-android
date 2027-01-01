@@ -73,6 +73,21 @@ class AgentSessionReadsTest {
         assertEquals(running, reads.turnsToCheck(AGENT, emptyList()).first())
     }
 
+    @Test
+    fun aTurnProvedEndedWhileReadingRequestsAnotherSearch() {
+        val found = running.copy(timelineAt = 3uL, sourceEpoch = 1uL)
+        val later = turn("b", AgentItemState.Done).copy(timelineAt = 5uL, sourceEpoch = 1uL)
+        val justBeforeHistoryLearnedEnding =
+            AgentSelectorRead(null, found, 0uL, serial = reads.begin())
+        reads.over.learn(listOf(found, later))
+
+        assertTrue(reads.finish(AGENT, justBeforeHistoryLearnedEnding))
+        val other = running.copy(rowId = "c", session = "other")
+        val next = AgentSelectorRead(null, other, 0uL, serial = reads.begin())
+        assertFalse(reads.finish(AGENT, next))
+        assertEquals(listOf(other), open())
+    }
+
     /** A turn known only from history stays ended when its replacement vanishes during failed reads. */
     @Test
     fun aReplacedTurnKnownOnlyFromHistoryKeepsItsEnding() {

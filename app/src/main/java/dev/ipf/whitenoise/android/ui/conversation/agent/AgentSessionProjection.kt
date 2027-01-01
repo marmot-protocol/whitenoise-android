@@ -89,7 +89,7 @@ private suspend fun ConversationController.noteAgentProjectionChanges(event: Mar
         withContext(Dispatchers.Main.immediate) {
             val reads = agentTimeline.sessionReads
             reads.projectionRemovals = (reads.projectionRemovals + unusable) - usable
-            reads.reopen(reads.over.observeSessions(sessions))
+            reads.reopen(reads.over.observeSessions(sessions, fromProjection = true))
             reads.learn(retaggedTurns(rows), left = unusable, present = usable)
         }
     }
