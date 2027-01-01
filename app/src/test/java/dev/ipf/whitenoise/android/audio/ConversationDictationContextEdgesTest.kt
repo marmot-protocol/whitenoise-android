@@ -272,6 +272,39 @@ class ConversationDictationContextEdgesTest {
         buffer.discard()
     }
 
+    /** A standalone Retry keeps the unheard samples and edge padding without reattaching a rejected full replay. */
+    @Test
+    fun aRejectedReplayCannotReattachOnStandaloneRetry() {
+        val buffer = ConversationDictationAudioChunkBuffer(sessionId = 1L)
+        val openingPcm = ByteArray(320_000) { 1 }
+        val tailPcm = ByteArray(32_000) { 2 }
+        assertTrue(buffer.append(openingPcm, openingPcm.size, hasSpeech = true))
+        assertTrue(buffer.sealCurrentIfAtLeast(openingPcm.size))
+        assertTrue(buffer.append(tailPcm, tailPcm.size, hasSpeech = true))
+        buffer.finish()
+
+        val opening = checkNotNull(buffer.requests.pollRequest(edges.trailingBytes))
+        assertNotNull(buffer.requests.acknowledge(opening, "opening words"))
+        val tail = checkNotNull(buffer.requests.pollRequest(edges.trailingBytes))
+        assertTrue(buffer.requests.retryWithContext(tail, requireContiguous = true))
+        val replay = checkNotNull(buffer.requests.pollRequest(edges.trailingBytes))
+        assertEquals(opening.chunk.chunkId, replay.replacedSpanId)
+        assertTrue(buffer.retryWithFollowingAudio(replay.chunk.chunkId))
+
+        val standalone = checkNotNull(buffer.requests.pollRequest(edges.trailingBytes))
+        assertNull(standalone.replacedSpanId)
+        assertArrayEquals(tailPcm, standalone.chunk.pcm)
+        assertArrayEquals(ByteArray(96_000) { 1 }, checkNotNull(buffer.requests.edgeContext(standalone, edges)).leading)
+        assertFalse(buffer.requests.retryWithContext(standalone, requireContiguous = true))
+        assertTrue(buffer.retryWithFollowingAudio(standalone.chunk.chunkId))
+        val next = checkNotNull(buffer.requests.pollRequest(edges.trailingBytes))
+        assertNull(next.replacedSpanId)
+        assertArrayEquals(tailPcm, next.chunk.pcm)
+        assertNotNull(buffer.requests.acknowledge(next, "quiet word"))
+        assertFalse(buffer.hasPending)
+        buffer.discard()
+    }
+
     @Test
     fun aShortCoalescingRemainderKeepsTheFullContiguousLeadingAudio() {
         val buffer = ConversationDictationAudioChunkBuffer(sessionId = 1L)

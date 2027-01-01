@@ -53,6 +53,7 @@ internal class ConversationDictationAudioRequestLedger(
 
     private var anchor: Anchor? = null
     private var contextChunkId: Long? = null
+    private var rejectedReplayChunkId: Long? = null
     private var activeRequest: ConversationDictationAudioRequest? = null
     private var pendingLeading: ByteArray? = null
 
@@ -132,7 +133,7 @@ internal class ConversationDictationAudioRequestLedger(
                     request.replacedSpanId == null &&
                     (!requireContiguous || previous.continuesAt(request.chunk.firstSample)) &&
                     previous.bytes + request.chunk.pcm.size <= buffer.requestBytes
-            fits && request === activeRequest
+            fits && request === activeRequest && rejectedReplayChunkId != request.chunk.chunkId
         }
 
     /** Only a whole recognized span can be replayed inside the provider request ceiling. */
@@ -178,6 +179,7 @@ internal class ConversationDictationAudioRequestLedger(
             activeRequest = null
             anchor = latest
             contextChunkId = null
+            rejectedReplayChunkId = null
             buffer.bufferedBytes -=
                 if (unchanged) {
                     chunk.pcm.size
@@ -211,13 +213,18 @@ internal class ConversationDictationAudioRequestLedger(
         )
     }
 
-    /** A retired attempt drops its leading audio. An exact retry can keep its replay claim. */
+    /**
+     * A retired attempt drops its leading audio. An exact retry can keep its replay claim.
+     * Coalescing unheard audio gives up the rejected replay for this chunk while keeping the recognized anchor.
+     */
     fun cancelContext(
         chunkId: Long,
         preserveReplay: Boolean = false,
+        rejectReplay: Boolean = false,
     ) = synchronized(buffer) {
         if (!preserveReplay && contextChunkId == chunkId) contextChunkId = null
         if (activeRequest?.chunk?.chunkId == chunkId) {
+            if (rejectReplay && activeRequest?.replacedSpanId != null) rejectedReplayChunkId = chunkId
             pendingLeading?.fill(0)
             pendingLeading = null
             activeRequest = null
@@ -239,6 +246,7 @@ internal class ConversationDictationAudioRequestLedger(
             activeRequest = null
             anchor = null
             contextChunkId = null
+            rejectedReplayChunkId = null
         }
 
     /** Returns true when [request] is the exact head request currently replaying from the ledger. */

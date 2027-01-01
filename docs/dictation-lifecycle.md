@@ -299,6 +299,10 @@ composer shows another reply at the moment the chat closes. If the chat itself w
 removed, White Noise discards the audio with it as before; only words that are not in
 any draft stay readable.
 
+Fresh Retry of an empty failure checks the mounted reply selection through provider
+startup even after the deleted reply was cleared. Selecting another reply during pending
+provider readiness keeps Retry available and prevents launch for a stale target.
+
 If another person deletes the replied-to message while that chat is open and a dictation
 runs, the recording and Paste continue. White Noise refuses Send because the reply would
 point to a message that is gone; instead, the words stay in the draft with the existing
@@ -400,26 +404,28 @@ voice. It also counts as no words when it would replace words already recognized
 the same audio (the replay of a pause together with the words before it). When the
 recognizer replays older words along with new audio, a repeat with identical normalized
 words keeps the established voice reference even if capitalization or punctuation
-changes. Below the old voice floor, a replay judged to be a correction also keeps that
-reference. Pure changes in word spacing ("bookshop" becoming "book shop") count as
+changes. A replay judged to be a correction also keeps that reference, even if the new
+audio includes a loud sound. Pure changes in word spacing ("bookshop" becoming "book shop") count as
 corrections. The comparison recognizes added words after a word join, including when
 the word count stays the same. A change that expands words and changes spelling can
 look like added speech, for example "I'll" becoming "I will." A fresh result with words
 or a replay the comparison judges to add words updates the voice reference.
 
-After capture ends, a replay judged to repeat or revise earlier words without adding
-new ones can settle a click that spans two 100 ms frames. Three frames that fail the
-room-noise check against earlier recognized voice in the same recording keep the new
-audio and earlier text for Retry. A correction can appear in the final text when the
-replay settles.
+After capture ends, a replay judged to repeat or revise earlier words without adding new
+ones keeps the new recording and earlier text for Retry when 100 ms of consecutive 25 ms
+windows stay above the room-noise limit derived from earlier recognized voice in the
+same recording. A brief click can still let the replay settle. A correction can appear
+in the final text when the replay settles.
 
-For Retry, the unresolved chunk may join contiguous following samples up to the
-normal request limit. The earlier recognized span stays in place. Retry reads the
-sealed recording and recovers to the draft. After a failed Send, sending the recovered
-draft requires a new Send tap. A short, fully fed punctuation-only answer can be
-inserted and can gain a symbol from the next replay, but punctuation alone cannot set or
-replace the voice level used for room-noise decisions. A provider error counts toward
-the overall attempt limit.
+When a fully fed replay leaves audio unheard, Retry sends the unresolved chunk on its
+own and can include contiguous following audio within the normal request limit.
+A subsequent no-word outcome cannot reattach the same rejected full-word replay to that
+chunk. Where the provider uses leading acoustic context, the previous span still
+supplies it. Earlier words stay in the draft. Retry reads the sealed recording and
+recovers to the draft. After a failed Send, sending the recovered draft requires a new
+Send tap. A short, fully fed punctuation-only answer can be inserted and can gain a
+symbol from the next replay. Punctuation alone cannot set or replace the voice level
+used for room-noise decisions. A provider error counts toward the overall attempt limit.
 
 A voiced piece can be let go in two cases after three fully fed attempts return no words. In the first case, the
 first transcript has words and the piece's place in it is known. The place is known only

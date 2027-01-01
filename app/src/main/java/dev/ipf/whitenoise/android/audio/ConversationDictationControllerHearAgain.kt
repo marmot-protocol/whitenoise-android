@@ -29,7 +29,7 @@ internal fun ConversationDictationController.hearAgainWhenThin(
     val replay = previous?.let { compareConversationDictationReplayWords(it, recognized) }
     if (replay == ConversationDictationReplayWords.Unchanged) return false
     // A correction alone can come from older audio. A longer reading can include newly quiet speech.
-    val updateVoiceLevel = voice.level > 0f || replay == null || replay == ConversationDictationReplayWords.Extended
+    val updateVoiceLevel = replay == null || replay == ConversationDictationReplayWords.Extended
     if (updateVoiceLevel) recognition.voiceLevel = voice.level
     if (!voice.saysMoreThan(recognized)) return false
     val milliseconds = pcm.size / 2L * MILLIS_PER_SECOND / CALLER_AUDIO_SAMPLE_RATE_HZ
@@ -72,15 +72,16 @@ internal fun ConversationDictationController.retainUnheardReplay(
 private fun hasAboveRoomReplayAudio(
     pcm: ByteArray,
     voiceLevel: Float,
-): Boolean =
-    (pcm.indices step DICTATION_LEVEL_FRAME_BYTES)
-        .asSequence()
-        .filter { start ->
-            val end = minOf(start + DICTATION_LEVEL_FRAME_BYTES, pcm.size)
-            val peak = conversationDictationPcm16Peak(pcm, start, end)
-            !conversationDictationIsRoomNoise(peak, voiceLevel)
-        }.take(MINIMUM_ABOVE_ROOM_REPLAY_FRAMES)
-        .count() == MINIMUM_ABOVE_ROOM_REPLAY_FRAMES
+): Boolean {
+    var aboveRoomBytes = 0
+    for (start in pcm.indices step REPLAY_LEVEL_WINDOW_BYTES) {
+        val end = minOf(start + REPLAY_LEVEL_WINDOW_BYTES, pcm.size)
+        val peak = conversationDictationPcm16Peak(pcm, start, end)
+        aboveRoomBytes = if (conversationDictationIsRoomNoise(peak, voiceLevel)) 0 else aboveRoomBytes + end - start
+        if (aboveRoomBytes >= DICTATION_LEVEL_FRAME_BYTES) return true
+    }
+    return false
+}
 
 /**
  * Whether [recognized] is no text. Punctuation alone is none where words must be in the audio: in a piece, in a request
@@ -127,5 +128,5 @@ internal fun ConversationDictationController.goOnAfterResult(
 
 private const val MILLIS_PER_SECOND = 1_000L
 
-/** A short click can touch two adjacent 100 ms frames. */
-private const val MINIMUM_ABOVE_ROOM_REPLAY_FRAMES = 3
+/** Check 25 ms windows so a short click cannot account for 100 ms of sustained sound. */
+private const val REPLAY_LEVEL_WINDOW_BYTES = DICTATION_LEVEL_FRAME_BYTES / 4

@@ -1,6 +1,6 @@
 package dev.ipf.whitenoise.android.audio
 
-/** Stops a fresh reply retry whose original reply is gone before a recognizer can start. */
+/** Stops a fresh Retry if its reply selection changes before the recognizer starts. */
 internal fun ConversationDictationController.abortUnavailableFreshReplyRetry(
     sessionId: Long,
     target: ConversationDictationTarget,

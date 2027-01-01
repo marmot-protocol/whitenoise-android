@@ -547,7 +547,7 @@ internal class ConversationDictationController internal constructor(
         }
         DictationDiagnostics.activeSession = sessionId
         DictationDiagnostics.record("event=session_started session=$sessionId mode=${mode.name}")
-        restart.freshReplyRetryFailure = freshRetryFailure.takeIf { target.replyToMessageIdHex != null }
+        restart.freshReplyRetryFailure = freshRetryFailure
         prepareAndStartTarget(sessionId, target, providerDisclosureAccepted)
         return true
     }

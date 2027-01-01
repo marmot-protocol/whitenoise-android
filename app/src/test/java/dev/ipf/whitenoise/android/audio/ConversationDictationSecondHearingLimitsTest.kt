@@ -7,8 +7,10 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.state.lostReplyTarget
 import dev.ipf.whitenoise.android.state.resolveConversationDictationReplyTarget
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -20,6 +22,52 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class ConversationDictationSecondHearingLimitsTest : ConversationDictationRecordedAudioHarness() {
+    /** A failed standalone Retry keeps the last word available without repeating the earlier full replay. */
+    @Test
+    fun noMatchOnRetryKeepsTheFinalWordWithoutReattachingRejectedContext() {
+        for (mode in ConversationDictationDeliveryMode.entries) {
+            val f = recording(dictationSpeech(12), ConversationDictationAudioChunkBuffer(sessionId = 1L))
+            f.platform.useRealFollowingAudioRetry = true
+            val tail = dictationPcm(List(10) { 400 })
+            val words = dictationWords(18)
+            capture(f, tail)
+            finish(f, mode)
+            f.platform.listener.onResult(words)
+            answerPieces(f, null, words)
+            assertEquals(words, assertKeptForRetry(f).retainedTranscript)
+
+            f.controller.retry()
+            answerPieces(f, null)
+            f.scheduler.advanceBy(RESTART_MILLIS)
+            val standalone = checkNotNull(f.platform.session.callerAudioRequest())
+            assertNull(standalone.replacedSpanId)
+            assertArrayEquals(tail, standalone.chunk.pcm)
+            f.platform.listener.onResult("quiet word")
+
+            assertDelivered(f, "$words quiet word")
+        }
+    }
+
+    /** A correction over a brief click leaves the original voice level available for subsequent quiet speech. */
+    @Test
+    fun aBriefClickInACorrectionDoesNotRaiseTheVoiceReference() {
+        val f = recording(dictationSpeech(12), ConversationDictationAudioChunkBuffer(sessionId = 1L))
+        val click = dictationPcm(listOf(25_000)).copyOf(DICTATION_LEVEL_FRAME_BYTES / 5)
+        val pause = click + ByteArray(PCM_BYTES_PER_SECOND * 2)
+        capture(f, pause)
+        assertTrue(f.platform.audioBuffer!!.sealCurrentIfAtLeast(pause.size))
+        val words = dictationWords(18).replace("w100007", "Erin")
+        f.platform.listener.onResult(words)
+        val earlierLevel = f.controller.recognition.voiceLevel
+        assertTrue(earlierLevel > 0f)
+        val correction = words.replace("Erin", "Aaron")
+
+        answerPieces(f, null, correction)
+
+        assertEquals(earlierLevel, f.controller.recognition.voiceLevel, 0f)
+        assertTrue(f.controller.captureInProgress)
+    }
+
     /** Every ending stops a slow service from hearing more audio again after five minutes, and no words are lost. */
     @Test
     fun aSlowServiceStopsHearingAgainAfterItsTime() {

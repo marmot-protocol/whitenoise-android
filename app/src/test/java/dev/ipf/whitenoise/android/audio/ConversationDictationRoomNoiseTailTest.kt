@@ -398,10 +398,10 @@ class ConversationDictationRoomNoiseTailTest : ConversationDictationRecordedAudi
             assertDelivered(f, words, mode)
         }
 
-    /** Three frames above the room-noise limit are enough to retain new audio for Retry. */
+    /** A 150 ms quiet word stays for Retry even when only two 100 ms frames contain it. */
     @Test
-    fun threeFramesAboveRoomNoiseStayForRetry() {
-        val tail = room(4) + dictationPcm(List(3) { MURMUR }) + room(5)
+    fun aBriefQuietWordStaysForRetry() {
+        val tail = room(4) + dictationPcm(List(2) { MURMUR }).copyOf(DICTATION_LEVEL_FRAME_BYTES * 3 / 2)
         assertReplayKeepsTheUnheardAudio("Erin", "Erin", tail)
     }
 

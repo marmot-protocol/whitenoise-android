@@ -389,7 +389,7 @@ internal class ConversationDictationAudioChunkBuffer(
     fun retryWithFollowingAudio(chunkId: Long): Boolean {
         val original = inFlight.remove(chunkId) ?: return false
         clearSealedLiveOwnership(chunkId)
-        requests.cancelContext(chunkId)
+        requests.cancelContext(chunkId, rejectReplay = true)
         // Keep recording into a live successor. Forcing it closed here can strand the
         // next microphone read in a separate request just as the user presses Send.
         var merged = original

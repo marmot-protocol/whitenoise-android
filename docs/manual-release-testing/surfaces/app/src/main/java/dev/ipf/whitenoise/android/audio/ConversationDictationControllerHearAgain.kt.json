@@ -12,7 +12,7 @@
         ]
       },
       {
-        "surface": "After capture ends, a replay judged to repeat or revise earlier words keeps new audio for Retry when it fails the room-noise check",
+        "surface": "After capture ends, a replay that adds no words keeps new audio for Retry if room noise is exceeded in 100 ms of consecutive windows",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/ConversationDictationControllerHearAgain.kt",
         "anchor": "internal fun ConversationDictationController.retainUnheardReplay(",
         "test_ids": [

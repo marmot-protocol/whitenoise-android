@@ -64,6 +64,26 @@ class ConversationDictationDeletedReplyRecoveryTest : ConversationDictationRecor
         }
     }
 
+    /** A new reply selected while plain Retry waits cannot open the voice provider for the stale target. */
+    @Test
+    fun selectingAnotherReplyWhilePlainRetryWaitsPreventsProviderLaunch() {
+        val chat = mountedTarget(editing = false)
+        val platform = FakePlatform(deferActivityReadiness = true)
+        val f = failedReplyDictation(chat, platform = platform)
+        chat.replyingTo = null
+        platform.callerAudio = ConversationDictationCallerAudioRequirement.Unsupported
+
+        f.controller.retry()
+        assertTrue(f.controller.state is ConversationDictationState.CheckingProvider)
+        chat.replyingTo = timelineAppMessage("cd".repeat(32))
+        platform.activityReadinessCallback(true)
+
+        assertFalse(f.controller.beginProviderActivityLaunch(f.controller.providerActivityRequestId))
+        val failed = f.controller.state as ConversationDictationState.Failed
+        assertEquals(ConversationDictationFailure.Unknown, failed.reason)
+        chat.onCleared()
+    }
+
     /** Clearing the old reply during startup leaves Retry available in the plain composer. */
     @Test
     fun clearingADeletedReplyWhileRetryStartsKeepsTheFailure() {
