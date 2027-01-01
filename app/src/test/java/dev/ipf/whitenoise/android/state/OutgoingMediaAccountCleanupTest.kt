@@ -506,6 +506,9 @@ class OutgoingMediaAccountCleanupTest {
     @Test
     fun anAgedMalformedRecordWithoutSourcesLetsAnotherAccountFinishSignOut() =
         runBlocking {
+            // A legacy folder for imported drafts is not a camera or paste original owned by the damaged record.
+            val paste = File(context.cacheDir, MediaCacheDirs.COMPOSER_PASTE)
+            File(paste, "native_drafts").mkdirs()
             val original = appState(listOf(account(LEAVING), account(SURVIVING)))
             val source = Uri.parse("content://external.provider/picture")
             var now = System.currentTimeMillis()

@@ -40,17 +40,6 @@ internal fun journaledOriginalNames(
     directory: File,
     excluding: File? = null,
 ): Set<String>? =
-    mentionedOriginalNames(directory, excluding) { file, bytes ->
-        // A half-written temporary file never owned a send by itself, so only committed records must decode.
-        if (file.extension == "json") decodeCollectionOperation(bytes)
-    }
-
-/** Every original named in the files' text, or null when a read or [verify] fails. */
-private fun mentionedOriginalNames(
-    directory: File,
-    excluding: File? = null,
-    verify: (File, ByteArray) -> Unit = { _, _ -> },
-): Set<String>? =
     runCatching {
         directory
             .walkBottomUp()
@@ -62,7 +51,8 @@ private fun mentionedOriginalNames(
                 isFile && (excluding == null || !it.startsWith(excluding))
             }.flatMap { file ->
                 val bytes = file.readBytes()
-                verify(file, bytes)
+                // A temporary file never owned a send on its own. Only committed records must decode.
+                if (file.extension == "json") decodeCollectionOperation(bytes)
                 originalName.findAll(String(bytes, StandardCharsets.UTF_8)).map { it.value }
             }.toSet()
     }.getOrNull()
