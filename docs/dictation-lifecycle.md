@@ -405,8 +405,8 @@ correction. A replay that adds spoken words, including one with earlier correcti
 a fresh result with words updates the reference so a later quiet word keeps its audio
 for Retry. A short replay
 of a span containing only punctuation can add a symbol, such as an emoji after a
-question mark. After three
-attempts without words, a piece is let go in two cases only. In the first case, the
+question mark. A provider error counts toward the overall attempt limit. A voiced
+piece can be let go in two cases after three fully fed attempts return no words. In the first case, the
 first transcript has words and the piece's place in it is known. The place is known only
 if the first transcript has at least one word left for the piece, and either the piece
 is the first one or both transcripts have the same words directly before it. Letters

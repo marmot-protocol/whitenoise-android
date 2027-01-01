@@ -30,7 +30,11 @@ internal fun ConversationDictationController.acknowledgeCaptureClosed(
 /** Retries only the captured deferred draft; competing edits remain intact. */
 internal fun ConversationDictationController.retryForegroundDeferredDraft(failed: ConversationDictationState.Failed) {
     val transcript = failed.retainedTranscript ?: return
-    when (completion.retryDeferred(failed.sessionId, failed.target)) {
+    val result =
+        completion.retryDeferred(failed.sessionId, failed.target) {
+            completedTargetValidation(failed.target, includeReply = false)
+        }
+    when (result) {
         ConversationDictationCompletionOwner.PasteResult.Accepted -> complete(failed.target)
         ConversationDictationCompletionOwner.PasteResult.Retained ->
             fail(

@@ -41,6 +41,7 @@ internal class ConversationDictationRecognitionCoordinator {
         val chunkId: Long?,
         var version: String?,
         var attempts: Int = 0,
+        var fullyFedBlanks: Int = 0,
         var capacityAttempts: Int = 0,
         var contextAttempted: Boolean = false,
     )
@@ -104,6 +105,7 @@ internal class ConversationDictationRecognitionCoordinator {
         chunkId: Long?,
         version: String?,
         capacity: Boolean,
+        fullyFedBlank: Boolean = false,
     ): Int {
         val current =
             retry?.takeIf { chunkId == null || it.chunkId == chunkId }
@@ -114,12 +116,14 @@ internal class ConversationDictationRecognitionCoordinator {
             current.capacityAttempts = 0
         }
         current.attempts += 1
+        if (fullyFedBlank) current.fullyFedBlanks += 1
         if (capacity) current.capacityAttempts += 1
         return current.attempts
     }
 
     val capacityAttempts: Int get() = retry?.capacityAttempts ?: 0
     val failureAttempts: Int get() = retry?.attempts ?: 0
+    val fullyFedBlanks: Int get() = retry?.fullyFedBlanks ?: 0
 
     fun tryContextOnce(
         chunkId: Long,

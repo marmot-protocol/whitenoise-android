@@ -292,25 +292,6 @@ internal fun compareConversationDictationReplayWords(
     }
 }
 
-/** Counts adjacent words with identical joined spelling as one, even across a separate word correction. */
-private fun addsWordsAfterAWordJoinAndCorrection(
-    opening: List<String>,
-    replay: List<String>,
-): Boolean {
-    var firstIndex = 0
-    var replayIndex = 0
-    while (firstIndex < opening.size && replayIndex < replay.size) {
-        val first = opening[firstIndex++]
-        val next = replay[replayIndex++]
-        if (first == next) continue
-        when {
-            firstIndex < opening.size && first + opening[firstIndex] == next -> firstIndex += 1
-            replayIndex < replay.size && next + replay[replayIndex] == first -> replayIndex += 1
-        }
-    }
-    return firstIndex == opening.size && replayIndex < replay.size
-}
-
 /** Whether [text] contains the words of [first] in their original order. */
 internal fun conversationDictationKeepsWords(
     text: String,

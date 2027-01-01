@@ -659,6 +659,33 @@ class ConversationDictationControllerTargetProbeTest : ConversationDictationCont
         assertEquals(2, platform.sessions.size)
     }
 
+    @Test
+    fun punctuationBeforeAnyAudioWasFedCannotBecomeADraft() {
+        val platform =
+            FakePlatform().apply {
+                pendingCallerAudio = true
+                unclaimedCallerAudio = true
+            }
+        val f = fixture(draft = TextFieldValue("Draft", TextRange(5)), platform = platform)
+        f.controller.requestStart(ACCOUNT, GROUP, f.drafts.getValue(key()))
+        platform.listener.onReady()
+        f.controller.paste()
+        val terminal = platform.session
+        terminal.callerAudioFeedComplete = false
+        terminal.callerAudioAcknowledgmentAvailable = false
+        platform.unclaimedCallerAudio = false
+        f.scheduler.sleepWithoutDispatch(10_000L)
+
+        platform.listener.onResult("?")
+        f.scheduler.runDelay(500L)
+        assertEquals(2, platform.sessions.size)
+        platform.pendingCallerAudio = false
+        platform.listener.onResult("accepted")
+
+        assertEquals("Draft accepted", f.drafts.getValue(key()).text)
+        assertEquals(1, f.writes)
+    }
+
     /** A claimed audible chunk ending empty after a long generation still exhausts at its bound and keeps its PCM. */
     @Test
     fun claimedChunkLongEmptyEndsStillExhaustAndRetainAudio() {

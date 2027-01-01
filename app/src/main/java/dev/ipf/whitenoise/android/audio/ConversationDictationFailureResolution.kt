@@ -29,6 +29,7 @@ internal fun ConversationDictationRecognitionCoordinator.resolveFailure(
                 session?.callerAudioChunkId(),
                 session?.callerAudioRequestVersion(),
                 input.capacityFailure,
+                fullyFedBlank = heardInFull,
             ) > input.maxRetries
     val quiet =
         session
@@ -60,9 +61,12 @@ private fun ConversationDictationRecognitionCoordinator.giveUp(
     input: FailureInput,
     piece: ConversationDictationAudioChunk?,
 ): FailureResolution {
-    val session = input.session?.takeIf { piece != null && input.heardInFull() }
+    val session =
+        input.session?.takeIf {
+            piece != null && input.heardInFull() && fullyFedBlanks > input.maxRetries
+        } ?: return FailureResolution.Exhausted
     val filled = secondHearing.missedPiece(recognizedSpans)
-    val released = session?.takeIf { filled != null || canGoWithoutWords(input) }?.acknowledgeCallerAudio() == true
+    val released = session.takeIf { filled != null || canGoWithoutWords(input) }?.acknowledgeCallerAudio() == true
     if (!released) return FailureResolution.Exhausted
     secondHearing = filled ?: secondHearing.skippedSilence(recognizedSpans.size)
     return silenceReleased(piece)

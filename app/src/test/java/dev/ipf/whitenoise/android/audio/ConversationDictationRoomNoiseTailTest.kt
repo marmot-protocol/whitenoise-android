@@ -210,26 +210,28 @@ class ConversationDictationRoomNoiseTailTest : ConversationDictationRecordedAudi
     @Test
     fun aSplitWordReplayKeepsTheVoiceReferenceForTheNextPause() = assertCorrectionKeepsVoiceReference("book shop")
 
-    private fun assertCorrectionKeepsVoiceReference(correction: String) =
-        withPasteAndSend { mode ->
-            val f = recording(dictationSpeech(12), anchoredBuffer())
-            capture(f, room(10))
-            assertTrue(f.platform.audioBuffer!!.sealCurrentIfAtLeast(2))
-            capture(f, room(10))
-            finish(f, mode)
-            val words = dictationWords(18).replace("w100007", "bookshop")
-            val corrected = words.replace("bookshop", correction)
-            f.platform.listener.onResult(words)
-            answerPieces(f, null)
-            f.scheduler.advanceBy(RESTART_MILLIS)
-            val replay = checkNotNull(f.platform.session.callerAudioRequest())
-            assertTrue(replay.replacedSpanId != null)
+    private fun assertCorrectionKeepsVoiceReference(
+        correction: String,
+        original: String = "bookshop",
+    ) = withPasteAndSend { mode ->
+        val f = recording(dictationSpeech(12), anchoredBuffer())
+        capture(f, room(10))
+        assertTrue(f.platform.audioBuffer!!.sealCurrentIfAtLeast(2))
+        capture(f, room(10))
+        finish(f, mode)
+        val words = dictationWords(18).replace("w100007", original)
+        val corrected = words.replace(original, correction)
+        f.platform.listener.onResult(words)
+        answerPieces(f, null)
+        f.scheduler.advanceBy(RESTART_MILLIS)
+        val replay = checkNotNull(f.platform.session.callerAudioRequest())
+        assertTrue(replay.replacedSpanId != null)
 
-            f.platform.listener.onResult(corrected)
-            answerPieces(f, null, null)
+        f.platform.listener.onResult(corrected)
+        answerPieces(f, null, null)
 
-            assertDelivered(f, corrected, mode)
-        }
+        assertDelivered(f, corrected, mode)
+    }
 
     /** The second look covers the words before the pause too, so a lone question mark must not replace them. */
     @Test
@@ -302,6 +304,15 @@ class ConversationDictationRoomNoiseTailTest : ConversationDictationRecordedAudi
     }
 
     @Test
+    fun anAlteredJoinedWordAndANewWordKeepTheNextQuietWord() {
+        val first = dictationWords(18).replaceFirst("w100000", "all right")
+        assertLongerQuietReplayKeepsNextWord(first, "${first.replaceFirst("all right", "alright")} now")
+    }
+
+    @Test
+    fun anAlteredJoinAloneKeepsTheVoiceReference() = assertCorrectionKeepsVoiceReference("alright", "all right")
+
+    @Test
     fun aJoinedWordWithACorrectionStillKeepsTheNextQuietWord() {
         val first = dictationWords(18).replaceFirst("w100000", "book shop")
         val corrected = first.replaceFirst("book shop", "bookshop").replaceFirst("w100001", "corrected")
@@ -349,6 +360,22 @@ class ConversationDictationRoomNoiseTailTest : ConversationDictationRecordedAudi
     fun aMutteredLastWordKeepsItsAudio() =
         withPasteAndSend { mode ->
             assertTailIsKept(longRequestThen(room(4) + murmur() + room(5), mode))
+        }
+
+    @Test
+    fun anUnchangedReplayKeepsANewMutteredWordForRetry() =
+        withPasteAndSend { mode ->
+            val f = recording(dictationSpeech(12), anchoredBuffer())
+            val tail = room(4) + murmur() + room(5)
+            capture(f, tail)
+            finish(f, mode)
+            val words = dictationWords(18)
+            f.platform.listener.onResult(words)
+
+            answerPieces(f, null, words)
+
+            assertEquals(words, assertKeptForRetry(f).retainedTranscript)
+            assertTrue(f.platform.audioBuffer!!.hasPending)
         }
 
     /** Next to a quiet voice the same room is no longer clearly below it. */

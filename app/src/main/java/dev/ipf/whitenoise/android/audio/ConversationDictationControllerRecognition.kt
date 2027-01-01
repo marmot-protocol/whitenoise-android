@@ -140,6 +140,7 @@ internal fun ConversationDictationController.startRecognition(
                 val recognized = transcript?.trim().orEmpty()
                 if (hasNoWords(recognized)) return onError(ConversationDictationFailure.NoSpeech)
                 unresolvedRecognitionFailure = null
+                if (retainUnheardReplay(sessionId, target, recognized)) return
                 if (hearAgainWhenThin(sessionId, target, recognized)) return
                 val currentSession = generation.session
                 val request = currentSession?.callerAudioRequest()

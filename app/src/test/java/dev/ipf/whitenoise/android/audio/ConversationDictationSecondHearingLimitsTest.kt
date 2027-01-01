@@ -467,6 +467,29 @@ class ConversationDictationSecondHearingLimitsTest : ConversationDictationRecord
         assertEquals(dictationWords(WORDS), assertKeptForRetry(f).retainedTranscript)
     }
 
+    @Test
+    fun providerErrorsBeforeTheFirstBlankKeepTheVoicedPieceForRetry() {
+        for (mode in ConversationDictationDeliveryMode.entries) {
+            val f = recording(dictationSpeech(60))
+            val first = dictationWords(5)
+            finish(f, mode)
+            f.platform.listener.onResult(first)
+
+            repeat(2) {
+                f.scheduler.advanceBy(RESTART_MILLIS)
+                f.platform.listener.onError(ConversationDictationFailure.Unknown)
+            }
+            f.scheduler.advanceBy(RESTART_MILLIS)
+            val piece = checkNotNull(f.platform.session.callerAudioRequest()).chunk
+            val samples = piece.pcm.copyOf()
+            f.platform.listener.onError(ConversationDictationFailure.NoMatch)
+
+            assertEquals(first, assertKeptForRetry(f).retainedTranscript)
+            assertTrue(f.platform.audioBuffer!!.hasPending)
+            assertTrue(samples.contentEquals(piece.pcm))
+        }
+    }
+
     /** Failures of one piece do not use up the attempts of the next. */
     @Test
     fun everyPieceHasItsOwnAttempts() {

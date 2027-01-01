@@ -50,13 +50,34 @@ internal fun ConversationDictationController.hearAgainWhenThin(
     return requeued
 }
 
+/** A replay that repeats only the earlier words cannot settle newer audio that may contain speech. */
+internal fun ConversationDictationController.retainUnheardReplay(
+    sessionId: Long,
+    target: ConversationDictationTarget,
+    recognized: String,
+): Boolean {
+    if (!finishRequested) return false
+    val request = generation.session?.callerAudioRequest() ?: return false
+    val previous = recognition.recognizedSpans.lastOrNull()?.takeIf { it.id == request.replacedSpanId }
+    if (previous == null || conversationDictationLetterCount(previous.text) == 0f) return false
+    val repeatsWords =
+        compareConversationDictationReplayWords(previous.text, recognized) == ConversationDictationReplayWords.Unchanged
+    val peak = conversationDictationPcm16Peak(request.chunk.pcm)
+    if (!repeatsWords || conversationDictationIsRoomNoise(peak, recognition.voiceLevel)) return false
+    generation.markProviderEnded()
+    failWithRetainedCallerAudio(sessionId, target, ConversationDictationFailure.NoSpeech)
+    return true
+}
+
 /**
  * Whether [recognized] is no text. Punctuation alone is none where words must be in the audio: in a piece, in a request
  * with much voice, and where it would replace words of the same audio. Elsewhere it can be all that was said.
  */
 internal fun ConversationDictationController.hasNoWords(recognized: String): Boolean {
     if (recognized.isBlank() || conversationDictationLetterCount(recognized) > 0f) return recognized.isBlank()
-    val request = generation.session?.callerAudioRequest() ?: return false
+    val session = generation.session ?: return false
+    if (session.usesCallerAudioCapture() && !session.callerAudioFullyFed()) return true
+    val request = session.callerAudioRequest() ?: return false
     val replaced = recognition.recognizedSpans.lastOrNull()?.takeIf { it.id == request.replacedSpanId }
     return (replaced != null && conversationDictationLetterCount(replaced.text) > 0f) ||
         recognition.secondHearing.isPiece(request.chunk) ||
