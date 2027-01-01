@@ -13,6 +13,7 @@ import dev.ipf.whitenoise.android.core.EditState
 import dev.ipf.whitenoise.android.core.MdkReferenceDecoder
 import dev.ipf.whitenoise.android.core.nostrEventReferenceTokens
 import dev.ipf.whitenoise.android.core.withAuthoritativeEdits
+import dev.ipf.whitenoise.android.ui.conversation.media.hasStoredStill
 import dev.ipf.whitenoise.android.ui.conversation.nostr.mayRenderNostrEventCard
 import dev.ipf.whitenoise.android.ui.markdownDocumentProfileReferenceBech32s
 import kotlinx.coroutines.CompletableDeferred
@@ -146,7 +147,7 @@ internal fun ConversationController.scheduleProfilePresentationWarm(
             senders = initialPresentationProfileSenders(records),
             eventCardRecords = nearCardRecords,
             hydratedRecords = barrierHydrated,
-            displayThumbnails = initialPresentationThumbnailTargets(records),
+            displayThumbnails = initialPresentationThumbnailTargets(records, hasStill = ::hasStoredStill),
             eventCardOrder = eventCardOrder,
         ),
     )

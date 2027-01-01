@@ -33,6 +33,14 @@ internal class HtmlDocumentState(
         private set
     var page by mutableStateOf<LocalHtmlDocument?>(null)
         private set
+
+    /**
+     * The [page] as the file opened, before any picture was downloaded for it, and without the buttons for that. The
+     * same as [page] when it has none. Null when it could not be made, or when it lacks a picture of the file that the
+     * next opening may show.
+     */
+    var openingPage: LocalHtmlDocument? = null
+        private set
     var error by mutableStateOf<HtmlReaderError?>(null)
         private set
 
@@ -50,6 +58,7 @@ internal class HtmlDocumentState(
 
     private var rebuilt: LocalHtmlDocument? = null
     private var pictures = emptyMap<String, ReencodedPicture>()
+    private var incomplete = false
 
     // What downloads have cost this page so far, also those that failed or were cancelled.
     private var linkedBytes = 0
@@ -60,10 +69,12 @@ internal class HtmlDocumentState(
     fun reset() {
         source = null
         page = null
+        openingPage = null
         error = null
         waiting = emptyList()
         rebuilt = null
         pictures = emptyMap()
+        incomplete = false
         linkedBytes = 0
         attempts.clear()
     }
@@ -197,13 +208,18 @@ internal class HtmlDocumentState(
         val decoder = decoder(document, emptyMap())
         return withContext(Dispatchers.IO) {
             val shown = mutableMapOf<String, ReencodedPicture>()
+            var missedRead = false
             try {
                 for (name in document.embedded) {
                     ensureActive()
-                    if (decoder.outOfTime) break
-                    val encoded = bytes.payload(lifted.pictures[name.toInt()])
+                    if (decoder.outOfTime) {
+                        missedRead = true
+                        break
+                    }
+                    val encoded = bytes.payload(lifted.pictures[name.toInt()]) { missedRead = true }
                     encoded?.let { decoder.decode(it, domain) }?.let { shown[name] = it }
                 }
+                incomplete = missedRead || decoder.missed
             } finally {
                 runCatching { IsolatedMediaDecoder.retireDomain(domain) }
             }
@@ -233,12 +249,21 @@ internal class HtmlDocumentState(
         val names = stillWaiting.mapTo(mutableSetOf()) { it.name }
         val ready = withContext(Dispatchers.Default) { document.withPictures(shown, names, attempts.keys, labels) }
         val emptied = withContext(Dispatchers.Default) { ready.blank && !document.blank }
+        val asOpened = rebuilt == null && !incomplete
+        val opening = if (asOpened) withContext(Dispatchers.Default) { ready.asOpened(names) } else openingPage
         if (!isCurrent()) return
         rebuilt = document
         pictures = shown
         waiting = stillWaiting
+        openingPage = opening
         page = ready
         if (emptied) fail(HtmlReaderError.Unavailable)
+    }
+
+    /** This page without its buttons for the pictures that are [waiting]. */
+    private fun LocalHtmlDocument.asOpened(waiting: Set<String>): LocalHtmlDocument? {
+        if (waiting.isEmpty()) return this
+        return runCatching { withoutButtons() }.getOrNull()
     }
 
     private companion object {

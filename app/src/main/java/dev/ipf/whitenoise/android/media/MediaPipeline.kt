@@ -10,6 +10,7 @@ import android.graphics.drawable.Drawable
 import android.media.ExifInterface
 import android.net.Uri
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
+import dev.ipf.whitenoise.android.media.sandbox.ImageInspection
 import dev.ipf.whitenoise.android.media.sandbox.MediaTrustScope
 import dev.ipf.whitenoise.android.ui.conversation.media.ProviderReadHandle
 import dev.ipf.whitenoise.android.ui.conversation.media.openBoundedInputStream
@@ -288,22 +289,17 @@ object MediaPipeline {
                 .decode(bytes, maxEdgePx, honorExifOrientation)
         }
 
+    /** Reports a rejected payload separately from an allocation failure while decoding it. */
     @Suppress("ReturnCount") // Reject invalid bounds and native allocation failure before returning pixels.
     internal fun decodeSampledBitmapInDecoder(
         bytes: ByteArray,
+        inspection: ImageInspection,
         maxEdgePx: Int,
-        honorExifOrientation: Boolean = false,
+        honorExifOrientation: Boolean,
+        onRejected: () -> Unit,
     ): Bitmap? {
-        if (bytes.isEmpty()) return null
-        val orientation =
-            if (honorExifOrientation) {
-                readExifOrientationInDecoder(bytes)
-            } else {
-                EXIF_ORIENTATION_NORMAL
-            }
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-        val target = orientedDecodeTarget(bounds.outWidth, bounds.outHeight, maxEdgePx, orientation) ?: return null
+        val orientation = if (honorExifOrientation) inspection.orientation else EXIF_ORIENTATION_NORMAL
+        val target = orientedDecodeTarget(inspection.width, inspection.height, maxEdgePx, orientation) ?: return null
         val opts =
             BitmapFactory.Options().apply {
                 inSampleSize = target.sampleSize
@@ -318,8 +314,11 @@ object MediaPipeline {
             try {
                 BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
             } catch (_: OutOfMemoryError) {
-                null
-            } ?: return null
+                return null
+            } ?: run {
+                onRejected()
+                return null
+            }
         return scaleAndOrientBitmap(decoded, target.rawWidth, target.rawHeight, orientation)
     }
 

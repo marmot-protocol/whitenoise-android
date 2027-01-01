@@ -48,7 +48,8 @@ import java.io.File
 
 /**
  * Shows a PDF or HTML attachment under the shared viewer chrome. The reader body below the chrome keeps its black
- * canvas, and a sanitized HTML page renders exactly as the policy wrote it.
+ * canvas, and a sanitized HTML page renders exactly as the policy wrote it. [onPageDrawn] gets an HTML page as the file
+ * opened, before any picture is downloaded for it.
  */
 @Composable
 @Suppress("FunctionNaming") // Optional exports keep both readers explicit.
@@ -64,6 +65,7 @@ internal fun DocumentAttachmentViewer(
     locked: () -> Boolean,
     onOpenExternal: (() -> Unit)?,
     onDismiss: () -> Unit,
+    onPageDrawn: HtmlPageDrawn? = null,
 ) {
     LaunchedEffect(actions) {
         snapshotFlow { actions.isCurrent() }.collect { if (!it) onDismiss() }
@@ -93,7 +95,17 @@ internal fun DocumentAttachmentViewer(
             if (kind == DocumentAttachmentKind.Pdf) {
                 PdfDocumentPages(account, source, actions, withPdfFile, retryLoad, onOpenExternal)
             } else {
-                HtmlDocumentReader(html, name, sourceTab, actions, withHtmlBytes, retryLoad, locked, onOpenExternal)
+                HtmlDocumentReader(
+                    html,
+                    name,
+                    sourceTab,
+                    actions,
+                    withHtmlBytes,
+                    retryLoad,
+                    locked,
+                    onOpenExternal,
+                    onPageDrawn,
+                )
             }
         }
         HtmlReaderDialogs(html, actions)

@@ -128,7 +128,8 @@ class MediaDecodeService : Service() {
                             bytes,
                             data.getInt("edge"),
                             data.getBoolean("oriented"),
-                        )?.let { decoded ->
+                        ) { response.putBoolean("imageRejected", true) }
+                        ?.let { decoded ->
                             sourceInspection = decoded.inspection
                             decoded.bitmap
                         }

@@ -25,6 +25,7 @@ import kotlinx.coroutines.ensureActive
 /**
  * Reopen a stitched conversation under its real identity so the timeline, drafts and actions use a fresh
  * controller. An unstitched predecessor is re-read on open because the notice can age without a stream event.
+ * The shell comes here with the open chat, or with null as soon as it closes, so this also notes each opening.
  */
 @Suppress("FunctionNaming")
 @Composable
@@ -32,6 +33,13 @@ internal fun MainShellStateHolder.FollowChatUpgrade(
     controller: ConversationController?,
     chats: ChatsController,
 ) {
+    // App Lock and Activity recreation leave this visit open. Only a new selection ends it.
+    val shown = remember { arrayOfNulls<ConversationController>(1) }
+    remember(controller) {
+        shown[0]?.attachmentPresentation?.endVisit()
+        shown[0] = controller?.apply { attachmentPresentation.beginVisit() }
+        shown
+    }
     if (controller == null || !controller.ownsRetainedForegroundPresentation) return
     val selected = selectedChat.value ?: return
     val previousId = selected.id
