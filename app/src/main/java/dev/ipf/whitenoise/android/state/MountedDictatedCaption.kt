@@ -51,7 +51,10 @@ internal class MountedDictatedCaption(
         val attempt = ++recoveryAttempt
         return state.mutationsScope.launch {
             if (!canRestore(state, retained, token)) return@launch
-            state.appLock.admissionRevision.first { state.appLock.notificationActionsAllowed }
+            val lock = state.appLock
+            lock.admissionRevision.first {
+                if (state.appInForeground) lock.foregroundWorkAllowed else lock.notificationActionsAllowed
+            }
             val row = state.retainedMediaUploads(account, group).get(key) ?: return@launch
             if (attempt != recoveryAttempt || row !== retained) return@launch
             if (callbacks[key] !== original || row.dictatedCaption !== this@MountedDictatedCaption) return@launch

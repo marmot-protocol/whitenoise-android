@@ -1,5 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
+import android.app.KeyguardManager
+import android.hardware.biometrics.BiometricManager
 import dev.ipf.marmotkit.LocalSendStatusFfi
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.SelectedMessageDraftAttachmentFfi
@@ -10,6 +12,8 @@ import dev.ipf.whitenoise.android.ui.conversation.draftText
 import dev.ipf.whitenoise.android.ui.conversation.earlyPhotoConversation
 import dev.ipf.whitenoise.android.ui.conversation.preparedComposer
 import dev.ipf.whitenoise.android.ui.conversation.restoreCollectionOperations
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.test.TestScope
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -18,12 +22,89 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadow.api.Shadow
+import org.robolectric.shadows.ShadowBiometricManager
+import org.robolectric.shadows.ShadowKeyguardManager
+import androidx.biometric.BiometricManager as AndroidxBiometricManager
 
 /** Exercises native ownership and the journal across a translated caption's failed send and Retry. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class MountedCaptionAdmissionTest {
+    /** The foreground editor resumes after confirmed credential removal, while notifications stay blocked. */
+    @Test
+    @Config(shadows = [ScriptedBiometricManagerShadow::class])
+    fun unavailableCredentialAdmitsOnlyTheForegroundEditor() =
+        earlyPhotoConversation { fixture ->
+            fixture.state.setAppInForeground(true)
+            enableLock(fixture)
+            val lock = fixture.state.appLock
+            val recovery = fixture.failRow()
+            testScheduler.runCurrent()
+            assertTrue(recovery.isActive)
+            assertEquals("", fixture.draftText)
+            val keyguard = fixture.state.appContext.getSystemService(KeyguardManager::class.java)
+            Shadow.extract<ShadowKeyguardManager>(keyguard).setIsDeviceSecure(false)
+            try {
+                ScriptedBiometricManagerShadow.overrideStatus = AndroidxBiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED
+                lock.refreshCredentialAvailability()
+                awaitUntil("credential removal") { !lock.credentialAvailable && lock.foregroundWorkAllowed }
+                assertTrue(!lock.notificationActionsAllowed)
+                awaitUntil("foreground recovery") { recovery.isCompleted }
+                assertEquals(ORIGINAL, fixture.draftText)
+            } finally {
+                ScriptedBiometricManagerShadow.overrideStatus = null
+            }
+        }
+
+    /** Returning within grace admits the editor without another unlock or pending credential decision. */
+    @Test
+    fun foregroundEvaluationWakesRecovery() = checkAdmissionWakeup(foreground = true)
+
+    /** A background credential check can grant grace while the row is already waiting. */
+    @Test
+    fun verifiedBackgroundGraceWakesRecovery() = checkAdmissionWakeup(foreground = false)
+
+    /** Authentication ended while away. Only the later lifecycle decision may wake this failed row. */
+    private fun checkAdmissionWakeup(foreground: Boolean) =
+        earlyPhotoConversation { fixture ->
+            enableLock(fixture)
+            val lock = fixture.state.appLock
+            lock.updateDelay(AppLockDelay.OneMinute)
+            lock.sessions.clear()
+            lock.markUnlockSucceeded(dismissRetainedVisibleConversation = false)
+            assertTrue(!fixture.state.appInForeground && !lock.notificationActionsAllowed)
+            val recovery = fixture.failRow()
+            testScheduler.runCurrent()
+            assertTrue(recovery.isActive)
+            assertEquals("", fixture.draftText)
+            if (foreground) {
+                fixture.state.setAppInForeground(true)
+                assertTrue(lock.foregroundWorkAllowed)
+            } else {
+                lock.onAppBackgrounded()
+                lock.activeProbeJob.get()?.join()
+                assertTrue(lock.notificationActionsAllowed && !lock.foregroundWorkAllowed)
+            }
+            awaitUntil("admission wakes recovery") { recovery.isCompleted }
+            assertEquals(ORIGINAL, fixture.draftText)
+        }
+
+    /** Start the prompt with a known credential, before choosing how admission will settle. */
+    private fun TestScope.enableLock(fixture: EarlyPhotoFixture) {
+        val manager = fixture.state.appContext.getSystemService(BiometricManager::class.java)
+        Shadow.extract<ShadowBiometricManager>(manager).setCanAuthenticate(true)
+        fixture.state.appLock.updateRequired(true)
+        awaitUntil("lock shown") { fixture.state.appLock.screenVisible }
+    }
+
+    /** Fail before admission and expose completion so the test can distinguish waiting from lost words. */
+    private fun EarlyPhotoFixture.failRow(): Job {
+        val row = installRow()
+        return requireNotNull(row.prepareForRetry(controller, TOKEN, IllegalStateException()))
+    }
+
     /** The engine accepted the token, then lost both the result and the confirming read. */
     @Test
     fun uncertainAcceptanceOnlyRetriesTheOriginalToken() {
