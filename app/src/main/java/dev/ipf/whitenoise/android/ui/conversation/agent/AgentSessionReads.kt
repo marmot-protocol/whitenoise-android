@@ -69,9 +69,10 @@ internal data class AgentSelectorRead(
     fun learning(
         seen: List<AgentItem>,
         gone: Set<String>,
+        over: AgentOverTurns,
     ): AgentSelectorRead {
         val kept = turns.filterNot { it.rowId in gone }
-        val latest = seen.latestTurns(copy(turns = kept)).associateBy { it.namedSession }
+        val latest = seen.latestTurns(copy(turns = kept), over).associateBy { it.namedSession }
         val now = kept.mapNotNull { latest[it.namedSession] }
         val replaced = kept.filter { old -> now.none { it.rowId == old.rowId } }
         val shown = turn?.takeIf { it.rowId !in gone }
@@ -137,17 +138,20 @@ internal val AgentItem.namedSession: String? get() = session?.takeIf(String::isN
  * Elsewhere it is the last one known, or none when the read found that one not running. Each session counts on its
  * own, so an ended turn never hides one that another session still works on.
  */
-internal fun List<AgentItem>.latestTurns(read: AgentSelectorRead?): List<AgentItem> {
+internal fun List<AgentItem>.latestTurns(
+    read: AgentSelectorRead?,
+    over: AgentOverTurns,
+): List<AgentItem> {
     val found = read?.turns.orEmpty().associateBy { it.namedSession }
     val all = found.values.fold(this) { rows, turn -> rows.withRowsOf(listOf(turn)) }
     val latest =
         all.groupBy { it.namedSession }.mapNotNull { (session, rows) ->
             val turn = found[session]
             if (turn == null) {
-                rows.last().takeUnless { read?.hasChecked(it) == true }
+                over.newestAmong(rows)?.takeUnless { read?.hasChecked(it) == true }
             } else {
                 val since = rows.dropWhile { it.rowId != turn.rowId }
-                since.lastOrNull { it.rowId == turn.rowId || read?.hasChecked(it) != true }
+                over.newestAmong(since.filter { it.rowId == turn.rowId || read?.hasChecked(it) != true })
             }
         }
     val ids = latest.mapTo(HashSet()) { it.rowId }
@@ -297,9 +301,9 @@ internal class AgentSessionReads {
             val seen = met[key].orEmpty()
             val result =
                 when {
-                    last == null -> read.learning(seen, left)
+                    last == null -> read.learning(seen, left, over)
                     read.unread.isEmpty() && read.began <= last.began -> last.withSessionOf(read)
-                    else -> read.completedFrom(last).learning(seen, left)
+                    else -> read.completedFrom(last).learning(seen, left, over)
                 }
             latest = latest + (key to result.dated(deadlines))
             if (last == null) {
@@ -358,12 +362,12 @@ internal class AgentSessionReads {
             }
         if (known != met) met = known
         observeSessions((seen + orderedTurns).associate { it.rowId to it.sessionTag })
-        val learned = latest.mapValues { (agent, read) -> read.learning(met[agent].orEmpty(), newlyGone) }
+        over.drop(newlyGone)
+        over.learnWindow(orderedTurns, gone.keys)
+        val learned = latest.mapValues { (agent, read) -> read.learning(met[agent].orEmpty(), newlyGone, over) }
         val displaced = latest.mapValues { (agent, read) -> read.displacedIn(learned.getValue(agent), newlyGone) }
         lose(displaced)
         if (learned != latest) latest = learned
-        over.drop(newlyGone)
-        over.learnWindow(orderedTurns, gone.keys)
         met.forEach { (agent, turns) ->
             val candidates = turns.withRowsOf(latest[agent]?.turns.orEmpty()).withRowsOf(lost[agent].orEmpty())
             over.learn(candidates.filterNot { it.rowId in gone })

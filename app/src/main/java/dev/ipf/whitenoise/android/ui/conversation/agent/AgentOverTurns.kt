@@ -1,7 +1,10 @@
 package dev.ipf.whitenoise.android.ui.conversation.agent
 
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.core.agent.AgentItem
@@ -32,7 +35,7 @@ internal class AgentOverTurns {
     private val observed = HashMap<String, AgentSessionTag>()
 
     /** Earlier rows whose timestamps would put them later, keyed by the later row ID. */
-    private var earlierByOrder = emptyMap<String, Set<String>>()
+    private var earlierByOrder by mutableStateOf(emptyMap<String, Set<String>>())
 
     /** Whether there is evidence that [turn] is over in its currently named session. */
     operator fun contains(turn: AgentItem): Boolean {
@@ -56,14 +59,8 @@ internal class AgentOverTurns {
         inProjectionOrder: Boolean = false,
     ) {
         val current = turns.filterNot { it.firstEventMissing || retagged(it.rowId, it.sessionTag) }
+        if (inProjectionOrder) earlierByOrder = earlierByOrder.withOrder(current.map { it.rowId to it.moment })
         for ((index, turn) in current.withIndex()) {
-            if (inProjectionOrder) {
-                val earlier = current.take(index).filter { it.moment.isAfter(turn.moment) }
-                if (earlier.isNotEmpty()) {
-                    val known = earlierByOrder[turn.rowId].orEmpty() + earlier.map { it.rowId }
-                    if (known != earlierByOrder[turn.rowId]) earlierByOrder = earlierByOrder + (turn.rowId to known)
-                }
-            }
             if (!turn.state.isOpen) continue
             val knownEarlier = earlierByOrder[turn.rowId].orEmpty()
             val following =
@@ -109,6 +106,11 @@ internal class AgentOverTurns {
                 return@synchronized false
             }
             val unavailable = gone()
+            val currentTurns =
+                rows.filter {
+                    it.itemType == AGENT_TURN_ITEM && !it.firstEventMissing && it.messageIdHex !in unavailable
+                }
+            earlierByOrder = earlierByOrder.withOrder(currentTurns.map { it.messageIdHex to it.moment })
             for ((turn, endings) in learned) {
                 val previous = endingRows(turn, endings.session).stillPossible(met, turn, endings.session)
                 val earlierRows = earlierByOrder[turn].orEmpty()
@@ -117,6 +119,13 @@ internal class AgentOverTurns {
             }
             true
         }
+    }
+
+    /** Uses a shared native observation to rule out timestamp-based replacements among the available candidates. */
+    fun newestAmong(turns: List<AgentItem>): AgentItem? {
+        val order = earlierByOrder
+        val earlier = turns.flatMapTo(HashSet()) { order[it.rowId].orEmpty() }
+        return turns.lastOrNull { it.rowId !in earlier }
     }
 
     /** A move to another session can undo an ending. Returns turns that lost their last ending. */
@@ -177,6 +186,17 @@ internal class AgentOverTurns {
             enders[turn] = endings
         }
     }
+}
+
+/** Keeps native order where the moments alone would reverse it. */
+private fun Map<String, Set<String>>.withOrder(ordered: List<Pair<String, AgentRowMoment>>): Map<String, Set<String>> {
+    val known = toMutableMap()
+    for ((index, item) in ordered.withIndex()) {
+        val (id, moment) = item
+        val earlier = ordered.take(index).filter { (_, other) -> other.isAfter(moment) }
+        if (earlier.isNotEmpty()) known[id] = known[id].orEmpty() + earlier.map { it.first }
+    }
+    return known
 }
 
 /** The rows that ended a turn in its [session], and the second each of them landed. */
