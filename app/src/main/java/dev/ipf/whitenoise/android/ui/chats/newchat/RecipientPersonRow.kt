@@ -57,6 +57,7 @@ internal fun RecipientPersonRow(
     // it must neither hide a lookalike warning nor override a loaded list after an unfollow.
     val pendingFollow =
         candidate.isFollowing && followedAccount != null && LocalFollowedPeople.current === FollowedPeople.None
+    val warningCandidate = person.selectedRecipient ?: candidate
     val pictures = picturesOf(candidate, person.suggestionPictures)
     WithPicturePermission(pictures) {
         PersonRow(
@@ -85,34 +86,27 @@ internal fun RecipientPersonRow(
             titleMaxLines = titleMaxLines,
             secondaryContent =
                 lookalikeSecondaryContent(
-                    candidate.takeUnless { isFollowed }?.lookalikeCandidate(
-                        includeTitle = person.selectedRecipient == null,
-                    ),
+                    warningCandidate.takeUnless { isFollowed }?.lookalikeCandidate(),
                     secondaryContent,
                     candidatePictureUrl = candidate.searchProfile?.picture,
-                    retainedLabel = person.selectedRecipient?.publicDisplayName(),
+                    candidateFromSelection = person.selectedRecipient != null,
                 ),
             trailing = trailing,
         )
     }
 }
 
-/** A selected row can show a retained title. Its captured public label is a fallback for profile cache misses. */
-private fun RecipientSearch.Candidate.lookalikeCandidate(includeTitle: Boolean) =
+/** Only public names and addresses from the picker contribute to warnings. */
+private fun RecipientSearch.Candidate.lookalikeCandidate() =
     LookalikeCandidate(
         accountIdHex,
         listOfNotNull(
-            publicDisplayName()?.takeIf { includeTitle },
+            displayName.takeIf { displayNameIsRealName && !hasNickname },
             searchProfile?.displayName,
             searchProfile?.name,
         ),
         searchProfile?.nip05,
     )
-
-private fun RecipientSearch.Candidate.publicDisplayName(): String? =
-    displayName.takeIf {
-        displayNameIsRealName && !hasNickname
-    }
 
 /** Reject callbacks from an old picker even before Compose disposes it. */
 internal fun WhiteNoiseAppState.ownsRecipientPicker(

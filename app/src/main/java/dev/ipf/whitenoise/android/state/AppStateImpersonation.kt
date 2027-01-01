@@ -39,8 +39,8 @@ internal data class LookalikeMatchRequest(
     val candidateLabels: List<String>,
     val candidateNip05: String? = null,
     val candidatePictureUrl: String? = null,
-    /** A public label captured at selection, used while the local profile is unknown. */
-    val retainedLabel: String? = null,
+    /** Selected names and addresses serve as a fallback until the local profile is known. */
+    val candidateFromSelection: Boolean = false,
 )
 
 /** Local trusted references and canonical trusted account IDs used by [ImpersonationDetector]. */
@@ -62,20 +62,20 @@ internal data class CachedPeerProfile(
 internal fun WhiteNoiseAppState.withCachedLookalikeProfile(
     candidate: LookalikeCandidate,
     pictureUrl: String?,
-    retainedLabel: String?,
+    candidateFromSelection: Boolean,
 ): LookalikeCandidate {
     val profile = profiles.cachedUserProfile(candidate.accountIdHex)
     val rawNames = listOfNotNull(profile?.displayName, profile?.name).filter(String::isNotBlank)
+    val useCandidate = !candidateFromSelection || profile == null
     val labels =
         buildList {
-            addAll(candidate.labels)
+            if (useCandidate) addAll(candidate.labels)
             addAll(rawNames)
             if (rawNames.isEmpty()) profiles.cachedDisplayName(candidate.accountIdHex)?.let(::add)
-            if (profile == null) retainedLabel?.let(::add)
         }.map(String::trim).filter(String::isNotEmpty).distinct()
     return candidate.copy(
         labels = labels,
-        nip05 = candidate.nip05?.takeIf(String::isNotBlank) ?: profile?.nip05,
+        nip05 = candidate.nip05?.takeIf { useCandidate && it.isNotBlank() } ?: profile?.nip05,
         pictureFingerprint = cachedPublishedPicture(candidate.accountIdHex, profile, pictureUrl),
     )
 }

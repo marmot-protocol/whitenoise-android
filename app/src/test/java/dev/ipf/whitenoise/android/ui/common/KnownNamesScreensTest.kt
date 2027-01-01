@@ -19,6 +19,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.performTextReplacement
 import dev.ipf.marmotkit.ChatConversationKindFfi
+import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.state.AccountSwitchProfileSeed
 import dev.ipf.whitenoise.android.state.KnownAgentAccounts
@@ -271,14 +272,47 @@ class KnownNamesScreensTest {
         assertOnlyTheCurrentPublicNameWarns { NewGroupRecipientPickerScreen(fixture.state, selected, {}, {}) }
     }
 
-    private fun assertOnlyTheCurrentPublicNameWarns(content: @Composable () -> Unit) {
+    /** A retained directory name warns until a refreshed profile removes the name. */
+    @Test
+    fun aClearedDirectoryNameInShareStopsWarning() {
+        assertOnlyTheCurrentPublicNameWarns(searchProfile = profile("White Noise")) {
+            ContactPickerScreen(fixture.state, "Share user", selected, {}, {})
+        }
+    }
+
+    /** A retained directory address warns until a refreshed profile removes it. */
+    @Test
+    fun aClearedDirectoryAddressInNewGroupStopsWarning() {
+        val searchProfile = profile("Public profile").copy(nip05 = "support@whitenoise.chat")
+        assertOnlyTheCurrentPublicNameWarns(searchProfile = searchProfile) {
+            NewGroupRecipientPickerScreen(fixture.state, selected, {}, {})
+        }
+    }
+
+    private fun assertOnlyTheCurrentPublicNameWarns(
+        searchProfile: UserProfileMetadataFfi? = null,
+        content: @Composable () -> Unit,
+    ) {
         startCold()
         val state = fixture.state
-        val name = "White Noise"
-        val brandedProfile = profile(name)
+        val brandedProfile = searchProfile ?: profile("White Noise")
+        val name = checkNotNull(brandedProfile.displayName)
         val warning = hasText("Unofficial account")
-        state.profiles.applyAccountSwitchProfileSeed(AccountSwitchProfileSeed(STRANGER, brandedProfile, name, null))
-        val picked = state.resolvedRecipient(STRANGER)
+        val picked =
+            if (searchProfile == null) {
+                state.profiles.applyAccountSwitchProfileSeed(
+                    AccountSwitchProfileSeed(STRANGER, brandedProfile, name, null),
+                )
+                state.resolvedRecipient(STRANGER)
+            } else {
+                RecipientSearch.Candidate(
+                    STRANGER,
+                    name,
+                    "",
+                    searchProfile = searchProfile,
+                    displayNameIsRealName = true,
+                )
+            }
         assertEquals(name, picked.displayName)
         selected.add(picked)
         show(content)
@@ -286,7 +320,7 @@ class KnownNamesScreensTest {
         awaitCount(warning, 1)
 
         composeRule.runOnIdle {
-            val cleared = brandedProfile.copy(displayName = null, name = null)
+            val cleared = brandedProfile.copy(displayName = null, name = null, nip05 = null)
             state.profiles.applyAccountSwitchProfileSeed(AccountSwitchProfileSeed(STRANGER, cleared, null, null))
         }
         awaitCount(warning, 0)
