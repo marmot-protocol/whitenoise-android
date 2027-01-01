@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.audio
 
+import dev.ipf.whitenoise.android.audio.ConversationDictationDeliveryMode.PasteIntoDraft
 import dev.ipf.whitenoise.android.audio.ConversationDictationDeliveryMode.SendOnFinish
 
 /**
@@ -159,8 +160,9 @@ internal fun ConversationDictationController.holdSendsAfterDraftRestored(
             if (
                 pending.sessionId > restoredSessionId &&
                 pending.key == key &&
-                couldSendWithoutNewChoice(pending.mode, pending.target)
+                pending.mode != PasteIntoDraft
             ) {
+                // A live follow-up reads the silence policy again when it takes the slot.
                 pending.copy(sendNeedsDraftReview = true)
             } else {
                 pending

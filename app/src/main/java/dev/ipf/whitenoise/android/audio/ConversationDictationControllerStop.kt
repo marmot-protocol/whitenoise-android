@@ -28,7 +28,7 @@ internal fun ConversationDictationController.deliverRetainedTranscript(
     pendingForegroundRecoverySessionId = null
     notificationActionGeneration += 1L
     completion.intent.reset()
-    completion.intent.choose(mode)
+    completion.chooseForStop(mode, automatic = false)
     finishRequested = true
     state = ConversationDictationState.Processing(failed.sessionId, failed.target)
     validateAndDeliverTranscript(failed.sessionId, failed.target, requireNotNull(failed.retainedTranscript))

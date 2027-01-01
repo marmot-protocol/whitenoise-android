@@ -45,6 +45,27 @@ class ConversationDictationRestoredDraftTest {
     }
 
     @Test
+    fun anExplicitSendOfRecoveredTextClearsTheDraftReviewHold() {
+        val fixture = waitingFixture()
+        val controller = fixture.controller
+        controller.send()
+        fixture.restoreEarlierDraft("bob")
+        controller.complete(fixture.target)
+        val active = controller.state
+        fixture.platform.pendingAudio = true
+        controller.failWithRetainedCallerAudio(
+            requireNotNull(active.sessionId),
+            requireNotNull(active.target),
+            ConversationDictationFailure.ProviderUnavailable,
+            recognizedTranscript = "dictated",
+        )
+
+        controller.sendRecognizedText()
+
+        assertEquals(listOf("Restored dictated"), fixture.sent)
+    }
+
+    @Test
     fun aPromotedLiveRecordingKeepsItsDraftWhenSilenceChoosesSend() {
         val fixture = waitingFixture()
         val controller = fixture.controller
