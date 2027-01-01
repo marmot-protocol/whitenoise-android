@@ -276,8 +276,10 @@ class PickedContactScreenshotTest : ShotsComposeV2Test() {
             .map { node -> node.config[SemanticsProperties.Text].first { it.text.startsWith("Picker contact ") }.text }
 
     /** Include movement of the list itself when the selection filter appears or disappears. */
-    private fun rowTopInRoot(name: String): Float =
-        composeRule.onNodeWithText(name).fetchSemanticsNode().boundsInRoot.top
+    private fun rowTopInRoot(name: String): Float {
+        val node = composeRule.onNodeWithText(name).fetchSemanticsNode()
+        return node.boundsInRoot.top
+    }
 
     private enum class Picker { NewGroup, AddMembers, ShareUser }
 
