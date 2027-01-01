@@ -108,35 +108,34 @@ class ChatUpgradeNotificationRoutingRetryTest {
     private fun verifyLaterRecordedPredecessorAfterSwitch(
         laterBlocked: Boolean,
         destination: String = HEAD,
-    ) =
-        runBlocking {
-            val context = applicationWithChannels()
-            val manager = checkNotNull(context.getSystemService(NotificationManager::class.java))
-            val parent = ConversationNotificationChannels.primaryMessageParent(isDm = false).id
-            val pausedRead = PausedPredecessorRead(fails = laterBlocked)
-            withOneFastRetry {
-                withReceipt(
-                    context,
-                    recordedDestinationResolvesTo = HEAD.takeIf { destination != HEAD },
-                    beforePredecessorRead = pausedRead::onRead,
-                    canSwitch = true,
-                    predecessorIsCurrent = !laterBlocked,
-                ) { fixture ->
-                    val resources = ChatUpgradeResources(context)
-                    // The vibration inventory scans OLD before the journal-only predecessor.
-                    val vibration = ConversationVibrationPreferences(context)
-                    vibration.setPattern(ACCOUNT, OLD, ConversationVibrationPattern.LONG)
-                    assertEquals(destination, resources.begin(ACCOUNT, INTERMEDIATE, destination) { true })
-                    if (laterBlocked) {
-                        assertEquals(HEAD, resources.begin(ACCOUNT, OLD, HEAD) { true })
-                        seedBlockedChild(manager, parent, INTERMEDIATE)
-                    }
-                    receiveWhileSwitching(fixture, pausedRead)
-                    assertEquals(destination, resources.pendingEntries(ACCOUNT)[INTERMEDIATE])
-                    assertFallbackCard(fixture, parent, blocked = laterBlocked)
+    ) = runBlocking {
+        val context = applicationWithChannels()
+        val manager = checkNotNull(context.getSystemService(NotificationManager::class.java))
+        val parent = ConversationNotificationChannels.primaryMessageParent(isDm = false).id
+        val pausedRead = PausedPredecessorRead(fails = laterBlocked)
+        withOneFastRetry {
+            withReceipt(
+                context,
+                recordedDestinationResolvesTo = HEAD.takeIf { destination != HEAD },
+                beforePredecessorRead = pausedRead::onRead,
+                canSwitch = true,
+                predecessorIsCurrent = !laterBlocked,
+            ) { fixture ->
+                val resources = ChatUpgradeResources(context)
+                // The vibration inventory scans OLD before the journal-only predecessor.
+                val vibration = ConversationVibrationPreferences(context)
+                vibration.setPattern(ACCOUNT, OLD, ConversationVibrationPattern.LONG)
+                assertEquals(destination, resources.begin(ACCOUNT, INTERMEDIATE, destination) { true })
+                if (laterBlocked) {
+                    assertEquals(HEAD, resources.begin(ACCOUNT, OLD, HEAD) { true })
+                    seedBlockedChild(manager, parent, INTERMEDIATE)
                 }
+                receiveWhileSwitching(fixture, pausedRead)
+                assertEquals(destination, resources.pendingEntries(ACCOUNT)[INTERMEDIATE])
+                assertFallbackCard(fixture, parent, blocked = laterBlocked)
             }
         }
+    }
 
     /** Repeated read failures delay a quiet unread card through the first retry. */
     @Test
