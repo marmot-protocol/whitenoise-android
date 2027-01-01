@@ -1,27 +1,47 @@
 package dev.ipf.whitenoise.android.ui.profile
 
 import dev.ipf.whitenoise.android.core.RecipientSearch
+import dev.ipf.whitenoise.android.state.AccountSelectionName
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ProfileAccountWideGroups
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.accountSelectionName
 import dev.ipf.whitenoise.android.state.forwardTargets
 import dev.ipf.whitenoise.android.state.mergeForwardTargets
+import dev.ipf.whitenoise.android.ui.common.abbreviatesPublicKey
 import kotlinx.coroutines.CancellationException
+
+/** Resolves the profile heading's name without counting a shortened key as one. */
+internal fun profileSheetName(
+    state: WhiteNoiseAppState,
+    accountIdHex: String?,
+    publishedName: String?,
+    npub: String,
+): AccountSelectionName {
+    val name =
+        when {
+            publishedName != null -> AccountSelectionName(publishedName)
+            accountIdHex != null -> state.profiles.accountSelectionName(accountIdHex, cachedOnly = false)
+            else -> AccountSelectionName(null)
+        }
+    return if (name.text?.let { abbreviatesPublicKey(it, npub) } == true) AccountSelectionName(null) else name
+}
 
 /** Preserves the profile heading and its name source when opening group creation. */
 internal fun profileGroupRecipient(
     accountIdHex: String,
     title: String,
     npub: String,
-    inviteName: String?,
+    name: AccountSelectionName,
     nickname: String?,
 ): RecipientSearch.Candidate =
     RecipientSearch.Candidate(
         accountIdHex,
         title,
         npub,
-        displayNameIsRealName = inviteName != null,
+        displayNameIsRealName = nickname != null || name.text != null,
         hasNickname = nickname != null,
+        displayNameIsNotificationHint = nickname == null && name.fromNotification,
     )
 
 /** Presentation callbacks expire on account/runtime replacement or disposal; accepted native work keeps its owner. */

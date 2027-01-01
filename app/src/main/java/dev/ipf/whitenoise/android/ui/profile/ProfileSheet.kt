@@ -60,7 +60,6 @@ import dev.ipf.whitenoise.android.ui.account.startingAccount
 import dev.ipf.whitenoise.android.ui.common.LocalWhiteNoiseTextFieldContainerColor
 import dev.ipf.whitenoise.android.ui.common.PreparedGroupAvatarContent
 import dev.ipf.whitenoise.android.ui.common.VISIBLE_GROUP_AVATAR_LIMIT
-import dev.ipf.whitenoise.android.ui.common.abbreviatesPublicKey
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
 import dev.ipf.whitenoise.android.ui.common.rememberChatListGroupAvatar
 import dev.ipf.whitenoise.android.ui.common.rememberClipboardCopier
@@ -176,9 +175,8 @@ internal fun ProfileSheet(
             IdentityFormatter.short(it, prefix = 12, suffix = 8)
         }
     // A key abbreviation is a fallback; a generated heading also must not become a published name.
-    val personName =
-        (profile.displayName ?: hex?.let { appState.networkDisplayNameOrNull(it) })
-            ?.takeUnless { abbreviatesPublicKey(it, presentationNpub) }
+    val name = profileSheetName(appState, hex, profile.displayName, presentationNpub)
+    val personName = name.text
     val title = personName ?: hex?.let(appState::defaultPseudonymOrNull) ?: presentationNpubShort.orEmpty()
     val titleIsPublicKey = title == presentationNpubShort && presentationNpubShort != null
     val contactNickname = hex?.let { appState.contactNickname(it) }
@@ -511,7 +509,7 @@ internal fun ProfileSheet(
                         )
                     ProfileSheetPage.GROUPS_HUB -> {
                         val groupRecipient =
-                            hex?.let { profileGroupRecipient(it, displayTitle, npub, inviteName, contactNickname) }
+                            hex?.let { profileGroupRecipient(it, displayTitle, npub, name, contactNickname) }
                         val hasShared = sharedRows.isNotEmpty() || shared.readFailed
                         val promotablePending = promotableGroupsState.loadState != ProfileGroupPickerLoadState.READY
                         val canPromoteTarget =

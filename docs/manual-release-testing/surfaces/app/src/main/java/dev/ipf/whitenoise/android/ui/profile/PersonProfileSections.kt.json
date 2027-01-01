@@ -166,7 +166,8 @@
         "anchor": "R.string.person_start_group",
         "test_ids": [
           "PRO-005",
-          "NCH-002"
+          "NCH-002",
+          "SEC-028"
         ]
       },
       {
