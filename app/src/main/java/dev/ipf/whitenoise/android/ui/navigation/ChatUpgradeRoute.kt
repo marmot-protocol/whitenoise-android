@@ -277,9 +277,11 @@ private suspend fun MainShellStateHolder.resolveMissingChat(
     val epoch = chats.bindEpoch
     val generation = chats.appState.runtimeGeneration
 
+    // The projection may reveal another successor after the first upgrade lookup.
     fun deleted(target: String): Boolean {
         val removed = chats.locallyDeletedGroupIdsSince(deletions)
-        return removed.any { it.equals(previous, true) || it.equals(id, true) || it.equals(target, true) }
+        val candidates = listOf(previous, id, target)
+        return removed.any { gone -> candidates.any { it.equals(gone, ignoreCase = true) } }
     }
 
     fun current(target: String = id) =

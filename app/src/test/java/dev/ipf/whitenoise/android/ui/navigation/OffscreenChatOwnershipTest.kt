@@ -98,12 +98,22 @@ class OffscreenChatOwnershipTest {
             val previous = "ff".repeat(16)
             val successor = ConversationTimelineTestIds.GROUP_ID
             lateinit var remove: () -> Unit
-            val fixture = ReturnFixture(exactSuccessorId = successor, beforeChatListRow = { remove() })
+            var requested: String? = null
+            val fixture =
+                ReturnFixture(
+                    distinctGroupsPerRow = true,
+                    exactSuccessorId = successor,
+                    beforeChatListRow = { id ->
+                        requested = id
+                        remove()
+                    },
+                )
             fixture.withOffscreenChat(savedRoute(previous)) { holder, chats ->
                 val owner = ConversationTimelineTestIds.ACCOUNT_REF
                 remove = { chats.removeChatRow(successor, removal = MembershipRemoval.LocalDeletion) }
                 val missing = checkNotNull(holder.restoreConversationIfReady(chats, owner))
                 holder.resolveSavedUpgrade(chats, owner, missing)
+                assertEquals(previous, requested)
                 assertTrue(chats.locallyDeletedGroupIdsSince(0).contains(successor))
                 assertNull(holder.selectedChat.value)
             }
