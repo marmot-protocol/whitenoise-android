@@ -484,12 +484,13 @@ class TranslationEngineDiscoveryTest {
         withScheduledMain { clock, requests ->
             val first = CompletableDeferred<ITranslationCallback>()
             val stalled = CompletableDeferred<ITranslationCallback>()
+            val silent = BoundPerfectTranslatorRequestTest.TestService { stalled.complete(it) }
             val binds = AtomicInteger()
             val client =
                 installedPerfectClient(
                     listOf(
                         BoundPerfectTranslatorRequestTest.TestService { first.complete(it) },
-                        BoundPerfectTranslatorRequestTest.TestService { stalled.complete(it) },
+                        silent,
                     ),
                     binds,
                 )
@@ -503,8 +504,14 @@ class TranslationEngineDiscoveryTest {
             first.getCompleted().onTranslationResult("active", "Uno", "en")
             clock.pumpIoUntil { stalled.isCompleted }
 
-            clock.advanceTimeBy(140_001L)
+            clock.advanceTimeBy(119_999L)
+            assertNull(session.failure)
+            assertFalse(silent.cancelled.isCompleted)
+            clock.advanceTimeBy(1L)
+            clock.runCurrent()
             assertEquals(TranslationFailure.TIMEOUT, session.failure)
+            clock.pumpIoUntil { silent.cancelled.isCompleted }
+            assertEquals("active", silent.cancelled.getCompleted())
         }
 
     /** Exhausting the shared budget across multiple calls leaves only the current message untranslated. */

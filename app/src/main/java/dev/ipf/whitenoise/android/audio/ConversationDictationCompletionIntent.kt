@@ -5,7 +5,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
 /** Capture can end automatically before a person has chosen how to deliver its final text. */
-internal class ConversationDictationCompletionIntent {
+internal class ConversationDictationCompletionIntent(
+    private val currentTranslationLockGeneration: () -> Long?,
+) {
     private enum class Phase { Open, Automatic, Explicit, Committed }
 
     private var phase by mutableStateOf(Phase.Open)
@@ -14,6 +16,11 @@ internal class ConversationDictationCompletionIntent {
     var mode by mutableStateOf<ConversationDictationDeliveryMode?>(null)
         private set
 
+    @Volatile private var sendLockGeneration: Long? = null
+
+    /** A translated Send keeps the lock generation from its delivery choice through admission. */
+    fun translationAllowed(): Boolean = sendLockGeneration?.let { it == currentTranslationLockGeneration() } == true
+
     val canChooseExplicit: Boolean
         get() = phase != Phase.Committed
 
@@ -21,8 +28,10 @@ internal class ConversationDictationCompletionIntent {
     fun choose(
         delivery: ConversationDictationDeliveryMode?,
         automatic: Boolean = false,
+        lockGeneration: Long? = currentTranslationLockGeneration(),
     ): Boolean {
         if (!canChooseExplicit || (automatic && phase != Phase.Open)) return false
+        sendLockGeneration = lockGeneration.takeIf { delivery == ConversationDictationDeliveryMode.SendOnFinish }
         mode = delivery
         explicit = !automatic
         phase = if (automatic) Phase.Automatic else Phase.Explicit
@@ -38,6 +47,7 @@ internal class ConversationDictationCompletionIntent {
 
     fun reset() {
         phase = Phase.Open
+        sendLockGeneration = null
         mode = null
         explicit = false
     }

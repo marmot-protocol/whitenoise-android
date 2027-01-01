@@ -187,7 +187,13 @@ internal fun ConversationDictationController.sealFollowUp(requested: Conversatio
         Phase.Sealed -> Unit
         Phase.Arming -> followUp.removeNewest()
         Phase.Capturing -> {
-            followUp.replaceNewest(pending.copy(phase = Phase.Sealed, mode = mode))
+            followUp.replaceNewest(
+                pending.copy(
+                    phase = Phase.Sealed,
+                    mode = mode,
+                    translationLockGeneration = translationLockGeneration(),
+                ),
+            )
             conversationDictationDiagnostic("event=follow_up action=sealed chosen=${mode?.name ?: "none"}")
             val closed: () -> Unit = { finishPlaybackInterruption(pending.sessionId) }
             val finished = runCatching { platform.followUpCaptures()?.finishFollowUp(pending.sessionId, closed) }

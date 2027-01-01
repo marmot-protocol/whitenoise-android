@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.state
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
+import android.hardware.biometrics.BiometricManager
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.audio.ConversationDictationControllerHarness
@@ -22,6 +23,7 @@ import dev.ipf.whitenoise.android.translation.translationProviderInstallation
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -34,6 +36,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadow.api.Shadow
+import org.robolectric.shadows.ShadowBiometricManager
 
 /** A queued or in-flight dictation keeps the selected provider and installation from the original Send. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -44,65 +48,93 @@ internal class DictationProviderMembershipWaitTest : ComposerExpansionDestructiv
     @Test
     fun changingProviderDuringMembershipValidationKeepsDetachedDictationLocal() =
         runTest {
-            val app = fixture(attachConversationController = false).appState
-            val context = ApplicationProvider.getApplicationContext<Context>()
-            val preferences = TranslationPreferences(context)
-            preferences.acceptProviderNotice()
-            preferences.selectProvider(TranslationProvider.OFFLINE_TRANSLATOR)
-            val choice = captureComposerChoice(context, preferences)
-            assertEquals(TranslationProvider.OFFLINE_TRANSLATOR, choice.provider?.selection?.provider)
-            val originalTarget =
-                ConversationDictationTarget(
-                    accountRef = ACCOUNT_REF,
-                    groupIdHex = GROUP_ID,
-                    capturedDraft = TextFieldValue(""),
-                    capturedDraftRevision = 0L,
-                    mode = ConversationDictationMode.InApp,
-                )
-            val membership = CompletableDeferred<ConversationDictationTargetValidation>()
-            val enteredMembership = CompletableDeferred<Unit>()
-            val translated = mutableListOf<String>()
-            val sent = mutableListOf<String>()
-            val controller =
-                ConversationDictationControllerHarness().fixture(
-                    draft = TextFieldValue(""),
-                    targetValidator = { _, _ ->
-                        enteredMembership.complete(Unit)
-                        membership.await()
-                    },
-                    targetValidationScope = this,
-                    detachedTranslation = { target, selected ->
-                        app.dictation
-                            .detachedDictationTranslation(
-                                target.copy(accountRef = ACCOUNT_REF, groupIdHex = GROUP_ID),
-                                selected,
-                            )?.let { authority ->
-                                ConversationDictationTranslation(authority.choice, authority.currentEpoch) { text ->
-                                    translated += text
-                                    "translated"
-                                }
-                            }
-                    },
-                    sendTranscriptIfOriginUnchanged = { request ->
-                        request.beginDispatch().also { if (it) sent += request.payload }
-                    },
-                )
-            assertTrue(
-                controller.controller.requestStart(ACCOUNT, GROUP, TextFieldValue(""), outgoingTranslation = choice),
-            )
-            controller.controller.send()
-            controller.platform.listener.onResult("original words")
-            runCurrent()
-            assertTrue(enteredMembership.isCompleted)
-            assertNotNull(app.dictation.detachedDictationTranslation(originalTarget, choice)?.currentEpoch())
-            preferences.selectProvider(TranslationProvider.PERFECT_OFFLINE_TRANSLATOR)
-            membership.complete(ConversationDictationTargetValidation.Available)
-            advanceUntilIdle()
-
-            assertTrue("The replacement provider must receive no text", translated.isEmpty())
-            assertTrue(sent.isEmpty())
-            assertEquals("original words", controller.drafts.getValue(key()).text)
+            checkMembershipWait { _, context ->
+                TranslationPreferences(context).selectProvider(TranslationProvider.PERFECT_OFFLINE_TRANSLATOR)
+            }
         }
+
+    /** Unlocking before membership returns cannot authorize a translated Send chosen before App Lock. */
+    @Test
+    fun lockingAndUnlockingDuringMembershipValidationKeepsDetachedDictationLocal() =
+        runTest {
+            checkMembershipWait(checkFreshSend = true) { app, context ->
+                Shadow
+                    .extract<ShadowBiometricManager>(context.getSystemService(BiometricManager::class.java))
+                    .setCanAuthenticate(true)
+                app.appLock.updateRequired(true)
+                assertTrue(app.appLock.screenVisible)
+                app.appLock.markUnlockSucceeded(dismissRetainedVisibleConversation = false)
+                assertNotNull(app.dictation.unlockedDictationTranslationGeneration())
+            }
+        }
+
+    private suspend fun TestScope.checkMembershipWait(
+        checkFreshSend: Boolean = false,
+        whileWaiting: (WhiteNoiseAppState, Context) -> Unit,
+    ) {
+        val app = fixture(attachConversationController = false).appState
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val preferences = TranslationPreferences(context)
+        preferences.acceptProviderNotice()
+        preferences.selectProvider(TranslationProvider.OFFLINE_TRANSLATOR)
+        val choice = captureComposerChoice(context, preferences)
+        val membership = CompletableDeferred<ConversationDictationTargetValidation>()
+        val enteredMembership = CompletableDeferred<Unit>()
+        val translated = mutableListOf<String>()
+        val sent = mutableListOf<String>()
+
+        fun newController() =
+            ConversationDictationControllerHarness().fixture(
+                draft = TextFieldValue(""),
+                targetValidator = { _, _ ->
+                    enteredMembership.complete(Unit)
+                    membership.await()
+                },
+                targetValidationScope = this,
+                detachedTranslation = { target, selected ->
+                    app.dictation
+                        .detachedDictationTranslation(
+                            target.copy(accountRef = ACCOUNT_REF, groupIdHex = GROUP_ID),
+                            selected,
+                        )?.let { authority ->
+                            ConversationDictationTranslation(authority.choice, authority.currentEpoch) { text ->
+                                translated += text
+                                "translated"
+                            }
+                        }
+                },
+                translationLockGeneration = app.dictation::unlockedDictationTranslationGeneration,
+                sendTranscriptIfOriginUnchanged = { request ->
+                    request.beginDispatch().also { if (it) sent += request.payload }
+                },
+            )
+
+        val queued = newController()
+        assertTrue(queued.controller.requestStart(ACCOUNT, GROUP, TextFieldValue(""), outgoingTranslation = choice))
+        queued.controller.send()
+        queued.platform.listener.onResult("original words")
+        runCurrent()
+        assertTrue(enteredMembership.isCompleted)
+        val recordingBeforeUnlock = if (checkFreshSend) newController() else null
+        recordingBeforeUnlock?.let {
+            assertTrue(it.controller.requestStart(ACCOUNT, GROUP, TextFieldValue(""), outgoingTranslation = choice))
+        }
+        whileWaiting(app, context)
+        membership.complete(ConversationDictationTargetValidation.Available)
+        advanceUntilIdle()
+
+        assertTrue("The translator must receive no text from the invalidated Send", translated.isEmpty())
+        assertTrue(sent.isEmpty())
+        assertEquals("original words", queued.drafts.getValue(key()).text)
+
+        if (recordingBeforeUnlock != null) {
+            recordingBeforeUnlock.controller.send()
+            recordingBeforeUnlock.platform.listener.onResult("new words")
+            advanceUntilIdle()
+            assertEquals(listOf("new words"), translated)
+            assertEquals(listOf("translated"), sent)
+        }
+    }
 
     /** Switching away and back still retires a detached request started before the first switch. */
     @Test

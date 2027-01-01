@@ -108,12 +108,17 @@ class PerfectTranslationStateTest {
         }
     }
 
+    /** Manual conversation and composer retries use the same provider-specific notice for an expired request. */
     @Test
-    fun composerDeadlineOffersRetryWithoutNamingTheTranslateToggle() {
+    fun perfectDeadlineShowsTheBusyNoticeForManualRetries() {
         val provider = TranslationProvider.PERFECT_OFFLINE_TRANSLATOR
         val deadline = TranslationFailure.REQUEST_DEADLINE
 
         assertEquals(R.string.translation_perfect_busy, composerFailureResource(deadline, provider))
-        assertEquals(R.string.translation_recovery_notice, recoveryNotice(deadline, provider))
+        assertEquals(R.string.translation_perfect_busy, recoveryNotice(deadline, provider))
+        assertEquals(
+            R.string.translation_recovery_notice,
+            recoveryNotice(deadline, TranslationProvider.OFFLINE_TRANSLATOR),
+        )
     }
 }

@@ -346,6 +346,7 @@ internal fun recoveryNotice(
         TranslationFailure.UNSUPPORTED_LANGUAGE,
         TranslationFailure.INPUT_TOO_LONG,
         TranslationFailure.ENGINE_BUSY,
+        TranslationFailure.REQUEST_DEADLINE,
         ->
             if (provider == TranslationProvider.PERFECT_OFFLINE_TRANSLATOR) {
                 translationFailureResource(failure, provider)

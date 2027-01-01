@@ -17,18 +17,21 @@ internal suspend fun ConversationDictationController.prepareOutgoingTranslation(
 ): ConversationDictationSend? {
     if (replyInvalidatedFor(sessionId)) return null
     val choice = target.outgoingTranslation ?: return sendTranscriptIfOriginUnchanged
-    if (translationInvalidatedFor(sessionId)) return null
+    val intent = completionOf(sessionId).intent
+
+    fun keepsOrigin() = intent.translationAllowed() && keepsTranslationChoice(sessionId, target, choice)
+
+    if (!keepsOrigin()) return null
     val mountedBinding = composerTranslationBinding?.takeIf { it.matches(target) }
     if (mountedBinding != null) {
-        if (!mountedBinding.keeps(choice)) return null
         if (mountedBinding.resolve()?.currentEpoch() != null) {
-            return prepareMountedOutgoingTranslation(sessionId, mountedBinding, request, target, choice)
+            return prepareMountedOutgoingTranslation(mountedBinding, request, target, choice, ::keepsOrigin)
         }
     }
     val detached = detachedTranslation(target, choice)?.takeIf { it.choice == choice }
     val epoch = detached?.currentEpoch() ?: return null
 
-    fun originCurrent() = keepsTranslationChoice(sessionId, target, choice) && detached.currentEpoch() == epoch
+    fun originCurrent() = keepsOrigin() && detached.currentEpoch() == epoch
     val outgoing = translateWhileDictationOriginCurrent(::originCurrent) { detached.translate(request.payload) }
     return if (outgoing.isNullOrBlank()) {
         null
@@ -43,11 +46,11 @@ internal suspend fun ConversationDictationController.prepareOutgoingTranslation(
  * Leaving the app ends the composer's own permission to translate, which that same fence then stands in for.
  */
 private suspend fun ConversationDictationController.prepareMountedOutgoingTranslation(
-    sessionId: Long,
     mountedBinding: ConversationDictationTranslationBinding,
     request: ConversationDictationSendRequest,
     target: ConversationDictationTarget,
     choice: ConversationDictationTranslationChoice,
+    keepsOrigin: () -> Boolean,
 ): ConversationDictationSend? {
     val translation = mountedBinding.resolve()?.takeIf { it.choice == choice } ?: return null
     val epoch = translation.currentEpoch() ?: return null
@@ -55,7 +58,7 @@ private suspend fun ConversationDictationController.prepareMountedOutgoingTransl
     val detachedEpoch = detachedFence?.currentEpoch()
 
     fun originCurrent(): Boolean {
-        if (!keepsTranslationChoice(sessionId, target, choice)) return false
+        if (!keepsOrigin()) return false
         if (detachedFence != null) return detachedEpoch != null && detachedFence.currentEpoch() == detachedEpoch
         val currentBinding = composerTranslationBinding
         return when {

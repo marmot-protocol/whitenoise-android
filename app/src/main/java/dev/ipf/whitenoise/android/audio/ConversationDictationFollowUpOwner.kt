@@ -32,6 +32,7 @@ internal class ConversationDictationFollowUpOwner {
         val phase: Phase,
         /** Null until the user chooses, or when recording ended without a choice. */
         val mode: ConversationDictationDeliveryMode? = null,
+        val translationLockGeneration: Long? = null,
     ) {
         val key: ConversationDictationKey
             get() = ConversationDictationKey.from(target.accountRef, target.groupIdHex)

@@ -163,7 +163,11 @@ private fun ConversationDictationController.startPromotedFollowUp(
         if (mode == ConversationDictationDeliveryMode.SendOnFinish && sendBlocked) {
             followUp.blockedSendSessionId = sessionId
         }
-        completion.intent.choose(mode ?: ConversationDictationDeliveryMode.PasteIntoDraft, automatic = mode == null)
+        completion.intent.choose(
+            mode ?: ConversationDictationDeliveryMode.PasteIntoDraft,
+            automatic = mode == null,
+            lockGeneration = pending.translationLockGeneration,
+        )
         finishRequested = true
         armCallerAudioDrainTimeout(sessionId, target)
         recognition.resetFailure()

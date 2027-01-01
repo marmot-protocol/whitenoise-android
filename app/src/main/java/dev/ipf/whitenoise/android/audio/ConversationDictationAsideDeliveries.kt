@@ -91,6 +91,7 @@ internal fun ConversationDictationController.newCompletionOwner() =
         readDraft = { readTargetDraft(it) },
         writeDraft = { target, revision, value -> writeTargetDraft(target, revision, value) },
         completionWrite = { target, revision, value -> completeTargetDraft(target, revision, value) },
+        translationLockGeneration = translationLockGeneration,
     )
 
 /** The completion state of [sessionId]: its own while its send is beside the slot, the slot's otherwise. */

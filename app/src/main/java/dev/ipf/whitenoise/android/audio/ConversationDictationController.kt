@@ -93,6 +93,7 @@ internal class ConversationDictationController internal constructor(
         target: ConversationDictationTarget,
         choice: ConversationDictationTranslationChoice,
     ) -> ConversationDictationTranslation? = { _, _ -> null },
+    internal val translationLockGeneration: () -> Long? = { 0L },
     private val providerDisclosureAccepted: (DictationDisclosureIdentity?) -> Boolean = { false },
     private val markProviderDisclosureAccepted: (DictationDisclosureIdentity?) -> Unit = {},
     private val offlineDisclosureAccepted: () -> Boolean = { false },
@@ -145,6 +146,7 @@ internal class ConversationDictationController internal constructor(
         onSendBlocked: ((ConversationDictationFailure?) -> Unit)? = null,
         completionWrite: ((String, String, Long, TextFieldValue) -> ConversationDictationDraftWrite)? = null,
         mountedEdits: (accountRef: String, groupIdHex: String) -> ConversationUnsavedEdits? = { _, _ -> null },
+        translationLockGeneration: () -> Long? = { 0L },
         preferredWords: (ConversationDictationTarget) -> Sequence<String> = { emptySequence() },
     ) : this(
         platform = AndroidConversationDictationPlatform(context.applicationContext, preferredWords),
@@ -172,6 +174,7 @@ internal class ConversationDictationController internal constructor(
         silenceDeliveryMode = silenceDeliveryMode,
         sendTranscriptIfOriginUnchanged = sendTranscriptIfOriginUnchanged,
         detachedTranslation = detachedTranslation,
+        translationLockGeneration = translationLockGeneration,
         onSendBlocked = onSendBlocked,
         providerDisclosureAccepted = { identity ->
             ConversationDictationDisclosureStore.isAccepted(context, identity)
@@ -225,14 +228,11 @@ internal class ConversationDictationController internal constructor(
     internal val foregroundLease =
         ConversationDictationForegroundLease(stopDurableSession, ::conversationDictationDiagnostic)
     internal var completion = newCompletionOwner()
-
-    /** The sends that left the session slot so that a recording for another chat could be transcribed. */
     internal val asideDeliveries = ConversationDictationAsideDeliveries()
 
     /** Recordings set aside for their chats, oldest first. Only a user decision or a lost origin destroys one. */
     internal val parkedRecoveries = mutableStateListOf<ParkedRecovery>()
 
-    /** The sessions whose failed recording [onRecoveryElsewhere] still has to mention. */
     internal val unseenRecoverySessions = mutableStateSetOf<Long>()
 
     /** Where the person is, or null while the shell cannot say, as behind App Lock or while a notification opens. */

@@ -14,7 +14,7 @@ class ConversationDictationCompletionOwnerTest {
     /** Every explicit choice stays editable until the synchronous policy claim. */
     @Test
     fun latestExplicitChoiceWinsUntilCommitted() {
-        val intent = ConversationDictationCompletionIntent()
+        val intent = ConversationDictationCompletionIntent { 0L }
         org.junit.Assert.assertTrue(intent.choose(ConversationDictationDeliveryMode.SendOnFinish))
         org.junit.Assert.assertTrue(intent.choose(ConversationDictationDeliveryMode.PasteIntoDraft))
         org.junit.Assert.assertFalse(intent.choose(ConversationDictationDeliveryMode.SendOnFinish, automatic = true))

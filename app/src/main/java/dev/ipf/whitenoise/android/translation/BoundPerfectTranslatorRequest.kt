@@ -20,7 +20,7 @@ internal suspend fun translateOnBoundPerfectTranslator(
     prepareSubmission: suspend (CompletableDeferred<*>) -> Unit,
 ): String {
     if (text.length > PERFECT_MAX_INPUT_CHARS) throw TranslationException(TranslationFailure.INPUT_TOO_LONG)
-    val deadline = currentCoroutineContext()[PerfectTranslationDeadline]
+    val noteSubmission = currentCoroutineContext()[PerfectTranslationDeadline]?.submissionObserver()
     val result = CompletableDeferred<PerfectTranslationResult>()
     val requestId = AtomicReference<String?>(null)
     var completed = false
@@ -35,7 +35,7 @@ internal suspend fun translateOnBoundPerfectTranslator(
         val id =
             runTranslatorBinderCall {
                 beforeTextSubmission()
-                deadline?.noteSubmission()
+                noteSubmission?.invoke()
                 val submitted = perfectRequestId(service.translate(text, from, to, callback))
                 // The caller can time out before this synchronous transaction returns its ID.
                 if (!requestId.compareAndSet(null, submitted)) runCatching { service.cancel(submitted) }

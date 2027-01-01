@@ -14,7 +14,7 @@
       {
         "surface": "Translated Send from the card while its chat stays open behind another app",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/ConversationDictationControllerTranslation.kt",
-        "anchor": "mountedBinding.keeps(choice)",
+        "anchor": "?.keeps(choice) != false",
         "test_ids": [
           "DIC-034"
         ]

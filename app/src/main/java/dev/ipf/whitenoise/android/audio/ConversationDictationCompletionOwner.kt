@@ -9,6 +9,7 @@ internal class ConversationDictationCompletionOwner(
     private val completionWrite: (
         (ConversationDictationTarget, Long, TextFieldValue) -> ConversationDictationDraftWrite
     )? = null,
+    translationLockGeneration: () -> Long? = { 0L },
 ) {
     internal enum class PasteResult { Accepted, Retained, DeferredByHost, Superseded, Abandoned }
 
@@ -68,7 +69,7 @@ internal class ConversationDictationCompletionOwner(
 
     var draftRecovery = ConversationDictationDraftRecovery(readDraft, writeDraft)
         private set
-    val intent = ConversationDictationCompletionIntent()
+    val intent = ConversationDictationCompletionIntent(translationLockGeneration)
     var transcript = ""
         private set
     val validation = ConversationDictationCompletionValidationOwner()
