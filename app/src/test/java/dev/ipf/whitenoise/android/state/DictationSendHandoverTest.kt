@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.state
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import dev.ipf.marmotkit.BlockListSnapshotFfi
+import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.whitenoise.android.audio.ConversationDictationController
 import dev.ipf.whitenoise.android.audio.ConversationDictationDraftSnapshot
 import dev.ipf.whitenoise.android.audio.ConversationDictationFailure
@@ -161,6 +162,48 @@ internal class DictationSendHandoverTest : ComposerExpansionDestructiveLifecycle
 
             assertEquals(1, fixture.calls.tokenSend.get())
             assertTrue(fixture.appState.draftFor(ACCOUNT_REF, GROUP_ID).isNullOrEmpty())
+        }
+
+    /** Definite rejection restores the original caret and height unless the user has started a fresh draft. */
+    @Test
+    fun rejectedMountedPlainDictationRestoresItsReservedDraftUnlessReplaced() =
+        runBlocking {
+            for (replaceDraft in listOf(false, true)) {
+                val fixture = fixture(sendResult = { throw MarmotKitException.Publish("relay rejected event") })
+                val app = fixture.appState
+                val calling = CountDownLatch(1)
+                val answer = CountDownLatch(1)
+                fixture.calls.onTokenSendAttempt = {
+                    calling.countDown()
+                    assertTrue(answer.await(WAIT_MS, TimeUnit.MILLISECONDS))
+                }
+                val original = TextFieldValue("Hello friend", TextRange(5))
+                val replacement = TextFieldValue("new message", TextRange(3))
+                val originalHeight = retainExpansion(app)
+
+                try {
+                    sendDictation(fixture)
+                    awaitUntil("the send reaches MDK") { calling.count == 0L }
+                    assertTrue(app.draftFor(ACCOUNT_REF, GROUP_ID).isNullOrEmpty())
+                    val pending = fixture.conversationController.timeline.single()
+                    assertEquals(MessageStatus.Pending, pending.status)
+                    if (replaceDraft) app.setDraft(ACCOUNT_REF, GROUP_ID, replacement)
+                } finally {
+                    answer.countDown()
+                }
+
+                awaitUntil("the definite rejection is shown") {
+                    val message = fixture.conversationController.timeline.singleOrNull()
+                    message?.status == MessageStatus.Failed
+                }
+                val failed = fixture.conversationController.timeline.single()
+                assertEquals("Hello dictated friend", failed.record.plaintext)
+                assertEquals(
+                    if (replaceDraft) replacement else original,
+                    app.draftStore.getDraft(ACCOUNT_REF, GROUP_ID)?.textFieldValue,
+                )
+                if (!replaceDraft) assertEquals(originalHeight, fixture.expansion(GROUP_ID))
+            }
         }
 
     /**

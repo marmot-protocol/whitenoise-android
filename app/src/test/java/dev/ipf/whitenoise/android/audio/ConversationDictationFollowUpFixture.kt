@@ -41,6 +41,13 @@ internal class DictationFollowUpFixture(
 
     /** What Send handed to the chat, translated without its composer. */
     val sent = mutableListOf<String>()
+
+    /** Source text handed to the detached translator. */
+    val translatedSources = mutableListOf<String>()
+
+    /** The App Lock generation when unlocked, or null while locked. */
+    var translationLockGeneration: Long? = 0L
+
     val drafts = mutableMapOf<String, TextFieldValue>()
 
     /** Every draft the controller wrote, by chat, in order. */
@@ -107,8 +114,12 @@ internal class DictationFollowUpFixture(
             },
             stopDurableSession = { serviceStops++ },
             sendTranscriptIfOriginUnchanged = { request -> if (holdsSends) heldSend(request) else handOver(request) },
+            translationLockGeneration = { translationLockGeneration },
             detachedTranslation = { _, choice ->
-                ConversationDictationTranslation(choice, { 1L }) { source -> "${choice.target}: $source" }
+                ConversationDictationTranslation(choice, { 1L }) { source ->
+                    translatedSources += source
+                    "${choice.target}: $source"
+                }
             },
         ).apply {
             nextSessionId = 1L

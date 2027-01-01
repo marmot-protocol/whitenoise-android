@@ -342,6 +342,32 @@ class ConversationDictationFollowUpTest {
         }
     }
 
+    @Test
+    fun appLockChangeWhileWaitingKeepsQueuedTranslationInItsDraft() {
+        for (lockChanged in listOf(false, true)) {
+            val fixture = Fixture(sendScope = CoroutineScope(Dispatchers.Unconfined))
+            val controller = fixture.controller
+            fixture.drafts["bob"] = TextFieldValue("Original", TextRange(8))
+            val choice = ConversationDictationTranslationChoice("de")
+            assertTrue(controller.queueDictation("account", "bob", null, choice))
+            controller.send()
+            val sendOnFinish = ConversationDictationDeliveryMode.SendOnFinish
+            val waiting = controller.followUp.queue.single()
+            assertEquals(sendOnFinish, waiting.mode)
+            if (lockChanged) fixture.translationLockGeneration = 1L
+            controller.complete(fixture.target)
+
+            val promoted = requireNotNull(controller.state.target)
+            assertEquals("bob", promoted.groupIdHex)
+            assertEquals(sendOnFinish, controller.requestedDeliveryMode)
+            controller.validateAndDeliverTranscript(requireNotNull(controller.state.sessionId), promoted, "dictated")
+
+            assertEquals(if (lockChanged) emptyList() else listOf("Original dictated"), fixture.translatedSources)
+            assertEquals(if (lockChanged) emptyList() else listOf("de: Original dictated"), fixture.sent)
+            if (lockChanged) assertEquals("Original dictated", fixture.drafts["bob"]?.text)
+        }
+    }
+
     /** The same holds for a recording queued with Translate off, and for one that continues it. */
     @Test
     fun aTranslationTurnedOnAndEditedAfterQueueingKeepsTheWordsInItsOwnDraft() {

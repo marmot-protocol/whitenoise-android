@@ -146,7 +146,7 @@ internal class ConversationDictationController internal constructor(
         onSendBlocked: ((ConversationDictationFailure?) -> Unit)? = null,
         completionWrite: ((String, String, Long, TextFieldValue) -> ConversationDictationDraftWrite)? = null,
         mountedEdits: (accountRef: String, groupIdHex: String) -> ConversationUnsavedEdits? = { _, _ -> null },
-        translationLockGeneration: () -> Long? = { 0L },
+        translationLockGeneration: () -> Long?,
         preferredWords: (ConversationDictationTarget) -> Sequence<String> = { emptySequence() },
     ) : this(
         platform = AndroidConversationDictationPlatform(context.applicationContext, preferredWords),

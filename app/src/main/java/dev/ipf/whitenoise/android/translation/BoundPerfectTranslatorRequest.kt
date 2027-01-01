@@ -71,8 +71,10 @@ private suspend fun checkPerfectTranslatorReadiness(
                 !service.isModelInstalled -> TranslationFailure.MODEL_MISSING
                 else -> {
                     val languages = service.supportedLanguages.orEmpty().toSet()
-                    TranslationFailure.UNSUPPORTED_LANGUAGE.takeIf {
-                        (source.isNotEmpty() && source !in languages) || target !in languages
+                    when {
+                        target !in languages -> TranslationFailure.UNSUPPORTED_LANGUAGE
+                        source.isNotEmpty() && source !in languages -> TranslationFailure.UNSUPPORTED_MESSAGE_LANGUAGE
+                        else -> null
                     }
                 }
             }
@@ -120,7 +122,7 @@ private fun perfectCallback(result: CompletableDeferred<PerfectTranslationResult
                 when (errorCode) {
                     PERFECT_ERROR_EMPTY_INPUT -> TranslationFailure.INVALID_REQUEST
                     PERFECT_ERROR_INPUT_TOO_LONG -> TranslationFailure.INPUT_TOO_LONG
-                    PERFECT_ERROR_UNSUPPORTED_LANGUAGE -> TranslationFailure.UNSUPPORTED_LANGUAGE
+                    PERFECT_ERROR_UNSUPPORTED_LANGUAGE -> TranslationFailure.UNSUPPORTED_MESSAGE_LANGUAGE
                     PERFECT_ERROR_MODEL_NOT_DOWNLOADED -> TranslationFailure.MODEL_MISSING
                     PERFECT_ERROR_BUSY -> TranslationFailure.ENGINE_BUSY
                     PERFECT_ERROR_TIMEOUT -> TranslationFailure.TIMEOUT

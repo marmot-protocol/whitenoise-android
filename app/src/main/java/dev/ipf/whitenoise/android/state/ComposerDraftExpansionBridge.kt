@@ -1,6 +1,5 @@
 package dev.ipf.whitenoise.android.state
 
-import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import dev.ipf.marmotkit.SelectedChatPreviewFfi
 import dev.ipf.whitenoise.android.media.editor.CoalescingMessageDraftWriter
@@ -132,7 +131,7 @@ internal class ComposerDraftExpansionBridge(
     /** Restores a definite failure and returns the draft token that a later Retry may clear. */
     fun restoreAfterTerminalFailure(
         token: DraftSendClearToken,
-        dictationText: String? = null,
+        dictationDraft: TextFieldValue? = null,
     ): DraftSendClearToken {
         val accountRef = token.accountRef
         val groupIdHex = token.groupIdHex
@@ -140,9 +139,9 @@ internal class ComposerDraftExpansionBridge(
         fun restorePresentation() {
             sentPresentation.restore(token)
             val recovered = token.recoveryDraft
-            val original = dictationText ?: recovered?.textFieldValue?.text.orEmpty()
+            val original = dictationDraft?.text ?: recovered?.textFieldValue?.text.orEmpty()
             translations.of(accountRef, groupIdHex).refuse(token.translationEdit, original)
-            if (dictationText == null && recovered != null) {
+            if (dictationDraft == null && recovered != null) {
                 draftStore.restoreSnapshot(accountRef, groupIdHex, recovered)
             }
             expansionRetention.onSendTerminalFailure(
@@ -153,7 +152,7 @@ internal class ComposerDraftExpansionBridge(
             )
         }
 
-        return if (dictationText == null) {
+        return if (dictationDraft == null) {
             draftWriter.runIfCurrent(accountRef, groupIdHex, token.generation) {
                 restorePresentation()
                 onDraftPresentationChanged(accountRef, groupIdHex, false)
@@ -161,10 +160,11 @@ internal class ComposerDraftExpansionBridge(
             token
         } else {
             val generation =
-                draftWriter.submitIfTextCurrent(accountRef, groupIdHex, token.generation, dictationText) ?: return token
+                draftWriter.submitIfTextCurrent(accountRef, groupIdHex, token.generation, dictationDraft.text)
+                    ?: return token
             restorePresentation()
-            draftStore.set(accountRef, groupIdHex, TextFieldValue(dictationText, TextRange(dictationText.length)))
-            sentPresentation.onDraftChanged(accountRef, groupIdHex, generation, dictationText)
+            draftStore.set(accountRef, groupIdHex, dictationDraft)
+            sentPresentation.onDraftChanged(accountRef, groupIdHex, generation, dictationDraft.text)
             expansionRetention.onDraftGenerationAdvanced(accountRef, groupIdHex, generation.value)
             onDraftPresentationChanged(accountRef, groupIdHex, false)
             token.copy(generation = generation, recoveryDraft = draftStore.getDraft(accountRef, groupIdHex))

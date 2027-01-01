@@ -1,5 +1,7 @@
 package dev.ipf.whitenoise.android.translation
 
+import kotlinx.coroutines.currentCoroutineContext
+
 internal enum class TranslationTrust { LOCAL, NETWORK_CAPABLE }
 
 internal enum class TranslationFailure {
@@ -14,6 +16,7 @@ internal enum class TranslationFailure {
     SOURCE_MODEL,
     MODEL_MISSING,
     UNSUPPORTED_LANGUAGE,
+    UNSUPPORTED_MESSAGE_LANGUAGE,
     INPUT_TOO_LONG,
     ENGINE_BUSY,
     ENGINE,
@@ -54,7 +57,18 @@ internal suspend fun translateWithPrivacyGate(
     if (engine.trust == TranslationTrust.NETWORK_CAPABLE && acknowledgedIdentity != engine.identity) {
         throw TranslationException(TranslationFailure.CONSENT_REQUIRED)
     }
-    return translateKeepingProtectedSpans(text) { engine.translate(it, source, target) }.also {
+    val perfect = engine.identity.packageName == PERFECT_TRANSLATOR_PACKAGE
+    val deadline =
+        if (perfect && currentCoroutineContext()[PerfectTranslationDeadline] == null) {
+            PerfectTranslationDeadline()
+        } else {
+            null
+        }
+    val translate: suspend () -> String = {
+        val inputLimit = if (perfect) PERFECT_MAX_INPUT_CHARS else null
+        translateKeepingProtectedSpans(text, inputLimit) { engine.translate(it, source, target) }
+    }
+    return (if (deadline == null) translate() else deadline.within(translate)).also {
         if (it.isBlank() || it.length > MAX_TRANSLATION_TEXT) throw TranslationException(TranslationFailure.ENGINE)
     }
 }

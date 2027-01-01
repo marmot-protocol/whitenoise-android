@@ -40,7 +40,7 @@ class BoundPerfectTranslatorRequestTest {
                     TestService(protocol = 2) to TranslationFailure.INCOMPATIBLE_ENGINE,
                     TestService(installed = false) to TranslationFailure.MODEL_MISSING,
                     TestService(languages = arrayOf("en")) to TranslationFailure.UNSUPPORTED_LANGUAGE,
-                    TestService(languages = arrayOf("es")) to TranslationFailure.UNSUPPORTED_LANGUAGE,
+                    TestService(languages = arrayOf("es")) to TranslationFailure.UNSUPPORTED_MESSAGE_LANGUAGE,
                 )
             for ((service, expected) in cases) {
                 assertEquals(expected, failureOf { request(service) })
@@ -100,7 +100,7 @@ class BoundPerfectTranslatorRequestTest {
                 listOf(
                     1 to TranslationFailure.INVALID_REQUEST,
                     2 to TranslationFailure.INPUT_TOO_LONG,
-                    3 to TranslationFailure.UNSUPPORTED_LANGUAGE,
+                    3 to TranslationFailure.UNSUPPORTED_MESSAGE_LANGUAGE,
                     4 to TranslationFailure.MODEL_MISSING,
                     5 to TranslationFailure.ENGINE_BUSY,
                     6 to TranslationFailure.ENGINE,

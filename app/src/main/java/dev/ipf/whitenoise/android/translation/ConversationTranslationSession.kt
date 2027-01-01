@@ -227,6 +227,7 @@ internal class ConversationTranslationSession(
         get() =
             this == TranslationFailure.DETECTION ||
                 this == TranslationFailure.INPUT_TOO_LONG ||
+                this == TranslationFailure.UNSUPPORTED_MESSAGE_LANGUAGE ||
                 this == TranslationFailure.ENGINE_BUSY ||
                 this == TranslationFailure.REQUEST_DEADLINE
 

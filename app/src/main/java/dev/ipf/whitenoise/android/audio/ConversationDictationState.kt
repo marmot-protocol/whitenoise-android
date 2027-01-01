@@ -139,6 +139,8 @@ internal data class ConversationDictationSendRequest(
     val untranslated: String? = null,
     /** Transfers unsent words to a copyable notice once, without a pending message or draft rollback. */
     val takeForNotice: () -> Boolean = { true },
+    /** Composer text and caret before reservation cleared the draft. Used if the mounted text transport rejects it. */
+    val reservedDraft: TextFieldValue? = null,
 ) {
     /** What a refused send gives back to the draft: never a translation, which the next send would translate again. */
     val recoveryText: String get() = untranslated ?: payload

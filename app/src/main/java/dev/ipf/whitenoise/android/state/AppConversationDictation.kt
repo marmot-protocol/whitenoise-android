@@ -306,8 +306,7 @@ internal class AppConversationDictation(
         // The event ID is fixed here, as the row that maps a send token to it can be gone when the send publishes.
         val replyNames = setOfNotNull(reply, reply?.let { opened?.confirmedReplyTarget(it) })
         val claim = { !replyLost(admitted, opened, replyNames) && admitted.beginDispatch() }
-        val request = admitted.copy(beginDispatch = claim)
-        if (!canBeginDictationDispatch(request)) return false
+        val request = reserveDictationDispatch(admitted.copy(beginDispatch = claim)) ?: return false
         return if (OutgoingSecretDetector.detect(request.payload) != null) {
             // Dictation cannot show the composer's confirmation dialog; refuse before transport
             // so the text stays in the draft under the inline warning banner.
@@ -332,9 +331,9 @@ internal class AppConversationDictation(
 
     /**
      * Verifies the draft revision, the reply origin and that no edited translation returned, then reserves the captured
-     * draft before any send checks run.
+     * draft before any send checks run. A plain mounted send can restore the pre-reservation field on rejection.
      */
-    private fun canBeginDictationDispatch(request: ConversationDictationSendRequest): Boolean {
+    private fun reserveDictationDispatch(request: ConversationDictationSendRequest): ConversationDictationSendRequest? {
         val current = conversationDictationDraftSnapshot(request.accountRef, request.groupIdHex)
         val initialReply =
             host.replyTargetResolution(
@@ -355,7 +354,9 @@ internal class AppConversationDictation(
                         !initialReply.controller.lostReplyTarget(request.replyToMessageIdHex)
             }
         val admitted = draftMatches && replyOriginAvailable && !current.editedTranslationWaits
-        return admitted && request.reserveDispatch()
+        if (!admitted || !request.reserveDispatch()) return null
+        val reservedDraft = current.value.takeIf { request.untranslated == null && it.text.isNotBlank() }
+        return request.copy(reservedDraft = reservedDraft)
     }
 
     private suspend fun sendDetachedDictationChecked(request: ConversationDictationSendRequest): Boolean =

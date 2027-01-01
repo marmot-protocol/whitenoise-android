@@ -1,6 +1,8 @@
 package dev.ipf.whitenoise.android.state
 
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import dev.ipf.whitenoise.android.audio.ConversationDictationSendRequest
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
@@ -20,7 +22,8 @@ internal suspend fun WhiteNoiseAppState.sendMountedDictationText(
         onSendSettled = request.onTextSendSettled,
         allowEdit = false,
         claimHandover = { controller.editingMessageId == null && request.beginDispatch() },
-        dictationRecoveryText = request.untranslated,
+        dictationRecovery =
+            request.untranslated?.let { TextFieldValue(it, TextRange(it.length)) } ?: request.reservedDraft,
         onAccepted = request.onPendingShown,
     )
 
@@ -28,7 +31,7 @@ internal suspend fun WhiteNoiseAppState.sendMountedDictationText(
  * Sends the mounted draft after revalidating its recipient and pending model choice.
  * [claimHandover] is asked once, in the frame the pending message would appear; false publishes nothing.
  * An open edit publishes without asking it, so an owner that can take the text back passes [allowEdit] false.
- * [dictationRecoveryText] restores original words for translated dictation. Other sends restore the captured draft.
+ * [dictationRecovery] restores the reserved draft or the original words of a translated dictation.
  */
 @Suppress("LongParameterList", "ReturnCount") // Missing account and a held model both leave the draft intact.
 internal suspend fun WhiteNoiseAppState.sendConversationText(
@@ -40,7 +43,7 @@ internal suspend fun WhiteNoiseAppState.sendConversationText(
     composerPrompt: ComposerAgentPrompt? = null,
     allowEdit: Boolean = true,
     claimHandover: () -> Boolean = { true },
-    dictationRecoveryText: String? = null,
+    dictationRecovery: TextFieldValue? = null,
     onAccepted: () -> Unit = {},
 ): Boolean {
     val account = controller.boundAccountRef ?: return false
@@ -78,7 +81,7 @@ internal suspend fun WhiteNoiseAppState.sendConversationText(
             if (toRestore != null) {
                 deferredRecovery?.cancel()
                 deferredRecovery =
-                    restoreMountedDraftOnFailure(toRestore, dictationRecoveryText, runtime) { acceptedClear = it }
+                    restoreMountedDraftOnFailure(toRestore, dictationRecovery, runtime) { acceptedClear = it }
             }
             onSendSettled(false)
         },
@@ -86,10 +89,10 @@ internal suspend fun WhiteNoiseAppState.sendConversationText(
     return durablyAccepted
 }
 
-/** Leave original dictation words unwritten until the same account can use its composer again. */
+/** Defer dictation recovery until the same account can use its composer again. */
 private fun WhiteNoiseAppState.restoreMountedDraftOnFailure(
     token: DraftSendClearToken,
-    originalWords: String?,
+    dictationDraft: TextFieldValue?,
     runtime: Int,
     onRestored: (DraftSendClearToken?) -> Unit,
 ): Job? {
@@ -97,10 +100,10 @@ private fun WhiteNoiseAppState.restoreMountedDraftOnFailure(
 
     fun unlocked() = !appLock.screenVisible && !appLock.evaluationPending
 
-    fun restore() = onRestored(composerDraftExpansionBridge.restoreAfterTerminalFailure(token, originalWords))
+    fun restore() = onRestored(composerDraftExpansionBridge.restoreAfterTerminalFailure(token, dictationDraft))
 
     return when {
-        originalWords == null -> {
+        dictationDraft == null -> {
             restore()
             null
         }
