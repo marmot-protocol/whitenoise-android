@@ -213,22 +213,59 @@ class HtmlPageStillTest {
         assertNull(chart.lowestGap(rows = 350))
     }
 
-    /** A banner ends where the page's gradient resumes, with the same gradient in both margins. */
+    /** A banner ends where the page's gradient resumes, even when it touches one edge. */
     @Test
     fun aBannerOnAGradientLeavesNoEmptyBand() {
+        for (columns in listOf(40..727, 0..299, 468..767)) {
+            val page = pageOnGradient(columns) { y -> Color.RED.takeIf { y in 180..189 } }
+            val still = page.finished()
+
+            assertEquals("columns $columns", 214, still.height)
+            assertEquals(Color.RED, still.getPixel(columns.first, 189))
+            assertEquals(page.getPixel(columns.first, 213), still.getPixel(columns.first, 213))
+        }
+    }
+
+    /** A gradient beside the chart cannot identify the contents of the chart column. */
+    @Test
+    fun aChartOnAGradientKeepsItsVisibleBands() {
+        val chart =
+            pageOnGradient(40..727) { y ->
+                when {
+                    y < 200 -> Color.BLUE
+                    y < 330 -> Color.RED
+                    else -> Color.GREEN
+                }
+            }
+
+        assertSame(chart, chart.finished())
+        assertNull(chart.lowestGap(rows = 350))
+    }
+
+    /** A vertical gradient continues around content that paints its own column. */
+    private fun pageOnGradient(
+        columns: IntRange,
+        content: (Int) -> Int?,
+    ): Bitmap {
         val page = Bitmap.createBitmap(768, 512, Bitmap.Config.ARGB_8888)
         for (y in 0 until page.height) {
             val shade = 240 - y / 8
             val ground = Color.rgb(shade, shade, shade)
-            val row = IntArray(page.width) { x -> if (y in 180..189 && x in 40..727) Color.RED else ground }
+            val colour = content(y) ?: ground
+            val row = IntArray(page.width) { x -> if (x in columns) colour else ground }
             page.setPixels(row, 0, page.width, 0, y, page.width, 1)
         }
+        return page
+    }
 
-        val still = page.finished()
+    /** A flat panel can be empty space or the last band of a narrow chart. */
+    @Test
+    fun aTopAlignedTileOnAFlatPageKeepsTheFullStill() {
+        val page = Bitmap.createBitmap(768, 512, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.WHITE) }
+        val row = IntArray(300) { Color.RED }
+        for (y in 0..189) page.setPixels(row, 0, row.size, 0, y, row.size, 1)
 
-        assertEquals(214, still.height)
-        assertEquals(Color.RED, still.getPixel(40, 189))
-        assertEquals(page.getPixel(0, 213), still.getPixel(40, 213))
+        assertSame(page, page.finished())
     }
 
     /** A flat background touching a two-tone header can be a third chart band, with or without borders. */

@@ -78,13 +78,13 @@ private fun Bitmap.startsBand(
         if (!above.looksLike(below)) {
             val plainBand = !repeatedRows && above.all { it == above[0] }
 
-            // Look past a thin divider for repeated rows. A gradient that continues through both margins is background.
+            // Look past a thin divider for repeated rows. A gradient that resumes beneath a block is background.
             var previous = above
             var next = below
             val nearby = y - 1 downTo (y - stillMargin).coerceAtLeast(0)
             val priorBand =
                 when {
-                    gradientContinuesAtEdges(above, below, ground) -> false
+                    gradientResumesBelow(above, below, ground) -> false
                     plainBand -> true
                     else ->
                         nearby.any {
@@ -104,16 +104,24 @@ private fun Bitmap.startsBand(
     return true
 }
 
-/** The parts outside the abrupt change continue through it, but their colours drift farther down. */
-private fun gradientContinuesAtEdges(
+/** A margin's gradient continues through the change and extends across the row below it. */
+private fun gradientResumesBelow(
     above: IntArray,
     below: IntArray,
     ground: IntArray,
 ): Boolean {
     val firstChange = above.indices.first { !above[it].looksLike(below[it]) }
     val lastChange = above.indices.last { !above[it].looksLike(below[it]) }
-    return (0 until firstChange).any { !ground[it].looksLike(below[it]) } &&
-        (lastChange + 1..above.lastIndex).any { !ground[it].looksLike(below[it]) }
+    val background = below[firstChange]
+    val left = firstChange - 1
+    val right = lastChange + 1
+    val continuesOnLeft =
+        left >= 0 && below[left].looksLike(background) && (0..left).any { !ground[it].looksLike(below[it]) }
+    val continuesOnRight =
+        right < above.size &&
+            below[right].looksLike(background) &&
+            (right..above.lastIndex).any { !ground[it].looksLike(below[it]) }
+    return (continuesOnLeft || continuesOnRight) && (firstChange..lastChange).all { below[it].looksLike(background) }
 }
 
 /** The lines that text and pictures keep from a still's lower edge. */
