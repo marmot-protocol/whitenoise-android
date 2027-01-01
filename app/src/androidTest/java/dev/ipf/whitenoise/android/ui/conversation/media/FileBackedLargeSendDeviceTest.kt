@@ -9,6 +9,7 @@ import dev.ipf.marmotkit.AppBlobEndpointFfi
 import dev.ipf.marmotkit.AttachmentPageReadFfi
 import dev.ipf.marmotkit.MarmotAndroid
 import dev.ipf.marmotkit.MediaAttachmentOutcomeFfi
+import dev.ipf.marmotkit.MediaFileTransferControlFfi
 import dev.ipf.whitenoise.android.ManualDeviceFixture
 import dev.ipf.whitenoise.android.media.FixturePeers
 import dev.ipf.whitenoise.android.media.FixtureSession
@@ -44,6 +45,7 @@ import org.junit.runner.RunWith
 import java.io.File
 import java.net.ServerSocket
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicReference
 
 private const val MIB = 1024L * 1024L
 private const val CANCEL_BYTES = 256L * MIB
@@ -58,7 +60,7 @@ private const val TIMEOUT_MILLIS = 20L * 60L * 1000L
  * host checker judges the run, including the fixture's own upload ledger.
  *
  * - A file at the per-file ceiling (512 MiB less the 16-byte tag, or `fixtureLargeSendBytes`) sends with
- *   bounded heap, exact plaintext, monotonic progress through every step, and its staged copy deleted.
+ *   bounded heap, exact plaintext, monotonic progress within each step and attempt, and its staged copy deleted.
  * - A large send cancelled while MDK works on it publishes nothing and deletes its staged copy.
  * - A send whose media server is unreachable fails, keeps its staged copy, and Retry publishes it.
  */
@@ -116,6 +118,29 @@ class FileBackedLargeSendDeviceTest {
             }
         }
 
+    /**
+     * The control closes after its last progress report and before successful settlement clears the flow.
+     * Capture that reading synchronously. The asynchronous recorder can skip straight to the cleared value.
+     */
+    private suspend fun uploadAndCaptureFinalPhase(
+        controller: ConversationController,
+        queued: ConversationController.QueuedAttachmentSend,
+    ): FileUploadPhase? =
+        withContext(Dispatchers.Main.immediate) {
+            val retained = checkNotNull(controller.retainedMediaUploads.get(queued.key))
+            val terminal = AtomicReference<FileUploadPhase?>()
+            retained.newTransferControl = {
+                object : MediaFileTransferControlFfi() {
+                    override fun close() {
+                        terminal.set(retained.uploadProgress.value?.phase)
+                        super.close()
+                    }
+                }
+            }
+            controller.uploadQueued(queued)
+            terminal.get()
+        }
+
     /** Sends one file at the ceiling and reports heap, progress, exactness and cleanup. */
     private suspend fun largeSend(
         session: FixtureSession,
@@ -131,11 +156,16 @@ class FileBackedLargeSendDeviceTest {
         val started = SystemClock.elapsedRealtime()
         val queued = queue(harness.controller, staged.attachment)
         val progress = ProgressRecorder(progressOf(harness.controller, queued))
-        withContext(Dispatchers.Main.immediate) { harness.controller.uploadQueued(queued) }
+        val finalPhase = uploadAndCaptureFinalPhase(harness.controller, queued)
         val sent = awaitAndroidFixtureReferences(session.marmot, peers.sender.label, peers.group, listOf("large.bin"))
         val elapsed = SystemClock.elapsedRealtime() - started
         val peak = sampler.stop()
         val samples = progress.stop()
+        val monotonicWithinSteps =
+            samples.zipWithNext().all { (earlier, later) ->
+                val newStep = earlier.phase != later.phase || earlier.attempt != later.attempt
+                newStep || later.phaseBytes >= earlier.phaseBytes
+            }
         report(
             JSONObject()
                 .put("scenario", "large-send")
@@ -150,8 +180,8 @@ class FileBackedLargeSendDeviceTest {
                 .put("native_baseline_bytes", baseline.native)
                 .put("native_peak_bytes", peak.native)
                 .put("phases", JSONArray(samples.map { it.phase.name }.distinct()))
-                .put("monotonic", samples.zipWithNext().all { (earlier, later) -> later.fraction >= earlier.fraction })
-                .put("final_phase", samples.lastOrNull()?.phase?.name ?: JSONObject.NULL)
+                .put("monotonic", monotonicWithinSteps)
+                .put("final_phase", finalPhase?.name ?: JSONObject.NULL)
                 .put("snapshot_deleted", awaitDeleted(staged.file)),
         )
     }
@@ -397,8 +427,7 @@ class FileBackedLargeSendDeviceTest {
     }
 
     /**
-     * Records every progress value shown for one pending send. The shown values never move back by design,
-     * so the recorded order is what a person watching the bubble saw.
+     * Records observations from one pending send in order. A new phase or attempt can start at zero.
      */
     private class ProgressRecorder(
         progress: StateFlow<FileUploadProgress?>?,

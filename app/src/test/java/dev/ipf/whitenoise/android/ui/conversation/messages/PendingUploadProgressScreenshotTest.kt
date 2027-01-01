@@ -13,6 +13,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -31,11 +32,13 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
+import dev.ipf.marmotkit.MediaFileTransferProgressFfi
+import dev.ipf.whitenoise.android.state.FileUploadPhase
 import dev.ipf.whitenoise.android.state.FileUploadProgress
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.PendingAttachment
 import dev.ipf.whitenoise.android.state.TimelineMessage
-import dev.ipf.whitenoise.android.state.fileUploadProgress
+import dev.ipf.whitenoise.android.state.toUploadProgress
 import dev.ipf.whitenoise.android.ui.conversation.media.ConversationMediaViewerOpenRequest
 import dev.ipf.whitenoise.android.ui.conversation.media.MediaPendingPlaceholder
 import dev.ipf.whitenoise.android.ui.conversation.media.MediaVideoBubble
@@ -47,6 +50,7 @@ import dev.ipf.whitenoise.android.ui.conversation.media.StagedUploadSource
 import dev.ipf.whitenoise.android.ui.conversation.media.VideoUploadIndicator
 import dev.ipf.whitenoise.android.ui.conversation.media.VideoViewerFileResolver
 import dev.ipf.whitenoise.android.ui.conversation.media.readStagedDocument
+import dev.ipf.whitenoise.android.ui.conversation.media.rememberPendingUploadProgress
 import dev.ipf.whitenoise.android.ui.conversation.media.ringFraction
 import dev.ipf.whitenoise.android.ui.conversation.media.videoAttachmentOpenTestTag
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
@@ -64,7 +68,8 @@ import java.util.concurrent.atomic.AtomicInteger
 
 private const val MB = 1_000_000L
 private const val FILE_BYTES = 8 * MB
-private const val HALF_UPLOADED_BYTES = 2 * (FILE_BYTES + 16) + 4 * MB
+private val halfUploaded get() = MediaFileTransferProgressFfi(FileUploadPhase.UPLOADING, 4_000_000uL, 8_000_000uL, 1u)
+private val finishing = FileUploadProgress(FileUploadPhase.FINISHING, 0L, 0L, 0u)
 
 @Config(qualifiers = "en-rUS-w320dp-h1100dp-mdpi")
 class PendingUploadProgressScreenshotTest : MessageBubbleV2ControllerScreenshotTest() {
@@ -87,6 +92,28 @@ class PendingUploadProgressScreenshotTest : MessageBubbleV2ControllerScreenshotT
     /** The same large RTL steps stay readable in dark mode. */
     @Test fun uploadStepsDarkLargeRtl() = captureSteps("dark-large-rtl", dark = true, rtl = true, fontScale = 1.6f)
 
+    /** Reusing a bubble for another transfer must not render the old bytes for even one frame. */
+    @Test fun reusedProgressReaderStartsWithTheNewUploadsValue() {
+        val first = queueFileBacked(stagedVideo())
+        val second = queueFileBacked(stagedVideo())
+        retainedUpload(first).reportTransferProgress(halfUploaded)
+        val selected = mutableStateOf(first)
+        val frames = mutableListOf<FileUploadProgress?>()
+        composeRule.setContent {
+            val id = selected.value.record.messageIdHex
+            val value = rememberPendingUploadProgress(controller, id, active = true)()
+            SideEffect { frames.add(value) }
+        }
+        composeRule.runOnIdle {
+            assertEquals(halfUploaded.toUploadProgress(), frames.last())
+            frames.clear()
+            selected.value = second
+        }
+        composeRule.runOnIdle {
+            assertEquals(listOf<FileUploadProgress?>(null), frames.distinct())
+        }
+    }
+
     /**
      * Through the real bubble and controller, a pending single-file send shows the bytes its retained
      * upload reports, and a failed send shows Retry without them.
@@ -94,11 +121,18 @@ class PendingUploadProgressScreenshotTest : MessageBubbleV2ControllerScreenshotT
     @Test fun realBubbleFollowsTheRetainedUploadUntilItFails() {
         val pending = queueFileBacked(stagedFile("application/pdf", "report.pdf", dim = null))
         val retained = retainedUpload(pending)
-        retained.reportTransferProgress(HALF_UPLOADED_BYTES)
+        retained.reportTransferProgress(halfUploaded)
         val bubble = mutableStateOf(pending)
         composeRule.setContent { WhiteNoiseTheme { Box(Modifier.fillMaxSize()) { Bubble(bubble.value) } } }
         composeRule.onNodeWithText("\u20684.0 MB\u2069 of \u20688.0 MB\u2069").assertExists()
         composeRule.onNodeWithContentDescription("Uploading \u20684.0 MB\u2069 of \u20688.0 MB\u2069").assertExists()
+        retained.reportTransferProgress(halfUploaded.copy(phaseBytes = 8_000_000uL))
+        composeRule.onNode(hasProgressBarRangeInfo(ProgressBarRangeInfo(1f, 0f..1f))).assertExists()
+        retained.reportTransferProgress(MediaFileTransferProgressFfi(FileUploadPhase.RETRYING, 0uL, 0uL, 1u))
+        composeRule.onNodeWithText("Retrying").assertExists()
+        composeRule.onNodeWithContentDescription("Retrying").assertExists()
+        retained.reportTransferProgress(halfUploaded.copy(phaseBytes = 0uL, attempt = 2u))
+        composeRule.onNode(hasProgressBarRangeInfo(ProgressBarRangeInfo(0f, 0f..1f))).assertExists()
         composeRule.runOnIdle {
             retained.clearTransferProgress()
             bubble.value = pending.copy(status = MessageStatus.Failed)
@@ -110,7 +144,7 @@ class PendingUploadProgressScreenshotTest : MessageBubbleV2ControllerScreenshotT
     /** Through the real bubble, a pending single large video's play ring speaks the bytes its upload reports. */
     @Test fun realVideoBubbleFollowsTheRetainedUpload() {
         val pending = queueFileBacked(stagedFile("video/mp4", "clip.mp4", dim = "1280x720"))
-        retainedUpload(pending).reportTransferProgress(HALF_UPLOADED_BYTES)
+        retainedUpload(pending).reportTransferProgress(halfUploaded)
         composeRule.setContent { WhiteNoiseTheme { Box(Modifier.fillMaxSize()) { Bubble(pending) } } }
         composeRule.onNodeWithContentDescription("Uploading \u20684.0 MB\u2069 of \u20688.0 MB\u2069").assertExists()
     }
@@ -209,7 +243,7 @@ class PendingUploadProgressScreenshotTest : MessageBubbleV2ControllerScreenshotT
      */
     @Test fun stagedFileAudioShowsTheFileCardWithItsBytes() {
         val pending = queueFileBacked(stagedFile("audio/mpeg", "song.mp3", dim = null))
-        retainedUpload(pending).reportTransferProgress(HALF_UPLOADED_BYTES)
+        retainedUpload(pending).reportTransferProgress(halfUploaded)
         composeRule.setContent { WhiteNoiseTheme { Box(Modifier.fillMaxSize()) { Bubble(pending) } } }
         composeRule.onNodeWithText("\u20684.0 MB\u2069 of \u20688.0 MB\u2069").assertExists()
     }
@@ -283,7 +317,11 @@ class PendingUploadProgressScreenshotTest : MessageBubbleV2ControllerScreenshotT
             )
         composeRule.setContent {
             WhiteNoiseTheme {
-                MediaPendingPlaceholder(documents, failed = false, uploadProgress = { progressAt(4 * MB) })
+                MediaPendingPlaceholder(
+                    documents,
+                    failed = false,
+                    uploadProgress = { FileUploadProgress(FileUploadPhase.PREPARING, 4 * MB, FILE_BYTES, 0u) },
+                )
             }
         }
         composeRule.onAllNodesWithText("Preparing").assertCountEquals(0)
@@ -307,14 +345,18 @@ class PendingUploadProgressScreenshotTest : MessageBubbleV2ControllerScreenshotT
         // The card's control and the video's play disc both speak the same step and bytes.
         val spoken = "Uploading \u20684.0 MB\u2069 of \u20688.0 MB\u2069"
         composeRule.onAllNodesWithContentDescription(spoken).assertCountEquals(2)
-        composeRule.onNodeWithText("Sending").assertExists()
+        composeRule.onNodeWithText("Retrying").assertExists()
+        composeRule.onNodeWithText("Mirroring").assertExists()
+        composeRule.onNodeWithContentDescription("Mirroring \u20681.0 MB\u2069 of \u20688.0 MB\u2069").assertExists()
+        composeRule.onNodeWithText("Finishing").assertExists()
+        composeRule.onAllNodesWithContentDescription("Finishing").assertCountEquals(2)
         composeRule.onAllNodesWithText("Uploading…").assertCountEquals(0)
         composeRule.onNodeWithText("Upload failed").assertExists()
-        val uploading = requireNotNull(progressAt(HALF_UPLOADED_BYTES).ringFraction)
+        val uploading = requireNotNull(halfUploaded.toUploadProgress().ringFraction)
         composeRule
             .onAllNodes(hasProgressBarRangeInfo(ProgressBarRangeInfo(uploading, 0f..1f)))
             .assertCountEquals(2)
-        composeRule.onAllNodes(hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate)).assertCountEquals(2)
+        composeRule.onAllNodes(hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate)).assertCountEquals(3)
         composeRule.onRoot().captureRoboImage("src/test/snapshots/pending-upload-progress-$name.png")
     }
 
@@ -325,17 +367,23 @@ class PendingUploadProgressScreenshotTest : MessageBubbleV2ControllerScreenshotT
             verticalArrangement = Arrangement.spacedBy(6.dp),
             modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).padding(8.dp),
         ) {
-            listOf(2 * MB, FILE_BYTES + 6 * MB, HALF_UPLOADED_BYTES, 3 * (FILE_BYTES + 16))
-                .forEachIndexed { index, processed ->
-                    PendingFilePill(
-                        fileName = "report-$index.pdf",
-                        mediaType = "application/pdf",
-                        sizeBytes = FILE_BYTES,
-                        failed = false,
-                        statusLabel = "Uploading…",
-                        uploadProgress = progressAt(processed),
-                    )
-                }
+            listOf(
+                FileUploadProgress(FileUploadPhase.PREPARING, 2 * MB, FILE_BYTES, 0u),
+                FileUploadProgress(FileUploadPhase.ENCRYPTING, 6 * MB, FILE_BYTES, 0u),
+                halfUploaded.toUploadProgress(),
+                FileUploadProgress(FileUploadPhase.RETRYING, 0L, 0L, 1u),
+                FileUploadProgress(FileUploadPhase.MIRRORING, MB, FILE_BYTES, 1u),
+                finishing,
+            ).forEachIndexed { index, progress ->
+                PendingFilePill(
+                    fileName = "report-$index.pdf",
+                    mediaType = "application/pdf",
+                    sizeBytes = FILE_BYTES,
+                    failed = false,
+                    statusLabel = "Uploading…",
+                    uploadProgress = progress,
+                )
+            }
             PendingFilePill(
                 fileName = "failed.pdf",
                 mediaType = "application/pdf",
@@ -343,11 +391,11 @@ class PendingUploadProgressScreenshotTest : MessageBubbleV2ControllerScreenshotT
                 failed = true,
                 statusLabel = "Upload failed",
                 onRetry = {},
-                uploadProgress = progressAt(4 * MB),
+                uploadProgress = FileUploadProgress(FileUploadPhase.PREPARING, 4 * MB, FILE_BYTES, 0u),
             )
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                VideoDisc(progressAt(HALF_UPLOADED_BYTES))
-                VideoDisc(progressAt(3 * (FILE_BYTES + 16)))
+                VideoDisc(halfUploaded.toUploadProgress())
+                VideoDisc(finishing)
             }
         }
     }
@@ -364,9 +412,6 @@ class PendingUploadProgressScreenshotTest : MessageBubbleV2ControllerScreenshotT
             Box(contentAlignment = Alignment.Center) { VideoUploadIndicator { progress } }
         }
     }
-
-    /** MDK's counter at [processed] for an 8 MiB file. */
-    private fun progressAt(processed: Long) = requireNotNull(fileUploadProgress(processed, FILE_BYTES))
 
     private fun retainedUpload(pending: TimelineMessage) =
         requireNotNull(appState.retainedMediaUploads(appState.activeAccountRef, group().groupIdHex).get(pending.id))

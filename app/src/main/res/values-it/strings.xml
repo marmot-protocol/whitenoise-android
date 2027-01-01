@@ -1213,6 +1213,9 @@
     <string name="media_upload_body_known">Caricamento: %1$s di %2$s</string>
     <string name="media_upload_preparing">Preparazione</string>
     <string name="media_upload_encrypting">Cifratura</string>
+    <string name="media_upload_mirroring">Replica</string>
+    <string name="media_upload_mirroring_body">Replica di %1$s su %2$s</string>
+    <string name="media_upload_finishing">Completamento</string>
     <string name="media_upload_bytes">%1$s di %2$s</string>
     <string name="media_verifying_download">Verifica del download</string>
     <string name="media_decrypting_download">Decrittazione del download</string>

@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.marmotkit.MediaFileTransferControlFfi
+import dev.ipf.marmotkit.MediaFileTransferProgressFfi
 import dev.ipf.marmotkit.MessageDraftRevisionFfi
 import dev.ipf.marmotkit.SendSummaryFfi
 import dev.ipf.whitenoise.android.media.AttachmentBodyFence
@@ -13,7 +14,6 @@ import dev.ipf.whitenoise.android.ui.conversation.media.closeQuietly
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
 
 /** The component that knows which native draft attachments, if any, the send owns. */
 internal enum class RetainedDraftHandling {
@@ -53,7 +53,7 @@ internal class RetainedMediaUpload(
     private var uploadedReferenceRelease: ((List<MediaAttachmentReferenceFfi>) -> Unit)? = null
 
     // Whether [releaseSource] ended this send, so an upload that returns afterwards is never admitted.
-    private var ended = false
+    @Volatile private var ended = false
     private var stagedReplyCanRollback: Boolean = stagedReplyDraft != null
     var draftHandling: RetainedDraftHandling = RetainedDraftHandling.LEGACY
     var detachedAlbum: DetachedAlbumDestination? = null
@@ -117,35 +117,27 @@ internal class RetainedMediaUpload(
     var acceptedPendingMessageIdHex: String? = null
     private var sourceRelease: (() -> Unit)? = null
     private var transferCancel: (() -> Unit)? = null
-    private var transferCancelRequested = false
 
+    @Volatile private var transferCancelRequested = false
+
+    // Clearing an empty StateFlow does not invalidate a concurrent first publication.
+    private val progressLock = Any()
     private val transferProgress = MutableStateFlow<FileUploadProgress?>(null)
 
-    // MDK keeps one maximum across a send's items, so its counter describes a single file. An album or a send
-    // held in memory shows none.
-    private val singleFileBytes: Long?
-        get() =
-            attachments
-                .singleOrNull()
-                ?.takeIf { it.isFileBacked }
-                ?.byteCount
-                ?.takeIf { it > 0L }
-
-    /** The running single-file transfer's progress, or null while none is known or after it failed. */
+    /** The running single-file transfer's progress, or null before polling or after failure. */
     val uploadProgress: StateFlow<FileUploadProgress?> = transferProgress.asStateFlow()
 
-    /** Publishes MDK's transfer counter for this send, keeping the last value once every byte is sent. */
-    fun reportTransferProgress(processed: Long) {
-        val fileBytes = singleFileBytes ?: return
-        val next = fileUploadProgress(processed, fileBytes) ?: return
-        transferProgress.update { current ->
-            if (current != null && current.fraction > next.fraction) current else next
+    /** A native snapshot describes one file. An album has no single progress ring or overall byte total. */
+    fun reportTransferProgress(snapshot: MediaFileTransferProgressFfi) {
+        if (attachments.singleOrNull()?.isFileBacked != true) return
+        synchronized(progressLock) {
+            if (!transferCancelRequested && !ended) transferProgress.value = snapshot.toUploadProgress()
         }
     }
 
     /** Forgets the progress of an attempt that ended without a send, so a failed bubble shows no stale bytes. */
     fun clearTransferProgress() {
-        transferProgress.value = null
+        synchronized(progressLock) { transferProgress.value = null }
     }
 
     /**
@@ -163,6 +155,7 @@ internal class RetainedMediaUpload(
      */
     fun requestTransferCancel() {
         transferCancelRequested = true
+        clearTransferProgress()
         transferCancel?.invoke()
     }
 
@@ -329,6 +322,7 @@ internal class RetainedMediaUpload(
         val release = sourceRelease
         sourceRelease = null
         ended = true
+        clearTransferProgress()
         try {
             release?.invoke()
         } finally {

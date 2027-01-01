@@ -85,7 +85,7 @@ internal suspend fun ConversationController.uploadComposerSend(
 
 /**
  * Runs one file transfer of this send with a native control: the user's Cancel reaches it through
- * [RetainedMediaUpload.requestTransferCancel], its byte counter is the send's progress, and a transfer MDK has not
+ * [RetainedMediaUpload.requestTransferCancel], its snapshot drives the send's progress, and a transfer MDK has not
  * started within [FORWARD_UPLOAD_START_MILLIS], still waiting for the account worker or a shared transfer slot, is
  * abandoned as [ForwardUploadStalledException], as a forward's is, so the send fails and Retry uploads again.
  */
