@@ -59,6 +59,9 @@ internal fun ConversationDictationController.stopWithDeliveryMode(
         )
         return
     }
+    if (!automatic && deliveryMode == ConversationDictationDeliveryMode.SendOnFinish) {
+        completion.sendNeedsDraftReview = false
+    }
     // A result for the old choice must not deliver or reject the replacement choice.
     if (replacingValidation) completion.validation.reset()
     conversationDictationDiagnostic("event=completion_action action=$action source=$source accepted=true")

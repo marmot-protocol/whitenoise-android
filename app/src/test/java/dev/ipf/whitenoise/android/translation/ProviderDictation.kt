@@ -5,6 +5,7 @@ import android.content.ContextWrapper
 import android.content.Intent
 import android.content.ServiceConnection
 import android.content.SharedPreferences
+import android.os.IBinder
 import androidx.compose.ui.text.input.TextFieldValue
 import dev.ipf.whitenoise.android.audio.ConversationDictationControllerHarness
 import dev.ipf.whitenoise.android.audio.ConversationDictationKey
@@ -24,9 +25,10 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
 /** Bind a fake provider and intercept the last worker-side read of the selected provider. */
-internal class PerfectSubmissionContext(
+internal class TranslationSubmissionContext(
     context: Context,
-    private val service: BoundPerfectTranslatorRequestTest.TestService,
+    private val service: IBinder,
+    private val provider: TranslationProvider,
 ) : ContextWrapper(context) {
     val beforeWorkerRead = AtomicReference<(() -> Unit)?>()
 
@@ -36,7 +38,7 @@ internal class PerfectSubmissionContext(
         name: String,
         mode: Int,
     ): SharedPreferences {
-        if (Thread.currentThread().name == "translator-binder-$PERFECT_TRANSLATOR_PACKAGE") {
+        if (Thread.currentThread().name == "translator-binder-${provider.packageName}") {
             beforeWorkerRead.getAndSet(null)?.invoke()
         }
         return super.getSharedPreferences(name, mode)

@@ -148,7 +148,7 @@ class TranslationEngineDiscoveryTest {
             val preferences = TranslationPreferences(context)
             preferences.selectProvider(provider)
             val service = BoundPerfectTranslatorRequestTest.TestService()
-            val boundContext = PerfectSubmissionContext(context, service)
+            val boundContext = TranslationSubmissionContext(context, service, provider)
 
             Dispatchers.setMain(Dispatchers.Unconfined)
             try {
@@ -187,28 +187,34 @@ class TranslationEngineDiscoveryTest {
     @Config(sdk = [36])
     fun lockingDuringTheFinalProviderReadKeepsDictationOffBinder() =
         runBlocking {
-            val provider = TranslationProvider.PERFECT_OFFLINE_TRANSLATOR
-            installEngine("1.7.1", 23L, publisherSignature("perfect-translator-public.crt"), provider = provider)
-            TranslationPreferences(context).selectProvider(provider)
-            val service = BoundPerfectTranslatorRequestTest.TestService()
-            val boundContext = PerfectSubmissionContext(context, service)
-            val unlocked = AtomicBoolean(true)
+            val perfect = TranslationProvider.PERFECT_OFFLINE_TRANSLATOR
+            val legacy = TranslationProvider.OFFLINE_TRANSLATOR
+            installEngine("1.7.1", 23L, publisherSignature("perfect-translator-public.crt"), provider = perfect)
+            installEngine("0.8.10", 352L, provider = legacy)
+            val perfectService = BoundPerfectTranslatorRequestTest.TestService()
+            val legacyService = FakeTranslator { _, reply -> reply.onTranslationResult("Hola") }
 
             Dispatchers.setMain(Dispatchers.Unconfined)
             try {
-                withTimeout(5_000L) {
-                    val engine = selectedTranslationEngine(boundContext)
-                    boundContext.beforeWorkerRead.set { unlocked.set(false) }
+                for ((provider, service) in listOf(perfect to perfectService, legacy to legacyService)) {
+                    withTimeout(5_000L) {
+                        TranslationPreferences(context).selectProvider(provider)
+                        val boundContext = TranslationSubmissionContext(context, service, provider)
+                        val engine = selectedTranslationEngine(boundContext)
+                        val unlocked = AtomicBoolean(true)
+                        boundContext.beforeWorkerRead.set { unlocked.set(false) }
 
-                    val result =
-                        translateWhileDictationOriginCurrent(unlocked::get, unlocked::get) {
-                            engine.translate("Private words", "en", "es")
-                        }
+                        val result =
+                            translateWhileDictationOriginCurrent(unlocked::get, unlocked::get) {
+                                engine.translate("Private words", "en", "es")
+                            }
 
-                    assertFalse(unlocked.get())
-                    assertNull(result)
-                    assertNull(service.submission)
+                        assertFalse(unlocked.get())
+                        assertNull(result)
+                    }
                 }
+                assertNull(perfectService.submission)
+                assertTrue(legacyService.submissions.isEmpty())
             } finally {
                 Dispatchers.resetMain()
             }

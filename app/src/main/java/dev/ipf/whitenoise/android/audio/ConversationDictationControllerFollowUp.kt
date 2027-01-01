@@ -192,6 +192,7 @@ internal fun ConversationDictationController.sealFollowUp(requested: Conversatio
                     phase = Phase.Sealed,
                     mode = mode,
                     translationLockGeneration = translationLockGeneration(),
+                    sendNeedsDraftReview = pending.sendNeedsDraftReview && requested == null,
                 ),
             )
             conversationDictationDiagnostic("event=follow_up action=sealed chosen=${mode?.name ?: "none"}")

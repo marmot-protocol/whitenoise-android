@@ -95,12 +95,11 @@ class DepartedMessageNoticeTest {
                 val group = controller.group.groupIdHex
                 val target = rows[1].messageIdHex
                 val mounts = MountedConversationControllers().apply { attach(controller) }
+                controller.accept(target, "token-$target")
                 controller.replyingTo = timelineAppMessage(target)
                 assertEquals(true, mounts.dictationReplyTarget(account, group, target).available)
 
                 controller.removeDepartedRows(setOf(target))
-                // Model a stale composer selection after the timeline has processed the deletion.
-                controller.replyingTo = timelineAppMessage(target)
 
                 assertEquals(target, controller.replyingTo?.messageIdHex)
                 assertEquals(false, mounts.dictationReplyTarget(account, group, target).available)

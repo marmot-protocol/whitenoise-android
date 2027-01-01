@@ -1,5 +1,8 @@
 package dev.ipf.whitenoise.android.audio
 
+import dev.ipf.whitenoise.android.audio.ConversationDictationDeliveryMode.SendOnFinish
+import dev.ipf.whitenoise.android.audio.ConversationDictationFollowUpOwner.Phase
+
 /**
  * The person lost a chat. Its sends beside the slot stop, and their words, which reached no draft, stay readable once
  * the slot shows them, as for a dictation that loses its chat in the slot.
@@ -126,7 +129,7 @@ internal fun ConversationDictationController.takeSlotAfterCaptureClosed() {
     if (state is ConversationDictationState.Idle && foregroundLease.handedOver) releaseDurableSessionLease()
 }
 
-/** A Send chosen before a failed message restored its draft needs another confirmation. */
+/** A waiting Send or a recording configured to auto-send needs confirmation after a failed message restores its draft. */
 internal fun ConversationDictationController.holdSendsAfterDraftRestored(
     restoredSessionId: Long,
     target: ConversationDictationTarget,
@@ -140,11 +143,11 @@ internal fun ConversationDictationController.holdSendsAfterDraftRestored(
         sessionId > restoredSessionId &&
         origin?.matchesConversation(key.accountRef, key.groupIdHex) == true
 
-    if (
-        follows(state.sessionId, state.target) &&
-        requestedDeliveryMode == ConversationDictationDeliveryMode.SendOnFinish &&
-        !completion.dispatch.launched
-    ) {
+    val activeTarget = state.target
+    val willSend =
+        requestedDeliveryMode == SendOnFinish ||
+            (requestedDeliveryMode == null && activeTarget?.silenceDeliveryMode == SendOnFinish)
+    if (follows(state.sessionId, activeTarget) && willSend && !completion.dispatch.launched) {
         completion.sendNeedsDraftReview = true
     }
     for (delivery in asideDeliveries.all) {
@@ -154,11 +157,10 @@ internal fun ConversationDictationController.holdSendsAfterDraftRestored(
     }
     followUp.queue =
         followUp.queue.map { pending ->
-            if (
-                pending.sessionId > restoredSessionId &&
-                pending.key == key &&
-                pending.mode == ConversationDictationDeliveryMode.SendOnFinish
-            ) {
+            val queuedSend =
+                pending.mode == SendOnFinish ||
+                    (pending.phase == Phase.Capturing && pending.target.silenceDeliveryMode == SendOnFinish)
+            if (pending.sessionId > restoredSessionId && pending.key == key && queuedSend) {
                 pending.copy(sendNeedsDraftReview = true)
             } else {
                 pending

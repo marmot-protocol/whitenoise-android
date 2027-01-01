@@ -147,6 +147,7 @@ private fun ConversationDictationController.startPromotedFollowUp(
     if (pending.phase == Phase.Capturing && !cutShort) {
         // Still recording: from here this is an ordinary live session over the already open capture.
         followUp.promotedRecordingSessionId = sessionId
+        completion.sendNeedsDraftReview = pending.sendNeedsDraftReview
         foregroundMicrophoneRequired = true
         captureDeadlineElapsedMillis = elapsedRealtime() + MAX_SESSION_MILLIS
         armSessionTimeout(sessionId, MAX_SESSION_MILLIS, "capture") {

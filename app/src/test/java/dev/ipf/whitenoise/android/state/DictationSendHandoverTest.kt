@@ -7,10 +7,12 @@ import dev.ipf.marmotkit.BlockListSnapshotFfi
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.whitenoise.android.audio.ConversationDictationController
 import dev.ipf.whitenoise.android.audio.ConversationDictationController.Companion.GENERATION_RESTART_DELAY_MILLIS
+import dev.ipf.whitenoise.android.audio.ConversationDictationDeliveryMode
 import dev.ipf.whitenoise.android.audio.ConversationDictationDraftSnapshot
 import dev.ipf.whitenoise.android.audio.ConversationDictationFailure
 import dev.ipf.whitenoise.android.audio.ConversationDictationState
 import dev.ipf.whitenoise.android.audio.DictationForegroundTestPlatform
+import dev.ipf.whitenoise.android.audio.completeAfterSilence
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -212,7 +214,19 @@ internal class DictationSendHandoverTest : ComposerExpansionDestructiveLifecycle
 
     /** A second Send chosen before draft restoration keeps its words for review. */
     @Test
-    fun aWaitingDictationDoesNotSendTextRestoredByAnEarlierRejection() =
+    fun aWaitingDictationDoesNotSendTextRestoredByAnEarlierRejection() = checkSecondDictationAfterRestore(SecondSend.AlreadyChosen)
+
+    /** Silence must keep the original and new words together in the draft. */
+    @Test
+    fun silenceDoesNotSendTextRestoredWhileDictationWasRecording() = checkSecondDictationAfterRestore(SecondSend.AfterSilence)
+
+    /** A fresh Send can still send the restored draft and the new words. */
+    @Test
+    fun anExplicitSendAfterDraftRestorationCanSendTheRestoredText() = checkSecondDictationAfterRestore(SecondSend.Confirmed)
+
+    private enum class SecondSend { AlreadyChosen, AfterSilence, Confirmed }
+
+    private fun checkSecondDictationAfterRestore(second: SecondSend) =
         runBlocking {
             val fixture = fixture(sendResult = { throw MarmotKitException.Publish("relay rejected event") })
             val app = fixture.appState
@@ -224,28 +238,39 @@ internal class DictationSendHandoverTest : ComposerExpansionDestructiveLifecycle
             }
             val platform = DictationForegroundTestPlatform()
             try {
-                val dictation = sendDictation(fixture, platform = platform)
+                val dictation = sendDictation(fixture, platform = platform, sendAfterSilence = true)
                 awaitUntil("the first send reaches MDK") { calling.count == 0L }
                 assertTrue(dictation.requestStart(ACCOUNT_REF, GROUP_ID, TextFieldValue("")))
                 shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(GENERATION_RESTART_DELAY_MILLIS))
                 assertEquals("the second recording owns the listener", 2, platform.sessionsCreated)
-                dictation.send()
-                assertTrue(dictation.state is ConversationDictationState.Processing)
+                if (second == SecondSend.AlreadyChosen) {
+                    dictation.send()
+                    assertTrue(dictation.state is ConversationDictationState.Processing)
+                }
 
                 answer.countDown()
                 awaitUntil("the first send restores its draft") {
                     app.draftFor(ACCOUNT_REF, GROUP_ID) == "Hello friend"
+                }
+                when (second) {
+                    SecondSend.AlreadyChosen -> Unit
+                    SecondSend.AfterSilence -> dictation.completeAfterSilence(requireNotNull(dictation.state.target))
+                    SecondSend.Confirmed -> dictation.send()
                 }
                 platform.listener.onResult("next")
                 awaitUntil("the next dictation settles") {
                     fixture.calls.tokenSend.get() > 1 || dictation.state is ConversationDictationState.Idle
                 }
 
-                assertEquals(1, fixture.calls.tokenSend.get())
-                assertEquals(ConversationDictationState.Idle, dictation.state)
-                assertEquals("Hello friend next", app.draftFor(ACCOUNT_REF, GROUP_ID))
-                val attempted = fixture.conversationController.timeline.single()
-                assertEquals("Hello dictated friend", attempted.record.plaintext)
+                if (second == SecondSend.Confirmed) {
+                    assertEquals(2, fixture.calls.tokenSend.get())
+                } else {
+                    assertEquals(1, fixture.calls.tokenSend.get())
+                    assertEquals(ConversationDictationState.Idle, dictation.state)
+                    assertEquals("Hello friend next", app.draftFor(ACCOUNT_REF, GROUP_ID))
+                    val attempted = fixture.conversationController.timeline.single()
+                    assertEquals("Hello dictated friend", attempted.record.plaintext)
+                }
             } finally {
                 answer.countDown()
             }
@@ -446,6 +471,7 @@ internal class DictationSendHandoverTest : ComposerExpansionDestructiveLifecycle
         fixture: LifecycleFixture,
         spoken: String = "dictated",
         platform: DictationForegroundTestPlatform = DictationForegroundTestPlatform(),
+        sendAfterSilence: Boolean = false,
     ): ConversationDictationController {
         val app = fixture.appState
         val draft = TextFieldValue("Hello friend", TextRange(5))
@@ -462,6 +488,9 @@ internal class DictationSendHandoverTest : ComposerExpansionDestructiveLifecycle
                 writeDraft = app.composerDraftExpansionBridge::writeDraftIfCurrent,
                 providerDisclosureAccepted = { true },
                 markProviderDisclosureAccepted = {},
+                silenceDeliveryMode = {
+                    if (sendAfterSilence) ConversationDictationDeliveryMode.SendOnFinish else ConversationDictationDeliveryMode.PasteIntoDraft
+                },
                 targetValidationScope = this,
                 sendTranscriptIfOriginUnchanged = app::sendDictationTranscriptIfOriginUnchanged,
             )
