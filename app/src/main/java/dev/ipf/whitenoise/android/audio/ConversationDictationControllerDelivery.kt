@@ -161,6 +161,7 @@ internal fun ConversationDictationController.launchGuardedDispatch(
                             pendingSendRevisions[key] = (pendingSendRevisions[key] ?: 0) + 1
                             completeDelivery(sessionId, target)
                         },
+                        onSeparateNotice = { completeDelivery(sessionId, target, delivered = false) },
                         onAccepted = { claim ->
                             conversationDictationDiagnostic("event=send_outcome outcome=accepted")
                             if (claim.emptiedRevision == null) emptyDraftForDispatch(admissionTarget)
@@ -212,7 +213,7 @@ private suspend fun ConversationDictationController.prepareOutgoingTranslation(
             stillValid &&
                 remountedMatches &&
                 detached?.currentEpoch() == epoch &&
-                sendTranscriptIfOriginUnchanged(admitted.copy(payload = outgoing))
+                sendTranscriptIfOriginUnchanged(admitted.translated(outgoing))
         }
     }
 }
@@ -253,7 +254,7 @@ private suspend fun ConversationDictationController.prepareMountedOutgoingTransl
                         remountedCurrent && (detachedEpoch == null || detachedStillCurrent)
                     }
                 }
-            allowed && sendTranscriptIfOriginUnchanged(admitted.copy(payload = outgoing))
+            allowed && sendTranscriptIfOriginUnchanged(admitted.translated(outgoing))
         }
     }
 }

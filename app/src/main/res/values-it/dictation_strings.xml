@@ -35,6 +35,8 @@
     <string name="dictation_audio_state_unavailable">Impossibile verificare l’audio conservato. Conservalo e riprova.</string>
     <string name="dictation_original_conversation">Termina la dettatura nella conversazione originale.</string>
     <string name="dictation_unsaved_title">Dettatura non salvata</string>
+    <string name="dictation_unsaved_upgraded">La chat originale è terminata. Copia il testo se ti serve ancora.</string>
+    <string name="dictation_unsaved_changed">Gli allegati sono cambiati. Copia il testo se ti serve ancora.</string>
     <string name="dictation_unsaved_text">Non puoi più scrivere in quella chat. Copia il testo se ti serve ancora.</string>
     <string name="dictation_unsaved_show">Mostra testo</string>
     <string name="dictation_provider_missing">Installa Offline Speech to Text per dettare su questo dispositivo.</string>

@@ -35,11 +35,12 @@ import dev.ipf.whitenoise.android.ui.conversation.media.usableSpaceFor
 import java.io.File
 import java.io.IOException
 
-/** Whether a send that is no reply becomes a journaled collection: several picks, or a photo nobody prepared yet. */
+/** Whether a send that is no reply becomes a journaled collection for recovery or for multiple or unprepared picks. */
 internal fun sendsAsCollection(
     pickCount: Int,
     unpreparedPhotoIds: Set<String>,
-): Boolean = pickCount > 1 || unpreparedPhotoIds.isNotEmpty()
+    detached: Boolean = false,
+): Boolean = detached || pickCount > 1 || unpreparedPhotoIds.isNotEmpty()
 
 /**
  * How large an unprepared photo of [sourceBytes] and [mediaType] may be once prepared at [quality], for planning

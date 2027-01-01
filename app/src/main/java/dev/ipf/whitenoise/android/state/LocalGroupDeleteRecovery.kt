@@ -87,11 +87,16 @@ internal suspend fun pauseLocalGroupDeleteRetry(pause: (suspend (Long) -> Unit)?
     }
 }
 
-/** Ends what the running app still knows and does for a group that MDK has deleted on this device. */
+/**
+ * Ends what the running app still knows and does for a group that MDK has deleted on this device. Runs when the
+ * deletion commits and again when its cleanup is replayed. Its attachment collections go, and work that outlives
+ * them, such as a detached dictation's words on their way back to the draft, sees the chat as removed.
+ */
 internal fun WhiteNoiseAppState.forgetDeletedGroup(
     account: String,
     groupIdHex: String,
 ) {
+    attachmentCollections.invalidateConversation(account, groupIdHex, deleted = true)
     runtimeMirrors.groupSync.forgetGroupProgress(account, groupIdHex)
     receivedVoiceTranscripts.forgetGroup(account, groupIdHex)
     withholdDeletedChatPictures(account, groupIdHex)

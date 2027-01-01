@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_repair_action">Başka cihazdan onar</string>
+    <string name="chat_repair_confirm_title">Başka cihazdan onarılsın mı?</string>
+    <string name="chat_repair_confirm_message">Diğer bağlı cihazlarınızdan bu sohbetin çalışan bir kopyası istenir. White Noise’u sohbetin çalıştığı bir cihazda açık tutun. Mesaj geçmişiniz korunur.</string>
+    <string name="chat_repair_confirm">Onar</string>
+    <string name="chat_repair_looking">Çalışan bir kopya aranıyor. White Noise’u bu sohbetin çalıştığı bir cihazda açık tutun.</string>
+    <string name="chat_repair_running">Başka bir cihazda çalışan bir kopya var. Bu sohbet onarılıyor…</string>
+    <string name="chat_repair_needs_confirmation">Başka bir cihazda çalışan bir kopya var. Onarımı tamamlamak için inceleyin.</string>
+    <string name="chat_repair_done">Bu sohbet başka bir cihazdan onarıldı.</string>
+    <string name="chat_repair_already_matches">Bu cihaz diğerleriyle zaten aynı. Hiçbir şey değiştirilmedi.</string>
+    <string name="chat_repair_needs_admin">Diğer cihazlarınız bu sohbeti onaramıyor. Bir yöneticinin bu cihazı yeniden eklemesi gerekiyor.</string>
+    <string name="chat_repair_no_working_copy">Çalışan bir kopya bulunamadı. Bu sohbeti başka bir cihazda açıp tekrar deneyin.</string>
+    <string name="chat_repair_needs_invitation">Diğer cihazlarınız bu sohbeti onaramadı. Yeni bir davet gerekebilir.</string>
+    <string name="chat_repair_failed">Onarım tamamlanmadı. Tekrar deneyin.</string>
+    <string name="chat_repair_messages_missing">Bazı mesajlarınız diğerlerine ulaşmamış olabilir. Otomatik olarak yeniden gönderilmezler.</string>
+    <string name="chat_repair_refused_not_linked">Bu cihaz henüz diğer cihazlarınıza bağlı değil. Bağlayıp tekrar deneyin.</string>
+    <string name="chat_repair_refused_setting_up">Bu cihaz hâlâ diğer cihazlarınızla ayarlanıyor. Birkaç dakika sonra tekrar deneyin.</string>
+    <string name="chat_repair_refused_unavailable">Bu sohbet başka bir cihazdan onarılamaz.</string>
+    <string name="chat_repair_start_failed">Onarım başlatılamadı. Tekrar deneyin.</string>
+</resources>

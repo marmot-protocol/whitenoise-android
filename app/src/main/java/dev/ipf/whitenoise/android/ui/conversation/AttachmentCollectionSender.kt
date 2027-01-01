@@ -21,6 +21,8 @@ import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.attachmentCollections
 import dev.ipf.whitenoise.android.state.cancelOptimisticSendResult
 import dev.ipf.whitenoise.android.state.clearDraftAfterSuccessfulSend
+import dev.ipf.whitenoise.android.state.replanned
+import dev.ipf.whitenoise.android.state.retractPausedSeed
 import dev.ipf.whitenoise.android.state.shouldAcceptMediaUploadForAccount
 import dev.ipf.whitenoise.android.state.skipItems
 import dev.ipf.whitenoise.android.state.withChunkState
@@ -261,9 +263,7 @@ internal class AttachmentCollectionSender(
         val queued =
             seedPreparedChunk(current, run, operation, chunk, prepared, R.string.toast_couldnt_decode_image)
         if (queued == null) {
-            persist(run) { op, now ->
-                op.withChunkState(chunk.id, CollectionChunkState.FAILED, CollectionItemState.FAILED, now)
-            }
+            persist(run) { op, now -> op.afterRejectedSeed(chunk.id, now) }
             return
         }
         markCollectionChunk(current.controller, queued, run.takeIf { chunk.carriesCaption })
@@ -271,11 +271,12 @@ internal class AttachmentCollectionSender(
         // A cancel, pause or discard that landed while the send was being seeded leaves the chunk without this
         // token, so the send is withdrawn before any upload, as is one whose token the journal could not hold.
         // The live operation, not the recorded snapshot: a discard may have landed while the write was awaited.
-        val live = recorded?.let { registry.operations.value[run.operationId] }
+        val live = recorded?.let { registry.operations.value[run.operationId] }?.takeUnless { it.paused }
         val owned = live?.chunks?.firstOrNull { it.id == chunk.id }
         val claimed = owned?.state == CollectionChunkState.UPLOADING && owned.clientToken == queued.tempId
         if (!claimed || live.cancelRequested) {
             val storageFailed = recorded == null && registry.operations.value[run.operationId] != null
+            registry.retractPausedSeed(run.operationId, chunk.id, queued.tempId)
             return appState.withdrawUnrecorded(current.controller, queued, run.operationId, chunk.id, storageFailed)
         }
         run.release(owned.itemIds, operation.items.filter { it.id in owned.itemIds }.map { Uri.parse(it.uri) })
@@ -364,7 +365,9 @@ internal class AttachmentCollectionSender(
             }
             val withThumbhashes = addMissingThumbhashes(documents)
             completed = true
-            return PreparedChunk(images, withThumbhashes, skipped, reason, staged.toList(), overflow, saturated)
+            // A detached dictation publishes every file with its words, or nothing (#6524).
+            val result = PreparedChunk(images, withThumbhashes, skipped, reason, staged.toList(), overflow, saturated)
+            return result.takeUnless { appState.dropsDetachedCollection(operation, it) }
         } finally {
             // Copies made before a failure or cancellation have no owner yet, so they are released here.
             if (!completed) withContext(NonCancellable) { releaseUnadoptedStagedSources(staged.toList(), emptySet()) }
@@ -441,6 +444,17 @@ private suspend fun AttachmentCollectionRegistry.recordChunkToken(
             .copy(liveCaption = caption)
             .withChunkToken(chunk.id, token, now)
             .withChunkState(chunk.id, CollectionChunkState.UPLOADING, CollectionItemState.UPLOADING, now)
+    }
+
+/** A freeze that rejected the seed should require only Resume, not another Retry. */
+private fun AttachmentCollectionOperation.afterRejectedSeed(
+    chunkId: String,
+    now: Long,
+): AttachmentCollectionOperation =
+    if (paused) {
+        replanned(chunkId, now)
+    } else {
+        withChunkState(chunkId, CollectionChunkState.FAILED, CollectionItemState.FAILED, now)
     }
 
 /** Whether [chunkId] may still be queued: its operation is live, not cancelled or paused, and still on it. */

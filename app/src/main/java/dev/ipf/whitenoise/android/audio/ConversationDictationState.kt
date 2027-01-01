@@ -126,7 +126,17 @@ internal data class ConversationDictationSendRequest(
     val onPendingShown: () -> Unit = {},
     /** Reports durable acceptance or definite rejection from the text transport, even after handoff. */
     val onTextSendSettled: (durablyAccepted: Boolean) -> Unit = {},
-)
+    /** The words as dictated, kept only when [payload] is their translation. */
+    val untranslated: String? = null,
+    /** Transfers unsent words to a copyable notice once, without a pending message or draft rollback. */
+    val takeForNotice: () -> Boolean = { true },
+) {
+    /** What a refused send gives back to the draft: never a translation, which the next send would translate again. */
+    val recoveryText: String get() = untranslated ?: payload
+
+    /** This request with [outgoing] as the text to send, and the words as dictated kept for the draft. */
+    fun translated(outgoing: String) = copy(payload = outgoing, untranslated = recoveryText)
+}
 
 internal enum class ConversationDictationFailure {
     ProviderUnavailable,

@@ -161,18 +161,17 @@ internal class AttachmentCollectionJournal(
         return when {
             operation.outlivesExpiry || now - operation.updatedAtMs <= ttlMs -> RecordReadOutcome.Valid(operation)
             !operation.mayNeedStoredDraftCleanup -> RecordReadOutcome.Removable
-            else -> {
-                val metadata = operation.copy(items = operation.items.map { it.copy(uri = "") })
-                val retained =
-                    if (metadata == operation || write(metadata)) {
-                        draftSources?.deleteKey(file.nameWithoutExtension)
-                        metadata
-                    } else {
-                        operation
-                    }
-                RecordReadOutcome.Valid(retained)
-            }
+            else -> RecordReadOutcome.Valid(retainSettlementMetadata(operation))
         }
+    }
+
+    /** Keep the token and original draft IDs durable before releasing private sources. */
+    @Synchronized
+    fun retainSettlementMetadata(operation: AttachmentCollectionOperation): AttachmentCollectionOperation {
+        val metadata = operation.copy(items = operation.items.map { it.copy(uri = "") })
+        if (metadata != operation && !write(metadata)) return operation
+        draftSources?.deleteKey(journalHash(operation.id))
+        return metadata
     }
 
     /** Removes a metadata record and the corresponding operation's private plaintext sources. */

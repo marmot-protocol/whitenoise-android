@@ -13,6 +13,8 @@
     <string name="dictation_audio_state_unavailable">Das gespeicherte Audio konnte nicht geprüft werden. Behalte es und versuche es erneut.</string>
     <string name="dictation_original_conversation">Beende das Diktat im ursprünglichen Gespräch.</string>
     <string name="dictation_unsaved_title">Diktat nicht gespeichert</string>
+    <string name="dictation_unsaved_upgraded">Der ursprüngliche Chat wurde beendet. Kopiere den Text, wenn du ihn noch brauchst.</string>
+    <string name="dictation_unsaved_changed">Die Anhänge haben sich geändert. Kopiere den Text, wenn du ihn noch brauchst.</string>
     <string name="dictation_unsaved_text">Du kannst in dem Chat nicht mehr schreiben. Kopiere den Text, wenn du ihn noch brauchst.</string>
     <string name="dictation_unsaved_show">Text anzeigen</string>
     <string name="dictation_provider_missing">Installiere Offline Speech to Text, um auf diesem Gerät zu diktieren.</string>

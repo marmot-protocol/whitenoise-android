@@ -65,6 +65,9 @@ internal class StagedSendHandover(
     private val claimHandover: () -> Boolean = { true },
     private val onPublished: () -> Unit = {},
 ) {
+    /** Original chat captured by a detached reply before the composer stages its file inputs. */
+    var detachedReply: DetachedAlbumDestination? = null
+
     private var claimed: Boolean? = null
     private var reported = false
 

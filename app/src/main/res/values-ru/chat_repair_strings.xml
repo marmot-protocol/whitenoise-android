@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_repair_action">Восстановить с другого устройства</string>
+    <string name="chat_repair_confirm_title">Восстановить с другого устройства?</string>
+    <string name="chat_repair_confirm_message">У других ваших привязанных устройств будет запрошена рабочая копия этого чата. Держите White Noise открытым на устройстве, где чат работает. История сообщений сохранится.</string>
+    <string name="chat_repair_confirm">Восстановить</string>
+    <string name="chat_repair_looking">Поиск рабочей копии. Держите White Noise открытым на устройстве, где этот чат работает.</string>
+    <string name="chat_repair_running">На другом устройстве есть рабочая копия. Чат восстанавливается…</string>
+    <string name="chat_repair_needs_confirmation">На другом устройстве есть рабочая копия. Проверьте её, чтобы завершить восстановление.</string>
+    <string name="chat_repair_done">Этот чат восстановлен с другого устройства.</string>
+    <string name="chat_repair_already_matches">Это устройство уже совпадает с остальными. Ничего не изменено.</string>
+    <string name="chat_repair_needs_admin">Другие ваши устройства не могут восстановить этот чат. Администратору нужно снова добавить это устройство.</string>
+    <string name="chat_repair_no_working_copy">Рабочая копия не найдена. Откройте этот чат на другом устройстве и повторите попытку.</string>
+    <string name="chat_repair_needs_invitation">Другим вашим устройствам не удалось восстановить этот чат. Возможно, понадобится новое приглашение.</string>
+    <string name="chat_repair_failed">Восстановление не завершено. Повторите попытку.</string>
+    <string name="chat_repair_messages_missing">Некоторые ваши сообщения могли не дойти до других. Они не будут отправлены повторно автоматически.</string>
+    <string name="chat_repair_refused_not_linked">Это устройство ещё не привязано к другим вашим устройствам. Привяжите его и повторите попытку.</string>
+    <string name="chat_repair_refused_setting_up">Настройка этого устройства с другими вашими устройствами ещё не завершена. Повторите попытку через несколько минут.</string>
+    <string name="chat_repair_refused_unavailable">Этот чат нельзя восстановить с другого устройства.</string>
+    <string name="chat_repair_start_failed">Не удалось начать восстановление. Повторите попытку.</string>
+</resources>

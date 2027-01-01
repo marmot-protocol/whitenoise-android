@@ -36,6 +36,7 @@ internal class AttachmentCollectionRegistry(
     private val lock = Any()
     val draftReleaseJournal = CollectionDraftReleaseJournal(lock, journal, onDraftOriginalsReleased)
     val admissions = CollectionAdmissionFence(lock)
+    val retiredDictations = RetiredCollectionDictations(lock)
 
     /** A paused operation may still be finishing a seed or upload. Only its runner holds this per-send lock. */
     val runners = KeyedMutexPool()
@@ -116,6 +117,9 @@ internal class AttachmentCollectionRegistry(
         val released = releasedStoredOriginals(before, next, remainsRegistered)
         val effect = draftReleaseJournal.queueWrite(next, remainsRegistered, released)
         if (!remainsRegistered) discards.retire(next)
+        if (next.chunks.any { it.carriesCaption && it.state == CollectionChunkState.ACCEPTED }) {
+            before.liveCaption?.recordAcceptance()
+        }
         state.update { if (remainsRegistered) it + (operationId to next) else it - operationId }
         return AppliedTransition(next, effect, released.isNotEmpty())
     }
@@ -148,13 +152,37 @@ internal class AttachmentCollectionRegistry(
         return transition?.releasedDraftOriginals == true
     }
 
-    /** Forgets every operation of a conversation whose destination is no longer valid. */
+    /**
+     * A read-only chat stops new preparations. A recorded token can still be accepted, so its operation and
+     * journal must survive to settle the draft. Only a committed deletion forgets the entire conversation.
+     */
     fun invalidateConversation(
         accountRef: String,
         groupIdHex: String,
+        deleted: Boolean = false,
+        retired: Boolean = false,
     ) {
         synchronized(lock) {
-            admissions.invalidate(accountRef, groupIdHex)
+            admissions.invalidate(accountRef, groupIdHex, removed = deleted)
+            if (!deleted) {
+                if (retired) retiredDictations.retire(accountRef, groupIdHex)
+                state.value.values
+                    .filter { it.accountRef == accountRef && it.groupIdHex == groupIdHex }
+                    .filter { send ->
+                        send.sentEarly || send.chunks.any { !it.state.isSettled && it.clientToken == null }
+                    }.forEach { send ->
+                        apply(send.id) { it.onReadOnlyChat(retired, now()) }
+                    }
+                if (retired) {
+                    journaled {
+                        val protectedIds = draftReleaseJournal.protect { state.value.keys }
+                        journal.discardRetiredSends(accountRef, groupIdHex, protectedIds)
+                        true
+                    }
+                }
+                return
+            }
+            retiredDictations.forget(accountRef, groupIdHex)
             draftReleaseJournal.forget(accountRef, groupIdHex)
             state.update { current ->
                 current.filterValues { it.accountRef != accountRef || it.groupIdHex != groupIdHex }
@@ -169,7 +197,8 @@ internal class AttachmentCollectionRegistry(
     /** Forgets every operation of a signed-out account. */
     fun forgetAccount(accountRef: String) {
         synchronized(lock) {
-            admissions.invalidate(accountRef)
+            admissions.invalidate(accountRef, removed = true)
+            retiredDictations.forget(accountRef)
             draftReleaseJournal.forget(accountRef)
             state.update { current -> current.filterValues { it.accountRef != accountRef } }
             journaled {
@@ -447,6 +476,10 @@ internal class CollectionAdmissionFence(
     private val lock: Any,
 ) {
     private val preparing = mutableSetOf<CollectionAdmission>()
+    private val lastRemoval = mutableMapOf<Pair<String, String?>, Long>()
+
+    /** Wake a locked recovery when its account or chat is removed, without exposing any identifiers. */
+    val removalRevision = MutableStateFlow(0L)
 
     /** Captures the destination before staging begins. */
     fun begin(
@@ -476,12 +509,29 @@ internal class CollectionAdmissionFence(
         groupIdHex: String,
     ): Boolean = synchronized(lock) { preparing.any { it.accountRef == accountRef && it.groupIdHex == groupIdHex } }
 
-    /** Invalidates staged work for one removed chat, or every chat when the account leaves. */
+    /** A successor might be removed after handover but before its id becomes known. */
+    fun removedSince(
+        accountRef: String,
+        groups: Set<String>,
+        revision: Long,
+    ): Boolean =
+        synchronized(lock) {
+            (lastRemoval[accountRef to null] ?: 0L) > revision ||
+                groups.any { (lastRemoval[accountRef to it] ?: 0L) > revision }
+        }
+
+    /** Always stop staged work, but fence off returning words only when the chat or account was removed. */
     fun invalidate(
         accountRef: String,
         groupIdHex: String? = null,
+        removed: Boolean,
     ) {
         synchronized(lock) {
+            if (removed) {
+                val next = removalRevision.value + 1
+                lastRemoval[accountRef to groupIdHex] = next
+                removalRevision.value = next
+            }
             preparing.removeAll { it.accountRef == accountRef && (groupIdHex == null || it.groupIdHex == groupIdHex) }
         }
     }
@@ -506,27 +556,6 @@ private fun journaled(effect: () -> Boolean): Future<Boolean> {
 /** Waits until every journal effect queued so far has run, so what was decided before the call is on disk. */
 internal fun awaitAttachmentCollectionJournal() {
     journaled { true }.get()
-}
-
-private val resumingCollections = mutableSetOf<String>()
-
-/** Claims the resume of [operationId]; false while another resume of it is still in progress. */
-internal fun claimCollectionResume(operationId: String): Boolean {
-    synchronized(resumingCollections) {
-        return resumingCollections.add(operationId)
-    }
-}
-
-/** A Retry must leave the paused record unchanged while Resume reconciles its tokens. */
-internal fun collectionResumeInProgress(operationId: String): Boolean {
-    synchronized(resumingCollections) {
-        return operationId in resumingCollections
-    }
-}
-
-/** Ends a resume claim once the operation is no longer paused, or the resume gave up. */
-internal fun releaseCollectionResume(operationId: String) {
-    synchronized(resumingCollections) { resumingCollections.remove(operationId) }
 }
 
 private val registries = WeakHashMap<WhiteNoiseAppState, AttachmentCollectionRegistry>()
