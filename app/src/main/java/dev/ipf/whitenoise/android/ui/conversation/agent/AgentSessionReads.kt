@@ -509,10 +509,13 @@ internal suspend fun ConversationController.readAgentSessionAndTurn(
                 }
             val unread = looks.filterValues { it.isFailure }.keys
             val running = looks.values.mapNotNull { it.getOrNull() }
-            val whole = if (unread.isEmpty() && behind.isSuccess) serial else previous.serial
             val read = selectorRead(session, turn, running, known, unread)
             val eligible = agentTimeline.sessionReads.awaitingReturn(serial)
-            read.copy(serial = whole, began = serial, since = since, returnedWork = returnedWork(eligible))
+            // Publish successful lookups now, and keep the retry scheduled for any incomplete part of the read.
+            var completeRead = unread.isEmpty() && behind.isSuccess
+            val returned = returnedWork(eligible) { completeRead = false }
+            val whole = if (completeRead) serial else previous.serial
+            read.copy(serial = whole, began = serial, since = since, returnedWork = returned)
         }.getOrElse {
             previous.withSessionOf(selectorRead(session, turn = null)).copy(returnedWork = emptyList())
         }

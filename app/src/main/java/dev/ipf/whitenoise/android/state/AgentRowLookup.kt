@@ -329,12 +329,10 @@ internal class AgentRowLookup(
             }
 
         /**
-         * Before a caller acts on [itemTypes], looks for replacements MDK may have stored before the stream named
-         * them. Without a [session], checks [currentSession] and its newest turn while open. If messages name work
-         * with no kept row, reads at most [AGENT_CHECK_PAGES] pages per type and refuses an unsettled action.
-         * The search for [currentSession] itself can read back to the agent's first message.
-         * If only a nearby look came before, the first check can discover the current session beyond that limit
-         * and refuse the action. The next check already knows the session and can pass.
+         * Checks for replacements MDK stored before the stream named them. Without [session] it checks [currentSession]
+         * and its newest turn while open. For missing rows it looks back [AGENT_CHECK_PAGES] pages per type and
+         * refuses unsettled actions. Finding the current session can reach the agent's first message. After a nearby
+         * look the first check may find that session beyond the limit and refuse. The next check can use it.
          */
         fun confirm(
             vararg itemTypes: String,
@@ -356,13 +354,17 @@ internal class AgentRowLookup(
             }
         }
 
-        /** Rechecks withdrawn sessions and turns independently so one failed probe cannot discard a current run. */
-        fun returnedWork(withdrawn: Set<String>): List<AgentRowPlace> {
+        /** Reports failed probes for retry, keeping successful results and treating a missing row as settled. */
+        fun returnedWork(
+            withdrawn: Set<String>,
+            onFailure: () -> Unit = {},
+        ): List<AgentRowPlace> {
             if (withdrawn.isEmpty()) return emptyList()
             return history.met.mapNotNull { place ->
                 val id = place.messageIdHex
                 if (id !in withdrawn) return@mapNotNull null
-                val row = rows[id] ?: runCatchingCancellable { readAgain(place) }.getOrNull() ?: return@mapNotNull null
+                val result = runCatchingCancellable { rows[id] ?: readAgain(place) }
+                val row = result.onFailure { onFailure() }.getOrNull() ?: return@mapNotNull null
                 row.takeIf { it.isUsableAgentWork() }?.place()?.takeIf(place::samePlace)?.also {
                     updateKeptVersion(place, row)
                 }
