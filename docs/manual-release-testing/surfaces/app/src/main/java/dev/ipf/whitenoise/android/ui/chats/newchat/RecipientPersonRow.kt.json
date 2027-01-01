@@ -18,9 +18,43 @@
           "SEC-028",
           "NCH-014"
         ]
+      },
+      {
+        "surface": "NewMessagePerson.withCheckedSearchSubtitle",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/RecipientPersonRow.kt",
+        "anchor": "fun NewMessagePerson.withCheckedSearchSubtitle(",
+        "test_ids": [
+          "NCH-002",
+          "NCH-014",
+          "GRP-005",
+          "MED-013"
+        ]
       }
     ],
-    "settings_controls": []
+    "settings_controls": [
+      {
+        "surface": "setting:user_search_result",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/RecipientPersonRow.kt",
+        "anchor": "R.string.user_search_result",
+        "test_ids": [
+          "NCH-002",
+          "NCH-014",
+          "GRP-005",
+          "MED-013"
+        ]
+      },
+      {
+        "surface": "setting:user_search_you_follow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/RecipientPersonRow.kt",
+        "anchor": "R.string.user_search_you_follow",
+        "test_ids": [
+          "NCH-002",
+          "NCH-014",
+          "GRP-005",
+          "MED-013"
+        ]
+      }
+    ]
   },
   "discovery_exceptions": []
 }
