@@ -40,7 +40,7 @@ internal class ConversationDictationRecognitionCoordinator {
     var voiceLevel = 0f
 
     private data class Retry(
-        val chunkId: Long?,
+        var chunkId: Long?,
         var version: String?,
         var attempts: Int = 0,
         var fullyFedBlanks: Int = 0,
@@ -130,6 +130,7 @@ internal class ConversationDictationRecognitionCoordinator {
     /**
      * A changed request version does not grant fresh attempts to the same unresolved input.
      * A failure before any chunk was claimed charges the held retry, whose chunk is still queued next.
+     * During a second hearing the first claim also inherits startup failures recorded for the pending piece.
      */
     fun recordFailure(
         chunkId: Long?,
@@ -138,8 +139,13 @@ internal class ConversationDictationRecognitionCoordinator {
         fullyFedBlank: Boolean = false,
     ): Int {
         val current =
-            retry?.takeIf { chunkId == null || it.chunkId == chunkId }
-                ?: Retry(chunkId, version).also { retry = it }
+            retry?.takeIf {
+                chunkId == null || it.chunkId == chunkId || (secondHearing.inProgress && it.chunkId == null)
+            } ?: Retry(chunkId, version).also { retry = it }
+        if (chunkId != null && current.chunkId == null) {
+            current.chunkId = chunkId
+            current.version = version
+        }
         if (chunkId != null && current.version != version) {
             // A changed byte request keeps its semantic failure budget but starts fresh capacity pacing.
             current.version = version

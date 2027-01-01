@@ -244,9 +244,10 @@ after 390 seconds and counts as a timeout. A speech service that stops reading i
 for 30 seconds during a recording also counts as a timeout, even if the service then
 closes its end of the audio pipe. After a timeout, the request is repeated at most
 twice. Any accepted answer resets the count, and after those seven attempts or the third
-timeout, the recording ends visibly with all audio kept for Retry. Retry over sealed
-audio can proceed after a microphone mute reported while an already failed recording
-was closing.
+timeout, the recording ends visibly with all audio kept for Retry. A retryable provider
+error counts toward a split piece's three-attempt limit while the microphone remains open
+as well as after finish. Retry over sealed audio can proceed after a microphone mute
+reported while an already failed recording was closing.
 
 White Noise retries a server error even before the first text, because a cold or
 restarting speech service may report one. A problem that only the user can solve ends
@@ -297,7 +298,9 @@ with a notice. The same happens when the chat's composer shows another reply by 
 the recording gets its turn, even if it is still running then. It also happens when the
 composer shows another reply at the moment the chat closes. If the chat itself was
 removed, White Noise discards the audio with it as before; only words that are not in
-any draft stay readable.
+any draft stay readable. If a split piece waits for Retry and the original reply is deleted
+while a later request runs, White Noise checks chat membership before saving the recognized
+words to the draft. The check applies when the later request ends with words or silence.
 
 Fresh Retry of an empty failure checks the mounted reply selection through provider
 startup even after the deleted reply was cleared. Selecting another reply during pending
@@ -407,7 +410,9 @@ while the app recognizes the request's remaining pieces. Once the last piece set
 steady pieces use the recognized voice for the same check. The app holds unresolved audio while
 processing later captured requests, returning it for explicit Retry after attempting ready
 audio. Retry inserts recovered words in their original positions, including words retained only
-from initial recognition.
+from initial recognition. A final steady piece that still fails the room-noise check after
+three fully fed blank attempts keeps its audio for Retry, even when first-pass words align to
+that piece. Existing words stay in the draft. Sending still requires a new tap.
 Any other piece that gives no words is tried up to three times within its own limits,
 so the pieces are never joined back into the
 long request. A piece with even one short word counts as spoken. A result with only
@@ -447,10 +452,12 @@ after three fully fed attempts keeps the audio available for the next Retry. Dis
 drops that audio and leaves the recognized words in the draft. After a failed Send,
 sending the recovered draft requires a new Send tap. A short, fully fed punctuation-only
 answer can be inserted and can gain a symbol from the next replay. Punctuation alone
-cannot set or replace the voice level used for room-noise decisions. A retryable provider
-error counts toward the overall three-attempt limit for a piece while the microphone remains
-open as well as after finish. If three mixed provider errors and blanks leave the piece unresolved,
-its audio waits for Retry.
+cannot set or replace the voice level used for room-noise decisions. If three mixed provider errors
+and blanks leave the piece unresolved, its audio waits for Retry. Startup timeouts while the
+microphone remains open count toward the pending piece's three attempts, including timeouts before
+the service claims its audio. If a fully fed blank splits the original request, the first piece
+starts a fresh recording retry allowance for provider errors. The per-piece attempt and time
+limits still apply.
 
 A voiced piece can be let go in two cases after three fully fed attempts return no words. In the
 first case, the piece's place in the first transcript appears known, meaning that transcript has at

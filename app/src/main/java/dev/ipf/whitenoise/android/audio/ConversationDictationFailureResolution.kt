@@ -46,8 +46,8 @@ internal fun ConversationDictationRecognitionCoordinator.resolveFailure(
 }
 
 /**
- * The last attempt is spent. A piece goes when the first transcript can fill its place, or when it is as quiet as any
- * other audio that may go without words now. All other audio waits for Retry.
+ * The last attempt is spent. A voiced piece can settle when the first transcript fills its place. After capture,
+ * a steady piece settles only if it meets the room-noise limit. All other audio waits for Retry.
  */
 private fun ConversationDictationRecognitionCoordinator.giveUp(
     input: FailureInput,
@@ -56,10 +56,12 @@ private fun ConversationDictationRecognitionCoordinator.giveUp(
     if (piece == null || !input.heardInFull() || fullyFedBlanks <= input.maxRetries) return FailureResolution.Exhausted
     val session = input.session ?: return FailureResolution.Exhausted
     if (hasHeldPiece(piece.chunkId)) return FailureResolution.Exhausted
-    if (!input.recordingOpen && !secondHearing.endsAt(piece.lastSampleExclusive) && piece.isSteadyNoise()) {
-        return holdSteadyPiece(session, piece)
+    val finishedSteady = !input.recordingOpen && piece.isSteadyNoise()
+    return when {
+        finishedSteady && !secondHearing.endsAt(piece.lastSampleExclusive) -> holdSteadyPiece(session, piece)
+        finishedSteady && !canGoWithoutWords(input) -> FailureResolution.Exhausted
+        else -> settleLastAttempt(input, session, piece)
     }
-    return settleLastAttempt(input, session, piece)
 }
 
 /** Tries the first transcript and the ended-room limit before leaving this piece for Retry. */

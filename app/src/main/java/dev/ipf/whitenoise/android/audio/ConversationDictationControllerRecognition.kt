@@ -245,7 +245,10 @@ internal fun ConversationDictationController.startRecognition(
                     return
                 }
                 val retained = resolution as ConversationDictationRecognitionCoordinator.FailureResolution.Retained
-                if (retained.inPieces) renewCallerAudioDrainTimeout(sessionId, target)
+                if (retained.inPieces) {
+                    restart.recordingRetries.reset()
+                    renewCallerAudioDrainTimeout(sessionId, target)
+                }
                 val stillPending =
                     retained.requeued || runCatching(platform::callerAudioHasPending).getOrDefault(false)
                 if (finishRequested) {

@@ -469,6 +469,86 @@ class ConversationDictationDeletedReplyRecoveryTest : ConversationDictationRecor
         }
     }
 
+    /** A later request can finish after deletion while an earlier hearing still holds unresolved audio. */
+    @Test
+    fun deferredRecoveryWaitsForMembershipAfterALaterRequestEnds() {
+        val outcomes =
+            listOf(
+                ConversationDictationTargetValidation.DefinitelyRemoved,
+                ConversationDictationTargetValidation.Available,
+            )
+        for (result in outcomes) {
+            checkDeferredRecoveryMembership(result, laterWords = null)
+            checkDeferredRecoveryMembership(result, laterWords = dictationWords(24, 105))
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun checkDeferredRecoveryMembership(
+        result: ConversationDictationTargetValidation,
+        laterWords: String?,
+    ) = runTest {
+        val membership = CompletableDeferred<ConversationDictationTargetValidation>()
+        var deleted = false
+        val f =
+            fixture(
+                draft = TextFieldValue(""),
+                targetReplyAvailable = { it == null || !deleted },
+                targetReplyDeleted = { it != null && deleted },
+                targetValidator = { _, _ -> membership.await() },
+                targetValidationScope = this,
+            )
+        val buffer = continuousBuffer()
+        f.platform.audioBuffer = buffer
+        f.platform.useRealAudioSettlements = true
+        f.platform.pendingCallerAudio = true
+        val speech = dictationSpeech(20, voice = 8_000, room = 1_600)
+        capture(f, speech + dictationPcm(List(200) { 1_500 }) + speech)
+        buffer.sealCurrentIfAtLeast(2)
+        assertTrue(f.controller.requestStart(ACCOUNT, GROUP, TextFieldValue(""), REPLY_MESSAGE_ID))
+        f.platform.listener.onReady()
+        if (laterWords == null) {
+            val silence = dictationPcm(List(120) { 0 })
+            assertTrue(buffer.append(silence, silence.size, hasSpeech = false))
+        } else {
+            capture(f, dictationSpeech(12))
+        }
+        finish(f, ConversationDictationDeliveryMode.SendOnFinish)
+        f.platform.listener.onError(ConversationDictationFailure.NoMatch)
+        val opening = dictationWords(35)
+        val closing = dictationWords(35, 70)
+        answerPieces(f, opening, null, null, null, closing)
+        f.scheduler.advanceBy(RESTART_MILLIS)
+        assertFalse(f.controller.recognition.secondHearing.inProgress)
+        assertEquals(0, f.writes)
+
+        deleted = true
+        if (laterWords == null) {
+            f.platform.session.callerAudioHasSpeech = false
+            f.platform.session.callerAudioFinalChunk = true
+            f.platform.listener.onError(ConversationDictationFailure.NoMatch)
+        } else {
+            f.platform.listener.onResult(laterWords)
+        }
+        assertTrue("${f.controller.state}", f.controller.state is ConversationDictationState.Processing)
+        assertEquals(0, f.writes)
+
+        membership.complete(result)
+        advanceUntilIdle()
+
+        val failed = f.controller.state as ConversationDictationState.Failed
+        val kept = listOfNotNull(opening, closing, laterWords).joinToString(" ")
+        assertEquals(kept, failed.retainedTranscript)
+        assertNull(failed.target.replyToMessageIdHex)
+        val available = result == ConversationDictationTargetValidation.Available
+        assertEquals(available, failed.draftRecovered)
+        assertEquals(if (available) 1 else 0, f.writes)
+        if (available) {
+            assertEquals(kept, f.drafts.getValue(key()).text)
+            assertTrue(f.controller.canRetryRetainedAudio)
+        }
+    }
+
     /** A deleted reply is refused before transport, and the transcript is written and announced once. */
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test

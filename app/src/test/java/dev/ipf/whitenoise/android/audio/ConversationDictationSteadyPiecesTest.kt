@@ -15,7 +15,7 @@ class ConversationDictationSteadyPiecesTest : ConversationDictationRecordedAudio
     @Test
     fun aSteadyLoudPieceStaysForRetryAfterPasteOrSend() {
         for (mode in ConversationDictationDeliveryMode.entries) {
-            val f = recording(dictationSpeech(16, voice = 6_000, room = FAN) + dictationPcm(List(240) { FAN }))
+            val f = recording(audioWithLoudFinalPiece())
             finish(f, mode)
             f.platform.listener.onError(ConversationDictationFailure.NoMatch)
             answerPieces(f, dictationWords(20))
@@ -28,6 +28,31 @@ class ConversationDictationSteadyPiecesTest : ConversationDictationRecordedAudio
             assertEquals(dictationWords(20), assertKeptForRetry(f).retainedTranscript)
             val buffer = checkNotNull(f.platform.audioBuffer)
             val retained = checkNotNull(buffer.peekNext(followingBytes = 0))
+            assertArrayEquals(audio, retained.pcm)
+        }
+    }
+
+    /** A first-pass ending can supply text without proving that audio buried in a steady tail was heard. */
+    @Test
+    fun aLoudFinalPieceKeepsAudioEvenWithFirstPassWords() {
+        val opening = "meet me at the north"
+        val firstPass = "$opening gate"
+        for (mode in ConversationDictationDeliveryMode.entries) {
+            val f = recording(audioWithLoudFinalPiece())
+            finish(f, mode)
+            f.platform.listener.onResult(firstPass)
+            answerPieces(f, opening)
+            f.scheduler.advanceBy(RESTART_MILLIS)
+            val tail = checkNotNull(f.platform.session.callerAudioRequest()).chunk
+            val audio = tail.pcm.copyOf()
+
+            f.platform.listener.onError(ConversationDictationFailure.NoMatch)
+            answerPieces(f, null, null)
+
+            assertEquals(firstPass, assertKeptForRetry(f).retainedTranscript)
+            val buffer = checkNotNull(f.platform.audioBuffer)
+            val retained = checkNotNull(buffer.peekNext(followingBytes = 0))
+            assertEquals(tail.chunkId, retained.chunkId)
             assertArrayEquals(audio, retained.pcm)
         }
     }
@@ -146,6 +171,12 @@ class ConversationDictationSteadyPiecesTest : ConversationDictationRecordedAudio
 
             assertDelivered(f, "$opening $middle $ending")
         }
+    }
+
+    /** The last piece has steady PCM above the finished-recording peak limit. */
+    private fun audioWithLoudFinalPiece(): ByteArray {
+        val speech = dictationSpeech(16, voice = 6_000, room = FAN)
+        return speech + dictationPcm(List(240) { FAN })
     }
 
     private fun speechAroundFan(): ByteArray {

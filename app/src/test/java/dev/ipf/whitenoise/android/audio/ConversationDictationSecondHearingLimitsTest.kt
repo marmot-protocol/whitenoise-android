@@ -579,6 +579,42 @@ class ConversationDictationSecondHearingLimitsTest : ConversationDictationRecord
         livePieceKeepsAudioAfterTwoErrorsAndABlank(ConversationDictationFailure.Unknown)
     }
 
+    /** A fully fed first blank starts a fresh retry budget for the first piece while the microphone stays open. */
+    @Test
+    fun aBlankSplitStartsAFreshBudgetAfterFirstPassNetworkErrors() {
+        val f = recording(dictationSpeech(60))
+        val initial = checkNotNull(f.platform.session.callerAudioRequest()).chunk
+        val network = ConversationDictationFailure.Network
+        for (delay in listOf(500L, 1_000L, 2_000L, 4_000L, 8_000L, 15_000L, 30_000L)) {
+            f.platform.listener.onError(network)
+            f.scheduler.advanceBy(delay)
+            assertTrue(f.controller.captureInProgress)
+            assertEquals(initial.chunkId, checkNotNull(f.platform.session.callerAudioRequest()).chunk.chunkId)
+        }
+        f.platform.listener.onError(ConversationDictationFailure.NoMatch)
+        f.scheduler.advanceBy(RESTART_MILLIS)
+        val piece = checkNotNull(f.platform.session.callerAudioRequest()).chunk
+        assertTrue(piece.lastSampleExclusive < initial.lastSampleExclusive)
+        val audio = piece.pcm.copyOf()
+
+        for (delay in listOf(500L, 1_000L)) {
+            f.platform.listener.onError(network)
+            f.scheduler.advanceBy(delay)
+            assertTrue(f.controller.captureInProgress)
+            assertEquals(piece.chunkId, checkNotNull(f.platform.session.callerAudioRequest()).chunk.chunkId)
+        }
+        val attempts = f.platform.sessions.size
+        f.platform.listener.onError(network)
+        f.scheduler.advanceBy(RESTART_MILLIS)
+
+        assertKeptForRetry(f)
+        assertEquals(attempts, f.platform.sessions.size)
+        val buffer = checkNotNull(f.platform.audioBuffer)
+        val retained = checkNotNull(buffer.peekNext(followingBytes = 0))
+        assertEquals(piece.chunkId, retained.chunkId)
+        assertArrayEquals(audio, retained.pcm)
+    }
+
     @Test
     fun temporaryServerErrorsUseTheLivePieceBudget() {
         livePieceKeepsAudioAfterTwoErrorsAndABlank(ConversationDictationFailure.ProviderUnavailable)
@@ -587,6 +623,36 @@ class ConversationDictationSecondHearingLimitsTest : ConversationDictationRecord
     @Test
     fun watchdogExpiryUsesTheLivePieceBudget() {
         livePieceKeepsAudioAfterTwoErrorsAndABlank(ConversationDictationFailure.TimedOut)
+    }
+
+    /** Two startup watchdogs use two attempts even when the feeder has yet to claim the pending piece. */
+    @Test
+    fun startupTimeoutsUseThePendingPieceBudget() {
+        val f = recording(dictationSpeech(60))
+        val firstPass = dictationWords(5)
+        f.platform.unclaimedCallerAudio = true
+        f.platform.listener.onResult(firstPass)
+        repeat(2) { attempt ->
+            f.scheduler.advanceBy(4 * RESTART_MILLIS)
+            assertTrue(f.controller.captureInProgress)
+            assertNull(f.platform.session.callerAudioRequest())
+            assertNull(f.platform.session.callerAudioChunkId())
+            val state = f.controller.state
+            f.controller.expireRecognition(checkNotNull(state.sessionId), checkNotNull(state.target))
+            assertEquals(attempt + 1, f.controller.recognition.failureAttempts)
+        }
+        f.platform.unclaimedCallerAudio = false
+        f.scheduler.advanceBy(4 * RESTART_MILLIS)
+        val piece = checkNotNull(f.platform.session.callerAudioRequest()).chunk
+        val sessions = f.platform.sessions.size
+        f.platform.listener.onError(ConversationDictationFailure.NoMatch)
+        f.scheduler.advanceBy(4 * RESTART_MILLIS)
+
+        assertEquals(firstPass, assertKeptForRetry(f).retainedTranscript)
+        assertEquals(sessions, f.platform.sessions.size)
+        val retained = checkNotNull(f.platform.audioBuffer!!.peekNext(followingBytes = 0))
+        assertEquals(piece.chunkId, retained.chunkId)
+        assertArrayEquals(piece.pcm, retained.pcm)
     }
 
     private fun livePieceKeepsAudioAfterTwoErrorsAndABlank(error: ConversationDictationFailure) {

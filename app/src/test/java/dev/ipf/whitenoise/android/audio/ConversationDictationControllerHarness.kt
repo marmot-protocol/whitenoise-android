@@ -471,7 +471,8 @@ open class ConversationDictationControllerHarness {
             createFailure?.let { throw it }
             this.listener = listener
             listeners += listener
-            val request = if (useRealAudioSettlements) audioBuffer?.requests?.pollRequest() else null
+            val request =
+                audioBuffer?.takeIf { useRealAudioSettlements && !unclaimedCallerAudio }?.requests?.pollRequest()
             val chunk =
                 (request?.chunk ?: if (useRealAudioSettlements) null else audioBuffer?.poll())
                     ?.also { claimedChunks += it }

@@ -99,6 +99,34 @@ internal fun ConversationDictationController.finishValidatedTranscript(
     deliverTranscript(sessionId, target, transcript)
 }
 
+/** Checks whether a deleted reply still has a chat where the recognized prefix can be kept. */
+@Suppress("ReturnCount")
+internal fun ConversationDictationController.validateDeletedReplyRecovery(
+    sessionId: Long,
+    target: ConversationDictationTarget,
+): Boolean {
+    val validator = targetValidator ?: return false
+    val scope = targetValidationScope ?: return false
+    if (!finishRequested || accumulatedTranscript.isBlank() || !replyMessageGone(target)) return false
+    val validation = completion.validation
+    val token = validation.beginValidation(sessionId) ?: return true
+    completion.replyDeleted = true
+    cancelPendingRestart()
+    recognitionDeadlines.clearSession()
+    clearRecognitionGeneration(cancel = false)
+    state = ConversationDictationState.Processing(sessionId, target)
+    scope.launch {
+        val result = validation.validate(PROCESSING_TIMEOUT_MILLIS, validator, target)
+        if (!validation.finishValidation(token) || state.sessionId != sessionId) return@launch
+        if (result == ConversationDictationTargetValidation.DefinitelyRemoved) {
+            onTargetRemoved(target.accountRef, target.groupIdHex)
+        } else {
+            failWithRetainedCallerAudio(sessionId, target, ConversationDictationFailure.Unknown)
+        }
+    }
+    return true
+}
+
 /** An explicit in-app Paste is local-only, so a transient MDK membership read must not block it. */
 internal fun ConversationDictationController.usesLocalDraftOnlyDelivery(target: ConversationDictationTarget): Boolean =
     target.mode == ConversationDictationMode.InApp &&
