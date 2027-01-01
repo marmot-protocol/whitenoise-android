@@ -95,6 +95,7 @@ class AccountWideRosterRefreshTest {
     @Test
     fun groupsInCommonListAGroupThatBecameReadable() {
         openGroupsHub()
+        await(hasTestTag("person_profile.groups"))
         composeRule.onNode(hasTestTag("person_profile.groups")).performScrollTo().performClick()
         assertAppearsAfterAChange(roster(KNOWN))
     }
@@ -132,11 +133,13 @@ class AccountWideRosterRefreshTest {
 
     private fun openAddToGroups() {
         openGroupsHub()
+        await(hasTestTag("person_profile.add_to_group"))
         composeRule.onNode(hasTestTag("person_profile.add_to_group")).performScrollTo().performClick()
     }
 
     private fun openMakeAdmin() {
         openGroupsHub()
+        await(hasTestTag("person_profile.promote_groups"))
         composeRule.onNode(hasTestTag("person_profile.promote_groups")).performScrollTo().performClick()
     }
 
@@ -145,7 +148,7 @@ class AccountWideRosterRefreshTest {
         show { ProfileSheet(fixture.state, KNOWN, { _, _ -> }, {}, {}) }
         await(hasTestTag("person_profile.groups_hub"))
         composeRule.onNode(hasTestTag("person_profile.groups_hub")).performScrollTo().performClick()
-        await(hasTestTag("person_profile.groups"))
+        await(hasTestTag("person_profile.groups_hub_screen"))
     }
 
     /** Opens the groups to add [KNOWN] to from the details of their direct chat. */
