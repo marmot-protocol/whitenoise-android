@@ -4,6 +4,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -52,6 +53,25 @@ class PendingChatShellTest {
         withPendingRead(false) { fixture, _ ->
             release.countDown()
             shell.awaitCondition { current.selectedChat.value?.id == fixture.target.groupIdHex }
+        }
+
+    /** Keep unsaved changes to an existing folder while the assignment sheet is still open. */
+    @Test fun folderPickerKeepsUnappliedSelection() =
+        duringRestore { fixture, finish ->
+            val folders = fixture.appState.chatFolderPreferences
+            val owner = ConversationTimelineTestIds.ACCOUNT_REF
+            val folder = rule.runOnIdle { checkNotNull(folders.createFolder(owner, "Work")) }
+            shell.settle()
+            val row = rule.onNodeWithTag("chat.row.${fixture.rows[1].groupIdHex}")
+            row.performSemanticsAction(SemanticsActions.OnLongClick) { it() }
+            shell.settle()
+            rule.onNodeWithText("Add to folder").performClick()
+            shell.settle()
+            val choice = rule.onNodeWithTag("chat.folderChoice.${folder.id}")
+            choice.performClick().assertIsOn()
+            finish()
+            choice.assertIsDisplayed().assertIsOn()
+            assertTrue(folders.membershipFor(owner, folder.id).isEmpty())
         }
 
     /** A new folder has no saved name until Save. A late chat cannot dispose this draft. */

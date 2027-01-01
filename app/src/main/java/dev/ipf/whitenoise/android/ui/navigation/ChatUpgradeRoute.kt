@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import dev.ipf.whitenoise.android.audio.PlaybackConversationDestination
@@ -87,10 +88,12 @@ internal fun MainShellStateHolder.RestoreChatOnLaunch(
     chats: ChatsController,
     account: String?,
 ) {
-    val owner = account ?: return
-    val previous = restoreConversationIfReady(chats, owner) ?: return
-    LaunchedEffect(chats, owner, previous, chats.bindEpoch, chats.appState.runtimeGeneration) {
-        resolveSavedUpgrade(chats, owner, previous)
+    // Keep the saved key for App Lock or recreation, but don't treat later pages as another launch.
+    var deferred by remember(this, account) { mutableStateOf(false) }
+    if (account == null || deferred) return
+    val previous = restoreConversationIfReady(chats, account) ?: return
+    LaunchedEffect(chats, account, previous, chats.bindEpoch, chats.appState.runtimeGeneration) {
+        deferred = resolveSavedUpgrade(chats, account, previous) == ChatLookup.RetryOnRemount
     }
 }
 
@@ -145,7 +148,7 @@ internal suspend fun MainShellStateHolder.resolveSavedUpgrade(
     chats: ChatsController,
     owner: String,
     previous: String,
-) {
+): ChatLookup {
     val runtime = chats.appState.runtimeGeneration
     val route = shellNavigator.revision
     val list = listInput.revision
@@ -157,10 +160,11 @@ internal suspend fun MainShellStateHolder.resolveSavedUpgrade(
 
     do {
         val epoch = chats.bindEpoch
-        resolveMissingChat(chats, owner, previous) { finishSavedChat(previous, owner, it) }
+        val outcome = resolveMissingChat(chats, owner, previous) { finishSavedChat(previous, owner, it) }
         currentCoroutineContext().ensureActive()
-        if (epoch == chats.bindEpoch || !ownsRoute()) break
+        if (epoch == chats.bindEpoch || !ownsRoute()) return outcome
     } while (restoreConversationIfReady(chats, owner) == previous)
+    return ChatLookup.Finished
 }
 
 /** Restore the search folder on each mount while App Lock can still interrupt the row read. */

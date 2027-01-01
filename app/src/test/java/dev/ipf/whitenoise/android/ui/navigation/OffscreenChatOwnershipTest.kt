@@ -55,6 +55,41 @@ class OffscreenChatOwnershipTest {
             ),
         )
 
+    /** A temporary read failure leaves restoration to the next mount, even if pagination finds the row. */
+    @Test fun failedReadCannotOpenALaterPageUntilRemount() =
+        runBlocking {
+            val reads = AtomicInteger()
+            val fixture = ReturnFixture(beforeChatListRow = { if (reads.incrementAndGet() == 1) error("busy") })
+            val id = fixture.target.groupIdHex
+            val owner = ConversationTimelineTestIds.ACCOUNT_REF
+            val saved = savedRoute(id)
+            val mounted = mutableStateOf(true)
+            fixture.withOffscreenChat(saved) { holder, chats ->
+                composeRule.setContent { if (mounted.value) holder.RestoreChatOnLaunch(chats, owner) }
+                composeRule.waitUntil(timeoutMillis = 5_000) {
+                    shadowOf(Looper.getMainLooper()).idle()
+                    reads.get() == 1
+                }
+                val original = chats.items
+                composeRule.runOnIdle { chats.items = original + chats.projectChatRow(fixture.target) }
+                composeRule.runOnIdle {
+                    assertNull(holder.selectedChat.value)
+                    holder.persistConversationRoute(owner)
+                    assertEquals(id, saved.get<String>("main_shell_selected_group_id"))
+                    mounted.value = false
+                }
+                composeRule.runOnIdle {
+                    chats.items = original
+                    mounted.value = true
+                }
+                composeRule.waitUntil(timeoutMillis = 5_000) {
+                    shadowOf(Looper.getMainLooper()).idle()
+                    holder.selectedChat.value?.id == id
+                }
+                assertEquals(2, reads.get())
+            }
+        }
+
     /** An equal seeded window need not recompose when the first real bind takes over the pending read. */
     @Test fun sameAccountBindDuringStartupRetriesWithoutAChangedWindow() =
         runBlocking {

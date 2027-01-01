@@ -796,6 +796,7 @@ internal fun ChatsScreen(
                     viewportGeneration = viewportGeneration,
                     pinnedIndex = ::pinnedIndex,
                     clearSelection = ::clearSelection,
+                    onListNavigation = onListNavigation,
                 ),
         )
 
@@ -1595,7 +1596,6 @@ internal fun ChatsScreen(
             appState = appState,
             targetChatIds = targets,
             onCreateFolder = {
-                onListNavigation()
                 folderHandoff.pickerChatIds = null
                 folderHandoff.editorChatIds = targets.toSet()
                 clearSelection()
