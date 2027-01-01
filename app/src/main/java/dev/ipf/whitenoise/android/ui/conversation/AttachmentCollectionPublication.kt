@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui.conversation
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AttachmentCollectionOperation
 import dev.ipf.whitenoise.android.state.AttachmentCollectionRegistry
+import dev.ipf.whitenoise.android.state.CollectionChunk
 import dev.ipf.whitenoise.android.state.CollectionChunkState
 import dev.ipf.whitenoise.android.state.CollectionDiscardTarget
 import dev.ipf.whitenoise.android.state.CollectionItemState
@@ -33,9 +34,7 @@ internal suspend fun ConversationController.reconcilePausedPublications(
     // One failed probe must not keep a later, accepted file and its draft waiting for another Resume.
     var unresolved = false
     for (chunk in paused.chunks) {
-        if (chunk.state.isSettled || !chunk.admissionUnresolved) continue
-        val row = chunk.clientToken?.let { optimisticMessages[collectionChunkKey(it)] }
-        if (row?.status != MessageStatus.Failed) continue
+        val row = failedPublication(chunk) ?: continue
         val status = resolvePublication(paused.id, row, lookup)
         if (paused.cancelRequested && status == CollectionTokenStatus.NOT_ACCEPTED) {
             val token = row.record.messageIdHex
@@ -49,6 +48,13 @@ internal suspend fun ConversationController.reconcilePausedPublications(
     }
     if (unresolved) appState.present(R.string.error_try_again)
     return registry.operations.value[paused.id]?.takeIf { it.paused && !unresolved }
+}
+
+/** Look up each bubble just before its probe because a previous native read can suspend. */
+private fun ConversationController.failedPublication(chunk: CollectionChunk): TimelineMessage? {
+    if (chunk.state.isSettled || !chunk.admissionUnresolved) return null
+    val row = chunk.clientToken?.let { optimisticMessages[collectionChunkKey(it)] }
+    return row?.takeIf { it.status == MessageStatus.Failed }
 }
 
 /** Rows still in the local queue keep their token until their runner has withdrawn or confirmed them. */
