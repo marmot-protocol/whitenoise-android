@@ -26,7 +26,7 @@ class ConversationDictationMessageEditTest : ConversationDictationControllerHarn
     private var mounted = true
     private lateinit var fixture: Fixture
     private val edits: ConversationUnsavedEdits =
-        ConversationUnsavedEdits { fixture.controller.endMessageEditDictation(ACCOUNT, GROUP, it) }
+        ConversationUnsavedEdits { fixture.controller.endMessageEditDictation(ACCOUNT, GROUP, it.messageId) }
     private val composer = ComposerTextState(DRAFT, unsavedEdits = edits)
 
     /** Paste inserts at the cursor of the edit, also for a composer that mounts later. */

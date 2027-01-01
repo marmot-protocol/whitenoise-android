@@ -1,6 +1,5 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
-import android.graphics.Bitmap
 import android.graphics.Color
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,19 +12,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import dev.ipf.marmotkit.AvatarAcquisitionStateFfi
 import dev.ipf.marmotkit.AvatarAssetFfi
 import dev.ipf.marmotkit.AvatarAvailabilityFfi
-import dev.ipf.marmotkit.AvatarBytesFfi
-import dev.ipf.marmotkit.ConversationIdentityFfi
 import dev.ipf.marmotkit.ConversationPresentationFfi
 import dev.ipf.marmotkit.PresentationResolutionFfi
 import dev.ipf.marmotkit.PresentationSourceFfi
@@ -46,6 +41,7 @@ import dev.ipf.whitenoise.android.state.ReactionParticipant
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.attachChatListKnowing
 import dev.ipf.whitenoise.android.state.cacheKey
+import dev.ipf.whitenoise.android.state.foldGroupRecordForTest
 import dev.ipf.whitenoise.android.state.preWarmNotificationAvatars
 import dev.ipf.whitenoise.android.state.profileInvite
 import dev.ipf.whitenoise.android.ui.chats.ChatRow
@@ -83,7 +79,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.io.ByteArrayOutputStream
 import java.util.concurrent.CopyOnWriteArrayList
 
 /** #6081: one contact's published picture in the chat list, the chat header and a group message, stored and on hold. */
@@ -100,10 +95,7 @@ class ContactPictureSurfacesTest {
     private lateinit var avatars: AvatarRequestRecorder
     private lateinit var chats: ChatsController
 
-    /**
-     * Loads the contact's profile and a chat list that knows the chat, then answers every picture download with
-     * [PUBLISHED_COLOR] and records it.
-     */
+    /** Loads the contact profile and records any fallback downloads. */
     @Before
     fun setUp() {
         clearLoaders()
@@ -114,7 +106,7 @@ class ContactPictureSurfacesTest {
         chats = fixture.state.attachChatListKnowing(group(pending = false, name = ""))
         AvatarImageLoader.attachProfileImageFetcher { url, _ ->
             fetchedAvatarUrls += url
-            solidPng(PUBLISHED_COLOR)
+            contactPicturePng(PUBLISHED_COLOR)
         }
     }
 
@@ -134,7 +126,7 @@ class ContactPictureSurfacesTest {
         val stored = asset(AvatarAvailabilityFfi.READY, "stored-picture", AvatarAcquisitionStateFfi.IDLE)
         AvatarImageLoader.decodeAndCache(
             checkNotNull(stored.cacheKey(checkNotNull(fixture.state.activeAccountRef))),
-            solidPng(STORED_COLOR),
+            contactPicturePng(STORED_COLOR),
             AvatarImageLoader.currentCacheLifetime(),
         )
         val direct = directChat(stored)
@@ -144,9 +136,62 @@ class ContactPictureSurfacesTest {
         settle()
 
         listOf(LIST_TAG, HEADER_TAG, BUBBLE_TAG).forEach { tag ->
-            assertTrue("$tag draws the stored picture", draws(tag, STORED_COLOR))
-            assertFalse("$tag draws the published copy", draws(tag, PUBLISHED_COLOR))
+            assertTrue("$tag draws the stored picture", composeRule.draws(tag, STORED_COLOR))
+            assertFalse("$tag draws the published copy", composeRule.draws(tag, PUBLISHED_COLOR))
         }
+        assertEquals(emptyList<String>(), fetchedAvatarUrls.toList())
+    }
+
+    /** The chat row can recover an earlier refusal on its own. */
+    @Test
+    fun chatRowRequestsBlockedPicture() = checkRecovery(LIST_TAG, AvatarAcquisitionStateFfi.BLOCKED)
+
+    /** The chat row can recover an idle target after migration on its own. */
+    @Test
+    fun chatRowRequestsIdlePicture() = checkRecovery(LIST_TAG, AvatarAcquisitionStateFfi.IDLE)
+
+    /** The header can recover an earlier refusal on its own. */
+    @Test
+    fun headerRequestsBlockedPicture() = checkRecovery(HEADER_TAG, AvatarAcquisitionStateFfi.BLOCKED)
+
+    /** The header can recover an idle target after migration on its own. */
+    @Test
+    fun headerRequestsIdlePicture() = checkRecovery(HEADER_TAG, AvatarAcquisitionStateFfi.IDLE)
+
+    /** The sender bubble can recover an earlier refusal on its own. */
+    @Test
+    fun senderBubbleRequestsBlockedPicture() = checkRecovery(BUBBLE_TAG, AvatarAcquisitionStateFfi.BLOCKED)
+
+    /** The sender bubble can recover an idle target after migration on its own. */
+    @Test
+    fun senderBubbleRequestsIdlePicture() = checkRecovery(BUBBLE_TAG, AvatarAcquisitionStateFfi.IDLE)
+
+    /** Supply the next revision only once the mounted surface has requested the target. */
+    private fun checkRecovery(
+        tag: String,
+        acquisition: AvatarAcquisitionStateFfi,
+    ) {
+        val refused = asset(AvatarAvailabilityFfi.MISSING, null, acquisition)
+        var selected by mutableStateOf(refused)
+        val direct = if (tag == HEADER_TAG) directChat(refused) else null
+        if (tag == BUBBLE_TAG) chats.foldGroupRecordForTest(group(pending = false, name = "Team"))
+        val team = if (tag == BUBBLE_TAG) teamChat(refused) else null
+        composeRule.setContent {
+            WhiteNoiseTheme { Surfaces(fixture.state, direct, team, selected.takeIf { tag == LIST_TAG }) }
+        }
+        settle()
+        assertFalse(composeRule.draws(tag, STORED_COLOR))
+        assertEquals(setOf(fixture.state.activeAccountRef to listOf(refused.target)), avatars.passive.toSet())
+
+        val ready = fixture.storedReply(refused, STORED_COLOR)
+        composeRule.runOnIdle {
+            selected = ready
+            direct?.let { installHeader(it, ready) }
+            team?.let { installTeamPicture(it, ready) }
+        }
+        settle()
+        assertTrue("$tag adopted the recovered photo", composeRule.draws(tag, STORED_COLOR))
+        assertTrue(avatars.taps.isEmpty())
         assertEquals(emptyList<String>(), fetchedAvatarUrls.toList())
     }
 
@@ -163,7 +208,7 @@ class ContactPictureSurfacesTest {
         assertTrue(avatars.taps.isEmpty())
         assertEquals(setOf(fixture.state.activeAccountRef to listOf(held.target)), requests.toSet())
         assertEquals(emptyList<String>(), fetchedAvatarUrls.toList())
-        listOf(LIST_TAG, HEADER_TAG, BUBBLE_TAG).forEach { assertFalse(draws(it, PUBLISHED_COLOR)) }
+        listOf(LIST_TAG, HEADER_TAG, BUBBLE_TAG).forEach { assertFalse(composeRule.draws(it, PUBLISHED_COLOR)) }
     }
 
     /** Notification warmup cannot bypass an MDK selection, even before any bytes are available. */
@@ -185,7 +230,7 @@ class ContactPictureSurfacesTest {
     @Test
     fun oneDetailsTapUsesTheOpaqueSelectionAndTheNextFrameSurvivesReentry() {
         val held = asset(AvatarAvailabilityFfi.MISSING, null, AvatarAcquisitionStateFfi.HELD_FOR_POLICY)
-        val ready = storedReply(held)
+        val ready = fixture.storedReply(held, STORED_COLOR)
         val direct = directChat(held)
         val taps = avatars.taps
         avatars.reply = held.copy(acquisition = AvatarAcquisitionStateFfi.QUEUED)
@@ -197,7 +242,7 @@ class ContactPictureSurfacesTest {
         composeRule.awaitAvatarRequest { taps.isNotEmpty() }
         composeRule.runOnIdle { installHeader(direct, ready) }
         settle()
-        assertTrue(draws(DETAILS_TAG, STORED_COLOR))
+        assertTrue(composeRule.draws(DETAILS_TAG, STORED_COLOR))
         composeRule.runOnIdle { visible = null }
         composeRule.waitForIdle()
         // Recreate the controller with a cold process cache and only MDK’s retained selection.
@@ -206,7 +251,7 @@ class ContactPictureSurfacesTest {
         clearLoaders()
         composeRule.runOnIdle { visible = directChat(ready) }
         settle()
-        assertTrue(draws(DETAILS_TAG, STORED_COLOR))
+        assertTrue(composeRule.draws(DETAILS_TAG, STORED_COLOR))
         assertEquals(listOf(direct.boundAccountRef to listOf(held.target)), taps.toList())
         assertTrue(fetchedAvatarUrls.isEmpty())
     }
@@ -216,7 +261,7 @@ class ContactPictureSurfacesTest {
     fun memberProfileAdoptsAnImmediateReply() {
         val held = asset(AvatarAvailabilityFfi.MISSING, null, AvatarAcquisitionStateFfi.HELD_FOR_POLICY)
         val team = teamChat(held)
-        val ready = storedReply(held)
+        val ready = fixture.storedReply(held, STORED_COLOR)
         var owner by mutableStateOf(PersonProfileOwner { true })
         var url by mutableStateOf("https://profiles.example/new.png")
         val taps = avatars.taps
@@ -352,14 +397,14 @@ class ContactPictureSurfacesTest {
     fun mismatchedTapReplyDoesNotReachTheViewer() {
         val held = asset(AvatarAvailabilityFfi.MISSING, null, AvatarAcquisitionStateFfi.HELD_FOR_POLICY)
         val direct = directChat(held)
-        val wrong = storedReply(held).copy(target = "other-target")
+        val wrong = fixture.storedReply(held, STORED_COLOR).copy(target = "other-target")
         val taps = avatars.taps
         avatars.reply = wrong
         composeRule.setContent { WhiteNoiseTheme { Details(direct) } }
         composeRule.onNodeWithTag(DETAILS_TAG).performClick()
         composeRule.awaitAvatarRequest { taps.isNotEmpty() }
         settle()
-        assertFalse(draws(DETAILS_TAG, STORED_COLOR))
+        assertFalse(composeRule.draws(DETAILS_TAG, STORED_COLOR))
         assertTrue(fetchedAvatarUrls.isEmpty())
     }
 
@@ -405,38 +450,22 @@ class ContactPictureSurfacesTest {
         )
     }
 
-    private fun storedReply(held: AvatarAssetFfi): AvatarAssetFfi {
-        val png = solidPng(STORED_COLOR)
-        fixture.onReadAvatarAssets = { references ->
-            val reference = references.single()
-            val size = png.size.toULong()
-            val status = AvatarAvailabilityFfi.READY
-            val payload = AvatarBytesFfi(reference, status, 2uL, size, false, png, "image/png", 64u, 64u)
-            listOf(payload)
-        }
-        return held.copy(
-            availability = AvatarAvailabilityFfi.READY,
-            acquisition = AvatarAcquisitionStateFfi.IDLE,
-            reference = "retained-photo",
-            contentRevision = 2uL,
-            byteCount = png.size.toULong(),
-        )
-    }
-
-    /** The production chat row, chat header and group sender picture for one contact; no [team] leaves the last out. */
+    /** Mount only the requested production surfaces so shared targets cannot hide missing requests. */
     @Composable
     @Suppress("FunctionNaming")
     private fun Surfaces(
         state: WhiteNoiseAppState,
-        direct: ConversationController,
+        direct: ConversationController?,
         team: ConversationController?,
-        asset: AvatarAssetFfi,
+        asset: AvatarAssetFfi?,
     ) {
         Column {
-            Box(Modifier.testTag(LIST_TAG)) {
-                ChatRow(directRow(asset), state, onClick = {}, onOpenProfile = {}, interactionsEnabled = false)
+            if (asset != null) {
+                Box(Modifier.testTag(LIST_TAG)) {
+                    ChatRow(directRow(asset), state, onClick = {}, onOpenProfile = {}, interactionsEnabled = false)
+                }
             }
-            Header(state, direct)
+            if (direct != null) Header(state, direct)
             if (team != null) {
                 Row(Modifier.testTag(BUBBLE_TAG)) {
                     ConversationMessageSenderAvatarSlot(
@@ -528,16 +557,7 @@ class ContactPictureSurfacesTest {
                 initialGroup = group(pending = false, name = "Team"),
                 initialMemberSnapshot = membersSnapshot(SENDER_HEX, SECOND_MEMBER_HEX),
             ).also { trackedControllers += it }
-        val identity =
-            ConversationIdentityFfi(
-                accountIdHex = SENDER_HEX,
-                displayName = "Mallory",
-                avatar = SelectedAvatarFfi.RemoteImage(SENDER_PICTURE_URL, "picture-key"),
-                hasCachedProfile = true,
-                avatarAsset = asset,
-            )
-        val frame = MarmotWindowTestFakes.conversationFrame("Team")
-        controller.window.install(frame.copy(identities = mapOf(SENDER_HEX to identity)))
+        installTeamPicture(controller, asset)
         return controller
     }
 
@@ -559,17 +579,6 @@ class ContactPictureSurfacesTest {
         acquisition: AvatarAcquisitionStateFfi,
     ) = AvatarAssetFfi("profile:$SENDER_HEX", reference, availability, acquisition, 1uL, 64uL)
 
-    /** True when the node tagged [tag] draws a pixel of exactly [color]. */
-    private fun draws(
-        tag: String,
-        color: Int,
-    ): Boolean {
-        val bitmap = composeRule.onNodeWithTag(tag, useUnmergedTree = true).captureToImage().asAndroidBitmap()
-        val pixels = IntArray(bitmap.width * bitmap.height)
-        bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
-        return pixels.any { it == color }
-    }
-
     /** Waits until every request that the screen can lead to was made or turned down. */
     private fun settle() = composeRule.awaitPictureWork()
 
@@ -577,12 +586,6 @@ class ContactPictureSurfacesTest {
     private fun clearLoaders() {
         AvatarImageLoader.clear()
         GroupAvatarImageLoader.clear()
-    }
-
-    /** A lossless single-colour picture. */
-    private fun solidPng(color: Int): ByteArray {
-        val bitmap = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).apply { eraseColor(color) }
-        return ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
     }
 
     private companion object {

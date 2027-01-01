@@ -8,7 +8,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/navigation/ChatUpgradeRoute.kt",
         "anchor": "fun MainShellStateHolder.FollowChatUpgrade(",
         "test_ids": [
-          "GRP-057"
+          "GRP-057",
+          "MED-133"
         ]
       },
       {
@@ -20,11 +21,11 @@
         ]
       },
       {
-        "surface": "NoteVisit",
+        "surface": "MainShellStateHolder.ReturnFromChatSearch",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/navigation/ChatUpgradeRoute.kt",
-        "anchor": "fun NoteVisit(",
+        "anchor": "fun MainShellStateHolder.ReturnFromChatSearch(",
         "test_ids": [
-          "MED-133"
+          "FIND-016"
         ]
       }
     ]

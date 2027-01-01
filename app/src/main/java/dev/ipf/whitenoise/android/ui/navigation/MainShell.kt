@@ -110,9 +110,7 @@ internal fun MainShell(
             stateHolder ?: MainShellStateHolder(appState, SavedStateHandle())
         }
     DisposableEffect(shellStateHolder, stateHolder) {
-        onDispose {
-            if (stateHolder == null) shellStateHolder.release()
-        }
+        onDispose { if (stateHolder == null) shellStateHolder.release() }
     }
     val chatsController =
         shellStateHolder.chatsController(
@@ -146,7 +144,7 @@ internal fun MainShell(
     ): Long {
         nextQuickAccountSwitchRequestId += 1L
         val id = nextQuickAccountSwitchRequestId
-        quickAccountSwitchTransition = QuickAccountSwitchTransition(id, source, target)
+        quickAccountSwitchTransition = shellStateHolder.claimAccountTransition(id, source, target)
         return id
     }
 
@@ -259,8 +257,7 @@ internal fun MainShell(
             mutableStateOf<ChatListReturnHeadSnapState>(ChatListReturnHeadSnapState.Unarmed)
         }
     var chatListReturnHeadSnap by chatListReturnHeadSnapState
-    // Keep the folder across conversation navigation (#1897). Each account starts with none, including the chat
-    // list's first pass for that account, because accounts share system folder IDs such as Archived.
+    // Keep the folder across navigation, but reset on account changes since system folder IDs are shared (#1897).
     var selectedChatListFolderId by rememberChatListFolderSelection(appState)
     // Global chat-list search survives conversation navigation and rotation (#1941).
     val globalSearch =
@@ -268,6 +265,7 @@ internal fun MainShell(
             accountRef = appState.activeAccountRef,
             runtimeGeneration = appState.runtimeGeneration,
             recentsOwner = shellStateHolder.globalSearchRecents,
+            onInput = shellStateHolder.listInput::changed,
         )
     // Only the temporary view choice survives conversation navigation; native rows stay screen-owned.
     val unreadFilterAccount = appState.activeAccountRef
@@ -324,12 +322,7 @@ internal fun MainShell(
             nextTtsDestinationRequestId += 1L
             pendingTtsAccountSwitchOwnership = null
             pendingTtsDestinationNavigation =
-                TtsDestinationNavigationRequest(
-                    requestId = nextTtsDestinationRequestId,
-                    accountRef = destination.accountRef,
-                    groupIdHex = destination.groupIdHex,
-                    sessionId = destination.sessionId,
-                )
+                shellStateHolder.listInput.openPlaybackSource(nextTtsDestinationRequestId, destination)
         }
     }
     val currentSourceOpen by rememberUpdatedState(requestTtsDestinationOpen)
@@ -473,19 +466,6 @@ internal fun MainShell(
     /** Captures the current list route generation for a source message open that may suspend. */
     fun chatListOwner() = shellStateHolder.chatListOwner(appState, shellNavState, chatListBindAccountRef, listRuntime)
 
-    LaunchedEffect(globalSearch.conversationReturn, globalSearch.isOpen, selectedChat, sectionName) {
-        val origin = globalSearch.conversationReturn ?: return@LaunchedEffect
-        val inChats = sectionName == MainSection.Chats.name
-        if (!inChats || (!globalSearch.isOpen && selectedChat == null)) {
-            globalSearch.finishConversationSearch()
-            selectedChatListFolderId = origin.previousFolderId
-            val inboundRoutePending = routingAnySpecial
-            val routeOccupied = inboundRoutePending || inboundChatLinkPending || appState.pendingProfileNpub != null
-            if (inChats && chatListOwner() != null && !routeOccupied) {
-                chatsController.chatItemForGroup(origin.groupId)?.let { openChatFromList(it) }
-            }
-        }
-    }
     val section = runCatching { MainSection.valueOf(sectionName) }.getOrDefault(MainSection.Chats)
     LaunchedEffect(section) {
         if (section == MainSection.Settings) {
@@ -517,6 +497,16 @@ internal fun MainShell(
         )
     }
 
+    shellStateHolder.ReturnFromChatSearch(
+        chatsController,
+        globalSearch,
+        listOwner = {
+            val busy = routingAnySpecial || inboundChatLinkPending || appState.pendingProfileNpub != null
+            chatListOwner()?.takeUnless { busy || quickAccountSwitchTransition != null }
+        },
+        restoreFolder = { selectedChatListFolderId = it },
+        open = { openChatFromList(it) },
+    )
     LaunchedEffect(
         pendingShareRequestStore,
         shellStateHolder.pendingShareRequestId,
@@ -1083,8 +1073,7 @@ internal fun MainShell(
     ) {
         if (selectedChat == null || navAccountStable) shellStateHolder.persistConversationRoute(conversationAccountRef)
     }
-    val controllerChat =
-        selectedChat?.takeIf { navAccountStable && conversationAccountRef != null }
+    val controllerChat = selectedChat?.takeIf { navAccountStable && conversationAccountRef != null }
     val controllerChatId = controllerChat?.id
     val selectedConversationController =
         controllerChat?.let { openChat ->
@@ -1471,6 +1460,7 @@ internal fun MainShell(
                                     },
                                     currentSearch = globalSearch.scopedState,
                                     onGlobalSearchStateChange = globalSearch.update,
+                                    onListNavigation = shellStateHolder.listInput::changed,
                                     searchViewport = globalSearch.viewport,
                                     searchRecents = globalSearch.recents,
                                     unreadOnlyFilter = unreadFilter.value,
@@ -1482,6 +1472,7 @@ internal fun MainShell(
                                             appState.runtimeGeneration == unreadFilterRuntime &&
                                             selectedChatListFolderId == unreadFilterFolder
                                         ) {
+                                            shellStateHolder.listInput.changed()
                                             unreadFilter.value = enabled
                                         }
                                     },
@@ -1565,6 +1556,7 @@ internal fun MainShell(
                                         }
                                     },
                                     onPresentProfile = { npub, visibleHead ->
+                                        shellStateHolder.listInput.changed()
                                         chatListReturnHeadSnap =
                                             presentProfileFromChatList(chatListReturnHeadSnap, visibleHead)
                                         shellNavState =

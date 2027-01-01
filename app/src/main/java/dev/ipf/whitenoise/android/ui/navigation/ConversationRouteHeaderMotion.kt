@@ -87,6 +87,7 @@ internal fun MainShellStateHolder.dispatchShellNav(
         val leavesTarget =
             event is ShellNavEvent.AccountSwitched && event.previous == pendingStagedShareOpen?.accountRef
         if (leavesTarget || event is ShellNavEvent.OpenSettings) pendingStagedShareOpen = null
+        if (event is ShellNavEvent.OpenSettings) listInput.changed()
         if (reveal) revealRequestedTranscript(event)
         shellNavigator.dispatch(event)
         if (reveal) paneStops.revealConversation()
