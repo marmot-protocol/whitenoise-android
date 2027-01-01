@@ -261,6 +261,36 @@ class TypedComposerRemovedTargetTest {
             }
         }
 
+    /** A returning row is a valid new target but cannot revive the send's earlier selection on refusal. */
+    @Test
+    fun returningRowCannotRestoreAWithdrawnQuoteOnRefusal() =
+        runBlocking {
+            val seed = listOf(row, second)
+            val script = ScriptedConversationTimelineSubscription(TimelinePageFfi(seed, false, false))
+            val sent = java.util.concurrent.CopyOnWriteArrayList<String>()
+            withSeededController(seed, subscription = script, runtime = recordingRuntime(sent)) { chat ->
+                val account = requireNotNull(chat.boundAccountRef)
+                chat.replyingTo = timelineAppMessage(target)
+                val send = checkNotNull(chat.showTaggedSend(account, chat.snapshotReply()) { it })
+                assertNull(chat.replyingTo)
+                script.emitWindow(TimelinePageFfi(listOf(second), false, false))
+                awaitConversationCondition {
+                    shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(10))
+                    chat.isMessageKnownGone(target)
+                }
+                script.emitWindow(TimelinePageFfi(seed, false, false))
+                awaitConversationCondition {
+                    shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(10))
+                    !chat.isMessageKnownGone(target)
+                }
+                val accepted = chat.submitTaggedSend(send, maySend = { false }, onNotSent = {}) { error("sent") }
+                assertFalse(accepted)
+                assertNull(chat.replyingTo)
+                chat.send(typed.text)
+                assertEquals(listOf(typed.text), sent)
+            }
+        }
+
     /** Only the real subscription receives these windows. The next native send must be a new text in both cases. */
     @Test
     fun liveWindowsRetireReplyAndEditBeforeTheNextSend() =
@@ -269,13 +299,7 @@ class TypedComposerRemovedTargetTest {
                 val seed = listOf(row, second)
                 val script = ScriptedConversationTimelineSubscription(TimelinePageFfi(seed, false, false))
                 val sent = java.util.concurrent.CopyOnWriteArrayList<String>()
-                val engine =
-                    ConversationActionFixtures.native { name, args ->
-                        if (name != "sendTextWithClientToken") throw UnsupportedOperationException(name)
-                        sent += args[2] as String
-                        LocalSendAcceptanceFfi(args[3] as String, hexId(4))
-                    }
-                val runtime = AppMarmotRuntime("test", engine)
+                val runtime = recordingRuntime(sent)
                 withSeededController(seed, subscription = script, runtime = runtime) { chat ->
                     val field = chat.edit()
                     chat.replyingTo = timelineAppMessage(target)
@@ -292,6 +316,17 @@ class TypedComposerRemovedTargetTest {
                 }
             }
         }
+
+    /** Reject any reply send and record only plain text reaching the native boundary. */
+    private fun recordingRuntime(sent: MutableList<String>): AppMarmotRuntime {
+        val engine =
+            ConversationActionFixtures.native { name, args ->
+                if (name != "sendTextWithClientToken") throw UnsupportedOperationException(name)
+                sent += args[2] as String
+                LocalSendAcceptanceFfi(args[3] as String, hexId(4))
+            }
+        return AppMarmotRuntime("test", engine)
+    }
 
     /** Mount the same field the screen uses, including a different pre-edit draft. */
     private fun ConversationController.edit(): ComposerTextState {

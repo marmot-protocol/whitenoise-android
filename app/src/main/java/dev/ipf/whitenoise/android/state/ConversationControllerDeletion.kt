@@ -35,6 +35,9 @@ internal fun ConversationController.finishDeletedEcho(
 private fun ConversationController.endRemovedComposerTargets(ids: Collection<String>) {
     val reply = replyingTo?.messageIdHex
     if (reply != null && targetRemoved(reply, ids)) replyingTo = null
+    // A returning row clears the timeline marker, but cannot revive a quote hidden by a pending send.
+    val pending = unsavedEdits.pendingReply?.targetMessageIdHex
+    if (pending != null && targetRemoved(pending, ids)) unsavedEdits.pendingReply = null
     val edit = editingMessageId ?: return
     if (targetRemoved(edit, ids)) {
         editSessionRevision++

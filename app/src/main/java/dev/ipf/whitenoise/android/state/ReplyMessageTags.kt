@@ -92,8 +92,9 @@ internal fun ConversationController.captureReplyRollback(reply: ReplySnapshot = 
     val selected = replyingTo?.takeIf { reply.selectionVersion == replySelectionVersion } ?: return {}
     val clearedVersion = replySelectionVersion + 1
     unsavedEdits.pendingReply = reply
-    return { restore ->
-        if (unsavedEdits.pendingReply === reply) unsavedEdits.pendingReply = null
+    return finish@{ restore ->
+        if (unsavedEdits.pendingReply !== reply) return@finish
+        unsavedEdits.pendingReply = null
         val ownsClear = replySelectionVersion == clearedVersion && replyingTo == null && editingMessageId == null
         val available = !lostReplyTarget(reply.targetMessageIdHex) && !lostReplyTarget(selected.messageIdHex)
         if (restore && ownsClear && available) {
