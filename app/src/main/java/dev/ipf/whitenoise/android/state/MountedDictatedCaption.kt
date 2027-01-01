@@ -25,32 +25,48 @@ internal class MountedDictatedCaption(
     private val words: String,
 ) {
     private val reservation = MessageDraftGeneration(reservedRevision)
-    private var attempted = false
+    private var recoveryAttempt = 0L
 
     /** The draft journal matches this text while the outgoing row retains its own translation. */
     var restoredWords: String? = null
         private set
 
+    /** A status read for an earlier failure cannot restore text during a new admission. */
+    fun beginRetry() {
+        recoveryAttempt++
+    }
+
     /** An account switch leaves the original retained row alive. Removal, discard and acceptance invalidate it. */
     fun restoreOnce(
         controller: ConversationController,
         key: String,
+        token: String,
+        retained: RetainedMediaUpload,
     ) {
-        if (attempted) return
+        if (restoredWords != null) return
         val state = controller.appState
         val callbacks = controller.durableAcceptanceCallbacks
         val original = callbacks[key] ?: return
-        attempted = true
+        val attempt = ++recoveryAttempt
         state.mutationsScope.launch {
+            if (!canRestore(state, retained, token)) return@launch
             state.appLock.admissionRevision.first { !state.appLock.screenVisible && !state.appLock.evaluationPending }
             val row = state.retainedMediaUploads(account, group).get(key) ?: return@launch
+            if (attempt != recoveryAttempt || row !== retained) return@launch
             if (callbacks[key] !== original || row.dictatedCaption !== this@MountedDictatedCaption) return@launch
             if (state.accounts.none { it.label == account && !it.signedOut }) return@launch
-            if (row.admissionDispatched || controller.optimisticSendIsMdkOwnedOrUnknown(key)) return@launch
+            if (controller.optimisticSendIsMdkOwnedOrUnknown(key)) return@launch
             val restored = restoreDraft(state) ?: return@launch
             controller.bindRestoredCaption(key, row, restored)
         }
     }
+
+    /** A missing answer never proves the native send failed. */
+    private suspend fun canRestore(
+        state: WhiteNoiseAppState,
+        retained: RetainedMediaUpload,
+        token: String,
+    ): Boolean = !retained.admissionDispatched || state.isLocalSendKnownUnsent(account, group, token)
 
     /** Recapture after an attachment-only change, but never cross a newer text edit or clear. */
     internal fun restoreDraft(
@@ -95,9 +111,9 @@ internal fun RetainedMediaUpload.prepareForRetry(
     controller: ConversationController,
     key: String,
     failure: Throwable,
+    token: String = key,
 ) {
     forgetUploadAfter(failure)
     clearTransferProgress()
-    // An unanswered admission may already own the message. Only same-token Retry can resolve it.
-    if (!admissionDispatched) dictatedCaption?.restoreOnce(controller, key)
+    dictatedCaption?.restoreOnce(controller, key, token, this)
 }

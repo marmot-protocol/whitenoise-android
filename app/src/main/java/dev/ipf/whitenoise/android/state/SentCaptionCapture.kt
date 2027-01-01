@@ -53,15 +53,16 @@ internal val RetainedMediaUpload.journalsDraftCleanup: Boolean
     get() = draftHandling == RetainedDraftHandling.COLLECTION_CHUNK || tracksDraftAcceptance
 
 /**
- * Whether this send journals its stored files as a single-send cleanup. Collection chunks own theirs in the collection
- * journal, and replies journal what they staged into the draft through `recordReplyDraftAdmission`.
+ * Single sends journal stored files or restored words, even for provider documents without a native ID.
+ * Collection chunks use their collection journal, and replies use `recordReplyDraftAdmission`.
  */
 internal val RetainedMediaUpload.tracksDraftAcceptance: Boolean
     get() =
         replyTarget == null &&
             draftHandling != RetainedDraftHandling.COLLECTION_CHUNK &&
             (
-                isDraftStored ||
+                dictatedCaption?.restoredWords != null ||
+                    isDraftStored ||
                     (
                         draftHandling == RetainedDraftHandling.COMPOSER_SELECTION &&
                             attachments.any { it.nativeDraftAttachmentId != null || it.nativeDraftFileBody != null }

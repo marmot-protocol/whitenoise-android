@@ -120,15 +120,27 @@ class MountedCaptionAdmissionTest {
     @Test
     fun restartPreservesLaterSave() = reopenAfterRetry(edit = true)
 
+    /** A provider URI has no native file ID, but its restored text still belongs to Retry. */
+    @Test
+    fun providerRestartClearsOriginal() = reopenAfterRetry(edit = false, provider = true)
+
+    /** A later identical text save after sending a provider document is a new draft. */
+    @Test
+    fun providerRestartPreservesLaterSave() = reopenAfterRetry(edit = true, provider = true)
+
     /** Restore only the pre-admission journal record into a new app over the same native draft. */
-    private fun reopenAfterRetry(edit: Boolean) {
+    private fun reopenAfterRetry(
+        edit: Boolean,
+        provider: Boolean = false,
+    ) {
         val file =
             SelectedMessageDraftAttachmentFfi("file", "a.bin", MIME, 3uL, null, null, null, emptyList(), true)
-        val draft = SelectedMessageDraftContentFfi("group", ORIGINAL, null, listOf(file), 1L, 1L)
+        val files = if (provider) emptyList() else listOf(file)
+        val draft = SelectedMessageDraftContentFfi("group", ORIGINAL, null, files, 1L, 1L)
         val engine = DraftUploadEngine(draft)
         val runtime = AppMarmotRuntime("test", engine.marmot)
         earlyPhotoConversation(runtime = runtime) { fixture ->
-            val row = fixture.installRow()
+            val row = fixture.installRow(provider)
             row.prepareForRetry(fixture.controller, TOKEN, IllegalStateException())
             awaitUntil("caption recovery") { fixture.draftText == ORIGINAL }
             val journal = AttachmentCollectionJournal(fixture.state.appContext.noBackupFilesDir)
@@ -155,8 +167,10 @@ class MountedCaptionAdmissionTest {
     }
 
     /** Install the retained row with the same account, reservation and cleanup callback as a mounted send. */
-    private fun EarlyPhotoFixture.installRow(): RetainedMediaUpload {
-        val pick = PendingAttachment(byteArrayOf(), MIME, "a.bin", draftFile = DraftStoredFile("file", 3L))
+    private fun EarlyPhotoFixture.installRow(provider: Boolean = false): RetainedMediaUpload {
+        val stored = if (provider) null else DraftStoredFile("file", 3L)
+        val body = if (provider) byteArrayOf(1, 2, 3) else byteArrayOf()
+        val pick = PendingAttachment(body, MIME, "a.bin", draftFile = stored)
         val row = RetainedMediaUpload(listOf(pick), TRANSLATED)
         row.draftHandling = RetainedDraftHandling.COMPOSER_SELECTION
         row.draftSendClearToken = controller.tappedDraft()

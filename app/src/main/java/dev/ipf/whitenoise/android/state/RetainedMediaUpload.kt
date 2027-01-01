@@ -63,7 +63,7 @@ internal class RetainedMediaUpload(
     var checksAgentModelBeforePublish: Boolean = false
 
     /** True once native MDK admission was dispatched for this send, independent of the optimistic phase map. */
-    var admissionDispatched: Boolean = false
+    @Volatile var admissionDispatched: Boolean = false
 
     /** Whether this send still relies on native stored draft rows because it has not copied them locally yet. */
     val needsStoredDraftFiles: Boolean
