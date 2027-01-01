@@ -214,15 +214,17 @@ internal class DictationSendHandoverTest : ComposerExpansionDestructiveLifecycle
 
     /** A second Send chosen before draft restoration keeps its words for review. */
     @Test
-    fun aWaitingDictationDoesNotSendTextRestoredByAnEarlierRejection() = checkSecondDictationAfterRestore(SecondSend.AlreadyChosen)
+    fun aWaitingDictationDoesNotSendTextRestoredByAnEarlierRejection() {
+        checkSecondDictationAfterRestore(SecondSend.AlreadyChosen)
+    }
 
     /** Silence must keep the original and new words together in the draft. */
     @Test
-    fun silenceDoesNotSendTextRestoredWhileDictationWasRecording() = checkSecondDictationAfterRestore(SecondSend.AfterSilence)
+    fun silenceDoesNotSendRestoredDraftText() = checkSecondDictationAfterRestore(SecondSend.AfterSilence)
 
     /** A fresh Send can still send the restored draft and the new words. */
     @Test
-    fun anExplicitSendAfterDraftRestorationCanSendTheRestoredText() = checkSecondDictationAfterRestore(SecondSend.Confirmed)
+    fun explicitSendCanSendRestoredDraftText() = checkSecondDictationAfterRestore(SecondSend.Confirmed)
 
     private enum class SecondSend { AlreadyChosen, AfterSilence, Confirmed }
 
@@ -489,7 +491,11 @@ internal class DictationSendHandoverTest : ComposerExpansionDestructiveLifecycle
                 providerDisclosureAccepted = { true },
                 markProviderDisclosureAccepted = {},
                 silenceDeliveryMode = {
-                    if (sendAfterSilence) ConversationDictationDeliveryMode.SendOnFinish else ConversationDictationDeliveryMode.PasteIntoDraft
+                    if (sendAfterSilence) {
+                        ConversationDictationDeliveryMode.SendOnFinish
+                    } else {
+                        ConversationDictationDeliveryMode.PasteIntoDraft
+                    }
                 },
                 targetValidationScope = this,
                 sendTranscriptIfOriginUnchanged = app::sendDictationTranscriptIfOriginUnchanged,

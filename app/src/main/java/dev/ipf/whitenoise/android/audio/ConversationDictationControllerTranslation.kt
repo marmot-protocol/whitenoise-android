@@ -25,7 +25,13 @@ internal suspend fun ConversationDictationController.prepareOutgoingTranslation(
     val mountedBinding = composerTranslationBinding?.takeIf { it.matches(target) }
     if (mountedBinding != null) {
         if (mountedBinding.resolve()?.currentEpoch() != null) {
-            return prepareMountedOutgoingTranslation(mountedBinding, request, target, ::keepsOrigin, intent::translationAllowed)
+            return prepareMountedOutgoingTranslation(
+                mountedBinding,
+                request,
+                target,
+                ::keepsOrigin,
+                intent::translationAllowed,
+            )
         }
     }
     val detached = detachedTranslation(target, choice)?.takeIf { it.choice == choice }
@@ -33,7 +39,9 @@ internal suspend fun ConversationDictationController.prepareOutgoingTranslation(
 
     fun originCurrent() = keepsOrigin() && detached.currentEpoch() == epoch
     val outgoing =
-        translateWhileDictationOriginCurrent(::originCurrent, intent::translationAllowed) { detached.translate(request.payload) }
+        translateWhileDictationOriginCurrent(::originCurrent, intent::translationAllowed) {
+            detached.translate(request.payload)
+        }
     return if (outgoing.isNullOrBlank()) {
         null
     } else {
@@ -68,7 +76,11 @@ private suspend fun ConversationDictationController.prepareMountedOutgoingTransl
             else -> false
         }
     }
-    return translateWhileDictationOriginCurrent(::originCurrent, lockAllowsSubmission) { translation.translate(request.payload) }
+    val outgoing =
+        translateWhileDictationOriginCurrent(::originCurrent, lockAllowsSubmission) {
+            translation.translate(request.payload)
+        }
+    return outgoing
         ?.takeIf { it.isNotBlank() }
         ?.let { sendTranscriptIfOriginUnchanged.withTranslatedPayload(it, ::originCurrent) }
 }

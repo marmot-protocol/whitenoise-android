@@ -52,15 +52,12 @@ internal fun ConversationDictationController.stopWithDeliveryMode(
         previousMode != nextMode &&
             current.sessionId?.let(completion.validation::validationInProgress) == true
     if (!inActiveRecognitionState ||
-        !completion.intent.choose(deliveryMode, automatic)
+        !completion.chooseForStop(deliveryMode, automatic)
     ) {
         conversationDictationDiagnostic(
             "event=completion_action action=$action source=$source accepted=false reason=state",
         )
         return
-    }
-    if (!automatic && deliveryMode == ConversationDictationDeliveryMode.SendOnFinish) {
-        completion.sendNeedsDraftReview = false
     }
     // A result for the old choice must not deliver or reject the replacement choice.
     if (replacingValidation) completion.validation.reset()

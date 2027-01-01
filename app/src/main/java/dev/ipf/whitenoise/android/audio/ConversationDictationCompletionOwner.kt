@@ -32,6 +32,16 @@ internal class ConversationDictationCompletionOwner(
 
     var sendNeedsDraftReview = false
 
+    /** Only a fresh explicit Send can approve including recently restored draft text. */
+    fun chooseForStop(
+        mode: ConversationDictationDeliveryMode?,
+        automatic: Boolean,
+    ): Boolean {
+        if (!intent.choose(mode, automatic)) return false
+        if (!automatic && mode == ConversationDictationDeliveryMode.SendOnFinish) sendNeedsDraftReview = false
+        return true
+    }
+
     /** Retries the exact refused host operation; later editor revisions are never rebased or appended. */
     fun retryDeferred(
         sessionId: Long,
