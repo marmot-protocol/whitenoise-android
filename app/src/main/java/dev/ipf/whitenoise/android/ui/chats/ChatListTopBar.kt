@@ -106,15 +106,22 @@ private val CHAT_LIST_ACCOUNT_AVATAR_GAP = 8.dp
 internal fun chatListFilterChipTag(folderId: String): String = "chats.folder.$folderId"
 
 /** Account sheets keep their own content in the header and expose their visibility to Chats. */
-internal class ChatListAccountSheets {
+internal class ChatListAccountSheets(
+    val onSwitchAccepted: () -> Unit = {},
+    private val onAccountActivated: () -> Unit = {},
+) {
     var selectorOpen by mutableStateOf(false)
     var addIdentityOpen by mutableStateOf(false)
     var addIdentitySignsIn by mutableStateOf(false)
 
     val isOpen: Boolean get() = selectorOpen || addIdentityOpen
 
-    /** Set by Chats: runs once an account chosen in the selector has been activated. */
-    var onAccountActivated: () -> Unit = {}
+    /** Move from the profile picker to Add Identity without entering sign-in mode. */
+    fun openAddIdentity() {
+        selectorOpen = false
+        addIdentitySignsIn = false
+        addIdentityOpen = true
+    }
 
     /** Closes the selector after an account switch and reports the activation. */
     fun closeAfterSwitch() {
@@ -366,11 +373,8 @@ internal fun ChatListTopBar(
             onDismiss = { accountSheets.selectorOpen = false },
             onAddAccountOrigin = { addIdentityOrigin = it },
             onAddAccountContour = { addIdentityContour = it },
-            onAddAccount = {
-                accountSheets.selectorOpen = false
-                accountSheets.addIdentitySignsIn = false
-                accountSheets.addIdentityOpen = true
-            },
+            onAddAccount = accountSheets::openAddIdentity,
+            onSwitchAccepted = accountSheets.onSwitchAccepted,
             onAccountSwitched = accountSheets::closeAfterSwitch,
             onSettings = {
                 accountSheets.selectorOpen = false

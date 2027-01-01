@@ -158,7 +158,7 @@ internal fun ChatsScreen(
     onUnreadOnlyFilterChange: ((Boolean) -> Unit)? = null,
     onTtsTransportBodyClick: (() -> Unit)? = null,
     showPlaybackTransport: Boolean = true,
-    onStartNewMessage: () -> Unit = {},
+    onListNavigation: () -> Unit = {},
     onGroupCreateSubmitted: () -> Long = { 0L },
     onGroupCreateCompletedOpen: (ChatListItem, Long, flowOriginHead: ChatListReturnHead?) -> Unit = { item, _, head ->
         onOpenGroup(item, null, false, head)
@@ -174,8 +174,8 @@ internal fun ChatsScreen(
 ) {
     recordInboxObservationEffect(appState)
     val groupTitleCopy = rememberGroupTitleCopy()
-    val accountSheets = remember(appState.runtimeGeneration) { ChatListAccountSheets() }
-    SideEffect { accountSheets.onAccountActivated = onPickerAccountActivated }
+    val accountSheets =
+        rememberChatListAccountSheets(appState.runtimeGeneration, onListNavigation, onPickerAccountActivated)
     // The list head when New Message opened, the row its keyed scroll anchor holds while the
     // flow replaces it. Not saved: after process death the open falls back to the current head.
     val flowOriginHead = rememberNewChatFlowOriginHead(appState.activeAccountRef, appState.runtimeGeneration)
@@ -729,7 +729,7 @@ internal fun ChatsScreen(
     var folderManagerOpen by blockingDialogs.folderManagerOpen
     var newChatFlowLaunch by blockingDialogs.newChatFlowLaunch
     val openNewMessageFlow = {
-        onStartNewMessage()
+        onListNavigation()
         newChatFlowHead.captureNewChatFlowOriginHead()
         showNewChatFlow = true
     }

@@ -1460,7 +1460,7 @@ internal fun MainShell(
                                     },
                                     currentSearch = globalSearch.scopedState,
                                     onGlobalSearchStateChange = globalSearch.update,
-                                    onStartNewMessage = shellStateHolder.listInput::changed,
+                                    onListNavigation = shellStateHolder.listInput::changed,
                                     searchViewport = globalSearch.viewport,
                                     searchRecents = globalSearch.recents,
                                     unreadOnlyFilter = unreadFilter.value,

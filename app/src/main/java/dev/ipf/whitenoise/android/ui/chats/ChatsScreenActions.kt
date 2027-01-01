@@ -38,6 +38,18 @@ internal fun chatListRowId(
     searchActive: Boolean,
 ): String = if (searchActive) canonicalChatListGroupId(item.id) else item.id
 
+/** Preserve the visible picker while routing selection and activation to the latest callbacks. */
+@Composable
+internal fun rememberChatListAccountSheets(
+    runtime: Int,
+    onAccepted: () -> Unit,
+    onActivated: () -> Unit,
+): ChatListAccountSheets {
+    val accepted = rememberUpdatedState(onAccepted)
+    val activated = rememberUpdatedState(onActivated)
+    return remember(runtime) { ChatListAccountSheets({ accepted.value() }, { activated.value() }) }
+}
+
 /**
  * Returns one instance for the life of the screen that forwards each call to [latest].
  *

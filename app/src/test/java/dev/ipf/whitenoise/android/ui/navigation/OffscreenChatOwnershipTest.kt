@@ -12,8 +12,16 @@ import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds
 import dev.ipf.whitenoise.android.state.MembershipRemoval
 import dev.ipf.whitenoise.android.state.noteMaterializedGroupMembershipChanged
 import dev.ipf.whitenoise.android.state.removeChatRow
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
+import dev.ipf.whitenoise.android.ui.account.ProfileSwitcherSelection
+import dev.ipf.whitenoise.android.ui.chats.rememberChatListAccountSheets
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -209,6 +217,47 @@ class OffscreenChatOwnershipTest {
                 shell.reopenSearchOrigin(chats, id, state, { 1L }) { error("stale search opened") }
                 assertEquals(TtsDestinationNavigationRequest(3L, owner, "source", 9L), request)
                 assertNull(shell.listInput.pendingReturn)
+            }
+        }
+
+    /** Release the origin lookup before the accepted profile tap can dispatch its preload on Main. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test fun acceptedProfileTapRetiresTheReturnBeforePreload() =
+        runBlocking {
+            val owner = ConversationTimelineTestIds.ACCOUNT_REF
+            lateinit var tap: () -> Unit
+            val fixture =
+                ReturnFixture(
+                    additionalAccounts = listOf(UiOtherFixtures.account("next", "83".repeat(32))),
+                    beforeChatListRow = { tap() },
+                )
+            fixture.withOffscreenChat(SavedStateHandle()) { shell, chats ->
+                var search: MainShellGlobalSearchStateHolder? = null
+                lateinit var picker: ProfileSwitcherSelection
+                composeRule.setContent {
+                    val state = rememberMainShellGlobalSearchState(owner, 1)
+                    val sheets = rememberChatListAccountSheets(1, shell.listInput::changed) {}
+                    SideEffect {
+                        search = state
+                        picker = ProfileSwitcherSelection(sheets.onSwitchAccepted)
+                    }
+                }
+                val state = composeRule.runOnIdle { checkNotNull(search) }
+                val id = fixture.target.groupIdHex
+                shell.listInput.pendingReturn = PendingSearchReturn(id, owner, 1, shell.shellNavigator.revision, "work")
+                val main = StandardTestDispatcher()
+                Dispatchers.setMain(main)
+                try {
+                    tap = { picker.select(fixture.appState, "next") { error("preload ran early") } }
+                    shell.reopenSearchOrigin(chats, id, state, { 1L }) { error("opened during profile switch") }
+                    assertEquals("next", picker.pendingLabel)
+                    assertEquals(owner, fixture.appState.activeAccountRef)
+                    assertNull(shell.listInput.pendingReturn)
+                } finally {
+                    picker.close()
+                    main.scheduler.runCurrent()
+                    Dispatchers.resetMain()
+                }
             }
         }
 
