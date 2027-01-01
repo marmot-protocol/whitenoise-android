@@ -465,15 +465,6 @@ class ConversationDictationHalfHeardRequestCoverageTest : ConversationDictationR
         assertDelivered(f, "Get ready to $shared tonight $firstTail")
     }
 
-    private fun speechWithSofterBoundary(amplitude: Int): List<Int> =
-        List(400) {
-            when {
-                it < 90 -> ROOM_AMPLITUDE
-                it in 190..209 -> amplitude
-                else -> SPEECH_AMPLITUDE
-            }
-        }
-
     private fun assertBoundaryWordKept(amplitudes: List<Int>) {
         val text = "Keep the password near the console."
         val f = recording(dictationPcm(amplitudes))

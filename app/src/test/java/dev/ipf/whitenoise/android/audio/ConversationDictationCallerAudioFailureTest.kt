@@ -330,6 +330,8 @@ class ConversationDictationCallerAudioFailureTest {
     fun aMicrophoneSilencedJustBeforeFinishingReportsTheInterruption() {
         val buffer = ConversationDictationAudioChunkBuffer(sessionId = 1L)
         val silenced = AtomicBoolean(false)
+        val queriedWhileLocked = AtomicBoolean(false)
+        lateinit var capture: ConversationDictationCallerAudio
         val reads = AtomicInteger(0)
         val secondRead = CountDownLatch(1)
         val finishRead = CountDownLatch(1)
@@ -338,7 +340,11 @@ class ConversationDictationCallerAudioFailureTest {
             object : ConversationDictationAudioCaptureDevice {
                 override val initialized = true
                 override val recording = true
-                override val silenced get() = silenced.get()
+                override val silenced: Boolean
+                    get() {
+                        if (Thread.holdsLock(capture)) queriedWhileLocked.set(true)
+                        return silenced.get()
+                    }
 
                 override fun start() = Unit
 
@@ -360,7 +366,7 @@ class ConversationDictationCallerAudioFailureTest {
                         else -> 0
                     }
             }
-        val capture = ConversationDictationCallerAudio(device, buffer)
+        capture = ConversationDictationCallerAudio(device, buffer)
         try {
             assertTrue(capture.start())
             secondRead.awaitSignal()
@@ -371,6 +377,7 @@ class ConversationDictationCallerAudioFailureTest {
 
             assertEquals(ConversationDictationCallerAudioFailure.Silenced, capture.acknowledgeRetainedFailure())
             assertTrue(buffer.hasPending)
+            assertFalse(queriedWhileLocked.get())
         } finally {
             finishRead.countDown()
             capture.discard {}
@@ -380,13 +387,19 @@ class ConversationDictationCallerAudioFailureTest {
     /** Records a second of speech and then the zeros of a silenced microphone into [buffer]. */
     private fun silencedMicrophoneStops(buffer: ConversationDictationAudioChunkBuffer) {
         val silenced = AtomicBoolean(false)
+        val queriedWhileLocked = AtomicBoolean(false)
+        lateinit var capture: ConversationDictationCallerAudio
         val reads = AtomicInteger(0)
         val released = CountDownLatch(1)
         val device =
             object : ConversationDictationAudioCaptureDevice {
                 override val initialized = true
                 override val recording = true
-                override val silenced get() = silenced.get()
+                override val silenced: Boolean
+                    get() {
+                        if (Thread.holdsLock(capture)) queriedWhileLocked.set(true)
+                        return silenced.get()
+                    }
 
                 override fun start() = Unit
 
@@ -405,7 +418,7 @@ class ConversationDictationCallerAudioFailureTest {
                     return target.size
                 }
             }
-        val capture = ConversationDictationCallerAudio(device, buffer)
+        capture = ConversationDictationCallerAudio(device, buffer)
         val failures = CopyOnWriteArrayList<ConversationDictationFailure>()
         val stream =
             checkNotNull(
@@ -422,6 +435,7 @@ class ConversationDictationCallerAudioFailureTest {
             assertEquals(listOf(ConversationDictationFailure.MicrophoneInUse), failures)
             assertEquals(41, reads.get())
             assertTrue(buffer.hasPending)
+            assertFalse(queriedWhileLocked.get())
         } finally {
             stream.cancel()
             stream.closeProviderEnd()

@@ -162,6 +162,7 @@ internal fun ConversationDictationController.startRecognition(
                 }
                 generation.markProviderEnded()
                 clearRecognitionGeneration(cancel = false)
+                val wasHearingAgain = recognition.secondHearing.inProgress
                 if (settlement != null) {
                     if (!recognition.accept(settlement)) {
                         failWithRetainedCallerAudio(sessionId, target, ConversationDictationFailure.Unknown)
@@ -172,7 +173,8 @@ internal fun ConversationDictationController.startRecognition(
                     commitSegment(recognized)
                 }
                 finishTiming.result(elapsedRealtime(), request?.chunk?.lastSampleExclusive)
-                goOnAfterResult(sessionId, target, "result")
+                val endedSecondHearing = wasHearingAgain && !recognition.secondHearing.inProgress
+                goOnAfterResult(sessionId, target, "result", endedSecondHearing)
             }
 
             /** A dead recorder requires explicit sealed-audio recovery, without acquiring another microphone. */

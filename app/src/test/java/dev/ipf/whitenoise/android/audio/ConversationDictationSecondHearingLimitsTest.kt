@@ -5,17 +5,8 @@ import android.os.Bundle
 import android.speech.SpeechRecognizer
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.TimelineMessageChangeFfi
-import dev.ipf.marmotkit.TimelineRemoveReasonFfi
-import dev.ipf.marmotkit.TimelineUpdateTriggerFfi
-import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.state.lostReplyTarget
 import dev.ipf.whitenoise.android.state.resolveConversationDictationReplyTarget
-import dev.ipf.whitenoise.android.state.timelineAppMessage
-import dev.ipf.whitenoise.android.state.timelineRecord
-import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerTextState
-import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.conversationAppState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -384,30 +375,6 @@ class ConversationDictationSecondHearingLimitsTest : ConversationDictationRecord
             assertFalse(f.platform.audioBuffer!!.hasPending)
             chat.onCleared()
         }
-    }
-
-    private fun mountedTarget(editing: Boolean): ConversationController {
-        val chat =
-            ConversationController(
-                appState = conversationAppState(ACCOUNT),
-                initialGroup = conversationTimelineTestGroup().copy(groupIdHex = GROUP),
-                accountRefOverride = ACCOUNT,
-            )
-        val message = timelineRecord(messageId = REPLY_MESSAGE_ID, timelineAt = 1uL)
-        val upsert = TimelineMessageChangeFfi.Upsert(TimelineUpdateTriggerFfi.NEW_MESSAGE, message)
-        chat.testApplyLiveTimelineChanges(listOf(upsert))
-        if (editing) {
-            chat.beginMessageEdit(REPLY_MESSAGE_ID)
-            ComposerTextState(TextFieldValue(""), unsavedEdits = chat.unsavedEdits).beginEdit(REPLY_MESSAGE_ID, "hello")
-        } else {
-            chat.replyingTo = timelineAppMessage(REPLY_MESSAGE_ID)
-        }
-        return chat
-    }
-
-    private fun removeMountedMessage(chat: ConversationController) {
-        val removal = TimelineMessageChangeFfi.Remove(REPLY_MESSAGE_ID, TimelineRemoveReasonFfi.PRUNED)
-        chat.testApplyLiveTimelineChanges(listOf(removal))
     }
 
     private fun assertMountedRemovalKeepsAudio(

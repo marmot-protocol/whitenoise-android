@@ -83,8 +83,10 @@ internal fun ConversationDictationController.goOnAfterResult(
     sessionId: Long,
     target: ConversationDictationTarget,
     reason: String,
+    endedSecondHearing: Boolean = false,
 ) = when {
-    !canContinueInto(target) -> endWithoutTarget(sessionId, target)
+    !canContinueInto(target, endedSecondHearing && callerAudioHasPendingOr(false)) ->
+        endWithoutTarget(sessionId, target)
     finishRequested -> continueOrFinalizeCallerAudioDrain(sessionId, target)
     else -> scheduleRestart(sessionId, target, SUCCESS_RESULT_RESTART_DELAY_MILLIS, reason)
 }

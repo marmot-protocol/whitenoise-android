@@ -374,27 +374,36 @@ the draft, the audio stays for Retry, and the chat receives no message.
 
 When a cut relies on the nearby background estimate, the final draft keeps words
 from both hearings to guard against cutting through soft speech and deleting real repetitions.
-Filling a gap also keeps unique words from the other pieces. The readings can contain
+Filling a gap also keeps unique words from the other pieces. It takes at least two
+matching words to join the readings at a gap, so a word can still end one sentence
+and start the next. The readings can contain
 different written forms of the same words, such as "11" and "eleven".
 Without reliable timing both can appear. For other cuts, the transcript with more letters
 stays, either the first one or the one from the pieces. The request-wide background
 estimate can include quiet speech. A cut using that estimate can lose a first-pass word
 if the longer replacement omits it.
-A piece is let go after one attempt only if it is steady noise from start to end
-(every tenth of a second is less than 1.5 times as loud as the background).
-White Noise then checks every 25 milliseconds, including a partial final window,
-for a short word that crosses the boundary between two readings. Speech over a fan
-keeps its attempts and its audio. Any other piece that gives no words is tried
-up to three times within its own limits, so the pieces are never joined back into the
+A piece with no recognized words is released as steady noise if it passes both an RMS
+check and a separate individual peak check. The RMS of the full 100 ms windows and the
+25 ms windows, including the final short window, must stay below 1.5 times the room
+level, defined as the 20th-percentile RMS of full 100 ms frames. The peak check includes
+every sample and requires every sample peak to stay below twice the median peak of quiet
+full 100 ms frames (those with RMS at or below the room level). A brief peak reaching
+that limit can keep the piece for retry. Because a longer piece has more opportunities
+for an intermittent noise sample, the peak limit has more margin. Comparing RMS with RMS
+and peaks with peaks helps ordinary steady fan noise settle even when its peaks exceed
+its RMS.
+Any other piece that gives no words is tried up to three times within its own limits,
+so the pieces are never joined back into the
 long request. A piece with even one short word counts as spoken. A result with only
 punctuation counts as no words for a piece and for a request with at least 8 seconds of
 voice. It also counts as no words when it would replace words already recognized from
 the same audio (the replay of a pause together with the words before it). A context replay
 with the same words leaves the voice reference unchanged even when punctuation or
 capitalization changes. Below the voice floor, a replay with corrections alone also
-keeps that reference. A replay with more words, including one with earlier corrections,
-or a fresh result with words updates the reference so a later quiet word keeps its
-audio for Retry. A short replay
+keeps that reference. Changing only word spacing (bookshop to book shop) counts as a
+correction. A replay that adds spoken words, including one with earlier corrections, or
+a fresh result with words updates the reference so a later quiet word keeps its audio
+for Retry. A short replay
 of a span containing only punctuation can add a symbol, such as an emoji after a
 question mark. After three
 attempts without words, a piece is let go in two cases only. In the first case, the

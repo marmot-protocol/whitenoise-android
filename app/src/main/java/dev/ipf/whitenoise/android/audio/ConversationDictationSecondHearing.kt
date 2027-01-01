@@ -53,7 +53,13 @@ internal data class ConversationDictationSecondHearing(
         endNeedsWords: Boolean = false,
     ): String? {
         val pieces = spans.drop(spansBefore).map(Span::text)
-        return fillConversationDictationGaps(firstTranscript, pieces, gaps, endNeedsWords)
+        return fillConversationDictationGaps(
+            firstTranscript,
+            pieces,
+            gaps,
+            endNeedsWords,
+            preserveBothReadings = preserveFirstWords,
+        )
     }
 
     /** Records a released silent piece that supplied no words for the next piece to match. */
@@ -87,8 +93,12 @@ internal data class ConversationDictationSecondHearing(
         val shorter = conversationDictationLetterCount(text) < conversationDictationLetterCount(first.text)
         val unresolvedGap = request.gaps.isNotEmpty() && (filled == null || shorter)
         return when {
-            !complete || unresolvedGap || request.preserveFirstWords ->
-                before + first.copy(text = preserveConversationDictationWords(first.text, pieces.joinedDictation()))
+            !complete || unresolvedGap || request.preserveFirstWords -> {
+                val kept =
+                    filled?.takeIf { request.preserveFirstWords }
+                        ?: preserveConversationDictationWords(first.text, pieces.joinedDictation())
+                before + first.copy(text = kept)
+            }
             shorter -> before + first
             filled != null -> before + first.copy(text = filled)
             else -> spans

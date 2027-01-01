@@ -88,14 +88,24 @@ internal fun ConversationDictationController.keepEndedEditSpeech(
  * Where a failing dictation keeps its words. When its message is gone, both recovery and the next Retry go to
  * the chat's draft, even if the first write is refused.
  */
-internal fun ConversationDictationController.reachableTarget(target: ConversationDictationTarget) =
-    if (messageGone(target)) {
-        completion.intent.reset()
-        completion.intent.choose(ConversationDictationDeliveryMode.PasteIntoDraft)
-        if (target.editingMessageId == null) target.withoutReply() else draftOf(target)
+internal fun ConversationDictationController.reachableTarget(
+    sessionId: Long,
+    target: ConversationDictationTarget,
+) = if (messageGone(target)) {
+    completion.intent.reset()
+    completion.intent.choose(ConversationDictationDeliveryMode.PasteIntoDraft)
+    if (target.editingMessageId == null) {
+        completion.draftRecovery.withoutReply(sessionId, target)
     } else {
-        target
+        draftOf(target)
     }
+} else {
+    target
+}
+
+/** A deleted destination can recover to a draft, so a failed Send must lose permission to send again. */
+internal fun ConversationDictationFailure.forRecoveryTarget(changed: Boolean): ConversationDictationFailure =
+    if (changed && this == ConversationDictationFailure.SendBlocked) ConversationDictationFailure.Unknown else this
 
 /** The unsent draft of the chat in which the message of [edit] was being edited. */
 private fun ConversationDictationController.draftOf(edit: ConversationDictationTarget): ConversationDictationTarget {

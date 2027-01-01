@@ -36,7 +36,8 @@ private class SharedRun(
  * [gaps] holds the index in [pieces] before which a piece is missing. Runs of words that both transcripts have show
  * which part of [first] belongs there. All of that part is kept: when the piece after the gap is spelled too
  * differently to match, its words appear twice, because [first] can also have ended inside the gap and words that
- * appear twice are better than lost ones. Everywhere else the longer reading of the same speech stays.
+ * appear twice are better than lost ones. Elsewhere the longer reading stays, or both readings with
+ * [preserveBothReadings].
  *
  * Null means that a gap has text of the pieces before it but no shared run, so its place in [first] is unknown. With
  * [endNeedsWords] it also means that [first] has no word left for a gap at the end. Oversized alignments
@@ -47,6 +48,7 @@ internal fun fillConversationDictationGaps(
     pieces: List<String>,
     gaps: Set<Int>,
     endNeedsWords: Boolean = false,
+    preserveBothReadings: Boolean = false,
 ): String? {
     val firstWords = transcriptWords(first)
     val pieceWords = mutableListOf<TranscriptWord?>()
@@ -65,7 +67,7 @@ internal fun fillConversationDictationGaps(
             val inFirst = firstWords.subList(firstEnd, run.first)
             val nothingLeft = endNeedsWords && run.second == pieceWords.size && inFirst.isEmpty()
             if (nothingLeft || stretch.lastIndexOf(null) > 0) return null
-            merged += mergeStretch(inFirst, stretch)
+            merged += mergeStretch(inFirst, stretch, preserveBothReadings)
             firstEnd = run.first + run.length
             pieceEnd = run.second + run.length
             merged += pieceWords.subList(run.second, pieceEnd).filterNotNull()
@@ -94,6 +96,16 @@ internal fun preserveConversationDictationWords(
         return appendConversationDictationSegment(pieces, first)
     }
 
+    return joinWords(mergeWordReadings(firstWords, pieceWords))
+}
+
+/** Joins two readings of the same stretch while keeping the words of both. */
+private fun mergeWordReadings(
+    firstWords: List<TranscriptWord>,
+    pieceWords: List<TranscriptWord>,
+): List<TranscriptWord> {
+    if (firstWords.isEmpty()) return pieceWords
+    if (pieceWords.isEmpty()) return firstWords
     val merged = mutableListOf<TranscriptWord>()
     var firstEnd = 0
     var pieceEnd = 0
@@ -106,7 +118,7 @@ internal fun preserveConversationDictationWords(
     }
     merged += pieceWords.subList(pieceEnd, pieceWords.size)
     merged += firstWords.subList(firstEnd, firstWords.size)
-    return joinWords(merged)
+    return merged
 }
 
 private const val MAX_RECOVERY_ALIGNMENT_PAIRS = 1_000_000L
@@ -115,10 +127,12 @@ private const val MAX_RECOVERY_ALIGNMENT_PAIRS = 1_000_000L
 private fun mergeStretch(
     first: List<TranscriptWord>,
     pieces: List<TranscriptWord?>,
+    preserveBothReadings: Boolean,
 ): List<TranscriptWord> {
     val heard = pieces.filterNotNull()
     return when {
         heard.size < pieces.size -> first + heard
+        preserveBothReadings -> mergeWordReadings(first, heard)
         first.size > heard.size -> first
         else -> heard
     }
@@ -230,28 +244,22 @@ private fun joinWords(words: List<TranscriptWord>): String {
     var previous: TranscriptWord? = null
     for (word in words) {
         val raw = word.source.substring(word.start, word.end)
-        if (previous != null && previous.source === word.source && previous.end == word.start) {
-            text.append(raw)
-        } else {
-            val joined = appendAfterCut(text.toString(), raw)
-            text.clear()
-            text.append(joined)
+        val consecutive = previous != null && previous.source === word.source && previous.end == word.start
+        val unspaced =
+            text.isNotEmpty() && isUnspaced(text.codePointBefore(text.length)) && isUnspaced(raw.codePointAt(0))
+        when {
+            consecutive -> text.append(raw)
+            unspaced -> text.append(raw.trim())
+            else -> {
+                val joined = appendConversationDictationSegment(text.toString(), raw.trim())
+                text.clear()
+                text.append(joined)
+            }
         }
         previous = word
     }
     return text.trim().toString()
 }
-
-/** Characters of scripts without spaces follow each other directly, unless [raw] has its own space. */
-private fun appendAfterCut(
-    text: String,
-    raw: String,
-): String =
-    if (text.isNotEmpty() && isUnspaced(text.codePointBefore(text.length)) && isUnspaced(raw.codePointAt(0))) {
-        text + raw.trim()
-    } else {
-        appendConversationDictationSegment(text, raw.trim())
-    }
 
 internal enum class ConversationDictationReplayWords { Unchanged, Extended, Corrected }
 
@@ -265,7 +273,8 @@ internal fun compareConversationDictationReplayWords(
     val words = transcriptWords(text).map(TranscriptWord::key)
     return when {
         opening == words -> ConversationDictationReplayWords.Unchanged
-        words.size > opening.size -> ConversationDictationReplayWords.Extended
+        words.size > opening.size && words.joinToString("") != opening.joinToString("") ->
+            ConversationDictationReplayWords.Extended
         else -> ConversationDictationReplayWords.Corrected
     }
 }

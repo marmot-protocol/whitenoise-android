@@ -205,15 +205,20 @@ class ConversationDictationRoomNoiseTailTest : ConversationDictationRecordedAudi
     }
 
     @Test
-    fun aCorrectedReplayKeepsTheVoiceReferenceForTheNextPause() =
+    fun aCorrectedReplayKeepsTheVoiceReferenceForTheNextPause() = assertCorrectionKeepsVoiceReference("newword")
+
+    @Test
+    fun aSplitWordReplayKeepsTheVoiceReferenceForTheNextPause() = assertCorrectionKeepsVoiceReference("book shop")
+
+    private fun assertCorrectionKeepsVoiceReference(correction: String) =
         withPasteAndSend { mode ->
             val f = recording(dictationSpeech(12), anchoredBuffer())
             capture(f, room(10))
             assertTrue(f.platform.audioBuffer!!.sealCurrentIfAtLeast(2))
             capture(f, room(10))
             finish(f, mode)
-            val words = dictationWords(18)
-            val corrected = words.replace("w100007", "newword")
+            val words = dictationWords(18).replace("w100007", "bookshop")
+            val corrected = words.replace("bookshop", correction)
             f.platform.listener.onResult(words)
             answerPieces(f, null)
             f.scheduler.advanceBy(RESTART_MILLIS)

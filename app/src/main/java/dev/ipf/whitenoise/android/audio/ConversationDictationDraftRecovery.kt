@@ -51,6 +51,21 @@ internal class ConversationDictationDraftRecovery(
         target: ConversationDictationTarget,
     ): Boolean = receipt?.let { it.session == session && it.target == target } == true
 
+    /** Keeps ownership of the same draft when the message that was being replied to disappears. */
+    fun withoutReply(
+        session: Long,
+        target: ConversationDictationTarget,
+    ): ConversationDictationTarget {
+        val draft = target.withoutReply()
+        receipt?.takeIf { it.session == session && it.target == target }?.let {
+            receipt = it.copy(target = draft, sendEligible = false)
+        }
+        deferredRestoration?.takeIf { it.session == session && it.target == target }?.let {
+            deferredRestoration = it.copy(target = draft)
+        }
+        return draft
+    }
+
     /** Recovery requires a verified save; Retry may inspect historical ownership before checking again. */
     fun hasSavedTranscript(
         session: Long,
@@ -125,7 +140,32 @@ internal class ConversationDictationDraftRecovery(
         val baseTranscript: String,
         val appendOnly: Boolean,
         val appendPayload: Boolean,
-    )
+    ) {
+        fun value(
+            target: ConversationDictationTarget,
+            text: String,
+        ): TextFieldValue {
+            val delta = text.drop(prefixLength).trim()
+            return when {
+                appendPayload -> {
+                    val originalPayload =
+                        (
+                            mergeConversationDictationTranscript(target.capturedDraft, target.capturedDraft, text)
+                                as? ConversationDictationMerge.Applied
+                        )?.value
+                            ?: appendConversationDictationTranscript(target.capturedDraft, text)
+                    appendConversationDictationTranscript(base, originalPayload.text)
+                }
+                appendOnly -> appendConversationDictationTranscript(base, delta)
+                else ->
+                    when (val merged = mergeConversationDictationTranscript(target.capturedDraft, base, delta)) {
+                        is ConversationDictationMerge.Applied -> merged.value
+                        ConversationDictationMerge.NeedsAppendFallback ->
+                            appendConversationDictationTranscript(base, delta)
+                    }
+            }
+        }
+    }
 
     enum class Result(
         val draftRecovered: Boolean,
@@ -213,7 +253,7 @@ internal class ConversationDictationDraftRecovery(
                 }
             }
             val insertion = planInsertion(previous, current, text, options) ?: return@run RecoveryAttempt.Unavailable
-            val value = insertionValue(target, text, insertion)
+            val value = insertion.value(target, text)
             val revision =
                 runCatching { write(target, current.revision, value) }.getOrNull()
                     ?: return@run RecoveryAttempt.Retry
@@ -289,32 +329,6 @@ internal class ConversationDictationDraftRecovery(
                 Insertion(current.value, prefixLength, represented, previous != null, restoringPayload)
             }
         }
-
-    private fun insertionValue(
-        target: ConversationDictationTarget,
-        text: String,
-        insertion: Insertion,
-    ): TextFieldValue {
-        val delta = text.drop(insertion.prefixLength).trim()
-        return when {
-            insertion.appendPayload -> {
-                val originalPayload =
-                    (
-                        mergeConversationDictationTranscript(target.capturedDraft, target.capturedDraft, text)
-                            as? ConversationDictationMerge.Applied
-                    )?.value
-                        ?: appendConversationDictationTranscript(target.capturedDraft, text)
-                appendConversationDictationTranscript(insertion.base, originalPayload.text)
-            }
-            insertion.appendOnly -> appendConversationDictationTranscript(insertion.base, delta)
-            else ->
-                when (val merged = mergeConversationDictationTranscript(target.capturedDraft, insertion.base, delta)) {
-                    is ConversationDictationMerge.Applied -> merged.value
-                    ConversationDictationMerge.NeedsAppendFallback ->
-                        appendConversationDictationTranscript(insertion.base, delta)
-                }
-        }
-    }
 
     /**
      * A recovered draft is an admission fence. Retry Send requires the unedited draft this recovery wrote.

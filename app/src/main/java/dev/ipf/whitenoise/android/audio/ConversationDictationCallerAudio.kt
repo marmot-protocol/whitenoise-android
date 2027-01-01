@@ -358,7 +358,7 @@ internal class ConversationDictationCallerAudio internal constructor(
         val samples = ShortArray(FRAMES_PER_READ)
         val encoded = ByteArray(FRAMES_PER_READ * BYTES_PER_FRAME)
         val progress = CallerAudioProgress(elapsedRealtime)
-        var currentChunkHasSpeech = false
+        var chunkHasSpeech = false
         var failure: ConversationDictationCallerAudioFailure? = null
         try {
             while (recording.get() && progress.stopReason == null) {
@@ -369,21 +369,16 @@ internal class ConversationDictationCallerAudio internal constructor(
                     progress.stopReason = "read=$read"
                     if (read < 0 || blocking) failure = unexpectedCaptureFailure()
                 } else {
+                    val peak = conversationDictationPeak(samples, read)
+                    conversationDictationEncodePcm16(samples, read, encoded)
+                    progress.listen(read, peak)
+                    val silenced = progress.silentTooLong && !finishing.get() && device.silenced
                     synchronized(this) {
                         if (captureSealed.get()) return@synchronized
-                        // A native read already in progress can return samples after stop().
-                        // Preserve completed reads until normal sealing or the forced-close grace expires.
-                        currentChunkHasSpeech =
-                            appendCapturedAudio(samples, read, encoded, progress, currentChunkHasSpeech)
-                        if (
-                            finishing.get() &&
-                            (
-                                postActionReadsRemaining.decrementAndGet() <= 0 ||
-                                    elapsedRealtime() >= postActionDrainDeadline.get()
-                            )
-                        ) {
-                            recording.set(false)
-                        }
+                        if (silenced && !finishing.get()) progress.stopReason = SILENCED
+                        // Keep completed reads until sealing, including reads that return after stop().
+                        chunkHasSpeech = appendCapturedAudio(encoded, read, peak, progress, chunkHasSpeech)
+                        if (postActionDrainComplete()) recording.set(false)
                     }
                 }
             }
@@ -400,20 +395,30 @@ internal class ConversationDictationCallerAudio internal constructor(
         }
     }
 
+    /** Counts native tail reads only after Paste or Send has ended capture. */
+    private fun postActionDrainComplete(): Boolean =
+        finishing.get() &&
+            (postActionReadsRemaining.decrementAndGet() <= 0 || elapsedRealtime() >= postActionDrainDeadline.get())
+
+    private val canObserveFinalMute: Boolean
+        get() = finishing.get() && !discarded.get() && !recorderReleasing.get()
+
     /** Seals retained PCM and reports a failure before potentially blocking native cleanup. */
     private fun finishCaptureThread(
         progress: CallerAudioProgress,
         failure: ConversationDictationCallerAudioFailure?,
     ) {
+        val bufferFull = progress.stopReason == "buffer_full"
+        val checkSilence = !bufferFull && progress.stopReason != SILENCED && failure == null
+        val silenced = checkSilence && canObserveFinalMute && device.silenced
         synchronized(this) {
             val terminalFailure =
                 when {
-                    progress.stopReason == "buffer_full" -> ConversationDictationCallerAudioFailure.BufferFull
+                    bufferFull -> ConversationDictationCallerAudioFailure.BufferFull
                     progress.stopReason == SILENCED -> ConversationDictationCallerAudioFailure.Silenced
                     failure != null -> failure
                     // Android may silence the last read before the live two-second check can see it.
-                    finishing.get() && !discarded.get() && !recorderReleasing.get() && device.silenced ->
-                        ConversationDictationCallerAudioFailure.Silenced
+                    silenced && canObserveFinalMute -> ConversationDictationCallerAudioFailure.Silenced
                     else -> null
                 }
             // A terminated recorder can replay PCM while native release is still pending.
@@ -451,19 +456,15 @@ internal class ConversationDictationCallerAudio internal constructor(
 
     /** Appends one recorder read and seals a speech-bearing chunk at a natural sentence boundary. */
     private fun appendCapturedAudio(
-        samples: ShortArray,
-        read: Int,
         encoded: ByteArray,
+        read: Int,
+        peak: Float,
         progress: CallerAudioProgress,
         currentChunkHasSpeech: Boolean,
     ): Boolean {
-        conversationDictationEncodePcm16(samples, read, encoded)
         val bytes = read * BYTES_PER_FRAME
-        val peak = conversationDictationPeak(samples, read)
         val readHasSpeech = peak >= CALLER_AUDIO_SPEECH_PEAK
         val readHasSpeechEvidence = peak >= MIN_SPEECH_EVIDENCE_PEAK
-        progress.listen(read, peak)
-        if (progress.silentTooLong && !finishing.get() && device.silenced) progress.stopReason = SILENCED
         if (!buffer.append(encoded, bytes, hasSpeech = readHasSpeechEvidence)) {
             onBufferFull(readHasSpeechEvidence, progress)
             return currentChunkHasSpeech

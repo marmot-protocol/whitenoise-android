@@ -10,8 +10,12 @@ internal fun ConversationDictationController.retryRefusal(failed: ConversationDi
 
 /** The failure that Retry acts on. Speech for the edit of a deleted message is first pointed at the chat's draft. */
 internal fun ConversationDictationController.failureToRetry(): ConversationDictationState.Failed? {
-    (state as? ConversationDictationState.Failed)?.let { leaveDeletedEdit(it.target) }
-    return state as? ConversationDictationState.Failed
+    val failed = state as? ConversationDictationState.Failed ?: return null
+    if (leaveDeletedEdit(failed.target)) return state as? ConversationDictationState.Failed
+    if (retryRefusal(failed) != null) return failed
+    val reachable = reachableTarget(failed.sessionId, failed.target)
+    if (reachable == failed.target) return failed
+    return failed.copy(target = reachable, reason = failed.reason.forRecoveryTarget(changed = true)).also { state = it }
 }
 
 /** Revalidates retained text without upgrading an automatic completion to an explicit Send. */
@@ -103,8 +107,12 @@ internal fun ConversationDictationController.retryRetainedCallerAudio(failed: Co
  * Whether a recognized chunk still has somewhere to go. Losing a selected message stops an automatic second hearing
  * after capture ends. A user's Retry writes to the surviving chat draft.
  */
-internal fun ConversationDictationController.canContinueInto(target: ConversationDictationTarget): Boolean {
-    val removedDuringSecondHearing = finishRequested && recognition.secondHearing.inProgress && messageGone(target)
+internal fun ConversationDictationController.canContinueInto(
+    target: ConversationDictationTarget,
+    justHeardAgainWithAudioPending: Boolean = false,
+): Boolean {
+    val hearingAgain = recognition.secondHearing.inProgress || justHeardAgainWithAudioPending
+    val removedDuringSecondHearing = finishRequested && hearingAgain && messageGone(target)
     return !removedDuringSecondHearing &&
         (
             targetAvailableForDrain(target) ||
@@ -201,7 +209,8 @@ internal fun ConversationDictationController.failWithRetainedCallerAudio(
     recognizedTranscript: String? = null,
 ) {
     if (state.sessionId != sessionId) return
-    val reachable = reachableTarget(target)
+    val wasExplicitSend = explicitSendRequested
+    val reachable = reachableTarget(sessionId, target)
     conversationDictationDiagnostic(
         "event=session_failed failure=${failure.name} retained_audio=true " +
             "retained_transcript=${accumulatedTranscript.isNotBlank()}",
@@ -218,7 +227,7 @@ internal fun ConversationDictationController.failWithRetainedCallerAudio(
     // An explicit Send requests the whole recording, never automatic submission of a prefix.
     val recovery = recoverRecognizedDraftResult(sessionId, reachable, retained)
     if (state.sessionId != sessionId) return
-    val blockedSendNoticePublished = publishBlockedSendNotice(sessionId, retained, failure)
+    val blockedSendNoticePublished = publishBlockedSendNotice(sessionId, retained, failure, wasExplicitSend)
     if (!recovery.draftRecovered && recovery != ConversationDictationDraftRecovery.Result.Superseded) {
         recoveryHandedToComposer = false
     }
@@ -232,7 +241,7 @@ internal fun ConversationDictationController.failWithRetainedCallerAudio(
                 ) {
                     ConversationDictationFailure.SendBlocked
                 } else {
-                    failure
+                    failure.forRecoveryTarget(changed = reachable != target)
                 },
             retainedTranscript = retained,
             cause =
