@@ -201,14 +201,16 @@ class HtmlFileStillDeviceTest {
     fun anUntouchedWideRtlPageGivesAStill() {
         val html =
             "<html dir='rtl'><body style='margin:0'>" +
-                "<div style='width:2000px;height:3000px;background:${css(TOP)}'>עברית</div></body></html>"
+                "<div style='width:2000px;height:80px;background:${css(TOP)}'>עברית</div>" +
+                "<div style='width:2000px;height:3000px;background:${css(BELOW)}'></div></body></html>"
         show(HtmlChatFile(html, sent = false))
 
         open()
 
-        rule.waitUntil("the page scrolls horizontally", WAIT_MILLIS) {
-            onBrowser { it.canScrollHorizontally(-1) || it.canScrollHorizontally(1) } == true
+        rule.waitUntil("the page opens away from its left edge", WAIT_MILLIS) {
+            onBrowser { it.scrollX != 0 && it.scrollY == 0 } == true
         }
+        rule.waitUntil("both bands are visible", WAIT_MILLIS) { painted(TOP) && painted(BELOW) }
         rule.waitUntil("the untouched page saves a still", WAIT_MILLIS) { chat.stored(0) }
     }
 
