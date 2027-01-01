@@ -469,7 +469,14 @@ class ConversationDictationDeletedReplyRecoveryTest : ConversationDictationRecor
         }
     }
 
-    /** A later request can finish after deletion while an earlier hearing still holds unresolved audio. */
+    private enum class LaterRequestEnd {
+        Silence,
+        Words,
+        Timeout,
+        Network,
+    }
+
+    /** A later request can end after deletion while an earlier hearing still holds unresolved audio. */
     @Test
     fun deferredRecoveryWaitsForMembershipAfterALaterRequestEnds() {
         val outcomes =
@@ -478,18 +485,29 @@ class ConversationDictationDeletedReplyRecoveryTest : ConversationDictationRecor
                 ConversationDictationTargetValidation.Available,
             )
         for (result in outcomes) {
-            checkDeferredRecoveryMembership(result, laterWords = null)
-            checkDeferredRecoveryMembership(result, laterWords = dictationWords(24, 105))
+            for (ending in listOf(LaterRequestEnd.Silence, LaterRequestEnd.Words, LaterRequestEnd.Timeout)) {
+                checkDeferredRecoveryMembership(result, ending)
+            }
         }
+    }
+
+    @Test
+    fun deferredRecoveryWaitsForMembershipAfterRepeatedNetworkErrors() {
+        checkDeferredRecoveryMembership(
+            ConversationDictationTargetValidation.DefinitelyRemoved,
+            LaterRequestEnd.Network,
+        )
+        checkDeferredRecoveryMembership(ConversationDictationTargetValidation.Available, LaterRequestEnd.Network)
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private fun checkDeferredRecoveryMembership(
         result: ConversationDictationTargetValidation,
-        laterWords: String?,
+        ending: LaterRequestEnd,
     ) = runTest {
         val membership = CompletableDeferred<ConversationDictationTargetValidation>()
         var deleted = false
+        var sendAttempts = 0
         val f =
             fixture(
                 draft = TextFieldValue(""),
@@ -497,38 +515,27 @@ class ConversationDictationDeletedReplyRecoveryTest : ConversationDictationRecor
                 targetReplyDeleted = { it != null && deleted },
                 targetValidator = { _, _ -> membership.await() },
                 targetValidationScope = this,
+                sendTranscriptIfOriginUnchanged = {
+                    sendAttempts++
+                    false
+                },
             )
-        val buffer = continuousBuffer()
-        f.platform.audioBuffer = buffer
-        f.platform.useRealAudioSettlements = true
-        f.platform.pendingCallerAudio = true
-        val speech = dictationSpeech(20, voice = 8_000, room = 1_600)
-        capture(f, speech + dictationPcm(List(200) { 1_500 }) + speech)
-        buffer.sealCurrentIfAtLeast(2)
-        assertTrue(f.controller.requestStart(ACCOUNT, GROUP, TextFieldValue(""), REPLY_MESSAGE_ID))
-        f.platform.listener.onReady()
-        if (laterWords == null) {
-            val silence = dictationPcm(List(120) { 0 })
-            assertTrue(buffer.append(silence, silence.size, hasSpeech = false))
-        } else {
-            capture(f, dictationSpeech(12))
-        }
-        finish(f, ConversationDictationDeliveryMode.SendOnFinish)
-        f.platform.listener.onError(ConversationDictationFailure.NoMatch)
         val opening = dictationWords(35)
         val closing = dictationWords(35, 70)
-        answerPieces(f, opening, null, null, null, closing)
-        f.scheduler.advanceBy(RESTART_MILLIS)
-        assertFalse(f.controller.recognition.secondHearing.inProgress)
-        assertEquals(0, f.writes)
+        startLaterReplyRequest(f, ending, opening, closing)
 
         deleted = true
-        if (laterWords == null) {
-            f.platform.session.callerAudioHasSpeech = false
-            f.platform.session.callerAudioFinalChunk = true
-            f.platform.listener.onError(ConversationDictationFailure.NoMatch)
-        } else {
-            f.platform.listener.onResult(laterWords)
+        assertFalse(f.controller.recognition.hasDeferredRetry)
+        val laterWords = dictationWords(24, 105).takeIf { ending == LaterRequestEnd.Words }
+        when (ending) {
+            LaterRequestEnd.Silence -> {
+                f.platform.session.callerAudioHasSpeech = false
+                f.platform.session.callerAudioFinalChunk = true
+                f.platform.listener.onError(ConversationDictationFailure.NoMatch)
+            }
+            LaterRequestEnd.Words -> f.platform.listener.onResult(requireNotNull(laterWords))
+            LaterRequestEnd.Timeout -> f.scheduler.advanceBy(f.controller.currentAnswerLimitMillis())
+            LaterRequestEnd.Network -> f.platform.listener.onError(ConversationDictationFailure.Network)
         }
         assertTrue("${f.controller.state}", f.controller.state is ConversationDictationState.Processing)
         assertEquals(0, f.writes)
@@ -542,11 +549,57 @@ class ConversationDictationDeletedReplyRecoveryTest : ConversationDictationRecor
         assertNull(failed.target.replyToMessageIdHex)
         val available = result == ConversationDictationTargetValidation.Available
         assertEquals(available, failed.draftRecovered)
+        assertEquals(0, sendAttempts)
         assertEquals(if (available) 1 else 0, f.writes)
         if (available) {
             assertEquals(kept, f.drafts.getValue(key()).text)
-            assertEquals(ConversationDictationFailure.NoSpeech, failed.reason)
+            val reason =
+                when (ending) {
+                    LaterRequestEnd.Timeout -> ConversationDictationFailure.TimedOut
+                    LaterRequestEnd.Network -> ConversationDictationFailure.Network
+                    LaterRequestEnd.Silence, LaterRequestEnd.Words -> ConversationDictationFailure.NoSpeech
+                }
+            assertEquals(reason, failed.reason)
             assertTrue(f.controller.canRetryRetainedAudio)
+        }
+    }
+
+    /** Completes a split hearing with held audio and starts the next request while the reply exists. */
+    private fun startLaterReplyRequest(
+        f: Fixture,
+        ending: LaterRequestEnd,
+        opening: String,
+        closing: String,
+    ) {
+        val buffer = continuousBuffer()
+        f.platform.audioBuffer = buffer
+        f.platform.useRealAudioSettlements = true
+        f.platform.pendingCallerAudio = true
+        val speech = dictationSpeech(20, voice = 8_000, room = 1_600)
+        capture(f, speech + dictationPcm(List(200) { 1_500 }) + speech)
+        buffer.sealCurrentIfAtLeast(2)
+        assertTrue(f.controller.requestStart(ACCOUNT, GROUP, TextFieldValue(""), REPLY_MESSAGE_ID))
+        f.platform.listener.onReady()
+        if (ending == LaterRequestEnd.Silence) {
+            val silence = dictationPcm(List(120) { 0 })
+            assertTrue(buffer.append(silence, silence.size, hasSpeech = false))
+        } else {
+            capture(f, dictationSpeech(12))
+        }
+        finish(f, ConversationDictationDeliveryMode.SendOnFinish)
+        f.platform.listener.onError(ConversationDictationFailure.NoMatch)
+        answerPieces(f, opening, null, null, null, closing)
+        f.scheduler.advanceBy(RESTART_MILLIS)
+        assertFalse(f.controller.recognition.secondHearing.inProgress)
+        assertEquals(0, f.writes)
+
+        if (ending == LaterRequestEnd.Network) {
+            repeat(2) {
+                val attempts = f.platform.sessions.size
+                f.platform.listener.onError(ConversationDictationFailure.Network)
+                f.scheduler.advanceBy(RESTART_MILLIS)
+                assertEquals(attempts + 1, f.platform.sessions.size)
+            }
         }
     }
 

@@ -296,11 +296,13 @@ recording's reply target is gone, White Noise recognizes it into the chat draft.
 user chose Send for it, White Noise sends nothing, and the words wait in the chat draft
 with a notice. The same happens when the chat's composer shows another reply by the time
 the recording gets its turn, even if it is still running then. It also happens when the
-composer shows another reply at the moment the chat closes. If the chat itself was
-removed, White Noise discards the audio with it as before; only words that are not in
-any draft stay readable. If a split piece waits for Retry and the original reply is deleted
-while a later request runs, White Noise checks chat membership before saving the recognized
-words to the draft. The check applies when the later request ends with words or silence.
+composer shows another reply at the moment the chat closes. When White Noise learns you
+are no longer in the chat, it discards the audio and preserves only accepted text still
+held in memory that was never saved in a draft. If a split piece waits for Retry and the
+original reply is deleted while a later request runs, White Noise checks chat membership
+and waits for the result before saving the recognized words to the draft. The check
+applies if the later request ends with words or silence, times out, or runs out of retries
+before the held piece is lined up again.
 
 Fresh Retry of an empty failure checks the mounted reply selection through provider
 startup even after the deleted reply was cleared. Selecting another reply during pending
