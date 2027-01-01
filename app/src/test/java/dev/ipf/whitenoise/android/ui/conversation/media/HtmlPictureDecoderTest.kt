@@ -91,6 +91,7 @@ class HtmlPictureDecoderTest {
             assertNotNull(HtmlPictureDecoder(1, used = 16 * 1024 * 1024 - size).show(large))
             val full = HtmlPictureDecoder(1, used = 16 * 1024 * 1024)
             assertNull(full.show(testPicture(Bitmap.CompressFormat.PNG)))
+            assertFalse("an output limit is a completed omission", full.missed)
         }
 
     /** Time spent on one picture is gone for the next. */

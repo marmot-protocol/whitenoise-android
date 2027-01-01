@@ -242,6 +242,73 @@ class HtmlPageStillTest {
         assertNull(chart.lowestGap(rows = 350))
     }
 
+    /** A neighbouring chart column can match the new band even though the gradient is farther away. */
+    @Test
+    fun aSteppedChartOnAGradientKeepsItsVisibleBands() {
+        for (reflected in listOf(false, true)) {
+            val chartColumns = if (reflected) 40..767 else 0..727
+            val stepColumns = if (reflected) 40..383 else 384..727
+            val chart = pageOnGradient(chartColumns) { y -> if (y < 330) Color.BLUE else Color.RED }
+            for (y in 200 until 330) {
+                for (x in stepColumns) chart.setPixel(x, y, Color.RED)
+            }
+
+            assertSame("reflected=$reflected", chart, chart.finished())
+        }
+    }
+
+    /** Text and blocks on a short page leave a small margin even when the background changes in both directions. */
+    @Test
+    fun aShortPageOnADiagonalGradientLeavesNoEmptyBand() {
+        for (columns in listOf(40..727, 0..299, 468..767)) {
+            val page = Bitmap.createBitmap(768, 512, Bitmap.Config.ARGB_8888)
+            for (y in 0 until page.height) {
+                val row =
+                    IntArray(page.width) { x ->
+                        val step = x / 3 + y / 4
+                        if (x in columns && y in 180..189) {
+                            Color.RED
+                        } else {
+                            Color.rgb(102 + step / 20, 126 - step / 7, 234 - step / 7)
+                        }
+                    }
+                page.setPixels(row, 0, page.width, 0, y, page.width, 1)
+            }
+
+            val still = page.finished()
+            assertEquals("columns $columns", 214, still.height)
+            assertEquals(Color.RED, still.getPixel(columns.first, 189))
+            assertEquals(page.getPixel(columns.first, 213), still.getPixel(columns.first, 213))
+        }
+    }
+
+    /** A chart may match the margin on one row and diverge from it below. */
+    @Test
+    fun aChartBandThatBrieflyMatchesTheMarginStaysVisible() {
+        val bandStart = 330
+        val shade = 240 - bandStart / 8
+        val matchingColour = Color.rgb(shade, shade, shade)
+        for (columns in listOf(40..727, 0..727, 40..767)) {
+            val chart = pageOnGradient(columns) { y -> if (y < bandStart) Color.BLUE else matchingColour }
+
+            assertSame("columns $columns", chart, chart.finished())
+        }
+    }
+
+    /** A gentle gradient can make an apparent gap too ambiguous for a safe crop. */
+    @Test
+    fun aGentleGradientCanKeepTheFullStill() {
+        val page = page({ Color.WHITE }, lines = 40)
+        for (y in 0 until page.height) {
+            val shade = 240 - y / 8
+            for (x in 0 until page.width) {
+                if (page.getPixel(x, y) == Color.WHITE) page.setPixel(x, y, Color.rgb(shade, shade, shade))
+            }
+        }
+
+        assertSame(page, page.finished())
+    }
+
     /** A vertical gradient continues around content that paints its own column. */
     private fun pageOnGradient(
         columns: IntRange,

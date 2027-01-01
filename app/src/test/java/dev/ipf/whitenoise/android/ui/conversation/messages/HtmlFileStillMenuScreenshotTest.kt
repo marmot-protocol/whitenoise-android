@@ -55,7 +55,7 @@ import kotlin.math.abs
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "en-rUS-w360dp-h720dp-mdpi")
 @OptIn(ExperimentalCoroutinesApi::class)
-class HtmlFileStillMenuTest : MessageBubbleScreenshotFixtures() {
+class HtmlFileStillMenuScreenshotTest : MessageBubbleScreenshotFixtures() {
     @get:Rule val composeRule = createComposeRule(effectContext = UnconfinedTestDispatcher())
 
     @get:Rule val clock = ShotsClockRule(timeFormat = "12")

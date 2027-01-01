@@ -24,7 +24,8 @@ internal fun Bitmap.isOneColour(): Boolean {
 /**
  * This picture as a card shows it: up to the end of what is on the page, with a small margin in the page's own
  * background. A line of text or a picture that the lower edge cuts through or almost touches is left out when there
- * is a gap above it. A page without a clear gap, including an unbroken band of colour, stays as it is. Call off main.
+ * is a gap above it. Unbroken bands of colour and gentle gradients can obscure gaps and keep the full height.
+ * Call off main.
  */
 internal fun Bitmap.finished(): Bitmap {
     val margin = stillMargin
@@ -112,16 +113,23 @@ private fun gradientResumesBelow(
 ): Boolean {
     val firstChange = above.indices.first { !above[it].looksLike(below[it]) }
     val lastChange = above.indices.last { !above[it].looksLike(below[it]) }
-    val background = below[firstChange]
     val left = firstChange - 1
     val right = lastChange + 1
     val continuesOnLeft =
-        left >= 0 && below[left].looksLike(background) && (0..left).any { !ground[it].looksLike(below[it]) }
+        left >= 0 &&
+            !ground[left].looksLike(below[left]) &&
+            below[left].looksLike(below[firstChange]) &&
+            ground[left].looksLike(ground[firstChange])
     val continuesOnRight =
         right < above.size &&
-            below[right].looksLike(background) &&
-            (right..above.lastIndex).any { !ground[it].looksLike(below[it]) }
-    return (continuesOnLeft || continuesOnRight) && (firstChange..lastChange).all { below[it].looksLike(background) }
+            !ground[right].looksLike(below[right]) &&
+            below[right].looksLike(below[lastChange]) &&
+            ground[right].looksLike(ground[lastChange])
+    // Compare the band both at the change and at the gap. A chart can match the margin on just one row.
+    return (continuesOnLeft || continuesOnRight) &&
+        (firstChange until lastChange).all { x ->
+            below[x].looksLike(below[x + 1]) && ground[x].looksLike(ground[x + 1])
+        }
 }
 
 /** The lines that text and pictures keep from a still's lower edge. */

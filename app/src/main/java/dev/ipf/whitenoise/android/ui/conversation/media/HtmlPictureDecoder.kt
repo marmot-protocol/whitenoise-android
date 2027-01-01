@@ -107,17 +107,23 @@ internal class HtmlPictureDecoder(
         millisLeft: Long = Long.MAX_VALUE,
     ): ReencodedPicture? {
         if (encoded.isEmpty() || encoded.size > HTML_PICTURE_MAX_BYTES) return null
-        var drawn = false
-        var rejected = false
-        val picture =
+        val result =
             timed(millisLeft) {
                 val pixels = pixels(encoded, domain) ?: pixels(encoded, domain)
-                rejected = pixels == null && encoded.wasRejected()
-                pixels?.let(::encode).also { drawn = pixels != null }
+                when {
+                    pixels != null -> CompletedDecode(encode(pixels))
+                    encoded.wasRejected() -> CompletedDecode(null)
+                    else -> null
+                }
             }
-        missed = missed || !(drawn || rejected)
-        return picture
+        if (result == null) missed = true
+        return result?.picture?.also { outputLeft -= it.bytes.size }
     }
+
+    /** A completed decode can deliberately omit a picture because of output limits or a confirmed refusal. */
+    private class CompletedDecode(
+        val picture: ReencodedPicture?,
+    )
 
     /** True when the isolated decoder had this picture and could not decode it. */
     private fun ByteArray.wasRejected(): Boolean {
@@ -138,7 +144,7 @@ internal class HtmlPictureDecoder(
     /** Encodes and releases [pixels]. Null when the result does not fit in what is left of the page's output. */
     private fun encode(pixels: Bitmap): ReencodedPicture? =
         try {
-            ReencodedPicture.of(pixels, outputLeft)?.also { outputLeft -= it.bytes.size }
+            ReencodedPicture.of(pixels, outputLeft)
         } finally {
             pixels.recycle()
         }
