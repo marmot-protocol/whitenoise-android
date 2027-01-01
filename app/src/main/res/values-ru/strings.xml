@@ -1281,6 +1281,9 @@
     <string name="media_upload_body_known">Отправка: %1$s из %2$s</string>
     <string name="media_upload_preparing">Подготовка</string>
     <string name="media_upload_encrypting">Шифрование</string>
+    <string name="media_upload_mirroring">Копирование</string>
+    <string name="media_upload_mirroring_body">Копирование: %1$s из %2$s</string>
+    <string name="media_upload_finishing">Завершение</string>
     <string name="media_upload_bytes">%1$s из %2$s</string>
     <string name="media_verifying_download">Проверка скачанного файла</string>
     <string name="media_decrypting_download">Расшифровка скачанного файла</string>

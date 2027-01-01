@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.media.sandbox
 
 import android.net.Uri
 import android.os.Bundle
+import android.os.SystemClock
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -516,10 +517,22 @@ class MediaBindingRecoveryTest {
 
     /** Simulated callback identity exercises provenance; this is not an OS-isolation attestation. */
     @Test
-    fun attestedWorkerNegativeAfterExactDeathQuarantinesOnlyTheSameSource() {
+    fun attestedWorkerNegativeAfterExactDeathQuarantinesOnlyTheSameSource() = assertQuarantine(10, rejected = false)
+
+    /** The isolated worker's explicit rejection is visible to an HTML reader opening those bytes. */
+    @Test
+    fun attestedWorkerImageRejectionIsRecordedAfterExactDeath() = assertQuarantine(86, rejected = true)
+
+    /** Exercises both a temporary negative reply and a rejection through the transport and ledger. */
+    private fun assertQuarantine(
+        value: Int,
+        rejected: Boolean,
+    ) {
         val context = BindingFixture(ApplicationProvider.getApplicationContext(), reply = false)
         val transport = singleLane(context)
-        val firstCall = startDecode(transport, 10)
+        val bytes = byteArrayOf(value.toByte())
+        val digest = MediaDecodeReply.sha256Hex(bytes)
+        val firstCall = startDecode(transport, value)
         var next: DecodeCall? = null
         try {
             val first = context.next()
@@ -528,6 +541,7 @@ class MediaBindingRecoveryTest {
                 Bundle().apply {
                     putBoolean("success", false)
                     putBoolean("isolated", true)
+                    putBoolean("imageRejected", rejected)
                 }
             assertTrue(withWorkerIdentity { first.remote.deliverHeldReply(negative) })
             assertTrue(first.remote.retired.await(2, TimeUnit.SECONDS))
@@ -537,9 +551,10 @@ class MediaBindingRecoveryTest {
             first.remote.die()
             firstCall.join()
             assertEquals(1, ledger.size())
-            assertNull(transport.decode(byteArrayOf(10), 1, false, MediaDecodePolicy.DECODE))
+            assertEquals(rejected, MediaRefusalLedger.rejectedAnywhere(digest, SystemClock.elapsedRealtime()))
+            assertNull(transport.decode(bytes, 1, false, MediaDecodePolicy.DECODE))
             assertEquals(1, context.bindings.size)
-            next = startDecode(transport, 11)
+            next = startDecode(transport, value + 1)
             val second = context.next()
             assertTrue(second.remote.decoded.await(2, TimeUnit.SECONDS))
             assertEquals(2, context.bindings.size)
@@ -548,6 +563,7 @@ class MediaBindingRecoveryTest {
             next?.interruptAndJoin()
             context.dieAll()
             transport.close()
+            MediaRefusalLedger.forgive(digest)
         }
     }
 

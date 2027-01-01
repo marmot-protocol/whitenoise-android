@@ -156,16 +156,16 @@ internal abstract class ComposerExpansionDestructiveLifecycleFixture : Lifecycle
         leaveResultHook: () -> Unit = {},
         groupRecord: AppGroupRecordFfi = group(),
         missingProjection: MissingProjection = MissingProjection.NONE,
+        drafts: MessageDraftRepository = draftRepository(failDraftDelete),
     ): LifecycleFixture {
-        val context = ApplicationProvider.getApplicationContext<Context>()
         val appState =
             WhiteNoiseAppState(
-                context = context,
+                context = ApplicationProvider.getApplicationContext<Context>(),
                 draftStore = DraftStore(LifecycleDraftPersistence),
                 accountIdHexResolver = { ACCOUNT_ID },
                 accounts = listOf(account()),
                 activeAccountRef = ACCOUNT_REF,
-                messageDraftRepository = draftRepository(failDraftDelete),
+                messageDraftRepository = drafts,
                 appLockPersistenceDispatcher = Dispatchers.Unconfined,
             ).joinedByMainLoop()
         val calls = LifecycleCalls()

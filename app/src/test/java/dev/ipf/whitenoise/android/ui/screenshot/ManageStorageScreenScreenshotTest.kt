@@ -99,6 +99,17 @@ class ManageStorageScreenScreenshotTest : ShotsComposeTest() {
         attachments("manage_storage_chat_rtl_large_font", DESIGN, rows, ShotsLook.LargeRtl)
     }
 
+    /** Long right-to-left names keep their extension in a left-to-right list too. */
+    @Test fun rightToLeftNames() {
+        val name = ARABIC_REPORT.removeSuffix(".pdf")
+        val hebrew = "\u05EA\u05D5\u05DB\u05E0\u05D9\u05EA \u05D4\u05D2\u05D9\u05E0\u05D4 ".repeat(4).trim()
+        val rows =
+            listOf("$name $name $name.pdf", "$hebrew.html").mapIndexed { index, long ->
+                stored(DESIGN, "n$index", 2 * MB, "application/pdf", long, JAN_20_2026)
+            }
+        attachments("manage_storage_right_to_left_names", DESIGN, rows)
+    }
+
     /** A later chat can still be cleared when the refreshed overview no longer supplies its unique byte count. */
     @Test fun chatWithoutOverviewFigures() {
         val slot = LargestRows.first()

@@ -396,7 +396,7 @@ internal class AppConversationDictation(
         controller.stagedAttachmentSender
             ?.takeIf(StagedAttachmentSender::hasStagedAttachments)
             ?.let { staged -> return sendDictationWithStagedAttachments(staged, request) }
-        val replyTarget = controller.replyingTo
+        val finishReply = controller.captureReplyRollback()
         var pendingShown = false
         var durablyAccepted = false
         return try {
@@ -412,9 +412,7 @@ internal class AppConversationDictation(
                 )
             if (!durablyAccepted && !pendingShown) rejectDictationDispatchBeforeTransport(request) else durablyAccepted
         } finally {
-            if (!durablyAccepted && replyTarget != null && controller.replyingTo == null) {
-                controller.replyingTo = replyTarget
-            }
+            finishReply(!durablyAccepted && pendingShown)
         }
     }
 
@@ -533,16 +531,29 @@ internal fun ConversationController.dictationAwareUnsavedEdits() =
             }
         },
         isMessageDeleted = ::editedMessageDeleted,
-    ) { messageId ->
+        captureDraftText = ::captureDraftText,
+    ) { edit ->
+        val deleted = edit.removed || editedMessageDeleted(edit.messageId)
         appState.dictation
             .initializedController()
             ?.endMessageEditDictation(
                 boundAccountRef,
                 group.groupIdHex,
-                messageId,
-                messageDeleted = editedMessageDeleted(messageId),
+                edit.messageId,
+                endedByUser = !deleted,
+                messageDeleted = deleted,
+                copiedToDraft = edit.copiedToDraft,
             )
     }
+
+/** Attachment preparation can advance the draft without replacing the caption an edit started above. */
+private fun ConversationController.captureDraftText(): () -> Boolean {
+    val account = boundAccountRef ?: return { false }
+    val groupId = group.groupIdHex
+    val drafts = appState.messageDraftRepository.coordinated
+    val generation = drafts.generation(account, groupId)
+    return { drafts.isTextCurrent(account, groupId, generation) }
+}
 
 /**
  * Whether the edited message [id] is known to be deleted or expired. A row that merely left the loaded window is not.

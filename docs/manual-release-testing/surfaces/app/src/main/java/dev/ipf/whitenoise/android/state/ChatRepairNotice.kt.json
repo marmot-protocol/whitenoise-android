@@ -1,0 +1,128 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ChatRepairNotice.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Repair state and refusal wording",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ChatRepairNotice.kt",
+        "anchor": "fun SiblingChatRecoveryStatusFfi.repairNotice(",
+        "test_ids": [
+          "GRP-078"
+        ]
+      },
+      {
+        "surface": "R.string.chat_repair_already_matches",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ChatRepairNotice.kt",
+        "anchor": "R.string.chat_repair_already_matches",
+        "test_ids": [
+          "GRP-078"
+        ]
+      },
+      {
+        "surface": "R.string.chat_repair_done",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ChatRepairNotice.kt",
+        "anchor": "R.string.chat_repair_done",
+        "test_ids": [
+          "GRP-078"
+        ]
+      },
+      {
+        "surface": "R.string.chat_repair_failed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ChatRepairNotice.kt",
+        "anchor": "R.string.chat_repair_failed",
+        "test_ids": [
+          "GRP-078"
+        ]
+      },
+      {
+        "surface": "R.string.chat_repair_looking",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ChatRepairNotice.kt",
+        "anchor": "R.string.chat_repair_looking",
+        "test_ids": [
+          "GRP-078"
+        ]
+      },
+      {
+        "surface": "R.string.chat_repair_needs_admin",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ChatRepairNotice.kt",
+        "anchor": "R.string.chat_repair_needs_admin",
+        "test_ids": [
+          "GRP-078"
+        ]
+      },
+      {
+        "surface": "R.string.chat_repair_needs_confirmation",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ChatRepairNotice.kt",
+        "anchor": "R.string.chat_repair_needs_confirmation",
+        "test_ids": [
+          "GRP-078"
+        ]
+      },
+      {
+        "surface": "R.string.chat_repair_needs_invitation",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ChatRepairNotice.kt",
+        "anchor": "R.string.chat_repair_needs_invitation",
+        "test_ids": [
+          "GRP-078"
+        ]
+      },
+      {
+        "surface": "R.string.chat_repair_no_working_copy",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ChatRepairNotice.kt",
+        "anchor": "R.string.chat_repair_no_working_copy",
+        "test_ids": [
+          "GRP-078"
+        ]
+      },
+      {
+        "surface": "R.string.chat_repair_refused_not_linked",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ChatRepairNotice.kt",
+        "anchor": "R.string.chat_repair_refused_not_linked",
+        "test_ids": [
+          "GRP-078"
+        ]
+      },
+      {
+        "surface": "R.string.chat_repair_refused_setting_up",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ChatRepairNotice.kt",
+        "anchor": "R.string.chat_repair_refused_setting_up",
+        "test_ids": [
+          "GRP-078"
+        ]
+      },
+      {
+        "surface": "R.string.chat_repair_refused_unavailable",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ChatRepairNotice.kt",
+        "anchor": "R.string.chat_repair_refused_unavailable",
+        "test_ids": [
+          "GRP-078"
+        ]
+      },
+      {
+        "surface": "R.string.chat_repair_running",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ChatRepairNotice.kt",
+        "anchor": "R.string.chat_repair_running",
+        "test_ids": [
+          "GRP-078"
+        ]
+      },
+      {
+        "surface": "R.string.chat_repair_start_failed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ChatRepairNotice.kt",
+        "anchor": "R.string.chat_repair_start_failed",
+        "test_ids": [
+          "GRP-078"
+        ]
+      },
+      {
+        "surface": "R.string.group_recovery_check_failed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ChatRepairNotice.kt",
+        "anchor": "R.string.group_recovery_check_failed",
+        "test_ids": [
+          "GRP-078"
+        ]
+      }
+    ]
+  }
+}

@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.AttachmentBodyRemovalFfi
+import dev.ipf.marmotkit.AttachmentBodyRemovalStateFfi
 import dev.ipf.whitenoise.android.media.AttachmentBodyFence
 import dev.ipf.whitenoise.android.media.DisplayThumbnailSource
 import dev.ipf.whitenoise.android.media.attachmentCacheAccount
@@ -57,8 +58,15 @@ internal suspend fun WhiteNoiseAppState.evictAttachmentBodies(
                 removeIncrementalBodies(account, requireNotNull(removals), identities, matchedSources, current)
             }
             requireRemovalSession(current)
+            val explicitRemovals =
+                identities?.filterIndexed { index, _ ->
+                    requireNotNull(removals)[index].state == AttachmentBodyRemovalStateFfi.REMOVED
+                }
             val thumbnailsRemoved =
-                displayThumbnails.checkedRemoveSources { source -> matchesRemovalSource(account, identities, source) }
+                displayThumbnails.checkedRemoveSources(
+                    predicate = { matchesRemovalSource(account, identities, it) },
+                    retireShown = { matchesRemovalSource(account, explicitRemovals, it) },
+                )
             check(thumbnailsRemoved) { "attachment thumbnails could not be removed" }
         }
     } finally {

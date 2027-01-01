@@ -90,6 +90,9 @@ internal class ConversationDictationTranslation(
     val translate: suspend (String) -> String?,
 )
 
+/** Only the copied edit transfers the original recording's saved prefix along with its text. */
+internal enum class EditDisposition { Closed, Deleted, Copied }
+
 internal enum class ConversationDictationMode {
     InApp,
     ProviderActivity,

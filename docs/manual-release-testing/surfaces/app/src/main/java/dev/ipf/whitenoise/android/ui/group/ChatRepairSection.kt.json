@@ -1,0 +1,108 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatRepairSection.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "ChatRepairSection",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatRepairSection.kt",
+        "anchor": "fun ChatRepairSection(",
+        "test_ids": [
+          "GRP-078"
+        ]
+      },
+      {
+        "surface": "ChatRepairCard",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatRepairSection.kt",
+        "anchor": "fun ChatRepairCard(",
+        "test_ids": [
+          "GRP-078"
+        ]
+      },
+      {
+        "surface": "ChatRepairResult",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatRepairSection.kt",
+        "anchor": "fun ChatRepairResult(",
+        "test_ids": [
+          "GRP-078"
+        ]
+      },
+      {
+        "surface": "ChatRepairCheckButton",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatRepairSection.kt",
+        "anchor": "fun ChatRepairCheckButton(",
+        "test_ids": [
+          "GRP-078"
+        ]
+      }
+    ],
+    "settings_controls": [
+      {
+        "surface": "string:chat_repair_action",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatRepairSection.kt",
+        "anchor": "R.string.chat_repair_action",
+        "test_ids": [
+          "GRP-078"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "R.string.chat_repair_confirm_message",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatRepairSection.kt",
+        "anchor": "R.string.chat_repair_confirm_message",
+        "test_ids": [
+          "GRP-078"
+        ]
+      },
+      {
+        "surface": "R.string.chat_repair_messages_missing",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatRepairSection.kt",
+        "anchor": "R.string.chat_repair_messages_missing",
+        "test_ids": [
+          "GRP-078"
+        ]
+      },
+      {
+        "surface": "R.string.chat_repair_confirm",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatRepairSection.kt",
+        "anchor": "R.string.chat_repair_confirm",
+        "test_ids": [
+          "GRP-078"
+        ]
+      },
+      {
+        "surface": "R.string.chat_repair_confirm_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatRepairSection.kt",
+        "anchor": "R.string.chat_repair_confirm_title",
+        "test_ids": [
+          "GRP-078"
+        ]
+      },
+      {
+        "surface": "R.string.retry",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatRepairSection.kt",
+        "anchor": "R.string.retry",
+        "test_ids": [
+          "GRP-078"
+        ]
+      },
+      {
+        "surface": "R.string.group_convergence_retrying",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatRepairSection.kt",
+        "anchor": "R.string.group_convergence_retrying",
+        "test_ids": [
+          "GRP-078"
+        ]
+      },
+      {
+        "surface": "Unverified delivery after chat repair",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatRepairSection.kt",
+        "anchor": "status.ownDeliveryAtRisk",
+        "test_ids": [
+          "GRP-078"
+        ]
+      }
+    ]
+  }
+}

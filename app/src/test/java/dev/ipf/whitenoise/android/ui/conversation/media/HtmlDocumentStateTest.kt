@@ -274,6 +274,24 @@ class HtmlDocumentStateTest {
             assertEquals(setOf(setOf("a.example", "b.example")), websites.toSet())
         }
 
+    /** Only the page as the file opened gives the still for chat: no downloaded picture and no button for one. */
+    @Test fun theOpeningPageIsTheOneBeforeAnyDownload() =
+        runTest {
+            val state = state()
+            state.open("<img src='$embedded'><img src='https://a.example/1'>")
+            val opened = checkNotNull(state.openingPage)
+            assertEquals("only the picture in the file", 1, opened.pictures.size)
+            assertTrue("the icon is hidden", "visibility:hidden" in opened.html)
+            assertFalse("the reader keeps its button", "visibility:hidden" in checkNotNull(state.page).html)
+            state.allowAndDownload()
+            assertEquals(2, state.shown())
+            assertSame(opened, state.openingPage)
+            state.reset()
+            assertNull(state.openingPage)
+            state.open("<img src='$embedded'>")
+            assertSame("nothing to leave out", state.page, state.openingPage)
+        }
+
     /** An answer without a picture costs nothing, so one download reaches the picture behind it. */
     @Test fun deadAddressesDoNotSpendTheDownloadLimit() =
         runTest {

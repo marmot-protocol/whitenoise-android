@@ -52,6 +52,7 @@
     <string name="link_device_compare_detail">Vérifiez que les deux appareils affichent les mêmes emoji dans le même ordre.</string>
     <string name="link_device_emoji_position">%1$d sur %2$d : %3$s</string>
     <string name="link_device_they_match">Ils correspondent</string>
+    <string name="link_device_they_dont_match">Ils ne correspondent pas</string>
     <string name="link_device_waiting_other_title">En attente de l’autre appareil</string>
     <string name="link_device_waiting_other_detail">Vous avez confirmé les emoji. Confirmez aussi sur l’autre appareil.</string>
     <string name="link_device_joining_title">Association de cet appareil</string>

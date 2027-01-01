@@ -73,6 +73,13 @@ private fun RetainedMediaUpload.inlineUploadRequest(): MediaUploadRequestFfi =
         blossomServer = null,
     )
 
+/** Only a discarded send owns a cancellation tombstone. A caller can also stop for sign-out. */
+private fun ConversationController.finishCancelledUpload(key: String) {
+    if (optimisticSendPhases[key] != OptimisticSendPhase.CANCELLED) return
+    discardedDuringRetry.remove(key)
+    trimCancelledSendTombstones()
+}
+
 /**
  * Shared upload→publish path for both first send and retry. Reads the
  * compressed bytes from [retainedMediaUploads] (keyed by [key]) so it
@@ -133,11 +140,9 @@ internal suspend fun ConversationController.performMediaUpload(
         retained.clearTransferProgress()
         runCatchingCancellable(
             onCancellation = {
+                retained.clearTransferProgress()
                 sendHostAttempt.cancel()
-                if (optimisticSendPhases[key] == OptimisticSendPhase.CANCELLED) {
-                    discardedDuringRetry.remove(key)
-                    trimCancelledSendTombstones()
-                }
+                finishCancelledUpload(key)
             },
         ) {
             if (!retained.admissionDispatched) retained.detachedAlbum?.requireOriginal(this@performMediaUpload, key)

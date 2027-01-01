@@ -39,16 +39,17 @@ internal suspend fun WhiteNoiseAppState.clearTemporaryAttachmentFiles() {
  * Attachments that are still retained decrypt again on their next view, while removed ones cannot keep rendering.
  */
 internal suspend fun WhiteNoiseAppState.clearDecryptedAttachmentCopies() {
-    withContext(Dispatchers.Main.immediate) {
-        displayThumbnails.retirePending()
-        mediaMemoryCacheKeysSnapshot().forEach(::removeMediaMemoryCacheEntry)
-    }
-    withContext(Dispatchers.IO) {
-        AttachmentCachePublication.onWipeStarted()
-        try {
-            runCatchingCancellable { clearMediaDiskCaches() }
-        } finally {
-            AttachmentCachePublication.onWipeFinished()
+    displayThumbnails.whileClosed {
+        withContext(Dispatchers.Main.immediate) {
+            mediaMemoryCacheKeysSnapshot().forEach(::removeMediaMemoryCacheEntry)
+        }
+        withContext(Dispatchers.IO) {
+            AttachmentCachePublication.onWipeStarted()
+            try {
+                runCatchingCancellable { clearMediaDiskCaches() }
+            } finally {
+                AttachmentCachePublication.onWipeFinished()
+            }
         }
     }
     clearTemporaryAttachmentFiles()
@@ -59,9 +60,14 @@ internal suspend fun WhiteNoiseAppState.evictAttachmentCopies(
     account: String,
     items: List<StoredAttachment>,
 ) {
-    val keys = items.map { mediaCacheKey(account, it.groupIdHex, it.messageIdHex, it.attachmentIndex) }
-    withContext(Dispatchers.Main.immediate) { keys.forEach(::removeMediaMemoryCacheEntry) }
-    withContext(Dispatchers.IO) { keys.forEach { runCatchingCancellable { removeMediaDiskCacheEntry(it) } } }
+    val keys =
+        items.mapTo(mutableSetOf()) { mediaCacheKey(account, it.groupIdHex, it.messageIdHex, it.attachmentIndex) }
+    displayThumbnails.whileClosed(keys) {
+        withContext(Dispatchers.Main.immediate) { keys.forEach(::removeMediaMemoryCacheEntry) }
+        withContext(Dispatchers.IO) {
+            keys.forEach { runCatchingCancellable { removeMediaDiskCacheEntry(it, retireShown = true) } }
+        }
+    }
 }
 
 /** Sums the sizes of the files directly inside [directory]. */

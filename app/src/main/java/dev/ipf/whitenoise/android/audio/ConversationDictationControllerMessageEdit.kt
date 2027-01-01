@@ -113,6 +113,7 @@ internal fun ConversationDictationController.endMessageEditDictation(
     messageId: String,
     endedByUser: Boolean = true,
     messageDeleted: Boolean = false,
+    copiedToDraft: Boolean = false,
 ) {
     if (accountRef == null) return
 
@@ -122,9 +123,15 @@ internal fun ConversationDictationController.endMessageEditDictation(
         return sameEdit && matchesConversation(accountRef, groupIdHex)
     }
 
-    keepFinishedEditRecordings(endedByUser, messageDeleted) { it.ended() }
+    val disposition =
+        when {
+            copiedToDraft -> EditDisposition.Copied
+            messageDeleted -> EditDisposition.Deleted
+            else -> EditDisposition.Closed
+        }
+    keepFinishedEditRecordings(endedByUser, disposition) { it.ended() }
     discardFollowUps("edit_ended") { it.target.ended() }
     val target = state.target?.takeIf { it.ended() } ?: return
     val finished = finishRequested || state is ConversationDictationState.Failed
-    if (finished || !endedByUser) keepEndedEditSpeech(target, messageDeleted) else cancelSession()
+    if (finished || !endedByUser) keepEndedEditSpeech(target, disposition) else cancelSession()
 }
