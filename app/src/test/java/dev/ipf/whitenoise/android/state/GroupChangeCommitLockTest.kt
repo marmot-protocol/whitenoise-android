@@ -158,12 +158,19 @@ class GroupChangeCommitLockTest {
     @Test
     fun switchingDuringCatchUpRetriesOnceWithoutBlockingSends() = interruptCatchUp(cancel = false)
 
+    /** An unqueued operation remains bound to its original foreground visit. */
+    @Test
+    fun switchingDuringUnqueuedCatchUpStillWithdraws() = interruptCatchUp(cancel = false, queued = false)
+
     /** Cancelling a suspended caller cannot leave a retry, a question or a held lock behind. */
     @Test
     fun cancellingDuringCatchUpReleasesTheLockWithoutRetrying() = interruptCatchUp(cancel = true)
 
     /** Interrupts a held native call while another operation owns the commit lock. */
-    private fun interruptCatchUp(cancel: Boolean) =
+    private fun interruptCatchUp(
+        cancel: Boolean,
+        queued: Boolean = true,
+    ) =
         runBlocking {
             val started = CompletableDeferred<Unit>()
             val observed = CompletableDeferred<Throwable?>()
@@ -181,7 +188,8 @@ class GroupChangeCommitLockTest {
             val change =
                 async(Dispatchers.Default) {
                     runCatching {
-                        state.runGroupChange(ACCOUNT, GROUP, stillWanted = QueuedRosterCheck { true }) {
+                        val wanted: () -> Boolean = if (queued) QueuedRosterCheck { true } else ({ true })
+                        state.runGroupChange(ACCOUNT, GROUP, stillWanted = wanted) {
                             attempts++
                             if (attempts == 1) throw MarmotKitException.GroupCatchingUp(GROUP)
                         }
@@ -211,10 +219,12 @@ class GroupChangeCommitLockTest {
             val failure = withTimeout(MILLIS_PER_SECOND) { observed.await() }
             if (cancel) {
                 assertTrue(failure is CancellationException && failure !is GroupChangeDeclinedException)
+            } else if (!queued) {
+                assertTrue(failure is GroupChangeDeclinedException)
             } else {
                 assertNull(failure)
             }
-            assertEquals(if (cancel) 1 else 2, attempts)
+            assertEquals(if (cancel || !queued) 1 else 2, attempts)
             assertNull(state.groupChangeConfirmations.pending)
         }
 

@@ -18,7 +18,7 @@ internal class QueuedRosterCheck(
     /** Recheck the original queue owner, including sign-out, before using even a previously accepted answer. */
     override fun invoke(): Boolean {
         if (!kept()) return false
-        if (consentVisit?.invoke() == false) throw MemberChangePausedException()
+        if (consentVisit?.invoke() == false) throw MemberChangePausedException(kept)
         return true
     }
 
@@ -28,18 +28,19 @@ internal class QueuedRosterCheck(
         target: GroupChangeTarget,
         cautions: List<GroupChangeCaution>,
         invite: Boolean,
+        wanted: () -> Boolean,
     ): GroupChangeAnswer {
-        while (invoke()) {
+        while (wanted()) {
             val question =
                 target.copy(
                     runtimeGeneration = state.runtimeGeneration,
                     switchGeneration = state.accountSwitchHandoff.capture(),
                 )
-            val current = { invoke() && state.mayAskAbout(question) }
+            val current = { wanted() && state.mayAskAbout(question) }
             if (current()) {
                 val answer = state.groupChangeConfirmations.askAllWhileWanted(current, cautions, invite, question)
                 if (answer == GroupChangeAnswer.Wait) return answer
-                if (current()) {
+                if (answer == GroupChangeAnswer.Continue && current()) {
                     consentVisit = { state.mayAskAbout(question) }
                     return answer
                 }
@@ -60,16 +61,17 @@ internal suspend fun WhiteNoiseAppState.askAboutChange(
     wanted: () -> Boolean,
     queued: QueuedRosterCheck? = null,
 ): GroupChangeAnswer {
-    if (queued != null && askUser) {
+    if (!askUser) return GroupChangeAnswer.Unavailable
+    if (queued != null) {
         return outsideGroupCommitLock(target.accountRef, target.groupIdHex) {
-            queued.ask(this, target, cautions, invite)
+            queued.ask(this, target, cautions, invite, wanted)
         }
     }
     val current = wanted()
     val switchGeneration = checkNotNull(target.switchGeneration)
     val sameTurn = { wanted() && accountSwitchHandoff.isCurrent(switchGeneration) }
     return when {
-        !askUser || !mayAskAbout(target) -> GroupChangeAnswer.Unavailable
+        !mayAskAbout(target) -> GroupChangeAnswer.Unavailable
         !current -> GroupChangeAnswer.Withdrawn
         else -> {
             val answer =
@@ -106,7 +108,7 @@ internal suspend fun WhiteNoiseAppState.catchUpForChange(
     wanted: () -> Boolean,
     recheck: suspend () -> Boolean,
 ): Boolean {
-    if (turn != null && (!staysInView(accountRef) || teardownRunning(accountRef))) return false
+    if (teardownRunning(accountRef) || (turn != null && !staysInView(accountRef))) return false
     val current = {
         wanted() && (turn == null || accountSwitchHandoff.captureForAccount(accountRef) == turn) && !teardownRunning(accountRef)
     }

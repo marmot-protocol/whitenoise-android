@@ -543,6 +543,7 @@ class GroupRosterAccountEventsTest {
             appState.switchTo(OTHER)
             releaseReading.complete(Unit)
             settleMain()
+            assertEquals(1, refusals.size)
             assertEquals(0, acknowledgements.size)
             assertFalse(second.isCompleted)
             beforeSnapshot = {}
