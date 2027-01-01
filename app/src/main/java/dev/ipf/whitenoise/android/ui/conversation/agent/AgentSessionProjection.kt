@@ -75,7 +75,8 @@ private suspend fun ConversationController.noteAgentProjectionChanges(event: Mar
     val rows = (update.messages + upserts.map { it.message }).filter(TimelineMessageRecordFfi::mayChangeAgentSession)
     val sessions =
         rows.filter { it.isUsableAgentWork() }.associate { row ->
-            row.messageIdHex to row.agentItem?.session?.takeIf(String::isNotBlank)
+            val tag = checkNotNull(row.agentItem)
+            row.messageIdHex to AgentSessionTag(tag.session?.takeIf(String::isNotBlank), tag.version.toLong())
         }
     val usable = sessions.keys
     val tombstones = rows.filter { it.deleted || it.invalidationStatus != null }.map { it.messageIdHex }
@@ -87,7 +88,7 @@ private suspend fun ConversationController.noteAgentProjectionChanges(event: Mar
     if (usable.isNotEmpty() || unusable.isNotEmpty()) {
         withContext(Dispatchers.Main.immediate) {
             val reads = agentTimeline.sessionReads
-            reads.over.observeSessions(sessions)
+            reads.observeSessions(sessions)
             reads.learn(retaggedTurns(rows), left = unusable, present = usable)
         }
     }

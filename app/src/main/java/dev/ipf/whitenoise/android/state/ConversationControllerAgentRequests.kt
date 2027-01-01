@@ -79,6 +79,7 @@ internal suspend fun ConversationController.sendAgentRequest(
             appState.withGroupCommitLock(account, groupId) {
                 check(canSendAgentControl && boundAccountRef == account && group.groupIdHex == groupId)
                 if (request.isSecretAnswer && !allowsSecretAnswerTo(target.agent)) throw SecretAnswerRefused()
+                val knownTurns = knownInterruptTurns(item, request)
                 appState.marmotIo {
                     check(appState.isCurrentAgentSession(this, account, groupId, target, request))
                     // The cached roster can trail a commit MDK already applied, so read MDK's own roster here.
@@ -101,7 +102,7 @@ internal suspend fun ConversationController.sendAgentRequest(
                             val native = this
                             val turn =
                                 appState.lookUpAgent(native, account, groupId, target.agent) {
-                                    noting(this@sendAgentRequest, native, listOf(item)) { currentTurn(item) }
+                                    noting(this@sendAgentRequest, native, knownTurns) { currentTurn(item) }
                                 }
                             // A failed read refuses this Stop, but the turn still offers it. The deadline comes
                             // last, since it can pass during either read.
@@ -124,6 +125,17 @@ internal suspend fun ConversationController.sendAgentRequest(
         null
     }
 }
+
+/** Includes previously seen successors when admitting a Stop for a turn. */
+private fun ConversationController.knownInterruptTurns(
+    item: AgentItem,
+    request: AgentRequest,
+): List<AgentItem> =
+    if (request is AgentRequest.Interrupt && item.body is AgentItemBody.Turn) {
+        agentTimeline.sessionReads.turnsToCheck(item.agentPubkeyHex, listOf(item))
+    } else {
+        emptyList()
+    }
 
 private val AgentRequest.isSecretAnswer: Boolean get() = this is AgentRequest.Questions && secret
 

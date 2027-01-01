@@ -27,6 +27,9 @@ internal class AgentOverTurns {
     /** The rows that ended each turn, and the second each of them landed. */
     private val enders = mutableStateMapOf<String, TurnEndings>()
 
+    /** Newer projection copies can arrive while a history read is still processing older rows. */
+    private val observed = HashMap<String, AgentSessionTag>()
+
     /** Whether there is evidence that [turn] is over in its currently named session. */
     operator fun contains(turn: AgentItem): Boolean {
         val endings = enders[turn.rowId] ?: return false
@@ -39,54 +42,76 @@ internal class AgentOverTurns {
         turns: List<AgentItem>,
         inProjectionOrder: Boolean = false,
     ) {
-        for ((index, turn) in turns.withIndex()) {
+        val current = turns.filterNot { retagged(it.rowId, it.sessionTag) }
+        for ((index, turn) in current.withIndex()) {
             if (!turn.state.isOpen || turn.firstEventMissing) continue
             val following =
                 if (inProjectionOrder) {
-                    turns.drop(index + 1).filter { it.sourceEpoch != null && it.moment == turn.moment }
+                    current.drop(index + 1).filter { it.sourceEpoch != null && it.moment == turn.moment }
                 } else {
-                    turns.filter { it.moment.isAfter(turn.moment) }
+                    current.filter { it.moment.isAfter(turn.moment) }
                 }
             val later = following.filter { it.namedSession == turn.namedSession && !it.firstEventMissing }
-            val ends = endingRows(turn.rowId, turn.namedSession) + later.associate { it.rowId to it.timelineAt }
+            val ends =
+                endingRows(turn.rowId, turn.namedSession) +
+                    later.associate { it.rowId to EndingRow(it.timelineAt, it.sessionTag) }
             keep(turn.rowId, TurnEndings(turn.namedSession, ends))
         }
     }
 
     /**
      * Takes what a look at an agent's [history] tells about the open turns it met and the [known] ones. Rows it did not
-     * meet keep what they told, since MDK can have pruned them.
+     * meet keep what they told, since MDK can have pruned them. False when a newer observation superseded this read.
      */
     fun learn(
         history: AgentRowLookup,
         known: List<AgentItem>,
         isPruned: (AgentItem) -> Boolean,
         gone: () -> Set<String>,
-    ) {
+    ): Boolean {
         val excluded = gone()
         val rows = history.met.filterNot { it.messageIdHex in excluded }
         val met = rows.mapTo(HashSet()) { it.messageIdHex }
-        val usable = known.filterNot { it.rowId in excluded || it.firstEventMissing }
+        val usable =
+            synchronized(this) {
+                known.filterNot { it.rowId in excluded || it.firstEventMissing || retagged(it.rowId, it.sessionTag) }
+            }
         val learned = history.endings(rows, usable, isPruned)
-        synchronized(this) {
+        return synchronized(this) {
+            if (rows.any { retagged(it.messageIdHex, it.sessionTag) } ||
+                usable.any { retagged(it.rowId, it.sessionTag) }
+            ) {
+                return@synchronized false
+            }
             val unavailable = gone()
             for ((turn, endings) in learned) {
                 val ends = endingRows(turn, endings.session) - met + endings.rows - unavailable
                 keep(turn, endings.copy(rows = ends))
             }
+            true
         }
     }
 
-    /** A replacement now seen in a different session can no longer end a named session's turn. */
+    /** A move to another session can undo an ending. Returns turns that lost their last ending. */
     @Synchronized
-    fun observeSessions(sessions: Map<String, String?>) {
-        if (sessions.isEmpty()) return
+    fun observeSessions(sessions: Map<String, AgentSessionTag>): Set<String> {
+        val updated = sessions.filter { (id, tag) -> tag.version > (observed[id]?.version ?: Long.MIN_VALUE) }
+        if (updated.isEmpty()) return emptySet()
+        observed.putAll(updated)
+        val reopened = HashSet<String>()
         for ((turn, endings) in enders.toMap()) {
             if (endings.session == null) continue
-            val rows = endings.rows.filterKeys { it !in sessions || sessions[it] == endings.session }
+            val rows = endings.rows.filterNot { (id, row) -> id in updated && retagged(id, row.tag) }
             keep(turn, endings.copy(rows = rows))
+            if (rows.isEmpty()) reopened += turn
         }
+        return reopened
     }
+
+    private fun retagged(
+        rowId: String,
+        tag: AgentSessionTag,
+    ): Boolean = observed[rowId]?.let { it.version > tag.version && it.name != tag.name } == true
 
     /** Takes that the turn rows [gone] no longer count, such as deleted ones, so they ended no turn. */
     @Synchronized
@@ -105,7 +130,7 @@ internal class AgentOverTurns {
         isStored: (rowId: String, at: ULong) -> Boolean,
     ): Boolean {
         val endings = enders[rowId]?.takeIf { it.session == session } ?: return false
-        val over = endings.rows.any { (end, at) -> !isStored(end, at) }
+        val over = endings.rows.any { (end, row) -> !isStored(end, row.at) }
         if (!over) synchronized(this) { if (enders[rowId] == endings) enders.remove(rowId) }
         return over
     }
@@ -113,7 +138,7 @@ internal class AgentOverTurns {
     private fun endingRows(
         rowId: String,
         session: String?,
-    ): Map<String, ULong> = enders[rowId]?.takeIf { it.session == session }?.rows.orEmpty()
+    ): Map<String, EndingRow> = enders[rowId]?.takeIf { it.session == session }?.rows.orEmpty()
 
     private fun keep(
         turn: String,
@@ -130,8 +155,22 @@ internal class AgentOverTurns {
 /** The rows that ended a turn in its [session], and the second each of them landed. */
 private data class TurnEndings(
     val session: String?,
-    val rows: Map<String, ULong>,
+    val rows: Map<String, EndingRow>,
 )
+
+private data class EndingRow(
+    val at: ULong,
+    val tag: AgentSessionTag,
+)
+
+internal data class AgentSessionTag(
+    val name: String?,
+    val version: Long,
+)
+
+internal val AgentItem.sessionTag: AgentSessionTag get() = AgentSessionTag(namedSession, version)
+
+private val AgentRowPlace.sessionTag: AgentSessionTag get() = AgentSessionTag(namedSession, version)
 
 private val AgentItem.moment: AgentRowMoment get() = AgentRowMoment(sourceEpoch, timelineAt)
 
@@ -154,11 +193,13 @@ private fun AgentRowLookup.endings(
     val pruned = HashMap<String, Boolean>()
 
     /** A row without its first event moves once that arrives, so it is no proof. */
-    fun List<AgentRowPlace>.ending(session: String?): Map<String, ULong> {
+    fun List<AgentRowPlace>.ending(session: String?): Map<String, EndingRow> {
         val last = rows.lastOrNull { it.itemType == AGENT_SESSION_ITEM && it.namedSession == session }
         val closed = last?.takeIf { session != null && isClosed(it) }
         val ends = filter { session == null || it.namedSession == session } + listOfNotNull(closed)
-        return ends.filterNot { it.firstEventMissing }.associate { it.messageIdHex to it.timelineAt }
+        return ends
+            .filterNot { it.firstEventMissing }
+            .associate { it.messageIdHex to EndingRow(it.timelineAt, it.sessionTag) }
     }
     val unmet =
         absent.filter { it.state.isOpen }.associate { item ->
@@ -176,7 +217,8 @@ private fun AgentRowLookup.endings(
                         pruned.getOrPut(it.rowId) { isPruned(it) }
                 }
             val ends =
-                turns.drop(place + 1).ending(turn.namedSession) + remembered.associate { it.rowId to it.timelineAt }
+                turns.drop(place + 1).ending(turn.namedSession) +
+                    remembered.associate { it.rowId to EndingRow(it.timelineAt, it.sessionTag) }
             turn.messageIdHex to TurnEndings(turn.namedSession, ends)
         }
     return unmet + open
@@ -195,19 +237,29 @@ internal fun <T> AgentRowLookup.Look.noting(
     val account = controller.conversationAccountRef ?: return read()
     val groupId = controller.group.groupIdHex
     val reads = controller.agentTimeline.sessionReads
-    return try {
-        read()
-    } finally {
-        // Before that, a row that has moved can still be kept where it was.
-        if (caughtUp) {
-            val isPruned: (AgentItem) -> Boolean = { turn ->
-                runCatchingCancellable {
-                    !native.hasTimelineRow(account, groupId, turn.rowId, turn.timelineAt)
-                }.getOrDefault(false)
+    var presenceFailure: Throwable? = null
+    var current = true
+    val result =
+        try {
+            read()
+        } finally {
+            // Before catching up, a row that has moved can still be kept where it was.
+            if (caughtUp) {
+                val isPruned: (AgentItem) -> Boolean = { turn ->
+                    runCatchingCancellable {
+                        !native.hasTimelineRow(account, groupId, turn.rowId, turn.timelineAt)
+                    }.getOrElse { failure ->
+                        presenceFailure = failure
+                        false
+                    }
+                }
+                current = reads.over.learn(history, known, isPruned) { reads.absentRows }
+                if (!current) startOver()
             }
-            reads.over.learn(history, known, isPruned) { reads.absentRows }
         }
-    }
+    presenceFailure?.let { throw it }
+    check(current) { "An agent row changed session during the lookup" }
+    return result
 }
 
 /**

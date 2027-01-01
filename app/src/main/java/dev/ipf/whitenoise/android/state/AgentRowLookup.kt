@@ -93,7 +93,11 @@ internal data class AgentRowPlace(
     val itemType: String?,
     val session: String?,
     val turn: String?,
-)
+    val version: Long,
+) {
+    fun samePlace(other: AgentRowPlace?): Boolean =
+        other != null && messageIdHex == other.messageIdHex && (this == other || this == other.copy(version = version))
+}
 
 /** Where this row sits now. */
 private fun TimelineMessageRecordFfi.place(): AgentRowPlace {
@@ -106,6 +110,7 @@ private fun TimelineMessageRecordFfi.place(): AgentRowPlace {
         item?.itemType,
         item?.session,
         item?.turn,
+        item?.version?.toLong() ?: 0L,
     )
 }
 
@@ -200,6 +205,15 @@ internal class AgentRowLookup(
         return latest.firstOrNull { it.messageIdHex !in closedRows }
     }
 
+    /** Updates the remembered version without changing the order of the kept rows. */
+    private fun updateKeptVersion(
+        place: AgentRowPlace,
+        row: TimelineMessageRecordFfi,
+    ) {
+        val current = row.place()
+        if (current.version != place.version) places[places.indexOf(place)] = current
+    }
+
     /** The usable session and turn rows met so far, oldest first as MDK orders them. */
     val met: List<AgentRowPlace> get() = places.toList()
 
@@ -209,7 +223,7 @@ internal class AgentRowLookup(
     /** The usable session and turn rows among [messages] that this lookup has not met, nor knows to be older. */
     private fun unmet(messages: List<TimelineMessageRecordFfi>): List<AgentRowPlace> {
         val stored = messages.filter { it.isUsableAgentWork() }.map { it.place() }
-        return stored.filter { it !in places && it != olderRows[it.messageIdHex] }
+        return stored.filter { !it.samePlace(olderRows[it.messageIdHex]) && places.none(it::samePlace) }
     }
 
     /**
@@ -399,9 +413,12 @@ internal class AgentRowLookup(
                     place == null -> if (!pageBack || !readOlder(nearby)) break
                     row?.isUsableAgentItem(itemType) == false -> places -= place
                     // The row was removed, or MDK moved it, so nothing known about the order holds.
-                    row?.place() != place -> startOver()
+                    row == null || !place.samePlace(row.place()) -> startOver()
                     openOnly && !row.isOpenWork() -> closedRows += place.messageIdHex
-                    else -> found = row
+                    else -> {
+                        found = row
+                        updateKeptVersion(place, row)
+                    }
                 }
             }
             return found
@@ -413,7 +430,8 @@ internal class AgentRowLookup(
             note(named.values)
             if (newest == null) startOver() else readNewer()
             val moved = named.mapValues { (_, row) -> row.place() }
-            val missed = moved.filterValues { it != olderRows[it.messageIdHex] && it !in places }
+            val missed =
+                moved.filterValues { !it.samePlace(olderRows[it.messageIdHex]) && places.none(it::samePlace) }
             if (missed.isNotEmpty()) {
                 startOver()
                 olderRows += missed
@@ -423,7 +441,7 @@ internal class AgentRowLookup(
         }
 
         /** Forgets every place and row, so the search reads from the newest message. */
-        private fun startOver() {
+        fun startOver() {
             forget()
             rows.clear()
             resumed = false
@@ -448,7 +466,7 @@ internal class AgentRowLookup(
             if (reachedStart || (nearby && nearbyPages >= AGENT_CHECK_PAGES)) return false
             // Paging on from a row that has moved since an earlier look would skip the rows it moved over.
             val check = oldest?.takeUnless { oldestChecked }
-            if (check != null && readAgain(check)?.place() != check) startOver()
+            if (check != null && !check.samePlace(readAgain(check)?.place())) startOver()
             oldestChecked = true
             val page = read(query(before = oldest))
             places.addAll(0, keep(page))

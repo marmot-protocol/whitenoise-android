@@ -4,8 +4,11 @@ import androidx.compose.ui.test.onAllNodesWithText
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.TimelineMessageQueryFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
+import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.marmotkit.TimelineRemoveReasonFfi
 import dev.ipf.whitenoise.android.core.agent.AgentRequest
+import dev.ipf.whitenoise.android.state.AGENT_TURN_ITEM
+import dev.ipf.whitenoise.android.state.AgentRowLookup
 import dev.ipf.whitenoise.android.state.sendAgentRequest
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -17,6 +20,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /**
  * A turn left open is over once a later one took its place or its session closed, wherever the chat learned of that and
@@ -89,6 +94,31 @@ class AgentEndedTurnTest : AgentStopRoutesCase() {
         assertEquals(0, native.olderPages(claude.sender))
 
         change { takeFromChat(replacement) }
+        assertOver(first)
+    }
+
+    @Test
+    fun aFailedPresenceCheckRetriesAndRefusesStopUntilItKnows() {
+        val first = left.copy(sourceEpoch = 5uL)
+        val replacement = claude.turn("n1", "new", 902).copy(sourceEpoch = 5uL)
+        val recent = listOf(claude.session("new", 901), replacement)
+        native.records = listOf(first) + claude.messages(800, from = 100) + recent
+        native.offPage = setOf(first.messageIdHex)
+        openAndRead(loaded = recent)
+        assertEquals(0, native.olderPages(claude.sender))
+
+        val failures = native.failures
+        native.failingWhen = { it.sender == null && it.since == replacement.timelineAt }
+        change { takeFromChat(replacement) }
+        await { native.failures > failures }
+        sendStop(first)
+        assertStopped()
+
+        val afterStop = native.failures
+        await { native.failures > afterStop }
+        native.failingWhen = { false }
+        val item = checkNotNull(controller.agentTimeline.itemFor(first))
+        await { item in controller.agentTimeline.sessionReads.over }
         assertOver(first)
     }
 
@@ -171,6 +201,74 @@ class AgentEndedTurnTest : AgentStopRoutesCase() {
     @Test
     fun aReplacementMovedOutsideTheWindowCanBePrunedWithoutHidingStop() {
         assertRetaggedReplacementRestoresWorking(showReplacement = false)
+    }
+
+    @Test
+    fun aConfirmedEndingIsClearedWhenItsReplacementMoves() {
+        val first = left.copy(sourceEpoch = 5uL)
+        val replacement = later.copy(sourceEpoch = 5uL)
+        val moved = claude.turn("n1", "old", 9, version = 2).finished().copy(sourceEpoch = 5uL)
+        native.records = sessions + first + replacement
+        openAndRead(loaded = native.records)
+        val item = checkNotNull(controller.agentTimeline.itemFor(first))
+        await { activity.sessions?.read(claude.sender)?.hasChecked(item) == true }
+
+        native.failingSenders += claude.sender
+        change {
+            native.put(moved)
+            load(sessions + first + moved)
+        }
+        await { working.map { it.rowId } == listOf(first.messageIdHex) }
+        recoverReads(claude)
+        assertWorks(first)
+    }
+
+    @Test
+    fun aReadStartedBeforeTheReplacementMovedCannotRestoreItsEnding() {
+        val first = left.copy(sourceEpoch = 5uL)
+        val replacement = later.copy(sourceEpoch = 5uL)
+        val moved = claude.turn("n1", "old", 9, version = 2).finished().copy(sourceEpoch = 5uL)
+        val beforeMove = sessions + first + replacement
+        native.records = beforeMove
+        native.failingSenders += claude.sender
+        open(loaded = beforeMove)
+        val item = checkNotNull(controller.agentTimeline.itemFor(first))
+        val over = controller.agentTimeline.sessionReads.over
+        await { item in over }
+
+        val readOldCopy = CountDownLatch(1)
+        val publish = CountDownLatch(1)
+        val history = AgentRowLookup(first.groupIdHex, claude.sender)
+        val reading =
+            CoroutineScope(Dispatchers.IO).async {
+                runCatching {
+                    history.look({ TimelinePageFfi(beforeMove, hasMoreBefore = false, hasMoreAfter = false) }) {
+                        noting(controller, native.marmot(), listOf(item)) {
+                            check(newest(AGENT_TURN_ITEM)?.messageIdHex == replacement.messageIdHex)
+                            readOldCopy.countDown()
+                            check(publish.await(15, TimeUnit.SECONDS))
+                        }
+                    }
+                }
+            }
+        try {
+            await { readOldCopy.count == 0L }
+            composeRule.runOnIdle {
+                native.put(moved)
+                load(sessions + first + moved)
+            }
+            await { item !in over }
+            composeRule.runOnIdle {
+                takeFromChat(moved)
+                load(sessions + first)
+            }
+        } finally {
+            publish.countDown()
+        }
+        await { reading.isCompleted }
+        assertEquals(listOf(first.messageIdHex), working.map { it.rowId })
+        recoverReads(claude)
+        assertWorks(first)
     }
 
     /** Starts with a known replacement, then moves its session and prunes it before history recovers. */

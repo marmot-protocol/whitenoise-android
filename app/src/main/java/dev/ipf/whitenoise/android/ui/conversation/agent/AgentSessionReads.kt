@@ -7,7 +7,6 @@ import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.core.agent.AgentItem
-import dev.ipf.whitenoise.android.core.agent.AgentItemBody
 import dev.ipf.whitenoise.android.core.agent.agentTimelineOrder
 import dev.ipf.whitenoise.android.core.agent.newestAgentCopy
 import dev.ipf.whitenoise.android.core.agent.withRowsOf
@@ -194,6 +193,9 @@ internal class AgentSessionReads {
     @Volatile
     private var gone = emptyMap<String, Long>()
 
+    /** Old reads cannot restore a checked entry for a turn whose replacement moved to another session. */
+    private var reopened = emptyMap<String, Long>()
+
     /** Rows unavailable even if a background sender read still holds an old copy. */
     val absentRows: Set<String> get() = gone.keys
 
@@ -255,15 +257,6 @@ internal class AgentSessionReads {
         }
     }
 
-    /**
-     * Whether a running session may lie further back than the finished or unnamed [session] item, because no read that
-     * looks everywhere has succeeded yet. If one does, the send check refuses New session for that item.
-     */
-    fun mayHideRunningSession(session: AgentItem): Boolean =
-        session.body is AgentItemBody.Session &&
-            !session.sessionCanSend &&
-            latest[session.agentPubkeyHex.lowercase()]?.serial == 0L
-
     /** Starts a read and returns its serial. */
     fun begin(): Long = nextSerial++
 
@@ -291,12 +284,15 @@ internal class AgentSessionReads {
      */
     fun finish(
         agent: String,
-        read: AgentSelectorRead?,
+        finished: AgentSelectorRead?,
     ): Boolean {
         val key = agent.lowercase()
         var displaced = emptyList<AgentItem>()
-        if (read != null) {
-            val last = latest[key]?.takeIf { it.serial == read.serial }
+        if (finished != null) {
+            val invalidated = reopened.filterValues { it > finished.began }.keys
+            val read = finished.copy(checked = finished.checked - invalidated)
+            val previous = latest[key]
+            val last = previous?.takeIf { it.serial == read.serial }
             val left = gone.filterValues { it > read.began }.keys
             val seen = met[key].orEmpty()
             val result =
@@ -308,10 +304,11 @@ internal class AgentSessionReads {
             latest = latest + (key to result.dated(deadlines))
             if (last == null) {
                 met = met + (key to seen.filter { it.state.isOpen || !result.knows(it) })
-                lost = lost + (key to lost[key].orEmpty().filter { it.rowId in left })
+                lost = lost + (key to lost[key].orEmpty().filter { it.rowId in left || it in over })
             }
             displaced = read.displacedIn(result, left)
-            lose(mapOf(key to displaced))
+            val ended = previous?.displacedIn(result, left).orEmpty().filter { it in over }
+            lose(mapOf(key to displaced + ended))
             displaced = displaced.filterNot { it.namedSession in read.unread }
         }
         if (key !in attempted) attempted = attempted + key
@@ -359,13 +356,13 @@ internal class AgentSessionReads {
                 all.filterNot { it.rowId in gone }.map { it.dated(deadlines, expiring) }
             }
         if (known != met) met = known
+        observeSessions(seen.associate { it.rowId to it.sessionTag })
         val learned = latest.mapValues { (agent, read) -> read.learning(met[agent].orEmpty(), newlyGone) }
         val displaced = latest.mapValues { (agent, read) -> read.displacedIn(learned.getValue(agent), newlyGone) }
         lose(displaced)
         if (learned != latest) latest = learned
         over.drop(newlyGone)
-        over.observeSessions(seen.associate { it.rowId to it.namedSession })
-        known.forEach { (agent, turns) ->
+        met.forEach { (agent, turns) ->
             val candidates = turns.withRowsOf(latest[agent]?.turns.orEmpty()).withRowsOf(lost[agent].orEmpty())
             over.learn(candidates.filterNot { it.rowId in gone })
         }
@@ -375,6 +372,20 @@ internal class AgentSessionReads {
             }
         asked = asked + unread.associate { it.rowId to it.version }
         return unread.isNotEmpty() || leaving.isNotEmpty() || displaced.values.any { it.isNotEmpty() }
+    }
+
+    /** Uses a newer session tag to invalidate stale exclusions, including those from reads still in flight. */
+    fun observeSessions(sessions: Map<String, AgentSessionTag>) {
+        val restored = over.observeSessions(sessions)
+        if (restored.isEmpty()) return
+        reopened = reopened + restored.associateWith { nextSerial }
+        asked = asked - restored
+        val returned =
+            lost
+                .mapValues { (_, rows) -> rows.filter { it.rowId in restored && it.rowId !in gone } }
+                .filterValues { it.isNotEmpty() }
+        met = met + returned.mapValues { (agent, rows) -> met[agent].orEmpty().withRowsOf(rows) }
+        latest = latest.mapValues { (_, read) -> read.copy(checked = read.checked - restored) }
     }
 
     /** Adds each agent's [turns] to [lost]. A repeated read can lose the same turn again. */
