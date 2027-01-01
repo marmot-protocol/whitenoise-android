@@ -459,34 +459,7 @@ class GroupRosterAccountEventsTest {
     fun teardownWhileWaitingForTheOwnerDropsOnlyCompletedDepartures() {
         for (afterAnswer in listOf(false, true)) {
             forEachTeardown { begin, completes ->
-                withHeldRosterRemoval(MarmotKitException.GroupCatchingUp("group")) { second ->
-                    val reading = if (afterAnswer) continueUntilRosterRead() else null
-                    if (!afterAnswer) openQuestion()
-                    appState.switchTo(OTHER)
-                    beforeSnapshot = {}
-                    reading?.complete(Unit)
-                    awaitQuestionClosed()
-                    settleMain()
-                    val teardown = begin()
-                    settleMain()
-                    assertFalse(second.isCompleted)
-                    assertEquals(1, refusals.size)
-                    if (completes) appState.finishSignOut(ACCOUNT)
-                    teardown.complete(Unit)
-                    if (!completes) {
-                        settleMain()
-                        assertEquals(1, refusals.size)
-                        assertFalse(second.isCompleted)
-                        appState.switchTo(ACCOUNT)
-                        openQuestion().answer(proceed = true)
-                    }
-                    assertEquals(!completes, finish(second))
-                    settleMain()
-                    assertEquals(if (completes) 0 else 1, secondAccepted)
-                    assertEquals(secondAccepted, acknowledgements.size)
-                    assertNull(appState.groupChangeConfirmations.pending)
-                    assertNull(appState.toast)
-                }
+                verifyInterruptedRosterTeardown(afterAnswer, begin, completes)
             }
         }
     }
@@ -734,5 +707,41 @@ class GroupRosterAccountEventsTest {
             listOf({ switchTo(OTHER) }, { wipeInProgress = true })
         val BOTH_ROWS =
             listOf(OptimisticGroupRosterMutation.Remove("bob"), OptimisticGroupRosterMutation.Remove("carol"))
+    }
+}
+
+/** Exercise both owner waits without switching back until a refused teardown has finished. */
+private fun verifyInterruptedRosterTeardown(
+    afterAnswer: Boolean,
+    begin: TeardownStarter,
+    completes: Boolean,
+) {
+    withHeldRosterRemoval(MarmotKitException.GroupCatchingUp("group")) { second ->
+        val reading = if (afterAnswer) continueUntilRosterRead() else null
+        if (!afterAnswer) openQuestion()
+        appState.switchTo(HELD_ROSTER_OTHER)
+        beforeSnapshot = {}
+        reading?.complete(Unit)
+        awaitQuestionClosed()
+        settleMain()
+        val teardown = begin()
+        settleMain()
+        assertFalse(second.isCompleted)
+        assertEquals(1, refusals.size)
+        if (completes) appState.finishSignOut(HELD_ROSTER_ACCOUNT)
+        teardown.complete(Unit)
+        if (!completes) {
+            settleMain()
+            assertEquals(1, refusals.size)
+            assertFalse(second.isCompleted)
+            appState.switchTo(HELD_ROSTER_ACCOUNT)
+            openQuestion().answer(proceed = true)
+        }
+        assertEquals(!completes, finish(second))
+        settleMain()
+        assertEquals(if (completes) 0 else 1, secondAccepted)
+        assertEquals(secondAccepted, acknowledgements.size)
+        assertNull(appState.groupChangeConfirmations.pending)
+        assertNull(appState.toast)
     }
 }

@@ -19,8 +19,7 @@ internal class QueuedRosterCheck(
                 kept()
             } catch (paused: MemberChangePausedException) {
                 // A failed teardown must not retry a question for an account that is still hidden.
-                if (needsOwner) throw MemberChangePausedException(kept)
-                throw paused
+                throw if (needsOwner) MemberChangePausedException(kept) else paused
             }
         if (owned && consentVisit?.invoke() == false) throw MemberChangePausedException(kept)
         return owned

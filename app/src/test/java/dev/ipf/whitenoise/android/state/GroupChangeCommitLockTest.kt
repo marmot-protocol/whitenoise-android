@@ -219,7 +219,7 @@ class GroupChangeCommitLockTest {
         if (cancel) {
             assertTrue(failure is CancellationException && failure !is GroupChangeDeclinedException)
         } else if (!queued) {
-            assertTrue(failure is GroupChangeDeclinedException)
+            assertTrue(failure is GroupChangeDeclinedException && failure.withdrawn)
         } else {
             assertNull(failure)
         }
