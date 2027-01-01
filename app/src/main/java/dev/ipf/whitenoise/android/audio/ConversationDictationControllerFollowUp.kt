@@ -81,7 +81,9 @@ internal fun ConversationDictationController.continueDictation(): Boolean {
             target.accountRef,
             target.groupIdHex,
             replyOwner.replyToMessageIdHex,
-            replyOwner.outgoingTranslation,
+            replyOwner.outgoingTranslation?.let { choice ->
+                followUp.captureTranslationProvider()?.let { choice.copy(provider = it) } ?: choice
+            },
             replyOwner.editingMessageId,
         )
     if (queued && replyOwner.translationEditedSince) keepQueuedWordsInDraft(target.accountRef, target.groupIdHex)

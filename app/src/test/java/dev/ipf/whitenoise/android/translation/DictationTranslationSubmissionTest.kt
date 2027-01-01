@@ -7,6 +7,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
@@ -31,7 +32,12 @@ class DictationTranslationSubmissionTest {
     fun lastBinderCheckBlocksReselectedProviderAndRecalledDictation() =
         runBlocking {
             val provider = TranslationProvider.PERFECT_OFFLINE_TRANSLATOR
-            context.installTranslationEngine("1.7.1", 23L, publisherSignature("perfect-translator-public.crt"), provider = provider)
+            context.installTranslationEngine(
+                "1.7.1",
+                23L,
+                publisherSignature("perfect-translator-public.crt"),
+                provider = provider,
+            )
             val preferences = TranslationPreferences(context)
             preferences.selectProvider(provider)
             val service = BoundPerfectTranslatorRequestTest.TestService()
@@ -75,7 +81,9 @@ class DictationTranslationSubmissionTest {
         runBlocking {
             val perfect = TranslationProvider.PERFECT_OFFLINE_TRANSLATOR
             val legacy = TranslationProvider.OFFLINE_TRANSLATOR
-            context.installTranslationEngine("1.7.1", 23L, publisherSignature("perfect-translator-public.crt"), provider = perfect)
+            context.installTranslationEngine(
+                "1.7.1", 23L, publisherSignature("perfect-translator-public.crt"), provider = perfect,
+            )
             context.installTranslationEngine("0.8.10", 352L, provider = legacy)
             val perfectService = BoundPerfectTranslatorRequestTest.TestService()
             val legacyService = FakeTranslator { _, reply -> reply.onTranslationResult("Hola") }
@@ -97,6 +105,55 @@ class DictationTranslationSubmissionTest {
 
                         assertFalse(unlocked.get())
                         assertNull(result)
+                    }
+                }
+                assertNull(perfectService.submission)
+                assertTrue(legacyService.submissions.isEmpty())
+            } finally {
+                Dispatchers.resetMain()
+            }
+        }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun cancellationDuringTheFinalAppLockCheckKeepsDictationOffBothBinders() =
+        runBlocking {
+            val perfect = TranslationProvider.PERFECT_OFFLINE_TRANSLATOR
+            val legacy = TranslationProvider.OFFLINE_TRANSLATOR
+            context.installTranslationEngine(
+                "1.7.1",
+                23L,
+                publisherSignature("perfect-translator-public.crt"),
+                provider = perfect,
+            )
+            context.installTranslationEngine("0.8.10", 352L, provider = legacy)
+            val perfectService = BoundPerfectTranslatorRequestTest.TestService()
+            val legacyService = FakeTranslator { _, reply -> reply.onTranslationResult("Hola") }
+            Dispatchers.setMain(Dispatchers.Unconfined)
+            try {
+                for ((provider, service) in listOf(perfect to perfectService, legacy to legacyService)) {
+                    withTimeout(5_000L) {
+                        TranslationPreferences(context).selectProvider(provider)
+                        val engine = selectedTranslationEngine(TranslationSubmissionContext(context, service, provider))
+                        val finalCheck = AtomicBoolean()
+                        val request =
+                            async(start = CoroutineStart.LAZY) {
+                                val requestScope = this
+                                translateWhileDictationOriginCurrent(
+                                    originCurrent = { true },
+                                    lockAllowsSubmission = {
+                                        finalCheck.set(true)
+                                        requestScope.cancel()
+                                        true
+                                    },
+                                ) {
+                                    engine.translate("Private words", "en", "es")
+                                }
+                            }
+                        request.join()
+                        assertTrue(finalCheck.get())
+                        assertTrue(request.isCancelled)
+                        awaitTranslatorBinderWorkers(provider)
                     }
                 }
                 assertNull(perfectService.submission)

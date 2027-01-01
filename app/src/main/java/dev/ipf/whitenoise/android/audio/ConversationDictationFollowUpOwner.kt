@@ -41,6 +41,9 @@ internal class ConversationDictationFollowUpOwner {
 
     var queue: List<Pending> by mutableStateOf(emptyList())
 
+    /** Captures the provider for a fresh Continue while retaining the origin's language. */
+    var captureTranslationProvider: () -> ConversationDictationTranslationProvider? = { null }
+
     /** Discarded recorders whose native closure has not been acknowledged yet. */
     var discardsClosing by mutableIntStateOf(0)
 

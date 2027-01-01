@@ -9,8 +9,8 @@ import android.content.pm.ServiceInfo
 import android.content.pm.Signature
 import android.content.pm.SigningInfo
 import dev.ipf.whitenoise.android.appModuleFile
-import java.security.cert.CertificateFactory
 import org.robolectric.Shadows.shadowOf
+import java.security.cert.CertificateFactory
 
 internal fun Context.installTranslationEngine(
     version: String?,

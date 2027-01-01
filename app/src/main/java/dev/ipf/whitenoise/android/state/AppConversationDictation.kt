@@ -17,6 +17,7 @@ import dev.ipf.whitenoise.android.audio.ConversationDictationSendRequest
 import dev.ipf.whitenoise.android.audio.ConversationDictationTarget
 import dev.ipf.whitenoise.android.audio.ConversationDictationTranslation
 import dev.ipf.whitenoise.android.audio.ConversationDictationTranslationChoice
+import dev.ipf.whitenoise.android.audio.ConversationDictationTranslationProvider
 import dev.ipf.whitenoise.android.audio.DictationProviderRecoveryGuidance
 import dev.ipf.whitenoise.android.audio.MicrophoneCaptureCoordinator
 import dev.ipf.whitenoise.android.audio.OFFLINE_SPEECH_TO_TEXT_PACKAGE
@@ -186,12 +187,22 @@ internal class AppConversationDictation(
                 onRecoveryElsewhere = {
                     host.presentDictationRecoveryElsewhere(chatGone = initialized?.lostTheChatOf(it) == true)
                 },
-            ).also { initialized = it }
+            ).also {
+                it.followUp.captureTranslationProvider = ::captureDictationTranslationProvider
+                initialized = it
+            }
         }
 
     /** Returns the current admission generation only when App Lock permits translation. */
     internal fun unlockedDictationTranslationGeneration(): Long? =
         host.dictationAppLock.run { lockGeneration.takeIf { notificationActionsAllowed && it == lockGeneration } }
+
+    /** A new take keeps its language and captures the provider installed when Continue is pressed. */
+    private fun captureDictationTranslationProvider(): ConversationDictationTranslationProvider {
+        val selection = TranslationPreferences(appContext).providerSelection()
+        val installation = appContext.translationProviderInstallation(selection.provider)
+        return ConversationDictationTranslationProvider(selection, installation)
+    }
 
     /** Translates a detached Send only while its account, runtime and provider privacy notice remain valid. */
     internal fun detachedDictationTranslation(

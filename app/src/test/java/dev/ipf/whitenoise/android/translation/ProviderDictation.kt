@@ -57,12 +57,14 @@ internal class TranslationSubmissionContext(
 }
 
 /** Join work already submitted to the two Binder workers, including calls whose caller cancelled. */
-internal suspend fun awaitTranslatorBinderWorkers() =
+internal suspend fun awaitTranslatorBinderWorkers(
+    provider: TranslationProvider = TranslationProvider.PERFECT_OFFLINE_TRANSLATOR,
+) =
     coroutineScope {
         val entered = CountDownLatch(2)
         List(2) {
             async {
-                runTranslatorBinderCall(TranslationProvider.PERFECT_OFFLINE_TRANSLATOR) {
+                runTranslatorBinderCall(provider) {
                     entered.countDown()
                     check(entered.await(5L, TimeUnit.SECONDS))
                 }

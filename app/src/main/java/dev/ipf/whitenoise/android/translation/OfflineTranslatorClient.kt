@@ -135,6 +135,7 @@ internal class OfflineTranslatorClient(
             requestContext.ensureActive()
             noteSubmission?.invoke()
             dictationOrigin?.checkLockBeforeSubmission()
+            requestContext.ensureActive()
         }
         return when (provider) {
             TranslationProvider.OFFLINE_TRANSLATOR ->
