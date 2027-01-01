@@ -34,7 +34,8 @@ internal fun resolveConversationDictationReplyTarget(
         controller.editingMessageId == null &&
         controller.replyingTo
             ?.messageIdHex
-            .equals(replyToMessageIdHex, ignoreCase = true)
+            .equals(replyToMessageIdHex, ignoreCase = true) &&
+        !controller.lostReplyTarget(replyToMessageIdHex)
     ) {
         ConversationDictationReplyTargetResolution.Mounted(controller)
     } else {

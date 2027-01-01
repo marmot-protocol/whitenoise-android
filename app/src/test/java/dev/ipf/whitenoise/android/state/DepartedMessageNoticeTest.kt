@@ -86,6 +86,25 @@ class DepartedMessageNoticeTest {
             }
         }
 
+    /** A queued dictation revalidates the reply even while the deleted row is still selected. */
+    @Test
+    fun dictationReplyBecomesUnavailableWhenItsSelectedMessageIsDeleted() =
+        runBlocking {
+            withSeededController(rows) { controller ->
+                val account = checkNotNull(controller.boundAccountRef)
+                val group = controller.group.groupIdHex
+                val target = rows[1].messageIdHex
+                val mounts = MountedConversationControllers().apply { attach(controller) }
+                controller.replyingTo = timelineAppMessage(target)
+                assertEquals(true, mounts.dictationReplyTarget(account, group, target).available)
+
+                controller.removeDepartedRows(setOf(target))
+
+                assertEquals(target, controller.replyingTo?.messageIdHex)
+                assertEquals(false, mounts.dictationReplyTarget(account, group, target).available)
+            }
+        }
+
     /** A message that a later page holds again is not deleted. */
     @Test
     fun aMessageThatComesBackIsNoLongerDeleted() =
