@@ -57,7 +57,8 @@ internal suspend fun ActivityHistoryWindow.followTurns(
         val turns = told.next(items, shown.gone + shown.deleted)
         val new = turns.turns - told.turns.toSet()
         told = turns
-        sessions.learn(new, turns.gone, shown.deadlines)
+        val ordered = items.filter { it.body is AgentItemBody.Turn }
+        sessions.learn(new, turns.gone, shown.deadlines, orderedTurns = ordered)
         onPage(turns, items)
     }
 }

@@ -322,13 +322,14 @@ internal class AgentSessionReads {
      * open one has left or been replaced: a row can also move to where the page does not reach, and only MDK can order
      * turns of one moment, so a read has the last word. Turns that [expiring] names expire at the unix second it gives,
      * which a page can tell without showing the turn. [present] clears removals for rows the projection restored
-     * outside the visible windows.
+     * outside the visible windows. [orderedTurns] are from one authoritative window and keep its order.
      */
     fun learn(
         seen: List<AgentItem>,
         left: Set<String> = emptySet(),
         expiring: Map<String, ULong> = emptyMap(),
         present: Set<String> = emptySet(),
+        orderedTurns: List<AgentItem> = emptyList(),
     ): Boolean {
         if (present.isNotEmpty()) {
             gone = gone - present
@@ -362,6 +363,7 @@ internal class AgentSessionReads {
         lose(displaced)
         if (learned != latest) latest = learned
         over.drop(newlyGone)
+        over.learnWindow(orderedTurns, gone.keys)
         met.forEach { (agent, turns) ->
             val candidates = turns.withRowsOf(latest[agent]?.turns.orEmpty()).withRowsOf(lost[agent].orEmpty())
             over.learn(candidates.filterNot { it.rowId in gone })

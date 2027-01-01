@@ -55,6 +55,23 @@ class AgentEndedTurnTest : AgentStopRoutesCase() {
         val first = claude.turn("n9", "new", 8).copy(sourceEpoch = 5uL)
         val replacement =
             claude.turn("n1", "new", 8).finished().copy(sourceEpoch = 5uL, retentionExpiresAt = 10uL)
+        assertTranscriptReplacementStaysEnded(first, replacement)
+    }
+
+    /** The transcript keeps MDK's order even if the successor starts in a new epoch after the clock goes back. */
+    @Test
+    fun aCrossEpochTranscriptReplacementStaysEndedWhileHistoryFails() {
+        val first = claude.turn("n9", "new", 20).copy(sourceEpoch = 5uL)
+        val replacement =
+            claude.turn("n1", "new", 8).finished().copy(sourceEpoch = 6uL, retentionExpiresAt = 10uL)
+        assertTranscriptReplacementStaysEnded(first, replacement)
+    }
+
+    /** The ordered transcript proves the replacement and its expiry cannot restore the earlier turn's Stop. */
+    private fun assertTranscriptReplacementStaysEnded(
+        first: TimelineMessageRecordFfi,
+        replacement: TimelineMessageRecordFfi,
+    ) {
         native.records = sessions + first
         native.failingSenders += claude.sender
         open(loaded = native.records)
@@ -69,7 +86,10 @@ class AgentEndedTurnTest : AgentStopRoutesCase() {
         }
         settle()
         val item = checkNotNull(controller.agentTimeline.itemFor(first))
+        composeRule.runOnIdle { activity.show(claude.sender, item) }
+        settle()
         assertTrue(item in controller.agentTimeline.sessionReads.over)
+        assertEquals(1, composeRule.onAllNodesWithText("Ended ·", substring = true).fetchSemanticsNodes().size)
         assertEquals(0, stops(claude))
         composeRule.runOnIdle {
             takeFromChat(replacement)
@@ -80,6 +100,26 @@ class AgentEndedTurnTest : AgentStopRoutesCase() {
         assertEquals(0, stops(claude))
         recoverReads(claude)
         assertOver(first)
+    }
+
+    /** A single Activity page proves a cross-epoch replacement without a separate sender-history read. */
+    @Test
+    fun aCrossEpochActivityReplacementHasNoStopWhileHistoryFails() {
+        val first = left.copy(sourceEpoch = 5uL)
+        val replacement = later.copy(sourceEpoch = 6uL)
+        native.records = sessions + first + replacement
+        native.failingSenders += claude.sender
+        open(loaded = sessions)
+        composeRule.runOnIdle { activity.show(claude.sender) }
+        await { pagesOpened == 1 }
+        settle()
+
+        val turn = checkNotNull(controller.agentTimeline.itemFor(first))
+        composeRule.runOnIdle { activity.show(claude.sender, turn) }
+        settle()
+        assertTrue(turn in controller.agentTimeline.sessionReads.over)
+        assertEquals(1, composeRule.onAllNodesWithText("Ended ·", substring = true).fetchSemanticsNodes().size)
+        assertEquals(0, stops(claude))
     }
 
     @Test

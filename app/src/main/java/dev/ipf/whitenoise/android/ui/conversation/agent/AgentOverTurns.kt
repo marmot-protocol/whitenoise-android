@@ -19,8 +19,9 @@ import dev.ipf.whitenoise.android.state.runCatchingCancellable
  * later turns of its session and the closed session. The status, details and Stop use this evidence after a row
  * that ended the turn is pruned. Model prompts use the turn reported by MDK.
  *
- * A sender-history read supplies MDK's order. Across separate reads, [AgentRowMoment] uses timestamps within one
- * epoch. Matching epoch numbers after a chat upgrade can still leave the order ambiguous.
+ * A sender-history read or an ordered window supplies MDK's order, including across epochs and chat upgrades.
+ * Across separate reads, [AgentRowMoment] uses timestamps within one epoch. Matching epoch numbers after a chat
+ * upgrade can still leave the order ambiguous.
  */
 @Stable
 internal class AgentOverTurns {
@@ -36,7 +37,16 @@ internal class AgentOverTurns {
         return endings.session == turn.namedSession
     }
 
-    /** Takes what one agent's turns prove by their moments or by their order within one authoritative transcript. */
+    /** Keeps one window's order within each sender after dropping rows already known to be gone. */
+    fun learnWindow(
+        orderedTurns: List<AgentItem>,
+        gone: Set<String>,
+    ) {
+        val turnsByAgent = orderedTurns.filterNot { it.rowId in gone }.groupBy { it.agentPubkeyHex.lowercase() }
+        for (turns in turnsByAgent.values) learn(turns, inProjectionOrder = true)
+    }
+
+    /** Takes what one agent's turns prove by their moments or by their order within one authoritative window. */
     @Synchronized
     fun learn(
         turns: List<AgentItem>,
@@ -47,7 +57,7 @@ internal class AgentOverTurns {
             if (!turn.state.isOpen || turn.firstEventMissing) continue
             val following =
                 if (inProjectionOrder) {
-                    current.drop(index + 1).filter { it.sourceEpoch != null && it.moment == turn.moment }
+                    current.drop(index + 1).filter { it.sourceEpoch != null }
                 } else {
                     current.filter { it.moment.isAfter(turn.moment) }
                 }

@@ -87,14 +87,16 @@ internal class ConversationAgentSessions(
 
     /**
      * Takes what [turns], oldest first, such as those on an activity page, tell about the reads' own, and which turn
-     * rows are [gone] from the chat or [expiring]. Reads again when one of them is open and no read has told about it.
+     * rows are [gone] from the chat or [expiring]. [orderedTurns] retains MDK's order within the current window.
+     * Reads again when one of the turns is open and no read has told about it.
      */
     fun learn(
         turns: List<AgentItem>,
         gone: Set<String>,
         expiring: Map<String, ULong> = emptyMap(),
+        orderedTurns: List<AgentItem> = emptyList(),
     ) {
-        if (chatReads.learn(turns, gone, expiring)) refresh()
+        if (chatReads.learn(turns, gone, expiring, orderedTurns = orderedTurns)) refresh()
     }
 
     /** Asks for a read of every agent, such as after the viewer changes a setting. */
@@ -124,10 +126,7 @@ internal class ConversationAgentSessions(
                             rows
                                 .filter { it.source.authoritativeOrder != null }
                                 .sortedBy { it.source.authoritativeOrder }
-                        ordered.usableTurns().groupBy { it.agentPubkeyHex.lowercase() }.values.forEach { turns ->
-                            overTurns.learn(turns, inProjectionOrder = true)
-                        }
-                        learn(rows.usableTurns(), rows.unusableTurnIds())
+                        learn(rows.usableTurns(), rows.unusableTurnIds(), orderedTurns = ordered.usableTurns())
                         requests.trySend(Unit)
                     }
             }
