@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -52,6 +53,21 @@ class PendingChatShellTest {
         withPendingRead(false) { fixture, _ ->
             held.release.countDown()
             shell.awaitCondition { current.selectedChat.value?.id == fixture.target.groupIdHex }
+        }
+
+    /** The single-pane list must retain the selected row after the old lookup has completely finished. */
+    @Test fun selectingAnotherRowKeepsSelection() =
+        withPendingRead(false) { fixture, saved ->
+            val row = rule.onNodeWithTag("chat.row.${fixture.rows[1].groupIdHex}")
+            row.performSemanticsAction(SemanticsActions.OnLongClick) { it() }
+            shell.settle()
+            rule.onNodeWithTag("chat.action.Select").performClick()
+            shell.settle()
+            row.assertIsSelected()
+            finishRead()
+            row.assertIsDisplayed().assertIsSelected()
+            rule.onNodeWithTag("chats.selection.close").assertIsDisplayed()
+            assertNull(saved.get<String>(GROUP_KEY))
         }
 
     /** Keep unsaved changes to an existing folder while the assignment sheet is still open. */
@@ -156,11 +172,16 @@ class PendingChatShellTest {
                 assertTrue("the list action must retire the old lookup", current.listInput.revision > before)
                 assertNull(saved.get<String>(GROUP_KEY))
             }
-            held.release.countDown()
-            shell.awaitCondition { held.completed() }
-            shell.settle()
-            assertNull(current.selectedChat.value)
+            finishRead()
         }
+    }
+
+    /** Wait through the stale continuation, including a cancelled lookup's IO child. */
+    private fun finishRead() {
+        held.release.countDown()
+        shell.awaitCondition { held.completed() }
+        shell.settle()
+        assertNull(current.selectedChat.value)
     }
 
     /** Mount the production shell and hold the saved row until the test releases it. */

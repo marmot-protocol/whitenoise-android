@@ -183,8 +183,7 @@ internal fun ChatsScreen(
         remember(appState.activeAccountRef, appState.runtimeGeneration) { mutableStateOf<String?>(null) }
     var actionSheetChatId by actionSheetChatIdState
     val actionMenuOwner =
-        remember(appState.activeAccountRef, appState.runtimeGeneration, selectedFolderId) { ChatContextMenuOwner() }
-    DisposableEffect(actionMenuOwner) { onDispose(actionMenuOwner::dispose) }
+        rememberChatMenuOwner(appState.activeAccountRef, appState.runtimeGeneration, selectedFolderId, onListNavigation)
     // Folder-assignment sheet targets for the current selection, and the
     // create form pre-populated with them when New folder is picked there.
     val folderHandoff = rememberFolderHandoff(appState.activeAccountRef)
