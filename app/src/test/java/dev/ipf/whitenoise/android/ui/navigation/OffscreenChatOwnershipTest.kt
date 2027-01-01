@@ -222,7 +222,8 @@ class OffscreenChatOwnershipTest {
 
     /** Release the origin lookup before the accepted profile tap can dispatch its preload on Main. */
     @OptIn(ExperimentalCoroutinesApi::class)
-    @Test fun acceptedProfileTapRetiresTheReturnBeforePreload() =
+    @Test
+    fun acceptedProfileTapRetiresTheReturnBeforePreload() =
         runBlocking {
             val owner = ConversationTimelineTestIds.ACCOUNT_REF
             lateinit var tap: () -> Unit
