@@ -545,6 +545,7 @@ class ConversationDictationDeletedReplyRecoveryTest : ConversationDictationRecor
         assertEquals(if (available) 1 else 0, f.writes)
         if (available) {
             assertEquals(kept, f.drafts.getValue(key()).text)
+            assertEquals(ConversationDictationFailure.NoSpeech, failed.reason)
             assertTrue(f.controller.canRetryRetainedAudio)
         }
     }

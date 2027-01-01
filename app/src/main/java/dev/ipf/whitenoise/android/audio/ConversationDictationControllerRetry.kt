@@ -141,9 +141,8 @@ internal fun ConversationDictationController.endWithoutTarget(
     target: ConversationDictationTarget,
 ) {
     if (runCatching(platform::callerAudioHasPending).getOrDefault(false)) {
-        if (!validateDeletedReplyRecovery(sessionId, target)) {
-            failWithRetainedCallerAudio(sessionId, target, ConversationDictationFailure.Unknown)
-        }
+        val resumeRecovery = { failWithRetainedCallerAudio(sessionId, target, ConversationDictationFailure.Unknown) }
+        if (!validateDeletedReplyRecovery(sessionId, target, resumeRecovery)) resumeRecovery()
     } else {
         fail(
             sessionId,
@@ -204,15 +203,16 @@ internal fun ConversationDictationController.scheduleRetainedCallerAudioRetry(
     )
 }
 
-/** Defers draft recovery until the deleted reply's chat has been checked. */
+/** Defers recovery until the deleted reply's chat has been checked, including during recorder or service teardown. */
 private fun ConversationDictationController.awaitDeletedReplyRecovery(
     sessionId: Long,
     target: ConversationDictationTarget,
+    resumeRecovery: () -> Unit,
 ): Boolean =
     if (completion.replyDeleted) {
         completion.validation.validationInProgress(sessionId)
     } else {
-        recognition.hasDeferredRetry && validateDeletedReplyRecovery(sessionId, target)
+        recognition.hasDeferredRetry && validateDeletedReplyRecovery(sessionId, target, resumeRecovery)
     }
 
 /** Keeps sealed PCM for Retry after microphone closure. A silenced recorder leaves any recovered words for review. */
@@ -224,8 +224,8 @@ internal fun ConversationDictationController.failWithRetainedCallerAudio(
     draftOnly: Boolean = false,
 ) {
     if (state.sessionId != sessionId) return
-    // Recorder or service teardown may report a second failure while this chat is still being checked.
-    if (awaitDeletedReplyRecovery(sessionId, target)) return
+    val resumeRecovery = { failWithRetainedCallerAudio(sessionId, target, failure, recognizedTranscript, draftOnly) }
+    if (awaitDeletedReplyRecovery(sessionId, target, resumeRecovery)) return
     val wasExplicitSend = explicitSendRequested
     if (draftOnly) {
         completion.intent.reset()

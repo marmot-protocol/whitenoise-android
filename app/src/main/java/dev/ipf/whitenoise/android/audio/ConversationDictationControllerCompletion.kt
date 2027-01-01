@@ -99,11 +99,12 @@ internal fun ConversationDictationController.finishValidatedTranscript(
     deliverTranscript(sessionId, target, transcript)
 }
 
-/** Checks whether a deleted reply still has a chat where the recognized prefix can be kept. */
+/** Checks a deleted reply's chat before resuming the pending draft recovery. */
 @Suppress("ReturnCount")
 internal fun ConversationDictationController.validateDeletedReplyRecovery(
     sessionId: Long,
     target: ConversationDictationTarget,
+    resumeRecovery: () -> Unit,
 ): Boolean {
     val validator = targetValidator ?: return false
     val scope = targetValidationScope ?: return false
@@ -121,7 +122,7 @@ internal fun ConversationDictationController.validateDeletedReplyRecovery(
         if (result == ConversationDictationTargetValidation.DefinitelyRemoved) {
             onTargetRemoved(target.accountRef, target.groupIdHex)
         } else {
-            failWithRetainedCallerAudio(sessionId, target, ConversationDictationFailure.Unknown)
+            resumeRecovery()
         }
     }
     return true
