@@ -28,21 +28,25 @@ internal fun profileSheetName(
 }
 
 /** Preserves the profile heading and its name source when opening group creation. */
-internal fun profileGroupRecipient(
+internal fun WhiteNoiseAppState.profileGroupRecipient(
     accountIdHex: String,
     title: String,
     npub: String,
     name: AccountSelectionName,
     nickname: String?,
-): RecipientSearch.Candidate =
-    RecipientSearch.Candidate(
+): RecipientSearch.Candidate {
+    val discovered = pendingProfileMetadata
+    return RecipientSearch.Candidate(
         accountIdHex,
         title,
         npub,
+        searchProfile = discovered,
         displayNameIsRealName = nickname != null || name.text != null,
         hasNickname = nickname != null,
+        cachedProfileAtSelection = discovered?.let { profiles.cachedUserProfile(accountIdHex) },
         displayNameIsNotificationHint = nickname == null && name.fromNotification,
     )
+}
 
 /** Presentation callbacks expire on account/runtime replacement or disposal; accepted native work keeps its owner. */
 internal class PersonProfileOwner(

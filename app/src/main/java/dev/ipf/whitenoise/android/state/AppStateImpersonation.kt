@@ -4,6 +4,7 @@ import android.content.Context
 import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.marmotkit.UserProfileMetadataFfi
+import dev.ipf.whitenoise.android.core.GroupProjector
 import dev.ipf.whitenoise.android.core.ImpersonationDetector
 import dev.ipf.whitenoise.android.core.ImpersonationSkeleton
 import dev.ipf.whitenoise.android.core.LookalikeCandidate
@@ -300,7 +301,10 @@ private val terminalLifecycleStates =
 /** True when this chat row is an accepted, active direct message rather than a group, invite, or ended chat. */
 internal fun ChatListItem.isAcceptedDirectMessage(): Boolean {
     val row = projection
-    val usableRow = isDm() && !removed && !inviteConfirmationUnresolved
+    val direct =
+        memberSnapshot?.let { GroupProjector.isDm(row?.conversationKind, it.memberCount, group.name) }
+            ?: isDm()
+    val usableRow = direct && !removed && !inviteConfirmationUnresolved
     val activeMembership =
         !group.pendingConfirmation &&
             row?.pendingConfirmation != true &&

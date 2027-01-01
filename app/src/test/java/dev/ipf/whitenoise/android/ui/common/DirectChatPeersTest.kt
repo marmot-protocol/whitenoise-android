@@ -12,10 +12,12 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.text.input.TextFieldValue
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.BlockListSnapshotFfi
 import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.marmotkit.ChatListRowFfi
+import dev.ipf.marmotkit.PresentationTextFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.core.LookalikeCandidate
 import dev.ipf.whitenoise.android.ui.common.DirectChatPeersFixture.Companion.KNOWN
@@ -109,7 +111,9 @@ class DirectChatPeersTest {
     @Test
     fun anOlderChatOfUnknownKindCountsOnceItsMembersAreRead() {
         fixture.rosters[OLDER] = roster(KNOWN)
-        fixture.complete = { listOf(directRow(OLDER) { copy(conversationKind = ChatConversationKindFfi.UNKNOWN) }) }
+        val older = directRow(OLDER) { copy(conversationKind = ChatConversationKindFfi.UNKNOWN) }
+        val staleTitle = older.presentation.copy(title = PresentationTextFfi.UnnamedGroup(3uL))
+        fixture.complete = { listOf(older.copy(presentation = staleTitle)) }
         showRows()
         awaitWarned(STRANGER)
     }
@@ -164,6 +168,15 @@ class DirectChatPeersTest {
         startCold(stored = emptyMap())
         fixture.complete = { MANY.map { person -> directRow(person.reversed(), person) { ranked(person) } } }
         assertNamesRead(MANY.dropLast(1), among = MANY)
+    }
+
+    /** A draft promotes an old chat into the same bounded name read as the top of the chat list. */
+    @Test
+    fun aDraftMovesAnOlderChatIntoTheNameRead() {
+        startCold(stored = emptyMap())
+        fixture.complete = { MANY.map { person -> directRow(person.reversed(), person) { ranked(person) } } }
+        fixture.state.draftStore.set(ACCOUNT_REF, MANY.last().reversed(), TextFieldValue("Draft"))
+        assertNamesRead(MANY.dropLast(2) + MANY.last(), among = MANY)
     }
 
     /** A loaded chat from the end of the list, as a folder can show, takes no earlier person's place. */

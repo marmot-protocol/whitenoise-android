@@ -11,6 +11,7 @@ import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.activeDirectMessagePeers
 import dev.ipf.whitenoise.android.state.currentProjectedItems
+import dev.ipf.whitenoise.android.state.draftedAtSecondsSnapshot
 import dev.ipf.whitenoise.android.state.forwardTargetsRevision
 import dev.ipf.whitenoise.android.state.groupPresentationChatsController
 import dev.ipf.whitenoise.android.state.missingRetainedRosters
@@ -55,9 +56,14 @@ internal fun rememberDirectChatPeers(
             snapshot?.items(needed = noGroup, dmPeerBlocked = { false }).orEmpty()
         }
     ReadDirectChatMembers(appState, readable, holder, older)
+    val drafts =
+        remember(appState, accountRef, readable, chatsRevision) {
+            readable?.let { appState.draftStore.draftedAtSecondsSnapshot(accountRef) }.orEmpty()
+        }
     val peers =
-        remember(loaded, older, ownIds) {
-            activeDirectMessagePeers(sortChatListItems((loaded + older).filter { it.isPair() }), ownIds).toList()
+        remember(loaded, older, ownIds, drafts) {
+            val ordered = sortChatListItems((loaded + older).filter { it.isPair() }) { drafts[it.group.groupIdHex] }
+            activeDirectMessagePeers(ordered, ownIds).toList()
         }
     val blocks = appState.runtimeMirrors.blocks
     val blockedUsers = blocks.users.takeIf { blocks.accountRef == accountRef }.orEmpty()

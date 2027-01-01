@@ -3,11 +3,15 @@ package dev.ipf.whitenoise.android.ui.profile
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.PresentationTextFfi
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -20,6 +24,7 @@ import dev.ipf.whitenoise.android.ui.common.DirectChatPeersFixture.Companion.GRO
 import dev.ipf.whitenoise.android.ui.common.DirectChatPeersFixture.Companion.KNOWN
 import dev.ipf.whitenoise.android.ui.common.DirectChatPeersFixture.Companion.OLDER
 import dev.ipf.whitenoise.android.ui.common.DirectChatPeersFixture.Companion.roster
+import dev.ipf.whitenoise.android.ui.common.LOOKALIKE_WARNING_BANNER_TAG
 import dev.ipf.whitenoise.android.ui.group.GroupDetailsScreen
 import dev.ipf.whitenoise.android.ui.share.ACCOUNT_HEX
 import dev.ipf.whitenoise.android.ui.share.ACCOUNT_REF
@@ -146,8 +151,14 @@ class AccountWideRosterRefreshTest {
     /** Opens the groups of [KNOWN]'s profile. */
     private fun openGroupsHub() {
         show { ProfileSheet(fixture.state, KNOWN, { _, _ -> }, {}, {}) }
-        await(hasTestTag("person_profile.groups_hub"))
-        composeRule.onNode(hasTestTag("person_profile.groups_hub")).performScrollTo().performClick()
+        // The followed contact has the same name. The banner moves the Groups row when it arrives.
+        await(hasTestTag(LOOKALIKE_WARNING_BANNER_TAG))
+        composeRule
+            .onNode(hasTestTag("person_profile.groups_hub"))
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .performTouchInput { click() }
         await(hasTestTag("person_profile.groups_hub_screen"))
     }
 

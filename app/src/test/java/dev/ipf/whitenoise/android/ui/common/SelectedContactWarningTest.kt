@@ -2,13 +2,8 @@ package dev.ipf.whitenoise.android.ui.common
 
 import android.graphics.Bitmap
 import android.graphics.Color
-import android.os.Looper
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.semantics.SemanticsActions
@@ -33,10 +28,8 @@ import dev.ipf.whitenoise.android.state.AccountSwitchProfileSeed
 import dev.ipf.whitenoise.android.ui.chats.newchat.CONTACT_PICKER_CONFIRM_TAG
 import dev.ipf.whitenoise.android.ui.chats.newchat.ContactPickerScreen
 import dev.ipf.whitenoise.android.ui.chats.newchat.MemberReviewGroup
-import dev.ipf.whitenoise.android.ui.chats.newchat.NewGroupCreationFlow
 import dev.ipf.whitenoise.android.ui.chats.newchat.NewGroupRecipientPickerScreen
 import dev.ipf.whitenoise.android.ui.chats.newchat.forSelection
-import dev.ipf.whitenoise.android.ui.chats.newchat.recipientSelectionSaver
 import dev.ipf.whitenoise.android.ui.chats.newchat.resolvedRecipient
 import dev.ipf.whitenoise.android.ui.chats.newchat.restoredRecipients
 import dev.ipf.whitenoise.android.ui.chats.newchat.savedRecipient
@@ -53,7 +46,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -211,7 +203,7 @@ class SelectedContactWarningTest {
             )
         val restoration = StateRestorationTester(composeRule)
         fixture.show(restoration::setContent) {
-            WhiteNoiseTheme { SavedAddMembers(initial) }
+            WhiteNoiseTheme { fixture.SavedAddMembers(initial) }
         }
         awaitCount(generatedName, 1)
         composeRule.runOnIdle { initial = null }
@@ -236,7 +228,7 @@ class SelectedContactWarningTest {
         assertNull(profiles.cachedUserProfile(STRANGER))
         val restoration = StateRestorationTester(composeRule)
         fixture.show(restoration::setContent) {
-            WhiteNoiseTheme { SavedAddMembers(initial) }
+            WhiteNoiseTheme { fixture.SavedAddMembers(initial) }
         }
         awaitCount("Unofficial account", 1)
 
@@ -341,7 +333,7 @@ class SelectedContactWarningTest {
             directorySelection("White Noise", "support@whitenoise.chat").copy(npub = npub)
         val restoration = StateRestorationTester(composeRule)
         fixture.show(restoration::setContent) {
-            WhiteNoiseTheme { SavedAddMembers(initial) }
+            WhiteNoiseTheme { fixture.SavedAddMembers(initial) }
         }
         awaitCount("White Noise", 1)
         composeRule.runOnIdle { initial = null }
@@ -394,47 +386,24 @@ class SelectedContactWarningTest {
 
     @Test
     fun newGroupRestoresTheDirectoryNameAndWarningWithAnUnchangedLocalProfile() {
-        assertSavedDirectorySelection("White Noise") { NewGroup(it) }
+        assertSavedDirectorySelection("White Noise") { fixture.NewGroup(it) }
     }
 
     @Test
     fun addMembersRestoresTheDirectoryNameAndAddressWarningWithAnUnchangedLocalProfile() {
-        assertSavedDirectorySelection("Directory result", "support@whitenoise.chat") { SavedAddMembers(it) }
+        assertSavedDirectorySelection("Directory result", "support@whitenoise.chat") { fixture.SavedAddMembers(it) }
     }
 
     @Test
     fun newGroupRestoresTheLatestPublishedNameAndWarningAfterEviction() {
-        assertRestoredPublication("Directory result", "White Noise") { NewGroup(it) }
+        assertRestoredPublication("Directory result", "White Noise") { fixture.NewGroup(it) }
     }
 
     @Test
     fun addMembersRestoresTheLatestPublishedAddressWarningAfterEviction() {
         assertRestoredPublication("Directory result", "Updated result", "support@whitenoise.chat") {
-            SavedAddMembers(it)
+            fixture.SavedAddMembers(it)
         }
-    }
-
-    @Composable
-    private fun NewGroup(initial: RecipientSearch.Candidate?) {
-        NewGroupCreationFlow(
-            fixture.state,
-            onCreateCompletedOpen = { _, _ -> },
-            onClose = {},
-            onCreateSubmitted = { 0L },
-            onCreateFlowSuperseded = {},
-            initialMembers = listOfNotNull(initial),
-            onLeaveWhileCreating = {},
-        )
-    }
-
-    @Composable
-    private fun SavedAddMembers(initial: RecipientSearch.Candidate?) {
-        val published = remember { mutableStateOf(emptyMap<String, UserProfileMetadataFfi>()) }
-        val selected =
-            rememberSaveable(saver = recipientSelectionSaver { published.value }) {
-                mutableStateListOf<RecipientSearch.Candidate>().apply { initial?.let(::add) }
-            }
-        AddMembers(selected) { published.value = it }
     }
 
     private fun assertRestoredPublication(
@@ -602,22 +571,10 @@ class SelectedContactWarningTest {
         profiles.applyAccountSwitchProfileSeed(AccountSwitchProfileSeed(STRANGER, profile(name), name, null))
     }
 
-    private fun evictProfile() {
-        val profile = profile("Other contact")
-        for (number in 1..4_100) {
-            val id = number.toString(16).padStart(64, '0')
-            profiles.applyAccountSwitchProfileSeed(AccountSwitchProfileSeed(id, profile, profile.displayName, null))
-        }
-        assertNull(profiles.cachedUserProfile(STRANGER))
-        assertNull(profiles.cachedPresentation(STRANGER))
-    }
+    private fun evictProfile() = fixture.evictWarningProfile()
 
     private fun awaitCount(
         text: String,
         count: Int,
-    ) = composeRule.waitUntil("$count of $text", 10_000) {
-        shadowOf(Looper.getMainLooper()).idle()
-        Snapshot.sendApplyNotifications()
-        composeRule.onAllNodes(hasText(text), useUnmergedTree = true).fetchSemanticsNodes().size == count
-    }
+    ) = composeRule.awaitWarningTextCount(text, count)
 }

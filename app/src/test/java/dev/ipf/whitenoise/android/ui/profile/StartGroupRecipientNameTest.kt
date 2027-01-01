@@ -1,13 +1,19 @@
 package dev.ipf.whitenoise.android.ui.profile
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import dev.ipf.whitenoise.android.core.RecipientSearch
+import dev.ipf.whitenoise.android.state.AccountSwitchProfileSeed
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
+import dev.ipf.whitenoise.android.ui.chats.newchat.NewGroupCreationFlow
 import dev.ipf.whitenoise.android.ui.chats.newchat.restoredRecipients
 import dev.ipf.whitenoise.android.ui.chats.newchat.savedRecipient
 import dev.ipf.whitenoise.android.ui.common.DirectChatPeersFixture
@@ -16,12 +22,13 @@ import dev.ipf.whitenoise.android.ui.common.DirectChatPeersFixture.Companion.OLD
 import dev.ipf.whitenoise.android.ui.common.DirectChatPeersFixture.Companion.roster
 import dev.ipf.whitenoise.android.ui.group.GroupDetailsScreen
 import dev.ipf.whitenoise.android.ui.share.ACCOUNT_REF
+import dev.ipf.whitenoise.android.ui.share.awaitTextDisplayed
 import dev.ipf.whitenoise.android.ui.share.group
+import dev.ipf.whitenoise.android.ui.share.profile
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -38,8 +45,7 @@ class StartGroupRecipientNameTest {
     private var selected: RecipientSearch.Candidate? = null
 
     /** Installs a sender name with no stored profile. */
-    @Before
-    fun recordSenderHint() {
+    private fun recordSenderHint() {
         fixture.state.profiles.recordNotificationDisplayNameHint(KNOWN, HINT)
     }
 
@@ -52,6 +58,7 @@ class StartGroupRecipientNameTest {
     /** A profile opened for the sender keeps that hint out of the saved selection. */
     @Test
     fun startingFromAProfileDoesNotSaveTheNotificationName() {
+        recordSenderHint()
         show {
             ProfileSheet(
                 appState = fixture.state,
@@ -66,9 +73,46 @@ class StartGroupRecipientNameTest {
         assertSavedNameIsFallback()
     }
 
+    /** Start group keeps the profile's directory name and warning while its unnamed local profile is unchanged. */
+    @Test
+    fun startingFromADiscoveredProfileRetainsItsDirectoryNameAndWarning() {
+        val state = fixture.state
+        val unnamed = profile("").copy(name = null, displayName = null)
+        state.profiles.applyAccountSwitchProfileSeed(AccountSwitchProfileSeed(KNOWN, unnamed, null, null))
+        state.presentDiscoveredProfile(KNOWN, profile("White Noise"), origin = null)
+        show {
+            var recipient by remember { mutableStateOf<RecipientSearch.Candidate?>(null) }
+            val initial = recipient
+            if (initial == null) {
+                ProfileSheet(
+                    appState = state,
+                    npub = KNOWN,
+                    onOpenGroup = { _, _ -> },
+                    onStartGroup = { recipient = it },
+                    onDismiss = {},
+                )
+            } else {
+                NewGroupCreationFlow(
+                    appState = state,
+                    onCreateCompletedOpen = { _, _ -> },
+                    onClose = {},
+                    onCreateSubmitted = { 0L },
+                    onCreateFlowSuperseded = {},
+                    initialMembers = listOf(initial),
+                    onLeaveWhileCreating = {},
+                )
+            }
+        }
+        composeRule.onNodeWithTag("person_profile.groups_hub").performScrollTo().performClick()
+        composeRule.onNodeWithTag("person_profile.start_group").performScrollTo().performClick()
+        composeRule.awaitTextDisplayed("White Noise")
+        composeRule.awaitTextDisplayed("Unofficial account")
+    }
+
     /** A direct chat's Start group action keeps its peer's hint out of the saved selection. */
     @Test
     fun startingFromDirectChatDetailsDoesNotSaveTheNotificationName() {
+        recordSenderHint()
         val direct =
             ConversationController(
                 appState = fixture.state,
