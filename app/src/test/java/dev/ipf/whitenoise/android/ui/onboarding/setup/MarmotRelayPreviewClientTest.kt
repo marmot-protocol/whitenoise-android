@@ -7,6 +7,7 @@ import dev.ipf.marmotkit.OnboardingStepFfi
 import dev.ipf.whitenoise.android.state.AppAccountSessionActivation
 import dev.ipf.whitenoise.android.state.AppAccountSessionCoordinator
 import dev.ipf.whitenoise.android.state.HeldNativeCall
+import dev.ipf.whitenoise.android.state.NativeStart
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -117,6 +118,47 @@ class MarmotRelayPreviewClientTest {
                     assertEquals(1, cancels.get())
                     assertNull(nativeCurrent.get().proposal)
                     assertEquals(5uL, nativeCurrent.get().revision)
+                } finally {
+                    finishing.set(true)
+                    previewReply.getAndSet(null)?.resumeWith(Result.success(preview))
+                    cleanupRead.release(preview)
+                    withTimeout(5_000) { controller.close() }
+                    parent.cancel()
+                }
+            }
+        }
+
+    /** A second failed startup waiter cannot shut down the runtime while the detached editor still owns a proposal. */
+    @Test fun concurrentStartupWaitersDiscardTheHeldPreviewBeforeShutdown() =
+        runBlocking {
+            with(ClosedMountPreviewFixture()) {
+                val start = NativeStart()
+                val failure = IllegalStateException("synthetic native startup failure")
+                start.launched().complete(Result.failure(failure))
+                try {
+                    controller.reconnect()
+                    withTimeout(5_000) { controller.state.first { it.snapshot != null && !it.busy } }
+                    controller.edit(OnboardingStepFfi.RELAYS, OnboardingActionFfi.EDIT_RELAYS, 3uL)
+                    withTimeout(5_000) { previewEntered.await() }
+                    cleanup.set(true)
+                    val waiters =
+                        List(2) {
+                            async(start = CoroutineStart.UNDISPATCHED) {
+                                val outcome =
+                                    start.resultAfterSetupDrain {
+                                        if (mounted.getAndSet(false)) controller.close()
+                                    }
+                                owner.withLifetime { assertNull(nativeCurrent.get().proposal) }
+                                assertEquals(failure, outcome.exceptionOrNull())
+                            }
+                        }
+                    assertFalse(mounted.get())
+                    previewReply.getAndSet(null)!!.resumeWith(Result.success(preview))
+                    cleanupRead.awaitEntered()
+                    assertFalse(waiters.any { it.isCompleted })
+                    cleanupRead.release(preview)
+                    withTimeout(5_000) { waiters.forEach { it.await() } }
+                    assertEquals(1, cancels.get())
                 } finally {
                     finishing.set(true)
                     previewReply.getAndSet(null)?.resumeWith(Result.success(preview))

@@ -16,11 +16,13 @@ import dev.ipf.whitenoise.android.diagnostics.StartupDiagnostics
 import dev.ipf.whitenoise.android.ui.conversation.media.clearGiphyPictures
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /** Lifetime of the chats that startup could show before native start returned. */
 internal enum class EarlyStartupChats {
@@ -60,6 +62,7 @@ internal class NativeStart {
 
     /** Keeps startup and a picker projection from repeatedly superseding each other's inventory reads. */
     val inventoryRefresh = Mutex()
+    private val failedSetupDrain = Mutex()
 
     @Volatile
     var beganAtElapsedMs = 0L
@@ -95,6 +98,21 @@ internal class NativeStart {
         pending?.await()
             ?: retiredFailure?.let { Result.failure(it) }
             ?: Result.success(Unit)
+
+    /**
+     * Controller close detaches the editor before it drains its native relay proposal. Every failure waiter must
+     * join that drain before competing for the account lock, which the editor itself needs to discard the preview.
+     */
+    suspend fun resultAfterSetupDrain(closeSetup: suspend () -> Unit): Result<Unit> {
+        val attempt = pending ?: return result()
+        val outcome = attempt.await()
+        if (outcome.isFailure) {
+            failedSetupDrain.withLock {
+                if (pending === attempt) withContext(NonCancellable) { closeSetup() }
+            }
+        }
+        return outcome
+    }
 
     /** Lets a screen claim its first list before start returns, without preloading rows for a background launch. */
     suspend fun hasScreenBeforeCompletion(prefetch: StartupChatListPrefetchSlot): Boolean {
@@ -188,9 +206,8 @@ private fun WhiteNoiseAppState.closeStartupReceiptSubscription(marmot: MarmotInt
 
 /** Finishes the current start before returning to callers that need receiver or account inventory work. */
 internal suspend fun WhiteNoiseAppState.finishNativeStartWith(complete: suspend (Throwable?) -> Unit) {
-    val result = nativeStart.result()
+    val result = nativeStart.resultAfterSetupDrain { accountSetup.close() }
     if (!nativeStart.isFinished()) {
-        result.onFailure { accountSetup.close() }
         withAccountLifetime {
             if (nativeStart.isFinished()) return@withAccountLifetime
             recordingFailedRuntimeInit { complete(result.exceptionOrNull()) }
