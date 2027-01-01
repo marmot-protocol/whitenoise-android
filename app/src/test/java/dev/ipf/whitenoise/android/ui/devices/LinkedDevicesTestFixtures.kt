@@ -145,6 +145,9 @@ internal class ScriptedDeviceLinkNative : DeviceLinkNative {
     /** Confirms nothing and answers with [snapshot]. */
     override suspend fun confirmDeviceLinkMatch(accountRef: String) = snapshot
 
+    /** Reports nothing and answers with [snapshot]. */
+    override suspend fun reportDeviceLinkMismatch(accountRef: String) = snapshot
+
     /** Leaves [snapshot] as the test set it, so a test decides what a cancel leaves behind. */
     override suspend fun cancelDeviceLink(accountRef: String) = snapshot
 
@@ -157,6 +160,12 @@ internal class ScriptedDeviceLinkNative : DeviceLinkNative {
 
     /** Declines nothing and answers with [snapshot]. */
     override suspend fun declineDeviceLink(
+        accountRef: String,
+        promptId: String,
+    ) = snapshot
+
+    /** Reports nothing and answers with [snapshot]. */
+    override suspend fun reportDeviceLinkPromptMismatch(
         accountRef: String,
         promptId: String,
     ) = snapshot

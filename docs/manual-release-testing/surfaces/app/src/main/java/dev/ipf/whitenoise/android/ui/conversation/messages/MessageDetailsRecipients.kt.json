@@ -8,6 +8,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageDetailsRecipients.kt",
         "anchor": "fun MessageRecipientRow(",
         "test_ids": [
+          "CHL-017",
           "MSG-001"
         ]
       },

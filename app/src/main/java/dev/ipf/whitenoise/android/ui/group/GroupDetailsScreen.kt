@@ -544,7 +544,6 @@ internal fun GroupDetailsScreen(
         val showFolderPickerState = remember(controller.group.groupIdHex) { mutableStateOf(false) }
 
         mediaLibraryCategory?.let { category ->
-            BackHandler { mediaLibraryCategory = null }
             detailsRoute {
                 SharedContentDestination(
                     tiles = sharedMediaTiles,

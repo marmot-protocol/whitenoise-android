@@ -1,0 +1,90 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AgentDirectorySection.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "AgentListRow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AgentDirectorySection.kt",
+        "anchor": "fun AgentListRow(",
+        "test_ids": [
+          "PRO-014",
+          "SET-140",
+          "PRO-026"
+        ]
+      },
+      {
+        "surface": "AgentsFirstList",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AgentDirectorySection.kt",
+        "anchor": "fun AgentsFirstList(",
+        "test_ids": [
+          "SET-140"
+        ]
+      },
+      {
+        "surface": "ConnectedItem",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AgentDirectorySection.kt",
+        "anchor": "fun ConnectedItem(",
+        "test_ids": [
+          "SET-140"
+        ]
+      },
+      {
+        "surface": "RevealAgents",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AgentDirectorySection.kt",
+        "anchor": "fun RevealAgents(",
+        "test_ids": [
+          "SET-140"
+        ]
+      }
+    ],
+    "settings_controls": [
+      {
+        "surface": "string:agent_list_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AgentDirectorySection.kt",
+        "anchor": "R.string.agent_list_title",
+        "test_ids": [
+          "PRO-026",
+          "SET-140"
+        ]
+      },
+      {
+        "surface": "plurals:chat_folder_chat_count",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AgentDirectorySection.kt",
+        "anchor": "R.plurals.chat_folder_chat_count",
+        "test_ids": [
+          "PRO-026",
+          "SET-140"
+        ]
+      },
+      {
+        "surface": "string:agent_offline",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AgentDirectorySection.kt",
+        "anchor": "R.string.agent_offline",
+        "test_ids": [
+          "PRO-026",
+          "SET-140"
+        ]
+      },
+      {
+        "surface": "string:agent_can_reply",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AgentDirectorySection.kt",
+        "anchor": "R.string.agent_can_reply",
+        "test_ids": [
+          "PRO-026",
+          "SET-140"
+        ]
+      },
+      {
+        "surface": "string:agent_view_only",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AgentDirectorySection.kt",
+        "anchor": "R.string.agent_view_only",
+        "test_ids": [
+          "PRO-026",
+          "SET-140"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

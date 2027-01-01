@@ -153,8 +153,18 @@ class StalenessGuardCoverageTest {
                         "var asked = isCurrentRefresh(owner)",
                         "if (!asked) return\n",
                         "refreshProfileFor(owner, accountIdHex) { isCurrentRefresh(owner) }",
-                        "if (isCurrentRefresh(owner)) {",
+                        "publishRefresh(accountIdHex, owner, profile)",
                     ),
+                "AppProfilePresentations.kt:publishRefresh" to
+                    listOf(
+                        "if (!isCurrentRefresh(owner)) return",
+                        "if (isCurrentRefresh(owner)) {",
+                        "applyProfilePresentation(",
+                    ),
+                "RosterProfileRefresh.kt:requestRosterProfiles" to
+                    listOf("account != activeAccountRef", "if (!profiles.isCurrentRefresh(owner)) break"),
+                "RosterProfileRefresh.kt:recoverRosterProfile" to
+                    listOf("if (isCurrentRefresh(owner)) refreshProfile", "refreshProfile(id, owner, result)"),
                 "ProfileRefreshOwner.kt:isCurrentRefresh" to
                     listOf("profileCacheLifetime.isCurrent(owner.epoch)", "owner.accountRef == activeAccountRef"),
                 "ProfileRefreshOwner.kt:refreshProfileFor" to
@@ -163,7 +173,8 @@ class StalenessGuardCoverageTest {
                         "accountNip65Relays(it)",
                         "refreshProfile(accountIdHex, relays)",
                     ),
-                "AppProfilePresentations.kt:requestProfile" to
+                "AppProfilePresentations.kt:requestProfile" to listOf("enqueueProfile(accountIdHex)"),
+                "ProfileRefreshOwner.kt:enqueueProfile" to
                     listOf("refreshOwner(profileCacheLifetime.capture())", "refreshProfile(id, owner)"),
                 "AppProfilePresentations.kt:materializeProfileLocally" to
                     listOf("profileCacheLifetime.capture", "profileCacheLifetime.isCurrent"),
@@ -277,26 +288,37 @@ class StalenessGuardCoverageTest {
                         "ownsGroupRecoveryRead(account, groupId, runtime)",
                         "synchronized(host.timelineSessionLock)",
                         "if (owned) host.advanceAccountDevicesGroupRevision()",
-                        "if (!invalidateEligibility()) return",
+                        "if (!invalidateEligibility()) break",
                         "watchGroupConvergenceEvents(stream, account, groupId, ::ownsStream, ::invalidateEligibility)",
                     ),
                 "ConversationControllerGroupRecovery.kt:watchGroupConvergenceEvents" to
                     listOf("stream.next()", "if (!invalidateEligibility()) return", "requestGroupConvergenceRead()"),
+                // Every call that returns or changes the recovery status holds one lock until its answer is published.
                 "ConversationControllerGroupRecovery.kt:refreshGroupRecoveryStatus" to
-                    listOf("groupRecoveryLifetime.capture", "groupRecoveryLifetime.runIfCurrent"),
-                "ConversationControllerGroupRecovery.kt:confirmGroupRejoin" to
-                    listOf("groupRecoveryLifetime.capture", "groupRecoveryLifetime.runIfCurrent"),
-                "ConversationControllerGroupRecovery.kt:dismissGroupHistoryNotices" to
+                    listOf("recoveryLock.withLock", "readGroupRecoveryStatus(", "publishReadFailure(call, failure)"),
+                "ConversationControllerGroupRecovery.kt:readGroupRecoveryStatus" to
+                    listOf("captureRecoveryCall()", "publishGroupRecoveryStatus(call, it)", "publishReadFailure(call"),
+                "ConversationControllerGroupRecovery.kt:publishGroupRecoveryStatus" to
+                    listOf("publishRecovery(call)"),
+                "ConversationControllerGroupRecovery.kt:publishRecovery" to
+                    listOf("groupRecoveryLifetime.runIfCurrent(call.epoch)", "ownsRecovery(call)"),
+                "ConversationControllerGroupRecovery.kt:requestChatRepair" to
                     listOf(
-                        "groupRecoveryLifetime.capture",
-                        "groupRecoveryLifetime.runIfCurrent",
-                        "ownsGroupRecoveryGroup",
+                        "recoveryLock.withLock",
+                        "captureRecoveryCall()",
+                        "publishGroupRecoveryStatus(call, it)",
+                        "ownsRecovery(call)",
                     ),
+                "ConversationControllerGroupRecovery.kt:confirmGroupRejoin" to
+                    listOf("recoveryLock.withLock", "captureRecoveryCall()", "publishGroupRecoveryStatus(call, it)"),
+                "ConversationControllerGroupRecovery.kt:dismissGroupHistoryNotices" to
+                    listOf("recoveryLock.withLock", "captureRecoveryCall()", "publishRecovery(call)"),
                 "ConversationControllerGroupRecovery.kt:declineGroupRejoin" to
                     listOf(
-                        "groupRecoveryLifetime.capture",
-                        "groupRecoveryLifetime.runIfCurrent",
-                        "refreshGroupRecoveryStatus",
+                        "recoveryLock.withLock",
+                        "captureRecoveryCall()",
+                        "publishRecovery(call)",
+                        "readGroupRecoveryStatus(call)",
                     ),
             )
         guardedPaths.forEach { (path, markers) ->

@@ -8875,9 +8875,22 @@
             <sha256 value="502c7368ae869f15428c020a2432eec9dde7436454f3edd1816e0d4b3d0609bf" origin="Independent official supplier audit" />
          </artifact>
       </component>
+      <component group="com.google.zxing" name="core" version="3.6.0">
+         <artifact name="core-3.6.0.jar">
+            <sha256 value="79f35eddfe9d72b3a0c84324a712d6fd4c14263e34cff15cb2ab1f3fad6e5392" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="core-3.6.0.pom">
+            <sha256 value="a884255d5a202f953692cf7a9df34f617fdd434890b807e6b9d20b3bb1a81105" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
       <component group="com.google.zxing" name="zxing-parent" version="3.5.4">
          <artifact name="zxing-parent-3.5.4.pom">
             <sha256 value="9133f322d86101c5c478c08ea3d6734dc376423937ddab1aa2a06aae24fc85c9" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
+      <component group="com.google.zxing" name="zxing-parent" version="3.6.0">
+         <artifact name="zxing-parent-3.6.0.pom">
+            <sha256 value="8042c2adf93fa4e729798fedb444ec1c8bbf37a8054f6d6abb42e1fb86e091a1" origin="Independent official supplier audit" />
          </artifact>
       </component>
       <component group="com.googlecode.juniversalchardet" name="juniversalchardet" version="1.0.3">
@@ -13301,6 +13314,17 @@
          </artifact>
          <artifact name="android-sdk-opengl-13.8.0.pom">
             <sha256 value="d385aefb11bd875efadd0323390e9d7277934d12607ea936ede443217441c8eb" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
+      <component group="org.maplibre.gl" name="android-sdk-opengl" version="13.8.1">
+         <artifact name="android-sdk-opengl-13.8.1.aar">
+            <sha256 value="10a85a5b74aa7341820f54dbab870955698374a4165e8e6eeefa7ef5ebc680ea" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="android-sdk-opengl-13.8.1.module">
+            <sha256 value="49d1c8cc72cd197367dc25f00f3d183058479e5ffc71bf1fc7bf41ab7b007433" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="android-sdk-opengl-13.8.1.pom">
+            <sha256 value="0fdc1e7651b4ef397fbde6169be93c3ad6d228ae9863d4d1dd14d6142dc66d3f" origin="Independent official supplier audit" />
          </artifact>
       </component>
       <component group="org.maplibre.gl" name="android-sdk-turf" version="6.0.1">

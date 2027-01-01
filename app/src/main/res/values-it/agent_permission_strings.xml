@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="agent_permission_ask_first">Chiedi una volta per tipo d’azione</string>
+    <string name="agent_permission_plan">Prima, lettura e piano</string>
+    <string name="agent_permission_accept_edits">Consenti modifiche ai file, altrimenti chiedi</string>
+    <string name="agent_permission_auto">Decide il filtro di sicurezza</string>
+    <string name="agent_permission_dont_ask">Non chiedere, blocca se non approvato</string>
+    <string name="agent_permission_bypass">Nessun controllo, esegui tutto</string>
+    <string name="agent_approval_policy_untrusted">Chiedi se non è noto come sicuro</string>
+    <string name="agent_approval_policy_on_request">L’agente decide quando chiedere</string>
+    <string name="agent_approval_policy_on_failure">Chiedi solo se un comando fallisce</string>
+    <string name="agent_approval_policy_never">Non chiedere mai approvazione</string>
+    <string name="agent_sandbox_read_only">Solo lettura dei file</string>
+    <string name="agent_sandbox_workspace_write">Scrittura nella cartella di lavoro</string>
+    <string name="agent_sandbox_full_access">Senza sandbox, accesso totale</string>
+</resources>

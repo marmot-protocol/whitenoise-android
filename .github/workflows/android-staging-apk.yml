@@ -350,11 +350,21 @@ jobs:
           [[ "${apks[0]}" == *"-$short.apk" ]] || fail "file name ${apks[0]##*/}"
           version=$(apkanalyzer manifest version-name "${apks[0]}")
           [[ "$version" =~ -staging-$short(-|$) ]] || fail "versionName $version"
-          mapfile -t revisions < <(find app/build -type f -name AppRevision.kt -ipath '*stagingzapstorerelease*')
-          (( ${#revisions[@]} > 0 )) || fail "no generated AppRevision"
-          for revision in "${revisions[@]}"; do
-            grep -Fqx "    const val FULL_SHA: String = \"$STAGING_SOURCE_SHA\"" "$revision" || fail "AppRevision $revision"
-          done
+          mapfile -t prop_revisions < <(find app/build -type f -name whitenoise-app-revision.properties -ipath '*stagingzapstorerelease*')
+          if unzip -l "${apks[0]}" META-INF/whitenoise-app-revision.properties >/dev/null 2>&1; then
+            packaged_revision="$(unzip -p "${apks[0]}" META-INF/whitenoise-app-revision.properties)"
+            printf '%s\n' "$packaged_revision" | grep -Fqx "full_sha=$STAGING_SOURCE_SHA" \
+              || fail "APK META-INF/whitenoise-app-revision.properties"
+          elif (( ${#prop_revisions[@]} > 0 )); then
+            fail "APK missing META-INF/whitenoise-app-revision.properties"
+          else
+            # Fallback for older develop ancestors that still generated AppRevision.kt.
+            mapfile -t revisions < <(find app/build -type f -name AppRevision.kt -ipath '*stagingzapstorerelease*')
+            (( ${#revisions[@]} > 0 )) || fail "no generated AppRevision"
+            for revision in "${revisions[@]}"; do
+              grep -Fqx "    const val FULL_SHA: String = \"$STAGING_SOURCE_SHA\"" "$revision" || fail "AppRevision $revision"
+            done
+          fi
 
       - name: Verify transport-safe staging APK
         shell: bash

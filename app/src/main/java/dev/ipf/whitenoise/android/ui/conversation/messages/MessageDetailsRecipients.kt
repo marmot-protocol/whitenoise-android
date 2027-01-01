@@ -20,15 +20,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
-import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.labelFor
 import dev.ipf.whitenoise.android.state.remotePictureBlockedFor
 import dev.ipf.whitenoise.android.ui.EmojiLabel
-import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.allowedAvatarSource
+import dev.ipf.whitenoise.android.ui.conversation.ConversationParticipantAvatar
 import dev.ipf.whitenoise.android.ui.group.groupMemberRowKeys
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSizes
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
@@ -110,13 +109,11 @@ private fun MessageRecipientRow(
         headlineContent = { EmojiLabel(recipient.title) },
         supportingContent = { Text(statusText) },
         leadingContent = {
-            Avatar(
+            ConversationParticipantAvatar(
                 title = recipient.title,
                 seed = recipient.seed,
                 size = DeliveryAvatarSize,
                 pictureUrl = recipient.avatarUrl,
-                pictureDomain = AvatarImageLoader.publicProfiles(),
-                followedAccount = recipient.seed,
                 allowRemoteFetch = recipient.allowRemoteAvatarFetch,
             )
         },

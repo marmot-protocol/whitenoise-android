@@ -35,6 +35,8 @@ import dev.ipf.whitenoise.android.state.headerRemoteAvatarFetchBlocked
 import dev.ipf.whitenoise.android.state.isPeerSourced
 import dev.ipf.whitenoise.android.state.privateContactAvatarSource
 import dev.ipf.whitenoise.android.state.retainedAvatarBytesReader
+import dev.ipf.whitenoise.android.ui.chats.OpenedConversationPeerInput
+import dev.ipf.whitenoise.android.ui.chats.withOpenedConversationPeerPicture
 
 /**
  * All group surfaces consume the selected MDK asset; legacy acquisition is only a compatibility path.
@@ -304,13 +306,16 @@ internal fun rememberConversationGroupAvatar(
     controller: ConversationController,
 ): GroupAvatarPresentation {
     val item = appState.currentGroupAvatarItem(controller.boundAccountRef, controller.group.groupIdHex)
-    val asset = conversationGroupAvatarAsset(controller, item)
+    val projected = conversationGroupAvatarAsset(controller, item)
     val selected = controller.window.header?.selected ?: item?.selectedPresentation
     val peerPicture = selected?.avatarSource?.isPeerSourced() == true
     val lendsPeer =
         dev.ipf.whitenoise.android.core.GroupProjector
             .lendsPeerAvatar(controller.group, controller.memberCount)
     val peer = (selected?.peerId?.takeIf { peerPicture } ?: controller.avatarAccount).takeIf { lendsPeer }
+    val remote = selected?.avatar as? dev.ipf.marmotkit.SelectedAvatarFfi.RemoteImage
+    val selection = rememberChatAvatarSelection(appState, controller, projected, peer, remote)
+    val asset = selection.asset
     val peerPictureUrl = peer?.let { appState.contactAvatarSource(it, controller.boundAccountRef) }
     val privatePicture = peerPictureUrl?.takeIf(PrivateContactAvatarLoader::isPrivate)
     val lifetime = AvatarImageLoader.currentCacheLifetime()
@@ -318,10 +323,11 @@ internal fun rememberConversationGroupAvatar(
         remember(appState, controller, asset, controller.boundAccountRef, appState.runtimeGeneration, lifetime) {
             appState.retainedAvatarBytesReader(asset, controller.boundAccountRef)
         }
+    val opened = OpenedConversationPeerInput(controller, asset, selected, peer, privatePicture != null)
     val selectedByNative = controller.window.header != null || item?.selectedAvatarAsset != null
     if (privatePicture == null && asset == null && selectedByNative) {
         // An explicit placeholder, removal or identity mismatch must not resurrect older group bytes.
-        return GroupAvatarPresentation(null, null)
+        return GroupAvatarPresentation(null, null).withOpenedConversationPeerPicture(appState, opened)
     }
     val matchingItem =
         item?.takeIf {
@@ -340,14 +346,17 @@ internal fun rememberConversationGroupAvatar(
             profileOwner = peer,
             allowRemoteFetch = !controller.headerRemoteAvatarFetchBlocked(peer),
         )
-    return presentation.copy(
-        profileOwner = peer?.takeIf { presentation.pictureUrl != null && !presentation.legacyPublicUrl },
-        readOriginalBytes =
-            (originalBytes ?: presentation.readOriginalBytes).takeUnless {
-                dev.ipf.whitenoise.android.core.PrivateContactAvatarLoader
-                    .isPrivate(presentation.pictureUrl)
-            },
-    )
+    return presentation
+        .withOpenedConversationPeerPicture(appState, opened)
+        .copy(
+            loadHeldPicture = selection.load,
+            profileOwner = peer?.takeIf { presentation.pictureUrl != null && !presentation.legacyPublicUrl },
+            readOriginalBytes =
+                (originalBytes ?: presentation.readOriginalBytes).takeUnless {
+                    dev.ipf.whitenoise.android.core.PrivateContactAvatarLoader
+                        .isPrivate(presentation.pictureUrl)
+                },
+        )
 }
 
 /** Reads current MDK selection without initiating any acquisition or borrowing another account's row. */

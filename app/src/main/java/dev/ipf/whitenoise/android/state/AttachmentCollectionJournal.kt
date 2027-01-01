@@ -35,6 +35,7 @@ internal class AttachmentCollectionJournal(
     private val ttlMs: Long = ATTACHMENT_COLLECTION_JOURNAL_TTL_MS,
     private val draftSources: CollectionDraftSourceFiles? = null,
     private val unlinkMetadata: (File) -> Unit = { Files.deleteIfExists(it.toPath()) },
+    private val removeDirectory: (File) -> Boolean = File::deleteRecursively,
     private val readFileBytes: (File) -> ByteArray = File::readBytes,
 ) {
     private val root = File(noBackupDirectory, JOURNAL_DIRECTORY)
@@ -160,18 +161,17 @@ internal class AttachmentCollectionJournal(
         return when {
             operation.outlivesExpiry || now - operation.updatedAtMs <= ttlMs -> RecordReadOutcome.Valid(operation)
             !operation.mayNeedStoredDraftCleanup -> RecordReadOutcome.Removable
-            else -> {
-                val metadata = operation.copy(items = operation.items.map { it.copy(uri = "") })
-                val retained =
-                    if (metadata == operation || write(metadata)) {
-                        draftSources?.deleteKey(file.nameWithoutExtension)
-                        metadata
-                    } else {
-                        operation
-                    }
-                RecordReadOutcome.Valid(retained)
-            }
+            else -> RecordReadOutcome.Valid(retainSettlementMetadata(operation))
         }
+    }
+
+    /** Keep the token and original draft IDs durable before releasing private sources. */
+    @Synchronized
+    fun retainSettlementMetadata(operation: AttachmentCollectionOperation): AttachmentCollectionOperation {
+        val metadata = operation.copy(items = operation.items.map { it.copy(uri = "") })
+        if (metadata != operation && !write(metadata)) return operation
+        draftSources?.deleteKey(journalHash(operation.id))
+        return metadata
     }
 
     /** Removes a metadata record and the corresponding operation's private plaintext sources. */
@@ -184,7 +184,7 @@ internal class AttachmentCollectionJournal(
     /** Releases every operation-owned body before removing the enclosing account or conversation metadata. */
     private fun deleteRecordsUnder(directory: File) {
         directory.walkBottomUp().filter(File::isFile).forEach { deleteRecord(it) }
-        directory.deleteRecursively()
+        removeDirectory(directory)
     }
 
     /** The directory that holds one conversation's records, named by hashes rather than raw ids. */

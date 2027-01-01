@@ -157,10 +157,10 @@ internal suspend fun MarmotInterface.publishRetainedMedia(
 ): SendSummaryFfi =
     when {
         // Every media reply (inline, file-backed, or stored draft) admits directly to its captured target (#4902).
-        // Voice/contact and draftless file replies pass consumingDraft = null; captured shelf replies pass
-        // replyRevision so MDK consumes the draft only while unchanged and replying to the same target.
+        // A detached file reply can preserve the draft while still binding the send to its captured group.
+        // Ordinary voice/contact replies have neither revision and leave the draft untouched.
         retained.admitsPreparedReply ->
-            admitLocalSend(account, group, admission.token) {
+            admitPreparedSelection(account, group, retained, admission.token) { original ->
                 sendPreparedMediaReplyWithClientToken(
                     account,
                     group,
@@ -168,7 +168,7 @@ internal suspend fun MarmotInterface.publishRetainedMedia(
                     references,
                     retained.caption,
                     admission.token,
-                    consumingDraft = retained.replyRevision,
+                    consumingDraft = retained.replyRevision ?: original,
                 )
             }
         retained.isDraftStored && retained.draftHandling != RetainedDraftHandling.COLLECTION_CHUNK -> {
@@ -176,12 +176,12 @@ internal suspend fun MarmotInterface.publishRetainedMedia(
             sendComposerDraftFiles(account, group, references, upload, admission)
         }
         retained.admitsPreparedMedia ->
-            admitLocalSend(account, group, admission.token) {
+            admitPreparedSelection(account, group, retained, admission.token) { original ->
                 val consuming =
                     if (retained.draftHandling == RetainedDraftHandling.COMPOSER_SELECTION && admission.ownsCaption()) {
                         exactInlineDraftRevision(account, group, retained).takeIf { admission.ownsCaption() }
                     } else {
-                        null
+                        original
                     }
                 sendPreparedMediaWithClientToken(
                     account,

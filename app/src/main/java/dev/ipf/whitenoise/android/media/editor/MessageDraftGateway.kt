@@ -10,6 +10,7 @@ import dev.ipf.marmotkit.MessageDraftFfi
 import dev.ipf.marmotkit.MessageDraftRevisionFfi
 import dev.ipf.marmotkit.MessageDraftSummaryFfi
 import dev.ipf.marmotkit.SelectedMessageDraftAttachmentFfi
+import dev.ipf.marmotkit.SelectedMessageDraftContentFfi
 import dev.ipf.marmotkit.SelectedMessageDraftFfi
 import kotlinx.coroutines.CancellationException
 
@@ -129,6 +130,8 @@ internal data class RevisionedMessageDraft(
     val revision: MessageDraftRevisionFfi?,
     val draft: MessageDraftFfi?,
     val fileBacked: Map<String, SelectedMessageDraftAttachmentFfi> = emptyMap(),
+    /** The selected descriptors before projection drops inline sizes. Never includes the attachment bodies. */
+    val selection: SelectedMessageDraftContentFfi? = null,
 )
 
 /**
@@ -266,6 +269,7 @@ internal class MarmotMessageDraftGateway(
             revision = selected.revision,
             draft = draft,
             fileBacked = content.mediaAttachments.filter { it.fileBacked }.associateBy { it.id },
+            selection = content,
         )
     }
 

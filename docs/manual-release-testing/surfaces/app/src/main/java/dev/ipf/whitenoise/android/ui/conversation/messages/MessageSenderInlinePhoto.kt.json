@@ -8,6 +8,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageSenderInlinePhoto.kt",
         "anchor": "fun ConversationSenderInlinePhoto(",
         "test_ids": [
+          "CHL-017",
           "SET-100",
           "PRO-022"
         ]

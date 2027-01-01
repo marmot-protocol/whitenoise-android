@@ -179,6 +179,7 @@ internal fun acceptedUploadResult(count: Int) =
 internal fun collectionLifecycleController(
     state: WhiteNoiseAppState,
     disappearingSecs: ULong = 0uL,
+    beforeSeed: suspend (String) -> Unit = {},
     upload: suspend (MediaUploadRequestFfi) -> Unit = {},
     publish: suspend (String?) -> Unit = {},
 ): ConversationController {
@@ -198,7 +199,10 @@ internal fun collectionLifecycleController(
             published += 1
             acceptedPendingSummary().copy(messageIds = listOf("%064x".format(published)))
         },
-        markdownParser = { emptyMarkdownDocument() },
+        markdownParser = { body ->
+            beforeSeed(body)
+            emptyMarkdownDocument()
+        },
     )
 }
 

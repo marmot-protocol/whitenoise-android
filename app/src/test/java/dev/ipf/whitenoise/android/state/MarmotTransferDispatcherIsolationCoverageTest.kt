@@ -297,6 +297,29 @@ class MarmotTransferDispatcherIsolationCoverageTest {
         assertShortCallsRemainOnMarmotIo()
     }
 
+    /** A single-group fetch must never occupy the short local lane, even through an optional-runtime helper. */
+    @Test
+    fun scannerRoutesGroupCatchUpToTransfersOnly() {
+        val fetch = "{ if (current()) catchUpGroup(accountRef, groupIdHex, null) else null }"
+        val helper = "fun scoped(block: Action) = appState.marmotIoIfAvailable { block() }"
+        for (lane in listOf("marmotIo", "marmotIoIfAvailable", "scoped")) {
+            for (argument in listOf(" $fetch", "($fetch)", "(block = $fetch)")) {
+                val source = "$helper\nfun change() = $lane$argument"
+                assertEquals(
+                    source,
+                    listOf("Gap.kt:2 calls catchUpGroup inside $lane"),
+                    MarmotTransferIsolationScanner.findForbiddenCalls("Gap.kt", source),
+                )
+            }
+        }
+        val traced = "marmotIo(MarmotTraceSection.CATCH_UP, $fetch)"
+        assertTrue(MarmotTransferIsolationScanner.findForbiddenCalls("Gap.kt", traced).isNotEmpty())
+        for (argument in listOf(" $fetch", "($fetch)", "(block = $fetch)")) {
+            val allowed = "marmotIoIfAvailable { marmotTransfer$argument }"
+            assertTrue(MarmotTransferIsolationScanner.findForbiddenCalls("Gap.kt", allowed).isEmpty())
+        }
+    }
+
     /** Negative self-tests proving the scanner catches direct, qualified, indirected, and reversed regressions. */
     @Test
     fun scannerCatchesDirectQualifiedIndirectedAndReversedViolations() {
@@ -540,6 +563,7 @@ class MarmotTransferDispatcherIsolationCoverageTest {
                     ),
                 "state/AppStatePushWakeRecovery.kt" to
                     listOf("marmotTransfer(MarmotTraceSection.CATCH_UP)", "catchUpAccounts()"),
+                "state/GroupChangePrompt.kt" to listOf("marmotTransfer {", "catchUpGroup("),
                 "state/GroupLocalRemoval.kt" to listOf("marmotTransfer { catchUpAccounts() }"),
                 "state/AppReviewDemoNative.kt" to
                     listOf("appState.marmotTransfer(MarmotTraceSection.CATCH_UP) { catchUpAccounts() }"),

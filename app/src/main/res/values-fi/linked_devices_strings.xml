@@ -52,6 +52,7 @@
     <string name="link_device_compare_detail">Tarkista, että molemmat laitteet näyttävät samat emojit samassa järjestyksessä.</string>
     <string name="link_device_emoji_position">%1$d/%2$d: %3$s</string>
     <string name="link_device_they_match">Ne täsmäävät</string>
+    <string name="link_device_they_dont_match">Ne eivät täsmää</string>
     <string name="link_device_waiting_other_title">Odotetaan toista laitetta</string>
     <string name="link_device_waiting_other_detail">Vahvistit emojit. Vahvista ne myös toisella laitteella.</string>
     <string name="link_device_joining_title">Linkitetään tätä laitetta</string>

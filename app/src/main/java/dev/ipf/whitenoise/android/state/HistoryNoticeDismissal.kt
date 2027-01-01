@@ -1,5 +1,8 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.marmotkit.GroupRecoveryStatusFfi
+import dev.ipf.marmotkit.HistoryNoticeCauseFfi
+import dev.ipf.marmotkit.HistoryNoticeFfi
 import kotlinx.coroutines.CancellationException
 
 /**
@@ -23,4 +26,14 @@ internal suspend fun dismissHistoryNoticeIds(
         }
     }
     return firstFailure
+}
+
+/**
+ * Whether the first of this status's notice ids is a rejoin notice, the one the card words. The cause lives only in
+ * the account's notice list from [read], and a failed advisory read falls back to the general wording.
+ */
+internal suspend fun GroupRecoveryStatusFfi.firstNoticeRejoined(read: suspend () -> List<HistoryNoticeFfi>): Boolean {
+    val first = historyNoticeIds.firstOrNull() ?: return false
+    val notices = runCatchingCancellable { read() }.getOrDefault(emptyList())
+    return notices.firstOrNull { it.noticeId == first }?.cause == HistoryNoticeCauseFfi.BEFORE_REJOIN
 }

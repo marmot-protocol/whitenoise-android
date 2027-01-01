@@ -50,7 +50,7 @@ internal class CallerAudioProgress(
         }
     }
 
-    /** Reports once that a full buffer let quiet audio go instead of ending the recording. */
+    /** Reports once that a full buffer let digital silence go instead of ending the recording. */
     fun recordSkipped(bufferedBytes: Int) {
         if (skipReported) return
         skipReported = true

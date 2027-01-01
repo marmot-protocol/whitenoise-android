@@ -59,6 +59,7 @@ internal fun deviceLinkRequestStep(
                 detail = R.string.link_request_compare_detail,
                 code = state.code,
                 primary = DeviceLinkAction.Link,
+                mismatch = DeviceLinkAction.DontMatch,
                 secondary = DeviceLinkAction.DontLink,
             )
         DeviceLinkPromptStateFfi.CompetingRequests ->
@@ -137,18 +138,20 @@ internal fun rememberApprovalDraft() =
  * A link request as the approving device shows it. While MDK shows the code, the new device's name is on the step
  * itself, so the user sees what it will be called before linking, and an empty field shows the default it gets.
  * Both sharing choices are visible and start on, as MDK offers them. The choices stay as entered if a submission
- * fails. [onLink] receives them, Don't link calls [onDecline], and [onClose] leaves without answering.
+ * fails. [onLink] receives them, They don't match calls [onMismatch], Don't link calls [onDecline], and [onClose]
+ * leaves without answering.
  *
  * Link can be tapped only [DEVICE_LINK_ARM_DELAY_MS] after the code first appears. A [repeated] request offers no
  * Link at all: it warns instead, with Review devices ([onReviewDevices]) and Don't link ([onDecline]). For an
  * [externalSigner] account the step says the signer app will ask the user to approve.
  */
 @Composable
-@Suppress("LongParameterList") // The request's state, its two answers, leaving, and the warning's devices route.
+@Suppress("LongParameterList") // The request's state, its three answers, leaving, and the warning's devices route.
 internal fun DeviceLinkRequestContent(
     state: DeviceLinkPromptStateFfi,
     running: DeviceLinkCommand?,
     onLink: (DeviceLinkChoices) -> Unit,
+    onMismatch: () -> Unit,
     onDecline: () -> Unit,
     onClose: () -> Unit,
     failureMessage: Int? = null,
@@ -184,11 +187,9 @@ internal fun DeviceLinkRequestContent(
         closeNavigation = true,
         onAction = { action ->
             when (action) {
-                DeviceLinkAction.Link -> {
-                    if (nameFits && armed) {
-                        onLink(DeviceLinkChoices(name, draft.addToAllChats, draft.bringHistory))
-                    }
-                }
+                DeviceLinkAction.Link ->
+                    if (nameFits && armed) onLink(DeviceLinkChoices(name, draft.addToAllChats, draft.bringHistory))
+                DeviceLinkAction.DontMatch -> onMismatch()
                 DeviceLinkAction.NotNow, DeviceLinkAction.DontLink -> onDecline()
                 DeviceLinkAction.ReviewDevices -> onReviewDevices()
                 else -> onClose()

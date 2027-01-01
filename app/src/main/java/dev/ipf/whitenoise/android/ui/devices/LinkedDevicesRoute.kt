@@ -28,6 +28,7 @@ import dev.ipf.whitenoise.android.state.cancel
 import dev.ipf.whitenoise.android.state.confirmMatch
 import dev.ipf.whitenoise.android.state.deviceLinkActivityView
 import dev.ipf.whitenoise.android.state.dismissMoveSibling
+import dev.ipf.whitenoise.android.state.reportMismatch
 import dev.ipf.whitenoise.android.state.signInAlerts
 import dev.ipf.whitenoise.android.state.signInsMarkedMine
 import dev.ipf.whitenoise.android.state.withChatProgress
@@ -388,6 +389,7 @@ internal fun LinkThisDeviceRoute(
             onAction = { action ->
                 when (action) {
                     DeviceLinkAction.ConfirmMatch -> scope.launch { controller.confirmMatch() }
+                    DeviceLinkAction.DontMatch -> scope.launch { controller.reportMismatch() }
                     DeviceLinkAction.Cancel -> {
                         // A link cancelled here is expected to go away, so it is not reported as interrupted.
                         underWay = false

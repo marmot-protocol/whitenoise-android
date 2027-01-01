@@ -93,6 +93,12 @@ private class PresentationSetupClient(
     /** Presentation scenarios set up an ordinary account, which keeps public indexers. */
     override suspend fun selectedRelaysOnly() = false
 
+    /** The scripted setup never contacts a relay. */
+    override suspend fun setupDestinations() = emptyList<dev.ipf.marmotkit.AccountSetupDestinationFfi>()
+
+    /** This fixture has no account to modify. */
+    override suspend fun changeDirectoryRestriction(restricted: Boolean) = error("Fixture is read-only")
+
     override suspend fun subscribe(): AccountSetupSubscription =
         object : AccountSetupSubscription {
             override fun snapshot() = current

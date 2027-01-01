@@ -33,6 +33,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ipf.marmotkit.StickerFfi
 import dev.ipf.marmotkit.StickerRefFfi
 import dev.ipf.whitenoise.android.R
@@ -179,8 +180,9 @@ internal fun StickerMessageContent(
     LaunchedEffect(library) { library.loadInstalledIfNeeded() }
     val packInstalled = library.isInstalled(key.packCoordinate).takeIf { library.hasTriedInstalled }
     val blockedBySourceGuard = controller.automaticMediaBlockedFor(senderPubkeyHex)
+    val saverRestricted by appState.network.systemSaverRestrictedFlow.collectAsStateWithLifecycle()
     val autoDownloadImages =
-        !blockedBySourceGuard && appState.shouldAutoDownloadMedia(MediaAutoDownloadType.Image)
+        !blockedBySourceGuard && !saverRestricted && appState.shouldAutoDownloadMedia(MediaAutoDownloadType.Image)
     StickerImage(
         key = key,
         loadsAutomatically =

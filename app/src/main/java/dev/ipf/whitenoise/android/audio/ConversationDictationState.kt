@@ -17,6 +17,8 @@ internal data class ConversationDictationTarget(
     val editingMessageId: String? = null,
     /** The person edited this chat's translation after the recording was queued, whatever choice it had captured. */
     val translationEditedSince: Boolean = false,
+    /** Its reply closed or another one opened while the recording waited. The text joins the draft without a reply. */
+    val replyChangedSince: Boolean = false,
 ) {
     /** Dictated text joins the original, which no longer matches a waiting edited translation, so Send must wait. */
     val waitsForTranslationChoice: Boolean
@@ -79,6 +81,9 @@ internal class ConversationDictationTranslation(
     val translate: suspend (String) -> String?,
 )
 
+/** Only the copied edit transfers the original recording's saved prefix along with its text. */
+internal enum class EditDisposition { Closed, Deleted, Copied }
+
 internal enum class ConversationDictationMode {
     InApp,
     ProviderActivity,
@@ -124,7 +129,17 @@ internal data class ConversationDictationSendRequest(
     val onPendingShown: () -> Unit = {},
     /** Reports durable acceptance or definite rejection from the text transport, even after handoff. */
     val onTextSendSettled: (durablyAccepted: Boolean) -> Unit = {},
-)
+    /** The words as dictated, kept only when [payload] is their translation. */
+    val untranslated: String? = null,
+    /** Transfers unsent words to a copyable notice once, without a pending message or draft rollback. */
+    val takeForNotice: () -> Boolean = { true },
+) {
+    /** What a refused send gives back to the draft: never a translation, which the next send would translate again. */
+    val recoveryText: String get() = untranslated ?: payload
+
+    /** This request with [outgoing] as the text to send, and the words as dictated kept for the draft. */
+    fun translated(outgoing: String) = copy(payload = outgoing, untranslated = recoveryText)
+}
 
 internal enum class ConversationDictationFailure {
     ProviderUnavailable,

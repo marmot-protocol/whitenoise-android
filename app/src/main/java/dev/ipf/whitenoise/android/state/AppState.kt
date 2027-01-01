@@ -187,7 +187,7 @@ class WhiteNoiseAppState private constructor(
     initialMarmotRuntime: AppMarmotRuntime?,
     internal val notificationSubscriber: suspend (MarmotInterface) -> AppNotificationSubscription,
     internal val notificationDispatcher: CoroutineDispatcher,
-    private val marmotIoDispatcher: CoroutineDispatcher,
+    internal val marmotIoDispatcher: CoroutineDispatcher,
     private val marmotTransferDispatcher: CoroutineDispatcher,
     internal val notificationCardCancellationDispatcher: CoroutineDispatcher,
     internal val notificationReceiverTimeoutMillis: () -> Long,
@@ -450,11 +450,7 @@ class WhiteNoiseAppState private constructor(
     val amberSignInStage: Int? get() = identityImport.amberSignInStage
 
     /**
-     * App-lifetime cache of decrypted attachment bytes, keyed by the globally
-     * unique `messageIdHex`. Lives here (not on the per-conversation
-     * controller) so re-opening a chat doesn't re-download media already
-     * fetched this session. Bounded in bytes; see [dev.ipf.whitenoise.android.media.ByteSizeLruCache].
-     * staleness-exempt: this observable cache-mutation version is consumed by attachment UI.
+     * staleness-exempt: attachment UI observes this app-wide cache revision across chat visits.
      */
     internal val mediaCacheRevisionState = MutableStateFlow(0L)
     internal val mediaCacheRevision: StateFlow<Long> = mediaCacheRevisionState.asStateFlow()
@@ -576,11 +572,14 @@ class WhiteNoiseAppState private constructor(
         }
     }
 
-    /** Drops both presentation tiers and retires matching queued thumbnail work. */
-    internal fun removeMediaMemoryCacheEntry(cacheKey: String) {
+    /** Drops cached thumbnails and queued work, as well as plaintext unless [thumbnailsOnly]. */
+    internal fun removeMediaMemoryCacheEntry(
+        cacheKey: String,
+        thumbnailsOnly: Boolean = false,
+    ) {
         assertMainThread { "removeMediaMemoryCacheEntry" }
         displayThumbnails.retirePending(cacheKey)
-        mediaPlaintextCache.remove(cacheKey)
+        if (!thumbnailsOnly) mediaPlaintextCache.remove(cacheKey)
         if (mediaThumbnailCache.remove(cacheKey) != null) mediaThumbnailRevisionState.update { it + 1L }
         bumpMediaCacheRevision()
     }
@@ -620,8 +619,8 @@ class WhiteNoiseAppState private constructor(
     internal val attachmentRemovalJournal by lazy { createAttachmentRemovalJournal() }
     internal val displayAvatars = createDisplayAvatarCache(appContext)
 
-    /** Serializes presentation-owned encoders whose queued bitmap references are weak and cancellable. */
-    internal val displayThumbnailWritePermit = kotlinx.coroutines.sync.Semaphore(1)
+    /** Serializes thumbnail encoders and owns copied HTML frames while their writes finish. */
+    internal val displayThumbnailWrites = DisplayThumbnailWrites()
     internal val displayThumbnailReconciliationMutex = kotlinx.coroutines.sync.Mutex()
     internal var displayThumbnailReconciliationJob: Job? = null
     internal var displayThumbnailReconciliationRequested = false
@@ -2459,7 +2458,7 @@ class WhiteNoiseAppState private constructor(
                 downloadAttachmentPlaintextSource(
                     request = resolved,
                     reference = match.reference,
-                    priority = priority,
+                    priority = checkedDownloadPriority(priority, resolved),
                     demandIntent = AttachmentDemandIntent.Observe,
                 ).use { }
             }
@@ -2828,7 +2827,7 @@ class WhiteNoiseAppState private constructor(
     suspend fun createIdentity() = profileSignUp.createIdentityWithoutProfile()
 
     /** Publishes the suggested first-run name as a new identity, then opens its Chats. */
-    internal fun startFirstRunSetup() = firstRunChats.connect(this, profileSignUp) { phase = AppPhase.Ready }
+    internal fun startFirstRunSetup(limit: Boolean) = firstRunChats.connect(this, limit) { phase = AppPhase.Ready }
 
     /** Activates a new identity atomically; only [firstRun] setup keeps install-only entry until Chats opens. */
     private suspend fun activateCreatedIdentity(
@@ -3898,12 +3897,12 @@ class WhiteNoiseAppState private constructor(
     fun updateMediaQuality(quality: MediaQuality) = settings.updateMediaQuality(quality)
 
     /**
-     * Whether an incoming attachment of [type] should be fetched/decrypted
-     * automatically given the active account's matrix and every network the
-     * live connection currently matches (most-restrictive rule, issue #407).
+     * Apply Android saver restrictions and the active account's route rules to automatic loads,
+     * including stickers and GIFs. A user's explicit download does not use this gate.
      */
     fun shouldAutoDownloadMedia(type: MediaAutoDownloadType): Boolean =
         !automaticAttachmentDownloadsPaused() &&
+            !systemSaverRestrictsAutoDownloads &&
             settings.mediaAutoDownloadMatrix.shouldAutoDownload(type, activeNetworkTypes())
 
     /**

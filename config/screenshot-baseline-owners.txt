@@ -34,6 +34,7 @@
 *.MessageBubbleCodeBlockAndTextMenuTest.codePathNativeSelectionKeepsScrolledFilename
 *.MessageBubbleCodeBlockAndTextMenuTest.swipeOnFittingCodeBlockBeginsReply
 *.MessageBubbleCodeBlockAndTextMenuTest.swipeOnFittingMathBlockBeginsReply
+*.MessageBubbleLongPressDragTest.secondaryClickOpensActionsForTheClickedMessageOnly
 
 
 *.StartupReadyRecoveryRouteTest.rootRendersRecoveryWithoutRemountingTheBindOrRestoringProtectedContent
@@ -358,3 +359,7 @@
 *.SignUpProfileReminderTest.retryLight
 *.SignUpProfileReminderTest.lostDark
 *.SignUpProfileReminderTest.retryLargeRtl
+
+# Only these two setup tests capture the relay choices.
+*.SetupDirectoryTest.ordinary
+*.SetupDirectoryTest.limited

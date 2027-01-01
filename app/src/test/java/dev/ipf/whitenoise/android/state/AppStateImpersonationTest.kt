@@ -105,6 +105,35 @@ class AppStateImpersonationTest {
         assertEquals(LookalikeReason.NearMatch, match?.reason)
     }
 
+    /** A marked agent is compared like a follow, so another key with its name or picture gets the usual warning. */
+    @Test
+    fun anotherAccountCopyingAMarkedAgentIsALookalike() {
+        val picture = ProfilePictureFingerprint(0xBDBDBD, 0xAEAEAE, 0x1B1B1B, 0x2E2E2E)
+        val profiles = mapOf(bobHex to CachedPeerProfile(displayName = "Codex", pictureFingerprint = picture))
+        val sameName = LookalikeCandidate(carolHex, listOf("Codex"))
+        val samePicture = LookalikeCandidate(carolHex, emptyList(), pictureFingerprint = picture)
+        val marked =
+            buildTrustedContactIndex(
+                ownAccountIds = setOf(ownHex),
+                nicknames = emptyMap(),
+                activeDmPeers = emptySet(),
+                followedAccountIds = emptySet(),
+                markedAgentIds = setOf(bobHex, ownHex),
+                profileLookup = profiles::get,
+            )
+        val unmarked =
+            buildTrustedContactIndex(setOf(ownHex), emptyMap(), emptySet(), emptySet(), profileLookup = profiles::get)
+
+        listOf(sameName, samePicture).forEach {
+            val match = ImpersonationDetector.detect(it, marked.references, marked.accountIds)
+            assertEquals(bobHex, match?.matchedAccountIdHex)
+            assertNull(ImpersonationDetector.detect(it, unmarked.references, unmarked.accountIds))
+        }
+        val itself = LookalikeCandidate(bobHex, listOf("Codex"), pictureFingerprint = picture)
+        assertNull(ImpersonationDetector.detect(itself, marked.references, marked.accountIds))
+        assertNull(marked.references.find { it.accountIdHex == ownHex })
+    }
+
     /** A trusted contact without a name still affects whether a picture match is unique. */
     @Test
     fun unnamedFollowSuppressesAttributionOfASharedPicture() {
@@ -117,7 +146,8 @@ class AppStateImpersonationTest {
         val candidate = LookalikeCandidate(carolHex, emptyList(), pictureFingerprint = picture)
 
         fun match(follows: Set<String>): LookalikeReason? {
-            val index = buildTrustedContactIndex(setOf(ownHex), emptyMap(), emptySet(), follows, profiles::get)
+            val index =
+                buildTrustedContactIndex(setOf(ownHex), emptyMap(), emptySet(), follows, profileLookup = profiles::get)
             return ImpersonationDetector.detect(candidate, index.references, index.accountIds)?.reason
         }
 

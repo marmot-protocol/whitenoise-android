@@ -40,11 +40,46 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.ConversationDictationController
+import dev.ipf.whitenoise.android.audio.dictatedSendHoldsComposer
 import dev.ipf.whitenoise.android.audio.gestureSessionId
 import dev.ipf.whitenoise.android.ui.common.LocalFinishControlMorph
 import dev.ipf.whitenoise.android.ui.navigation.LocalDictationLauncherOrigin
 import dev.ipf.whitenoise.android.ui.navigation.rememberComposerFabHiddenPress
 import kotlin.math.roundToInt
+
+/**
+ * The ways dictation holds one chat's composer, read each time an action runs so that a tap sees the current state.
+ */
+internal class ComposerDictationHold(
+    private val controller: ConversationDictationController?,
+    private val accountRef: String?,
+    private val groupIdHex: String?,
+) {
+    /**
+     * Whether dictation owns this chat's composer with controls that are still needed. A dictated message on its way
+     * beside the slot does not count: actions that send nothing, such as the emoji picker's, stay available then.
+     */
+    fun owned(): Boolean =
+        controller != null &&
+            accountRef != null &&
+            groupIdHex != null &&
+            controller.isOwnedBy(accountRef, groupIdHex) &&
+            controller.completionControlsRequired
+
+    /**
+     * Rechecks dictation ownership and pending completion before ordinary Send. A dictated message of this chat that
+     * goes on beside the session slot, or that was handed over there without a confirmation, holds Send as well,
+     * because sending the draft then could deliver those words twice.
+     */
+    fun send(): Boolean =
+        owned() ||
+            (
+                controller != null &&
+                    accountRef != null &&
+                    groupIdHex != null &&
+                    controller.dictatedSendHoldsComposer(accountRef, groupIdHex)
+            )
+}
 
 private val DictationHoldLockDistance = 80.dp
 private val DictationHoldCancelDistance = 120.dp
@@ -160,7 +195,7 @@ internal fun dictationHoldGesture(
                     return@awaitEachGesture
                 }
                 val session = controller.gestureSessionId
-                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                controller.holdFelt(session, haptics)
                 state.begin(bounds)
                 try {
                     while (true) {

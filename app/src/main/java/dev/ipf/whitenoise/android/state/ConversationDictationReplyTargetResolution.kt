@@ -41,3 +41,13 @@ internal fun resolveConversationDictationReplyTarget(
         ConversationDictationReplyTargetResolution.Mismatch
     }
 }
+
+/**
+ * Whether the chat knows that the replied-to message was deleted. A reply chosen while the message was still being sent
+ * names it by its send token, so the event ID that a send would publish is asked about too, also when a send
+ * took it and its row is gone since. A message outside the loaded window is unknown, which does not count as deleted.
+ */
+internal fun ConversationController.lostReplyTarget(messageId: String?): Boolean =
+    messageId != null &&
+        setOfNotNull(messageId, confirmedReplyTarget(messageId), window.sentReplyIds[messageId])
+            .any(::isMessageKnownGone)

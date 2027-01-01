@@ -17,7 +17,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -55,7 +55,6 @@ import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.SameInstanceKey
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseDropdownMenu
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseMenuItem
-import dev.ipf.whitenoise.android.ui.conversation.media.FullScreenMediaViewer
 import dev.ipf.whitenoise.android.ui.conversation.media.MediaViewerPage
 import dev.ipf.whitenoise.android.ui.conversation.media.OpenAttachmentResult
 import dev.ipf.whitenoise.android.ui.conversation.media.attachmentTypeDescription
@@ -64,8 +63,6 @@ import dev.ipf.whitenoise.android.ui.conversation.media.fileIconFor
 import dev.ipf.whitenoise.android.ui.conversation.media.isSavingAttachment
 import dev.ipf.whitenoise.android.ui.conversation.media.rememberDocumentSaveFallback
 import dev.ipf.whitenoise.android.ui.conversation.media.rememberInstallWarningAttachmentOpener
-import dev.ipf.whitenoise.android.ui.conversation.media.rememberMediaViewerChromeIconProvider
-import dev.ipf.whitenoise.android.ui.conversation.media.rememberMediaViewerForwardActions
 import dev.ipf.whitenoise.android.ui.conversation.media.resolveAttachmentPresentation
 import dev.ipf.whitenoise.android.ui.conversation.rememberForwardEligibilityNowSeconds
 import dev.ipf.whitenoise.android.ui.conversation.timelineRetentionExpiries
@@ -335,6 +332,7 @@ internal fun MediaLibraryRoute(
     controller: ConversationController,
     appState: WhiteNoiseAppState,
     category: SharedContentCategory,
+    videoDownloads: SharedVideoDownloads,
     onBack: () -> Unit,
     onJumpToMessage: (String) -> Unit,
 ) {
@@ -360,11 +358,13 @@ internal fun MediaLibraryRoute(
             controller,
             appState,
             category,
+            videoDownloads,
             onBack,
             onJumpToMessage,
             paging = if (isLinks) null else state,
             onLoadMore = if (isLinks) ({}) else ({ scope.launch { pager?.loadMore() } }),
             showVisualFilters = !isLinks && nativeTiles.offersVisualFilters(history),
+            hasVideos = nativeTiles.videos.isNotEmpty() || AttachmentCategoryFfi.VIDEO in history.orEmpty(),
             resolvePhotos = if (isLinks) null else pager?.selectedPhotoResolver { controller.boundAccountIdHex },
             resolveFile = if (isLinks) null else pager?.libraryFileResolver { controller.boundAccountIdHex },
         )
@@ -380,49 +380,35 @@ private fun MediaLibraryContent(
     controller: ConversationController,
     appState: WhiteNoiseAppState,
     category: SharedContentCategory,
+    videoDownloads: SharedVideoDownloads,
     onBack: () -> Unit,
     onJumpToMessage: (String) -> Unit,
     paging: GroupAttachmentState? = null,
     onLoadMore: () -> Unit = {},
     resolvePhotos: SelectedPhotoResolver? = null,
     resolveFile: LibraryFileResolver? = null,
-    showVisualFilters: Boolean = true,
+    showVisualFilters: Boolean,
+    hasVideos: Boolean,
 ) {
     var chosenFilter by rememberSaveable { mutableStateOf(SharedVisualFilter.All) }
     val filter = if (showVisualFilters) chosenFilter else SharedVisualFilter.All
     val photoShare = rememberSharedPhotoShare(tiles, controller, appState, resolvePhotos)
+    val batchActionVisible = hasVideos && (filter == SharedVisualFilter.Videos || !showVisualFilters)
+    SideEffect { if (!batchActionVisible) videoDownloads.stop() }
     // Owned above the loading state, so loading another page does not cancel a file share.
     val fileShares = rememberLibraryFileShares(controller, appState, resolveFile)
     var pendingDay by rememberSaveable { mutableStateOf<LocalDate?>(null) }
     val viewerSelection = remember { SharedMediaViewerSelection() }
-    val viewerChromeIcons = rememberMediaViewerChromeIconProvider()
-    val forwardActions = rememberMediaViewerForwardActions(controller, appState)
-    val viewerStart = viewerSelection.source
     val visualTiles = tiles.visualsFor(filter)
-    val viewerPages = remember(visualTiles) { visualTiles.toGalleryViewerPages() }
-    val viewerIndex =
-        viewerStart?.let { (messageId, attachmentIndex) ->
-            viewerPages.indexOfFirst { it.messageIdHex == messageId && it.attachmentIndex == attachmentIndex }
-        }
-    if (!tiles.isLoading && viewerIndex != null && viewerIndex >= 0) {
-        FullScreenMediaViewer(
-            controller = controller,
-            appState = appState,
-            pages = viewerPages,
-            startIndex = viewerIndex,
-            onDismiss = viewerSelection::clear,
-            icons = viewerChromeIcons.value,
-            forwardActions = forwardActions,
-            onGoToMessage = { page ->
-                viewerSelection.clear()
-                onJumpToMessage(page.messageIdHex)
-            },
-            onCurrentPageChange = { viewerSelection.select(it.messageIdHex, it.attachmentIndex) },
-        )
-    }
-    LaunchedEffect(rangeLoading, viewerPages, viewerStart) {
-        viewerSelection.reconcile(rangeLoading, viewerPages)
-    }
+    SharedLibraryViewer(
+        visualTiles = visualTiles,
+        viewerSelection = viewerSelection,
+        isLoading = tiles.isLoading,
+        rangeLoading = rangeLoading,
+        controller = controller,
+        appState = appState,
+        onJumpToMessage = onJumpToMessage,
+    )
     val allGridState = rememberLazyGridState()
     val imagesGridState = rememberLazyGridState()
     val videosGridState = rememberLazyGridState()
@@ -447,6 +433,7 @@ private fun MediaLibraryContent(
         category = category,
         filter = filter,
         onFilter = {
+            if (it != SharedVisualFilter.Videos) videoDownloads.stop()
             photoShare.exit()
             chosenFilter = it
             pendingDay = null
@@ -457,6 +444,7 @@ private fun MediaLibraryContent(
         onLoadMore = onLoadMore,
         selectionBar = photoShare.selectionBar(tiles.isLoading),
         filterRowAction = { MediaDateJumpAction(sections, gridState, !rangeLoading) { pendingDay = it } },
+        mediaAction = { if (batchActionVisible) SharedVideoDownloadAction(videoDownloads) },
         showFilters = showVisualFilters,
     ) {
         val selectedEmpty =
@@ -472,7 +460,7 @@ private fun MediaLibraryContent(
             when (category) {
                 SharedContentCategory.Media ->
                     MediaTileGrid(sections, gridState, stringResource(R.string.shared_content_empty)) { tile ->
-                        SharedMediaGridTile(tile, controller, appState, photoShare) {
+                        SharedMediaGridTile(tile, controller, appState, photoShare, videoDownloads) {
                             viewerSelection.select(it.messageIdHex, it.attachmentIndex)
                         }
                     }
@@ -503,13 +491,6 @@ private fun MediaLibraryContent(
             }
         }
     }
-}
-
-/** Empty state of a library tab. */
-@Suppress("FunctionNaming")
-@Composable
-internal fun EmptyPlaceholder(label: String) {
-    SharedContentEmptyState(label)
 }
 
 /** Files tab of the library; [shares] belong to the library, so a reload of this tab does not cancel them. */

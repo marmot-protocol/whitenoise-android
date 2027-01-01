@@ -68,6 +68,21 @@ class PublicJpegMessagePreviewsFirstFrameTest {
         composeRule.onNodeWithTag(PREVIEW_TAG).assertExists()
     }
 
+    /** The same visible row must resume on saver exit even when the Wi-Fi connection never changed. */
+    @Test
+    fun turningOffBatterySaverRestoresTheMountedPreview() {
+        val appState = previewState(consent = true)
+        val url = cachePreview(appState)
+        appState.network.systemSaverRestrictedSnapshot = true
+        notStarted.start()
+        show(appState, url)
+        composeRule.onNodeWithTag(PREVIEW_TAG).assertDoesNotExist()
+        composeRule.runOnIdle { appState.network.systemSaverRestrictedSnapshot = false }
+        composeRule.onNodeWithTag(PREVIEW_TAG).assertExists()
+        composeRule.runOnIdle { appState.network.systemSaverRestrictedSnapshot = true }
+        composeRule.onNodeWithTag(PREVIEW_TAG).assertExists()
+    }
+
     @Test
     fun cachedPreviewStaysHiddenWithoutConsent() {
         val appState = previewState(consent = false)
@@ -114,7 +129,7 @@ class PublicJpegMessagePreviewsFirstFrameTest {
             )
         composeRule.setContent {
             CompositionLocalProvider(LocalLifecycleOwner provides notStarted) {
-                PublicJpegMessagePreviews(appState, account.label, "message", document)
+                PublicJpegMessagePreviews(appState, account.label, "msg", document, senderPubkeyHex = "ab".repeat(32))
             }
         }
     }
@@ -153,6 +168,11 @@ class PublicJpegMessagePreviewsFirstFrameTest {
     private class CreatedLifecycleOwner : LifecycleOwner {
         private val registry = LifecycleRegistry.createUnsafe(this).apply { currentState = Lifecycle.State.CREATED }
         override val lifecycle: Lifecycle get() = registry
+
+        /** Start the lifecycle collector without recreating the message row. */
+        fun start() {
+            registry.currentState = Lifecycle.State.STARTED
+        }
     }
 
     private companion object {

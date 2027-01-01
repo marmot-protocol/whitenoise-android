@@ -21,6 +21,15 @@ import dev.ipf.whitenoise.android.ui.chats.GlobalSearchViewport
 import dev.ipf.whitenoise.android.ui.chats.decodeGlobalSearchState
 import dev.ipf.whitenoise.android.ui.chats.encodeGlobalSearchState
 import dev.ipf.whitenoise.android.ui.chats.rememberGlobalSearchViewport
+import dev.ipf.whitenoise.android.ui.chats.viewportFilters
+
+/** A directory refresh may rename selected senders or chats without changing the search the user chose. */
+private fun GlobalSearchState.sameNavigationAs(other: GlobalSearchState): Boolean =
+    query == other.query &&
+        isOpen == other.isOpen &&
+        openFilterCategory == other.openFilterCategory &&
+        accountScopeToken == other.accountScopeToken &&
+        viewportFilters() == other.viewportFilters()
 
 internal data class ConversationSearchReturn(
     val groupId: String,
@@ -79,17 +88,19 @@ internal fun rememberMainShellGlobalSearchState(
     accountRef: String?,
     runtimeGeneration: Int,
     recentsOwner: GlobalSearchRecentsOwner = remember { GlobalSearchRecentsOwner() },
+    onInput: () -> Unit = {},
 ): MainShellGlobalSearchStateHolder {
     var globalSearchState by rememberSaveable(stateSaver = GlobalSearchStateSaver) {
         mutableStateOf(GlobalSearchState())
     }
     var searchRevision by remember { mutableLongStateOf(0L) }
 
-    fun applySearchChange(next: GlobalSearchState) {
-        if (globalSearchState != next) {
-            searchRevision++
-            globalSearchState = next
-        }
+    fun applySearchChange(
+        next: GlobalSearchState,
+        navigated: Boolean = true,
+    ) {
+        if (navigated && globalSearchState != next) searchRevision++
+        globalSearchState = next
     }
 
     val globalSearchAccountScope =
@@ -139,7 +150,11 @@ internal fun rememberMainShellGlobalSearchState(
             ownedReturn
         },
         update = { transform ->
-            applySearchChange(transform(scopedState()))
+            val current = scopedState()
+            val next = transform(current)
+            val navigated = current != next && !current.sameNavigationAs(next)
+            if (navigated) onInput()
+            applySearchChange(next, navigated)
         },
     )
 }

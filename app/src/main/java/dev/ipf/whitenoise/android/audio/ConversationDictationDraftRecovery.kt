@@ -29,6 +29,10 @@ internal class ConversationDictationDraftRecovery(
 
     private var receipt: Receipt? = null
 
+    /** Whether the host refused the last write, as it does while the app is locked. */
+    var writeRefused = false
+        private set
+
     private data class DeferredRestoration(
         val session: Long,
         val target: ConversationDictationTarget,
@@ -62,6 +66,26 @@ internal class ConversationDictationDraftRecovery(
                     it.emptiedRevision == null &&
                     (!requireVerifiedRecovery || !it.recoveryUnavailable)
             } == true
+
+    /** A copied edit already contains this session's saved prefix. Retry may only append the remaining speech. */
+    fun carryCopiedPrefix(
+        session: Long,
+        edit: ConversationDictationTarget,
+        draft: ConversationDictationTarget,
+    ) {
+        val saved = receipt ?: return
+        if (!owns(session, edit) || saved.emptiedRevision != null || saved.submitted) return
+        receipt =
+            saved.copy(
+                target = draft,
+                draft = ConversationDictationDraftSnapshot(draft.capturedDraft, draft.capturedDraftRevision),
+                sendEligible = false,
+                base = draft.capturedDraft,
+                baseTranscript = saved.transcript,
+                appendOnly = true,
+                appendPayload = false,
+            )
+    }
 
     /** Tracks only the clear or restoration actually performed by this session's dispatch. */
     fun updateDispatch(
@@ -121,7 +145,33 @@ internal class ConversationDictationDraftRecovery(
         val baseTranscript: String,
         val appendOnly: Boolean,
         val appendPayload: Boolean,
-    )
+    ) {
+        /** Preserve the draft's existing words while inserting only the unrepresented part of the recording. */
+        fun applyTo(
+            target: ConversationDictationTarget,
+            text: String,
+        ): TextFieldValue {
+            val delta = text.drop(prefixLength).trim()
+            return when {
+                appendPayload -> {
+                    val originalPayload =
+                        (
+                            mergeConversationDictationTranscript(target.capturedDraft, target.capturedDraft, text)
+                                as? ConversationDictationMerge.Applied
+                        )?.value
+                            ?: appendConversationDictationTranscript(target.capturedDraft, text)
+                    appendConversationDictationTranscript(base, originalPayload.text)
+                }
+                appendOnly -> appendConversationDictationTranscript(base, delta)
+                else ->
+                    when (val merged = mergeConversationDictationTranscript(target.capturedDraft, base, delta)) {
+                        is ConversationDictationMerge.Applied -> merged.value
+                        ConversationDictationMerge.NeedsAppendFallback ->
+                            appendConversationDictationTranscript(base, delta)
+                    }
+            }
+        }
+    }
 
     enum class Result(
         val draftRecovered: Boolean,
@@ -154,6 +204,7 @@ internal class ConversationDictationDraftRecovery(
         repeat(DICTATION_DRAFT_WRITE_ATTEMPTS) {
             if (result == RecoveryAttempt.Retry) result = recoverAttempt(session, target, text, effectiveOptions)
         }
+        writeRefused = result == RecoveryAttempt.Retry
         val outcome = result.toResult()
         if (outcome != Result.Unavailable && pending != null) deferredRestoration = null
         // Preserve historical ownership through failed reads, while protecting uncertain recovery.
@@ -208,7 +259,7 @@ internal class ConversationDictationDraftRecovery(
                 }
             }
             val insertion = planInsertion(previous, current, text, options) ?: return@run RecoveryAttempt.Unavailable
-            val value = insertionValue(target, text, insertion)
+            val value = insertion.applyTo(target, text)
             val revision =
                 runCatching { write(target, current.revision, value) }.getOrNull()
                     ?: return@run RecoveryAttempt.Retry
@@ -284,32 +335,6 @@ internal class ConversationDictationDraftRecovery(
                 Insertion(current.value, prefixLength, represented, previous != null, restoringPayload)
             }
         }
-
-    private fun insertionValue(
-        target: ConversationDictationTarget,
-        text: String,
-        insertion: Insertion,
-    ): TextFieldValue {
-        val delta = text.drop(insertion.prefixLength).trim()
-        return when {
-            insertion.appendPayload -> {
-                val originalPayload =
-                    (
-                        mergeConversationDictationTranscript(target.capturedDraft, target.capturedDraft, text)
-                            as? ConversationDictationMerge.Applied
-                    )?.value
-                        ?: appendConversationDictationTranscript(target.capturedDraft, text)
-                appendConversationDictationTranscript(insertion.base, originalPayload.text)
-            }
-            insertion.appendOnly -> appendConversationDictationTranscript(insertion.base, delta)
-            else ->
-                when (val merged = mergeConversationDictationTranscript(target.capturedDraft, insertion.base, delta)) {
-                    is ConversationDictationMerge.Applied -> merged.value
-                    ConversationDictationMerge.NeedsAppendFallback ->
-                        appendConversationDictationTranscript(insertion.base, delta)
-                }
-        }
-    }
 
     /**
      * A recovered draft is an admission fence. Retry Send requires the unedited draft this recovery wrote.

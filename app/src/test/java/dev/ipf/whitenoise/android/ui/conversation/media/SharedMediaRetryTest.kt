@@ -16,6 +16,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -26,7 +27,10 @@ import dev.ipf.whitenoise.android.media.MediaPipeline
 import dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
 import dev.ipf.whitenoise.android.media.sandbox.MediaDecodeTransport
 import dev.ipf.whitenoise.android.media.sandbox.TestMediaDecodeTransport
+import dev.ipf.whitenoise.android.media.videoFixture
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.MediaAutoDownloadNetwork
+import dev.ipf.whitenoise.android.state.MediaAutoDownloadType
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.reference
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.request
@@ -147,6 +151,54 @@ class SharedMediaRetryTest {
         downloadButtons().assertCountEquals(0)
         retryButtons().assertCountEquals(0)
         composeRule.runOnIdle { assertEquals("One tap fetches once", 1, fixture.calls.size) }
+    }
+
+    /** A cold video waits for Download even when automatic video downloads are enabled. */
+    @Test
+    fun coldVideoWithAutomaticVideosEnabledWaitsForDownloadAndRetry() {
+        fixture.verifyVideo()
+        fixture.state.setMediaAutoDownload(MediaAutoDownloadType.Video, MediaAutoDownloadNetwork.WiFi, true)
+        fixture.state.refreshNativeAttachmentPermissions()
+        assertTrue(fixture.state.shouldAutoDownloadMedia(MediaAutoDownloadType.Video))
+        var opens = 0
+        mountTile("video/mp4") { opens++ }
+        composeRule.waitUntil(WAIT_MS) {
+            downloadButtons().fetchSemanticsNodes().isNotEmpty() || fixture.automaticDemands.get() > 0
+        }
+        assertEquals("Browsing starts no automatic video demand", 0, fixture.automaticDemands.get())
+        assertEquals(0, fixture.calls.size)
+
+        composeRule.onNodeWithTag(videoAttachmentOpenTestTag(MESSAGE, 0)).performClick()
+        failFetch(1)
+        retryButtons().onFirst().performClick()
+        awaitCondition { fixture.calls.size == 2 }
+        val clip = videoFixture("mp4-tagged.mp4")
+        composeRule.runOnIdle { fixture.calls.last().succeed(clip) }
+        composeRule.waitUntil(WAIT_MS) { buttons(R.string.reply_media_video).fetchSemanticsNodes().isNotEmpty() }
+        composeRule.runOnIdle {
+            assertEquals(1, fixture.retryDemands.get())
+            assertEquals("A finished download stays in Shared media", 0, opens)
+        }
+
+        composeRule.onNodeWithTag(videoAttachmentOpenTestTag(MESSAGE, 0)).performClick()
+        awaitCondition { opens == 1 }
+        assertEquals(2, fixture.calls.size)
+    }
+
+    /** A retained video opens on the first tap. */
+    @Test
+    fun retainedVideoOpensOnFirstTapWithoutReadingItsBodyWhileBrowsing() {
+        fixture.verifyVideo()
+        fixture.retainNatively(0, videoFixture("mp4-tagged.mp4"))
+        var opens = 0
+        mountTile("video/mp4") { opens++ }
+        composeRule.waitUntil(WAIT_MS) { buttons(R.string.reply_media_video).fetchSemanticsNodes().isNotEmpty() }
+        assertEquals("Browsing reads the retained descriptor only", 0, fixture.nativeAssetReads.get())
+        downloadButtons().assertCountEquals(0)
+
+        composeRule.onNodeWithTag(videoAttachmentOpenTestTag(MESSAGE, 0)).performClick()
+        awaitCondition { opens == 1 }
+        assertEquals(0, fixture.calls.size)
     }
 
     /** Tapping Retry on a second tile before the first acknowledges must still load and clear both tiles. */
@@ -297,14 +349,21 @@ class SharedMediaRetryTest {
         }
 
     /** Mounts the production shared media tile. */
-    private fun mountTile(mediaType: String) {
+    private fun mountTile(
+        mediaType: String,
+        onOpen: () -> Unit = {},
+    ) {
         val share = SharedPhotoShare()
-        val tile = SharedMediaTile(MESSAGE, 0, reference(0).copy(mediaType = mediaType), false, 1uL, "02", false)
+        val video = mediaType.startsWith("video/")
+        val reference = reference(0).copy(mediaType = mediaType, fileName = if (video) "clip.mp4" else FILE)
+        val tile = SharedMediaTile(MESSAGE, 0, reference, false, 1uL, "02", video)
         composeRule.setContent {
             WhiteNoiseTheme {
                 CompositionLocalProvider(LocalSystemAnimationsEnabled provides motionEnabled) {
                     if (shown) {
-                        Box(Modifier.size(240.dp)) { SharedMediaGridTile(tile, controller, fixture.state, share) {} }
+                        Box(Modifier.size(240.dp)) {
+                            SharedMediaGridTile(tile, controller, fixture.state, share) { onOpen() }
+                        }
                     }
                 }
             }

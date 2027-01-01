@@ -27,6 +27,14 @@
         "test_ids": [
           "SEC-010"
         ]
+      },
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/diagnostics/PerformanceDiagnostics.kt",
+        "surface": "Performance diagnostic emitter defers AppRevision resolution until active session emission",
+        "anchor": "appRevisionProvider = { AppRevision.SHORT_SHA }",
+        "test_ids": [
+          "SEC-009"
+        ]
       }
     ]
   },

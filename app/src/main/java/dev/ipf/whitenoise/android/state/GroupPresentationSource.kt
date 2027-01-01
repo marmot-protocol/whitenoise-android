@@ -22,6 +22,18 @@ internal fun WhiteNoiseAppState.conversationSourceGroup(
     )
 }
 
+/** Match only this receiver's native peer presentations, even while the visible lists are paused. */
+internal fun WhiteNoiseAppState.retainedPeerPictureGroups(
+    account: String,
+    peer: String,
+): List<String> {
+    forwardTargetsRevision
+    val chats = groupPresentationChatsController?.takeIf { it.boundAccountRef == account } ?: return emptyList()
+    return chats.selectedPresentationsByGroup.mapNotNull { (key, presentation) ->
+        key.takeIf { presentation.peerId == peer }
+    }
+}
+
 /** Reads the live source projection without ever crossing an account owner. */
 internal fun WhiteNoiseAppState.currentGroupAvatarItem(
     accountRef: String?,

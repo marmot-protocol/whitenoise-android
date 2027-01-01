@@ -10,6 +10,214 @@ For current procedures, see [manual RC sync](#manual-rc-sync-for-develop),
 [consumer validation](#3-validate-the-consumer). The adoption records below
 preserve the evidence for individual pins.
 
+### Staging candidate 0.26.0-rc.4
+
+[MDK publishing run 53063596176](https://github.com/marmot-protocol/mdk/actions/runs/53063596176)
+built source `ebf4b7f82a86a304f9963437c0f524f1788073a4` with
+[builder `069be815`](https://github.com/marmot-protocol/mdk/blob/069be8150ad8796a40c745e40a0caca65d985950/.github/workflows/bindings.yaml).
+The [Android ZIP](https://github.com/marmot-protocol/mdk/actions/runs/53063596176/job/164351525253)
+has SHA-256 `615cc20d6aa1d5014c157c02ca510f4f125af6e5fb7b23a028d2e5ecf673c61c`.
+All five input jobs report the same source, builder and enabled features.
+The three Kotlin files and four native libraries match the published ZIP
+byte for byte. The manifest omits the feature field, so the manifest
+feature check remains unverified.
+
+| Android input | OTLP | Product analytics | Performance |
+| --- | --- | --- | --- |
+| [Kotlin](https://github.com/marmot-protocol/mdk/actions/runs/53063596176/job/164347530612) | `OTLP_EXPORT: 1` | `PRODUCT_ANALYTICS_EXPORT: 1` | `APP_PERFORMANCE_TELEMETRY: 1` |
+| [arm64-v8a](https://github.com/marmot-protocol/mdk/actions/runs/53063596176/job/164347530641) | `OTLP_EXPORT: 1` | `PRODUCT_ANALYTICS_EXPORT: 1` | `APP_PERFORMANCE_TELEMETRY: 1` |
+| [armeabi-v7a](https://github.com/marmot-protocol/mdk/actions/runs/53063596176/job/164347530622) | `OTLP_EXPORT: 1` | `PRODUCT_ANALYTICS_EXPORT: 1` | `APP_PERFORMANCE_TELEMETRY: 1` |
+| [x86](https://github.com/marmot-protocol/mdk/actions/runs/53063596176/job/164347530590) | `OTLP_EXPORT: 1` | `PRODUCT_ANALYTICS_EXPORT: 1` | `APP_PERFORMANCE_TELEMETRY: 1` |
+| [x86_64](https://github.com/marmot-protocol/mdk/actions/runs/53063596176/job/164347530607) | `OTLP_EXPORT: 1` | `PRODUCT_ANALYTICS_EXPORT: 1` | `APP_PERFORMANCE_TELEMETRY: 1` |
+
+The [feature script](https://github.com/marmot-protocol/mdk/blob/069be8150ad8796a40c745e40a0caca65d985950/crates/marmot-uniffi/binding-features.sh#L1-L10)
+maps the flags to `otlp-export`, `product-analytics-export` and
+`app-performance-telemetry` for [Kotlin and native builds](https://github.com/marmot-protocol/mdk/blob/069be8150ad8796a40c745e40a0caca65d985950/crates/marmot-uniffi/kotlin-bindings.sh#L242-L281).
+
+[RC3 to RC4](https://github.com/marmot-protocol/mdk/compare/019889c2795b8a66b5365591c5188362134eb956...ebf4b7f82a86a304f9963437c0f524f1788073a4)
+adds `MediaFileTransferControlFfi.progress()`, `MediaFileTransferProgressFfi`
+and `MediaFileTransferPhaseFfi`. Chat repair now reports uncertain delivery
+through `deliveryUnverified` even when it lists no missing message IDs.
+Android shows the existing warning in either case. Both devices need RC4
+for the new repair protocol. See [GRP-078](manual-release-testing/cases/GRP-078.md).
+
+Account migration 0276 indexes attachment age and 0277 clears incompatible
+repair sessions. SQLCipher switches from OpenSSL to a Rust provider with the
+same file format. Packaged builds use `panic = "abort"`, so a Rust panic
+ends the process. See [INT-010](manual-release-testing/cases/INT-010.md) for
+the in-place upgrade checks.
+
+### Staging candidate 0.26.0-rc.3
+
+[MDK publishing run 52871529138](https://github.com/marmot-protocol/mdk/actions/runs/52871529138)
+built source `019889c2795b8a66b5365591c5188362134eb956` with
+[builder `495e5786`](https://github.com/marmot-protocol/mdk/blob/495e5786ef018e5ae3a513b9e1561809a44d5827/.github/workflows/bindings.yaml).
+The [Android ZIP](https://github.com/marmot-protocol/mdk/actions/runs/52871529138/job/163726489137)
+has SHA-256 `d6db09eeede098539a5f78fb3995bc7cd4f86246014d58f36d8c16ad62a3b7d7`.
+Feature selection is builder-verified from the job logs below. The manifest
+omits the feature field, so the manifest feature check remains unverified.
+
+| Android input | OTLP | Product analytics | Performance |
+| --- | --- | --- | --- |
+| [Kotlin](https://github.com/marmot-protocol/mdk/actions/runs/52871529138/job/163717184468) | `OTLP_EXPORT: 1` | `PRODUCT_ANALYTICS_EXPORT: 1` | `APP_PERFORMANCE_TELEMETRY: 1` |
+| [arm64-v8a](https://github.com/marmot-protocol/mdk/actions/runs/52871529138/job/163717184469) | `OTLP_EXPORT: 1` | `PRODUCT_ANALYTICS_EXPORT: 1` | `APP_PERFORMANCE_TELEMETRY: 1` |
+| [armeabi-v7a](https://github.com/marmot-protocol/mdk/actions/runs/52871529138/job/163717184478) | `OTLP_EXPORT: 1` | `PRODUCT_ANALYTICS_EXPORT: 1` | `APP_PERFORMANCE_TELEMETRY: 1` |
+| [x86](https://github.com/marmot-protocol/mdk/actions/runs/52871529138/job/163717184594) | `OTLP_EXPORT: 1` | `PRODUCT_ANALYTICS_EXPORT: 1` | `APP_PERFORMANCE_TELEMETRY: 1` |
+| [x86_64](https://github.com/marmot-protocol/mdk/actions/runs/52871529138/job/163717184718) | `OTLP_EXPORT: 1` | `PRODUCT_ANALYTICS_EXPORT: 1` | `APP_PERFORMANCE_TELEMETRY: 1` |
+
+The [workflow defaults](https://github.com/marmot-protocol/mdk/blob/495e5786ef018e5ae3a513b9e1561809a44d5827/.github/workflows/bindings.yaml#L56-L58)
+enable all three flags. The [Android matrix](https://github.com/marmot-protocol/mdk/blob/495e5786ef018e5ae3a513b9e1561809a44d5827/.github/workflows/bindings.yaml#L619-L724)
+takes the performance flag from metadata. The [feature script](https://github.com/marmot-protocol/mdk/blob/495e5786ef018e5ae3a513b9e1561809a44d5827/crates/marmot-uniffi/binding-features.sh#L1-L15)
+maps these flags to the Cargo features `otlp-export`, `product-analytics-export`
+and `app-performance-telemetry` used for [Kotlin and native builds](https://github.com/marmot-protocol/mdk/blob/495e5786ef018e5ae3a513b9e1561809a44d5827/crates/marmot-uniffi/kotlin-bindings.sh#L225-L263).
+
+[RC2 to RC3](https://github.com/marmot-protocol/mdk/compare/765e273844ea85c8d5568813fb62a35ef720749e...019889c2795b8a66b5365591c5188362134eb956)
+adds `requestExplicitAvatarAssets`, `requestSiblingChatResync`, three sibling
+recovery types and an optional sibling status on group recovery. Android
+uses the explicit command only for the selected picture on a tap. Ordinary
+requests let MDK apply its current relationship and network policy.
+Chat info uses `requestSiblingChatResync` for Repair from another device and
+shows the sibling status; MDK alone schedules automatic attempts. See
+[GRP-078](manual-release-testing/cases/GRP-078.md).
+Account migrations 0272–0275 add durable avatar approvals, linked-device
+recovery and a retry for earlier restricted picture refusals. See
+[INT-010](manual-release-testing/cases/INT-010.md) for the upgrade and
+[CHL-017](manual-release-testing/cases/CHL-017.md) for avatar behavior.
+
+### Staging candidate 0.26.0-rc.2
+
+[MDK publishing run 52647121283](https://github.com/marmot-protocol/mdk/actions/runs/52647121283)
+built source `765e273844ea85c8d5568813fb62a35ef720749e` with
+[builder `b199aad1`](https://github.com/marmot-protocol/mdk/blob/b199aad1cdf487c7ff34678d907613cc19724887/.github/workflows/bindings.yaml).
+The [Android ZIP](https://github.com/marmot-protocol/mdk/actions/runs/52647121283/job/162977768471)
+has SHA-256 `0b597726d4ddbefbc99a54bab933380b6c3abd26c698f79adeee634b632ececd`.
+Feature selection is builder-verified from the job logs below. The manifest
+omits the feature field, so the manifest feature check remains unverified.
+
+| Android input | OTLP | Product analytics | Performance |
+| --- | --- | --- | --- |
+| [Kotlin](https://github.com/marmot-protocol/mdk/actions/runs/52647121283/job/162969051671) | `OTLP_EXPORT: 1` | `PRODUCT_ANALYTICS_EXPORT: 1` | `APP_PERFORMANCE_TELEMETRY: 1` |
+| [arm64-v8a](https://github.com/marmot-protocol/mdk/actions/runs/52647121283/job/162969051624) | `OTLP_EXPORT: 1` | `PRODUCT_ANALYTICS_EXPORT: 1` | `APP_PERFORMANCE_TELEMETRY: 1` |
+| [armeabi-v7a](https://github.com/marmot-protocol/mdk/actions/runs/52647121283/job/162969051683) | `OTLP_EXPORT: 1` | `PRODUCT_ANALYTICS_EXPORT: 1` | `APP_PERFORMANCE_TELEMETRY: 1` |
+| [x86](https://github.com/marmot-protocol/mdk/actions/runs/52647121283/job/162969051722) | `OTLP_EXPORT: 1` | `PRODUCT_ANALYTICS_EXPORT: 1` | `APP_PERFORMANCE_TELEMETRY: 1` |
+| [x86_64](https://github.com/marmot-protocol/mdk/actions/runs/52647121283/job/162969051639) | `OTLP_EXPORT: 1` | `PRODUCT_ANALYTICS_EXPORT: 1` | `APP_PERFORMANCE_TELEMETRY: 1` |
+
+The [workflow](https://github.com/marmot-protocol/mdk/blob/b199aad1cdf487c7ff34678d907613cc19724887/.github/workflows/bindings.yaml#L212-L216)
+passes the performance flag through metadata when the source declares it.
+The [Android matrix](https://github.com/marmot-protocol/mdk/blob/b199aad1cdf487c7ff34678d907613cc19724887/.github/workflows/bindings.yaml#L619-L721)
+uses that value for both Kotlin and native jobs. The other two flags come
+from the workflow defaults. The [feature script](https://github.com/marmot-protocol/mdk/blob/b199aad1cdf487c7ff34678d907613cc19724887/crates/marmot-uniffi/binding-features.sh#L1-L10)
+maps those inputs to `otlp-export`, `product-analytics-export` and
+`app-performance-telemetry`. The [Kotlin build](https://github.com/marmot-protocol/mdk/blob/b199aad1cdf487c7ff34678d907613cc19724887/crates/marmot-uniffi/kotlin-bindings.sh#L225)
+and [native builds](https://github.com/marmot-protocol/mdk/blob/b199aad1cdf487c7ff34678d907613cc19724887/crates/marmot-uniffi/kotlin-bindings.sh#L260-L263)
+pass all three to Cargo.
+
+[The RC1 to RC2 comparison](https://github.com/marmot-protocol/mdk/compare/70ccdbd304c0880f04a88f08982974a2f4b3c8dd...765e273844ea85c8d5568813fb62a35ef720749e)
+requires no Android binding changes. Account migration 0270 tracks activity
+from other accounts. Migration 0271 records local group mutations and treats
+existing groups as having prior mutations so recovery cannot silently replace
+unknown history. Shared and account cache schemas stay at 9 and 7.
+Use [INT-010](manual-release-testing/cases/INT-010.md) to check the upgrade
+from account schema 269 to 271 and verify that neither migration runs twice.
+
+### Staging candidate 0.26.0-rc.1
+
+[MDK publishing run 52419061744](https://github.com/marmot-protocol/mdk/actions/runs/52419061744)
+built source `70ccdbd304c0880f04a88f08982974a2f4b3c8dd` with
+[builder `1aeb8a40`](https://github.com/marmot-protocol/mdk/blob/1aeb8a40fc0096761481967724bbd97c7026f661/.github/workflows/bindings.yaml).
+The [Android ZIP](https://github.com/marmot-protocol/mdk/actions/runs/52419061744/job/162195488840)
+has SHA-256 `4f32a1fb2716753a7cb9b64fccad16a6cfa9b66f96112db5f427ee1d0a4aa3b7`.
+The manifest omits the feature field. Each job below records the effective build flags.
+
+| Android input | OTLP | Product analytics | Performance |
+| --- | --- | --- | --- |
+| [Kotlin](https://github.com/marmot-protocol/mdk/actions/runs/52419061744/job/162186302712) | `OTLP_EXPORT: 1` | `PRODUCT_ANALYTICS_EXPORT: 1` | `APP_PERFORMANCE_TELEMETRY: 1` |
+| [arm64-v8a](https://github.com/marmot-protocol/mdk/actions/runs/52419061744/job/162186302523) | `OTLP_EXPORT: 1` | `PRODUCT_ANALYTICS_EXPORT: 1` | `APP_PERFORMANCE_TELEMETRY: 1` |
+| [armeabi-v7a](https://github.com/marmot-protocol/mdk/actions/runs/52419061744/job/162186302555) | `OTLP_EXPORT: 1` | `PRODUCT_ANALYTICS_EXPORT: 1` | `APP_PERFORMANCE_TELEMETRY: 1` |
+| [x86](https://github.com/marmot-protocol/mdk/actions/runs/52419061744/job/162186302560) | `OTLP_EXPORT: 1` | `PRODUCT_ANALYTICS_EXPORT: 1` | `APP_PERFORMANCE_TELEMETRY: 1` |
+| [x86_64](https://github.com/marmot-protocol/mdk/actions/runs/52419061744/job/162186302544) | `OTLP_EXPORT: 1` | `PRODUCT_ANALYTICS_EXPORT: 1` | `APP_PERFORMANCE_TELEMETRY: 1` |
+
+[Android’s RC6 to RC1 comparison](https://github.com/marmot-protocol/mdk/compare/92218ec792fb602e07b869f4dd97d23fea2f255e...70ccdbd304c0880f04a88f08982974a2f4b3c8dd)
+keeps the account, shared and account cache schemas at 269, 9 and 7 respectively.
+The new group catch-up and thread reply context APIs require no caller changes.
+The `download_media` checksum changes from 47194 to 13594. A pending invitation
+can now yield `MediaUnfetchable`. [INT-010](manual-release-testing/cases/INT-010.md)
+checks the same attachment after acceptance and two cold starts.
+
+#### Pending invitation download check
+
+The Pixel check used a local instrumentation probe (`RcOneTest.reopen`) in
+`dev.ipf.whitenoise.android.qualification`. The steps below reproduce the download part.
+The probe also checked history, Android’s retry policy and the document handoff.
+The [standard fixture](../app/src/androidTest/java/dev/ipf/whitenoise/android/qualification/MarmotUpgradeFixtureTest.kt#L173-L191)
+accepts its first invite before uploading. Use a separate group for this check.
+
+In each phase, use [`upgradeFixtureRuntime(context, root, relay, blobPort)`](../app/src/androidTest/java/dev/ipf/whitenoise/android/qualification/UpgradeFixtureRuntime.kt)
+with the target context, the same isolated fixture directory, loopback WebSocket
+URL and blob port string. Keep both servers running. Call `runtime.start()` and
+close with `runtime.shutdownAndClose()` in `finally`. Regenerate the same expected
+bytes each time with `val bytes = "Migration 6555 text content.\n".repeat(127).toByteArray()`.
+
+**Seed on RC6.** Use two test identities. Wait for the invitation before sending.
+
+```kotlin
+val sender = runtime.createIdentity(listOf(relay), listOf(relay))
+val receiver = runtime.createIdentity(listOf(relay), listOf(relay))
+val groupIdHex = runtime.createQualificationGroup(
+    sender.label, "Pending", listOf(receiver.accountIdHex), null,
+)
+withTimeout(30_000L) {
+    while (runtime.chatListRow(receiver.label, groupIdHex)?.pendingConfirmation != true) delay(200)
+}
+val document = MediaUploadAttachmentRequestFfi("qualification.txt", "text/plain", bytes, null, null)
+val upload = runtime.uploadMedia(
+    sender.label, groupIdHex,
+    MediaUploadRequestFfi(listOf(document), null, send = true, blossomServer = "http://127.0.0.1:$blobPort"),
+)
+```
+
+Save `receiver.label`, `groupIdHex`, `requireNotNull(upload.sent).messageIds.single()`
+and `upload.attachments.single().reference.upgradeReceipt()` in the fixture’s private
+storage. Close the runtime and update the APK in place.
+
+**Open on RC1.** Restore the first three values as `receiverLabel`, `groupIdHex`
+and `messageIdHex`. Convert the saved JSON to `reference` with
+[`upgradeMediaReference()`](../app/src/androidTest/java/dev/ipf/whitenoise/android/qualification/UpgradeMediaReceipt.kt).
+Check the pending state before making the first call.
+
+```kotlin
+check(runtime.chatListRow(receiverLabel, groupIdHex)?.pendingConfirmation == true)
+val failure = runCatching {
+    runtime.downloadMedia(receiverLabel, groupIdHex, messageIdHex, reference)
+}.exceptionOrNull()
+check(failure is MarmotKitException.MediaUnfetchable)
+dev.ipf.whitenoise.android.state.retryIdempotentRuntimeMutation {
+    runtime.acceptGroupInvite(receiverLabel, groupIdHex)
+}
+```
+
+Poll `runtime.attachmentHistoryPage(receiverLabel, groupIdHex, 100u, null)`
+for up to 30 seconds. On an `AttachmentPageReadFfi.Page`, match the entry by
+`messageIdHex` and build `target` with
+`AttachmentLocalTargetFfi(entry.messageIdHex, entry.sourceMessageIdHex, 0u)`.
+Close each page’s next cursor and version as in the
+[fixture’s lookup](../app/src/androidTest/java/dev/ipf/whitenoise/android/qualification/MarmotUpgradeFixtureTest.kt#L254-L274).
+Repeat the download and request retention only on the first accepted open.
+
+```kotlin
+val received = runtime.downloadMedia(receiverLabel, groupIdHex, messageIdHex, reference)
+check(received.plaintext.contentEquals(bytes))
+runtime.requestExplicitAttachment(receiverLabel, groupIdHex, target)
+```
+
+Poll `runtime.attachmentLocalAssets(receiverLabel, groupIdHex, listOf(target)).single()`
+until its `reference` is available. On each of two cold starts, repeat the history
+lookup and require a local asset without downloading again. In each phase check
+`asset.byteCount == bytes.size.toULong()` and set `localRef = requireNotNull(asset.reference)`.
+Read the retained bytes
+with `runtime.readAttachmentAsset(receiverLabel, localRef, 0uL, bytes.size.toUInt()).bytes`.
+Compare them with `bytes` and open the document each time.
+
 ### Staging candidate 0.24.0-rc.5
 
 [MDK publishing run 50079908477](https://github.com/marmot-protocol/mdk/actions/runs/50079908477)
@@ -457,6 +665,8 @@ Review `app/build/reports/marmotkit/marmotkit-api-signature.txt`. It records the
 three generated Kotlin hashes, public proxy/record/error types, helper APIs, and
 UniFFI API checksums. Compare it with the signature artifact from the previous
 Android CI run so additions, removals, and signature changes are explicit.
+Check the meaning of fields Android reads against the previous pin, too.
+A field can stop carrying a result even when its signature stays the same.
 
 ## 3. Validate the consumer
 

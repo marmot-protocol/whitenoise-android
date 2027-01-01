@@ -1181,6 +1181,9 @@
     <string name="media_upload_body_known">已上传 %1$s，共 %2$s</string>
     <string name="media_upload_preparing">正在准备</string>
     <string name="media_upload_encrypting">正在加密</string>
+    <string name="media_upload_mirroring">正在镜像同步</string>
+    <string name="media_upload_mirroring_body">正在镜像同步 %1$s，共 %2$s</string>
+    <string name="media_upload_finishing">正在完成</string>
     <string name="media_upload_bytes">已上传 %1$s，共 %2$s</string>
     <string name="media_verifying_download">正在验证下载</string>
     <string name="media_decrypting_download">正在解密下载</string>
@@ -1280,7 +1283,10 @@
     <string name="network_wifi">Wi-Fi</string>
     <string name="network_mobile">移动数据</string>
     <string name="network_roaming">漫游</string>
-    <string name="network_metered">按流量计费网络</string>
+    <string name="network_metered">其他按流量计费的网络</string>
+    <string name="network_metered_excluding_wifi">其他按流量计费的网络（不含 Wi-Fi）</string>
+    <string name="download_unmetered_only">%1$s（仅限不按流量计费的网络）</string>
+    <string name="download_mobile_notice">照片和音频现在会通过移动数据下载。可在“数据和存储”中更改。</string>
     <string name="data_usage_title">数据与存储</string>
     <string name="download_automatic">自动下载</string>
     <string name="download_photos">照片</string>
@@ -1290,7 +1296,7 @@
     <string name="download_never">从不</string>
     <string name="download_reset">重置下载设置</string>
     <string name="download_reset_help">恢复每种媒体类型的默认设置。</string>
-    <string name="download_rules_help">所有匹配的网络规则都必须允许。手动下载始终可用。</string>
+    <string name="download_rules_help">选择自动下载所用的网络。漫游时使用单独的漫游设置。你随时可以手动下载。</string>
     <string name="download_queue">下载队列</string>
     <string name="download_stop">停止自动下载</string>
     <string name="download_restart">重新开始自动下载</string>
@@ -1555,6 +1561,9 @@
     <string name="shared_media">共享媒体</string>
     <string name="shared_media_tab_images">图片</string>
     <string name="shared_media_tab_videos">视频</string>
+    <string name="shared_video_download_all">全部下载</string>
+    <string name="shared_video_download_unmetered">需要不按流量计费的网络</string>
+    <string name="shared_video_download_none">没有可下载的视频</string>
     <string name="shared_media_tab_voice">语音</string>
     <string name="shared_media_empty_voice">暂无语音消息</string>
     <string name="shared_media_empty_files">暂无文件</string>
@@ -2202,7 +2211,7 @@
     <string name="setup_action_edit_discovery_relays">尝试其他发现中继器</string>
     <string name="setup_action_continue_anyway">使用此设备</string>
     <string name="setup_action_cancel_onboarding">取消设置</string>
-    <string name="setup_finding_missing">未找到已发布的记录。</string>
+    <string name="setup_finding_missing">在已检查的中继器上未找到记录。</string>
     <string name="setup_finding_malformed">无法读取已发布的记录。</string>
     <string name="setup_finding_future_dated">记录的时间戳位于未来。</string>
     <string name="setup_finding_invalid_relay">此中继器地址无效。</string>
@@ -2817,7 +2826,6 @@
     <string name="emoji_name_marmot_angry">生气的土拨鼠</string>
     <string name="document_rendered">渲染视图</string>
     <string name="document_source">源代码</string>
-    <string name="document_html_omitted">已省略图片、样式和嵌入内容。</string>
     <string name="document_html_unavailable">无法预览此 HTML。文件可能过大、过于复杂或使用了不支持的编码。</string>
     <string name="document_pdf_unavailable">无法预览此 PDF。文件可能已损坏、受保护或过大。</string>
     <string name="document_pdf_page">第 %1$d 页，共 %2$d 页</string>
@@ -3139,5 +3147,11 @@
     <string name="explanation_privacy_network_custom">通过数字 IP 地址和端口的 SOCKS5 代理路由应用连接。推送仍使用 Google Play 服务，且需要身份验证的代理会阻止地图、图片搜索、地址查询、公开媒体和更新检查。</string>
     <string name="explanation_privacy_network_orbot">若已安装则打开 Orbot，否则在浏览器中打开 orbot.app 进行安装。</string>
     <string name="explanation_privacy_network_tor_dns">让代理通过 Tor 解析主机名，避免 DNS 查询直接从设备发出。</string>
+    <string name="setup_directory">设置中继器</string>
+    <string name="setup_directory_limit">仅使用选定的中继器</string>
+    <string name="setup_directory_account">账号中继器</string>
+    <string name="setup_directory_extra">额外的公共目录</string>
+    <string name="setup_directory_retry">重新加载中继器</string>
+    <string name="setup_directory_explanation">额外的目录有助于查找和发布公开记录。使用较少的中继器可能会遗漏现有列表。你的列表可能包含其他中继器。取消不会撤回已发布的内容。</string>
 </resources>
 

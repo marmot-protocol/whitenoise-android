@@ -5,6 +5,8 @@ import dev.ipf.marmotkit.MediaFileTransferControlFfi
 import dev.ipf.marmotkit.MediaUploadResultFfi
 import dev.ipf.marmotkit.SendSummaryFfi
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 /**
@@ -38,7 +40,16 @@ internal suspend fun ConversationController.uploadOutsideCommitLock(
                         }
                     }
             }
-        owned ?: upload()
+        owned ?: run {
+            // A failed admission probe deferred the chat check. Only a confirmed miss permits a fresh transfer.
+            if (retainedReply?.admissionDispatched == true && retainedReply.detachedAlbum != null) {
+                retainedReply.admissionDispatched = false
+                retainedReply.detachedAlbum?.requireOriginal(this, key)
+                requireOptimisticSendNotCancelled(key)
+                currentCoroutineContext().ensureActive()
+            }
+            upload()
+        }
     } finally {
         acceptedStagedReply?.let { staged ->
             withContext(NonCancellable) { consumeAcceptedReplyDraft(account, staged) }
@@ -74,7 +85,7 @@ internal suspend fun ConversationController.uploadComposerSend(
 
 /**
  * Runs one file transfer of this send with a native control: the user's Cancel reaches it through
- * [RetainedMediaUpload.requestTransferCancel], its byte counter is the send's progress, and a transfer MDK has not
+ * [RetainedMediaUpload.requestTransferCancel], its snapshot drives the send's progress, and a transfer MDK has not
  * started within [FORWARD_UPLOAD_START_MILLIS], still waiting for the account worker or a shared transfer slot, is
  * abandoned as [ForwardUploadStalledException], as a forward's is, so the send fails and Retry uploads again.
  */

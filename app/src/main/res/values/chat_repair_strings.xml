@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_repair_action">Repair from another device</string>
+    <string name="chat_repair_confirm_title">Repair from another device?</string>
+    <string name="chat_repair_confirm_message">This asks your other linked devices for a working copy of this chat. Keep White Noise open on one where the chat works. Your message history stays.</string>
+    <string name="chat_repair_confirm">Repair</string>
+    <string name="chat_repair_looking">Looking for a working copy. Keep White Noise open on a device where this chat works.</string>
+    <string name="chat_repair_running">Another device has a working copy. Repairing this chat…</string>
+    <string name="chat_repair_needs_confirmation">Another device has a working copy. Review it to finish the repair.</string>
+    <string name="chat_repair_done">This chat was repaired from another device.</string>
+    <string name="chat_repair_already_matches">This device already matches the others. Nothing was changed.</string>
+    <string name="chat_repair_needs_admin">Your other devices can’t repair this chat. An admin needs to add this device again.</string>
+    <string name="chat_repair_no_working_copy">No working copy was found. Open this chat on another device, then try again.</string>
+    <string name="chat_repair_needs_invitation">Your other devices couldn’t repair this chat. You may need a new invitation.</string>
+    <string name="chat_repair_failed">The repair didn’t finish. Try again.</string>
+    <string name="chat_repair_messages_missing">Some of your messages may not have reached others. They won’t be sent again automatically.</string>
+    <string name="chat_repair_refused_not_linked">This device isn’t linked to your other devices yet. Link it, then try again.</string>
+    <string name="chat_repair_refused_setting_up">This device is still being set up with your other devices. Try again in a few minutes.</string>
+    <string name="chat_repair_refused_unavailable">This chat can’t be repaired from another device.</string>
+    <string name="chat_repair_start_failed">Couldn’t start the repair. Try again.</string>
+</resources>

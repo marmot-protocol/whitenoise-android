@@ -2,6 +2,7 @@
 
 package dev.ipf.whitenoise.android.ui.conversation.nostr
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
@@ -25,6 +26,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.constrainHeight
@@ -47,6 +49,21 @@ internal fun nostrEventPreviewMaximumHeight(): Dp {
         window - WindowInsets.statusBars.getTop(density) -
             maxOf(WindowInsets.navigationBars.getBottom(density), WindowInsets.imeAnimationTarget.getBottom(density))
     return with(density) { (available.coerceAtLeast(1) * EVENT_PREVIEW_HEIGHT_FRACTION).toDp() }
+}
+
+/** Uses the full card as the reader origin, including taps on the title and byline. */
+@Composable
+internal fun rememberCardReaderClick(
+    openDescription: String,
+    onOpen: () -> Unit,
+    onLaunchOrigin: (Rect?) -> Unit,
+): Modifier {
+    val (bounds, openCard) =
+        rememberMeasuredControlClick {
+            onLaunchOrigin(it)
+            onOpen()
+        }
+    return Modifier.then(bounds).clickable(onClickLabel = openDescription, role = Role.Button, onClick = openCard)
 }
 
 /** Measures one content composition; only overflowing cards place an expansion action. */

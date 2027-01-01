@@ -60,12 +60,12 @@ class AgentOpeningReadsTest {
 
     /** Two idle agents with sessions far behind the first page have their models in the composer's first frame. */
     @Test
-    fun firstFrameHasBothExactModels() {
+    fun firstFrameHasBothModels() {
         val native = timeline()
         val (state, chat) = open(native)
         awaitComposer(chat)
         val first = frames(state, chat).first()
-        assertEquals(mapOf(codex.sender to "gpt-5.2-codex", claude.sender to "claude-opus-5-5"), first.models())
+        assertEquals(mapOf(codex.sender to "GPT-5.2 Codex", claude.sender to "Opus 5.5"), first.models())
         assertEquals(listOf(AgentLab.OpenAi, AgentLab.Anthropic), agents.map { first.getValue(it).lab })
         assertTrue("no agent is still loading", first.values.none { it.loading })
     }
@@ -77,7 +77,7 @@ class AgentOpeningReadsTest {
         val (state, chat) = open(native)
         awaitComposer(chat)
         val first = frames(state, chat).first()
-        assertEquals(mapOf(codex.sender to "gpt-5.2-codex", claude.sender to null), first.models())
+        assertEquals(mapOf(codex.sender to "GPT-5.2 Codex", claude.sender to null), first.models())
         assertTrue(first.getValue(claude.sender).loading)
     }
 
@@ -94,10 +94,10 @@ class AgentOpeningReadsTest {
         assertTrue(chat.showsComposer())
 
         val frames = frames(state, chat)
-        assertEquals("gpt-5.2-codex", frames.first().getValue(codex.sender).modelValue)
+        assertEquals("GPT-5.2 Codex", frames.first().getValue(codex.sender).modelValue)
         assertTrue(frames.first().getValue(claude.sender).loading)
         slow.countDown()
-        await { frames.last().getValue(claude.sender).modelValue == "claude-opus-5-5" }
+        await { frames.last().getValue(claude.sender).modelValue == "Opus 5.5" }
     }
 
     /** A chat opened before its roster is known, such as from a notification, waits for it and shows both models. */
@@ -113,7 +113,7 @@ class AgentOpeningReadsTest {
         chat.members = roster
         await { chat.showsComposer() }
         val models = frames(state, chat).first().models()
-        assertEquals(mapOf(codex.sender to "gpt-5.2-codex", claude.sender to "claude-opus-5-5"), models)
+        assertEquals(mapOf(codex.sender to "GPT-5.2 Codex", claude.sender to "Opus 5.5"), models)
     }
 
     /**
@@ -133,7 +133,7 @@ class AgentOpeningReadsTest {
         composeRule.waitForIdle()
         held.countDown()
         await { frames.last().size == agents.size }
-        val both = mapOf(codex.sender to "gpt-5.2-codex", claude.sender to "claude-opus-5-5")
+        val both = mapOf(codex.sender to "GPT-5.2 Codex", claude.sender to "Opus 5.5")
         assertEquals(listOf(both - claude.sender, both), frames.map { it.models() }.distinct())
     }
 
@@ -154,7 +154,7 @@ class AgentOpeningReadsTest {
         val frames = frames(state, chat)
         assertTrue(frames.first().getValue(claude.sender).loading)
         held.countDown()
-        await { frames.last().getValue(claude.sender).modelValue == "claude-opus-5-5" }
+        await { frames.last().getValue(claude.sender).modelValue == "Opus 5.5" }
     }
 
     /** A chat without a known agent shows its composer at once and reads nothing, with or without its roster. */
@@ -195,7 +195,7 @@ class AgentOpeningReadsTest {
         held.countDown()
         await { chat.showsComposer() }
         val models = frames(state, chat).first().models()
-        assertEquals(mapOf(codex.sender to "gpt-5.2-codex", claude.sender to "claude-opus-5-5"), models)
+        assertEquals(mapOf(codex.sender to "GPT-5.2 Codex", claude.sender to "Opus 5.5"), models)
     }
 
     /** When the failed load left messages on screen, the composer below them stays while the retry reads. */

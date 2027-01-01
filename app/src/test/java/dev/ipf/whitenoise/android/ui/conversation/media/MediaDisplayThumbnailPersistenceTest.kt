@@ -111,12 +111,16 @@ class MediaDisplayThumbnailPersistenceTest {
     @Test
     fun busyEncoderEventuallyPersistsAVisibleMemoryHit() {
         fixture.setNativePhase(0, AttachmentTransferStateFfi.READY)
-        runBlocking { fixture.state.displayThumbnailWritePermit.acquire() }
+        runBlocking {
+            fixture.state.displayThumbnailWrites.permit
+                .acquire()
+        }
         controller.cacheThumbnail(request(0).messageIdHex, 0, Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888))
         composeRule.setContent { WhiteNoiseTheme { Bubble() } }
         awaitLoaded()
         assertEquals(0L, fixture.thumbnails.residentBytes())
-        fixture.state.displayThumbnailWritePermit.release()
+        fixture.state.displayThumbnailWrites.permit
+            .release()
         composeRule.waitUntil(10_000) {
             composeRule.waitForIdle()
             fixture.thumbnails.residentBytes() > 0L
@@ -212,17 +216,23 @@ class MediaDisplayThumbnailPersistenceTest {
     /** Disposing a visible image cancels its queued persistence before the encoder is released. */
     @Test
     fun disposedMemoryHitCannotWriteAfterWaitingForTheEncoder() {
-        runBlocking { fixture.state.displayThumbnailWritePermit.acquire() }
+        runBlocking {
+            fixture.state.displayThumbnailWrites.permit
+                .acquire()
+        }
         controller.cacheThumbnail(request(0).messageIdHex, 0, Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888))
         var shown by mutableStateOf(true)
         composeRule.setContent { WhiteNoiseTheme { if (shown) Bubble() } }
         awaitLoaded()
         composeRule.runOnIdle { shown = false }
         composeRule.waitForIdle()
-        fixture.state.displayThumbnailWritePermit.release()
+        fixture.state.displayThumbnailWrites.permit
+            .release()
         runBlocking {
-            fixture.state.displayThumbnailWritePermit.acquire()
-            fixture.state.displayThumbnailWritePermit.release()
+            fixture.state.displayThumbnailWrites.permit
+                .acquire()
+            fixture.state.displayThumbnailWrites.permit
+                .release()
         }
         assertEquals(0L, fixture.thumbnails.residentBytes())
     }

@@ -40,6 +40,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberSelectionUi.kt",
         "anchor": "fun RemovalPeople(",
         "test_ids": [
+          "CHL-017",
           "GRP-072",
           "PRO-014"
         ]

@@ -145,6 +145,8 @@ first=$(remote_tip 0.20.0-rc.2)
 git --git-dir="$MOCK_REMOTE" show "$first:$lock" | cmp -s - proposal/MARMOT_VERSION
 grep -q 'Proposes MarmotKit 0.20.0-rc.2 on develop' pr-body
 grep -q 'manifest omits its feature list' pr-body
+grep -Fq 'docs/manual-release-testing/cases/INT-010.md' pr-body
+grep -Fq 'docs/updating-marmotkit.md' pr-body
 
 # A newer RC preserves an open PR's head and review metadata in either state.
 jq '.[0] |= (.body += "\nReviewed the builder flags.\n" | .title = "Android RC test")' open.json > draft.json

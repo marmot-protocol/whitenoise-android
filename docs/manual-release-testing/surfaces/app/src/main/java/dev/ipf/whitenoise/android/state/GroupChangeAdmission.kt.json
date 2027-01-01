@@ -10,6 +10,14 @@
         "test_ids": [
           "GRP-070"
         ]
+      },
+      {
+        "surface": "Retry a group change once after a brief gap closes, before asking for consent",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/GroupChangeAdmission.kt",
+        "anchor": "attemptWithGroupCatchUp(change, catchUp)",
+        "test_ids": [
+          "GRP-032"
+        ]
       }
     ]
   },

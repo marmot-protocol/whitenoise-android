@@ -52,6 +52,7 @@
     <string name="link_device_compare_detail">請確認兩部裝置以相同順序顯示相同的表情符號。</string>
     <string name="link_device_emoji_position">第 %1$d 個，共 %2$d 個：%3$s</string>
     <string name="link_device_they_match">相符</string>
+    <string name="link_device_they_dont_match">不相符</string>
     <string name="link_device_waiting_other_title">正在等待另一部裝置</string>
     <string name="link_device_waiting_other_detail">你已確認表情符號。請在另一部裝置上也確認。</string>
     <string name="link_device_joining_title">正在連結此裝置</string>

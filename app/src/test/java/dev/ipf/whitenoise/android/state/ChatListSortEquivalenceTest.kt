@@ -31,6 +31,35 @@ class ChatListSortEquivalenceTest {
         }
     }
 
+    /** Chats alike in every other key must not swap places when the list is rebuilt from another order. */
+    @Test
+    fun alikeChatsSortTheSameFromEveryStartingOrder() {
+        val twins =
+            (0 until 3).map { index ->
+                val twin =
+                    item(
+                        index = index,
+                        activityAt = 1_700_000_000uL,
+                        pinned = false,
+                        pinnedPosition = null,
+                        pendingConfirmation = false,
+                        activitySequence = 0uL,
+                    )
+                val named = twin.projection?.copy(title = "Twins", groupName = "Twins")
+                twin.copy(group = twin.group.copy(name = "Twins"), projection = named)
+            }
+        val ids = twins.map { it.id }
+        assertEquals(ids, sortChatListItems(twins).map { it.id })
+        assertEquals(ids, sortChatListItems(twins.reversed()).map { it.id })
+
+        // An archived chat never takes the place of an active one that looks the same.
+        val archivedFirst = twins.first().let { it.copy(group = it.group.copy(archived = true)) }
+        val mixed = listOf(archivedFirst) + twins.drop(1)
+        val activeFirst = ids.drop(1) + ids.first()
+        assertEquals(activeFirst, sortChatListItems(mixed).map { it.id })
+        assertEquals(activeFirst, sortChatListItems(mixed.reversed()).map { it.id })
+    }
+
     @Test
     fun theFixturesActuallyReachEveryTieBreak() {
         // Guards the test above: a fixture set that never produces a draft, a
@@ -72,7 +101,9 @@ class ChatListSortEquivalenceTest {
                 .thenByDescending { item ->
                     val tie = referenceTie(item, draftedAtById[item.id])
                     if (tie.recency == 0uL || tie in tiesWithDraft) 0uL else item.activitySequence
-                }.thenBy { chatListItemSortKey(it) },
+                }.thenBy { chatListItemSortKey(it) }
+                .thenBy { it.group.archived }
+                .thenBy { it.id },
         )
     }
 

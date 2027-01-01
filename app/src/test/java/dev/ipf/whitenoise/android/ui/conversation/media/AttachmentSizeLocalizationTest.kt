@@ -42,18 +42,21 @@ class AttachmentSizeLocalizationTest {
     @Test
     @Config(qualifiers = "fr")
     fun spokenProgressUsesTheLocalesUnits() {
-        val upload = FileUploadProgress(FileUploadPhase.UPLOADING, 4_000_000L, 8_000_000L, 0.5f)
+        val upload = FileUploadProgress(FileUploadPhase.UPLOADING, 4_000_000L, 8_000_000L, 1u)
         val download =
             NativeAttachmentProgress(AttachmentTransferStateFfi.DOWNLOADING, 1uL, 4_000_000uL, 8_000_000uL, null, null)
+        var spokenMirror: String? = null
         var spokenUpload: String? = null
         var spokenDownload: String? = null
         composeRule.setContent {
             spokenUpload = uploadProgressDescription(upload)
+            spokenMirror = uploadProgressDescription(upload.copy(phase = FileUploadPhase.MIRRORING))
             spokenDownload = nativeProgressDescription(download, AttachmentTransferState.Downloading)
         }
         composeRule.waitForIdle()
         val half = isolated("4,0\u202FMo")
         val whole = isolated("8,0\u202FMo")
+        assertEquals(context.getString(R.string.media_upload_mirroring_body, half, whole), spokenMirror)
         assertEquals(context.getString(R.string.media_upload_body_known, half, whole), spokenUpload)
         assertEquals(context.getString(R.string.media_download_body_known, half, whole), spokenDownload)
     }

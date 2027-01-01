@@ -50,12 +50,22 @@ import dev.ipf.whitenoise.android.state.isRetired
 import dev.ipf.whitenoise.android.ui.conversation.media.ComposerPdfMetadataDialog
 import kotlinx.coroutines.isActive
 
+/**
+ * One local row of a collection against the composer: the placeholder of a chunk MDK has not shown yet, or, with
+ * [isSummary], the closing summary of a send that has only failed chunks left. A summary names its first failed chunk.
+ */
 internal data class PendingCollectionRow(
     val operation: AttachmentCollectionOperation,
     val chunk: CollectionChunk,
+    val isSummary: Boolean = false,
 ) {
-    val key: String = operation.presentationId(chunk)
-    val isHead: Boolean get() = chunk.id == operation.nextChunk?.id
+    val key: String = if (isSummary) "collection:${operation.id}:summary" else operation.presentationId(chunk)
+
+    /** This row stands for the chunk being sent, or for the first failed one once nothing else is left. */
+    val isHead: Boolean get() = !isSummary && chunk.id == operation.controlChunk?.id
+
+    /** This row carries the send's Details, until the summary row takes them over. */
+    val showsDetails: Boolean get() = isHead && !operation.showsSummary
 }
 
 internal data class AttachmentCollectionTimeline(
@@ -67,7 +77,10 @@ private const val COLLECTION_DETAILS_TAG = "conversation.attachment.collection.d
 private val COMPACT_ACTION_PADDING = PaddingValues(horizontal = 10.dp, vertical = 0.dp)
 private val EMPTY_COLLECTION_TIMELINE = AttachmentCollectionTimeline(emptyList(), emptyMap())
 
-/** Project local rows independently of the authoritative timeline and its read/selection state. */
+/**
+ * Project local rows independently of the authoritative timeline and its read/selection state. A send with only
+ * failed chunks left gets one more row, its summary, in place of the Details control under a message.
+ */
 internal fun collectionTimeline(
     operations: List<AttachmentCollectionOperation>,
     renderedTimeline: List<TimelineMessage>,
@@ -85,9 +98,13 @@ internal fun collectionTimeline(
                 row.key.takeIf(renderedKeys::contains) ?: chunk.clientToken?.let(renderedByToken::get)?.presentationId
             if (renderedKey == null) {
                 pending.add(row)
-            } else if (row.isHead) {
+            } else if (row.showsDetails) {
                 controls[renderedKey] = operation
             }
+        }
+        // Last of its rows, so it sits against the composer, under every message of the send.
+        if (operation.showsSummary) {
+            operation.controlChunk?.let { pending.add(PendingCollectionRow(operation, it, isSummary = true)) }
         }
     }
     return AttachmentCollectionTimeline(pending, controls)
@@ -136,10 +153,11 @@ internal fun rememberAttachmentCollectionTimeline(
     val registry = controller.appState.attachmentCollections
     val account = controller.collectionAccount()
     val groupIdHex = controller.group.groupIdHex
-    val gone = controller.group.isRetired || controller.group.unrecoverable
+    val retired = controller.group.isRetired
+    val gone = retired || controller.group.unrecoverable
     val boundAccount = controller.boundAccountRef
-    LaunchedEffect(registry, boundAccount, groupIdHex, gone) {
-        if (gone && boundAccount != null) registry.invalidateConversation(boundAccount, groupIdHex)
+    LaunchedEffect(registry, boundAccount, groupIdHex, gone, retired) {
+        if (gone && boundAccount != null) registry.invalidateConversation(boundAccount, groupIdHex, retired = retired)
     }
     val registered by registry.operations.collectAsState()
     val operations = remember(registered, account, groupIdHex) { registered.forConversation(account, groupIdHex) }
@@ -148,7 +166,10 @@ internal fun rememberAttachmentCollectionTimeline(
     }
 }
 
-/** A local placeholder for a chunk MDK has not yet shown: its tiles over one status line with Retry and Details. */
+/**
+ * A local placeholder for a chunk MDK has not yet shown: its tiles over one status line. Every failed row has its own
+ * Retry. Details sits on the row that carries the send's controls, until the summary under it takes over.
+ */
 @Composable
 internal fun PendingCollectionTimelineRow(
     row: PendingCollectionRow,
@@ -179,14 +200,14 @@ internal fun PendingCollectionTimelineRow(
                     itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
                     PendingCollectionStatusLine(status, Modifier.padding(end = 4.dp))
-                    if (row.isHead) {
-                        // Compact padding keeps the actions on the status line; Material keeps the 48dp target.
-                        val compact = Modifier.heightIn(min = 32.dp)
-                        if (status == PendingCollectionStatus.FAILED) {
-                            TextButton(onClick = onRetry, modifier = compact, contentPadding = COMPACT_ACTION_PADDING) {
-                                Text(stringResource(R.string.retry))
-                            }
+                    // Compact padding keeps the actions on the status line; Material keeps the 48dp target.
+                    val compact = Modifier.heightIn(min = 32.dp)
+                    if (status == PendingCollectionStatus.FAILED) {
+                        TextButton(onClick = onRetry, modifier = compact, contentPadding = COMPACT_ACTION_PADDING) {
+                            Text(stringResource(R.string.retry))
                         }
+                    }
+                    if (row.showsDetails) {
                         TextButton(
                             onClick = onDetails,
                             modifier = compact.testTag(COLLECTION_DETAILS_TAG),
@@ -289,7 +310,7 @@ internal class CollectionDetailsState(
     /** Opens the card under this collection, or closes it if it is already open. */
     fun toggle(operation: AttachmentCollectionOperation) {
         openId = operation.id.takeUnless { openId == it }
-        itemsExpanded.value = operation.phase == CollectionOperationPhase.BLOCKED
+        itemsExpanded.value = false
     }
 
     /** Closes the card even if its row has moved. */
@@ -318,28 +339,53 @@ internal fun rememberCollectionDetails(sender: ConversationMediaSender): Collect
         }
     }
 
-/** The collection progress card for [operation], shown inline in the transcript beneath its row. */
+/**
+ * Once only failed chunks are left, the send's summary and its Retry failed show as a row of their own without a
+ * tap, so the chat itself says how the send ended.
+ */
+internal val AttachmentCollectionOperation.showsSummary: Boolean
+    get() = phase == CollectionOperationPhase.BLOCKED
+
+/**
+ * The collection progress card for [operation], shown inline in the transcript beneath its row. As the [summary] row
+ * of a send with only failures left it keeps its own Details, which start closed whatever was open before.
+ */
 @Composable
 internal fun CollectionTimelineDetails(
     operation: AttachmentCollectionOperation,
     controller: ConversationController,
     details: CollectionDetailsState,
+    summary: Boolean = false,
 ) {
     val appState = controller.appState
+    val connectivity by appState.connectivitySignals.collectAsState()
     AttachmentCollectionProgress(
         operation = operation,
         modifier = Modifier.padding(vertical = 4.dp),
-        itemsExpanded = details.itemsExpanded,
+        itemsExpanded = details.itemsExpanded.takeUnless { summary },
+        waitingForConnection = connectivity.routeLost,
         actions =
             AttachmentCollectionPanelActions(
                 onRetryChunk = { chunk ->
                     details.dismiss()
                     appState.launchMutation { controller.retryCollectionChunk(operation.id, chunk) }
                 },
-                onSkipChunk = { appState.launchMutation { controller.skipCollectionChunk(operation.id, it) } },
+                onRetryFailed = {
+                    details.dismiss()
+                    controller.retryFailedCollectionChunks(operation.id)
+                },
+                onSkipFailed = { appState.launchMutation { controller.skipFailedCollectionChunks(operation.id) } },
                 onCancel = { appState.launchMutation { controller.cancelCollection(operation.id) } },
                 onResume = { details.resume(operation.id) },
-                onDiscard = { appState.attachmentCollections.discard(operation.id) },
+                onDiscard = {
+                    appState.launchMutation {
+                        if (operation.sentEarly) {
+                            controller.cancelCollection(operation.id, discardPausedOnly = true)
+                        } else {
+                            controller.discardPausedCollection(operation.id)
+                        }
+                    }
+                },
             ),
     )
 }

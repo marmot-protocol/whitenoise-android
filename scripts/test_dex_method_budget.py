@@ -550,7 +550,7 @@ class CommittedBudgetTest(unittest.TestCase):
         config = json.loads((REPO_ROOT / 'config/dex-method-budgets.json').read_text(encoding='utf-8'))
         shipping = {name for name, entry in config['variants'].items() if entry['kind'] == 'shipping'}
         self.assertEqual(shipping, {phase for phase in phases if phase.endswith('ZapstoreRelease')})
-        self.assertEqual(['tooling', 'baseline'], phases[:2])
+        self.assertEqual(['tooling', 'contracts', 'baseline'], phases[:3])
 
     def test_every_measured_variant_has_a_reviewed_budget_of_the_right_kind(self):
         """Workflow --variant arguments and config entries match, and kinds follow the build type."""
