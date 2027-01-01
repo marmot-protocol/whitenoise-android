@@ -27,10 +27,14 @@ import dev.ipf.whitenoise.android.state.AccountSwitchProfileSeed
 import dev.ipf.whitenoise.android.state.KnownAgentAccounts
 import dev.ipf.whitenoise.android.state.presentedRow
 import dev.ipf.whitenoise.android.ui.chats.newchat.ContactPickerScreen
+import dev.ipf.whitenoise.android.ui.chats.newchat.LocalRecipientSearchSource
+import dev.ipf.whitenoise.android.ui.chats.newchat.MemberReviewGroup
 import dev.ipf.whitenoise.android.ui.chats.newchat.NewGroupCreationFlow
 import dev.ipf.whitenoise.android.ui.chats.newchat.NewGroupRecipientPickerScreen
 import dev.ipf.whitenoise.android.ui.chats.newchat.NewMessageScreen
+import dev.ipf.whitenoise.android.ui.chats.newchat.RecordingRecipientSearchSource
 import dev.ipf.whitenoise.android.ui.chats.newchat.resolvedRecipient
+import dev.ipf.whitenoise.android.ui.chats.newchat.searchRow
 import dev.ipf.whitenoise.android.ui.common.DirectChatPeersFixture.Companion.GROUP
 import dev.ipf.whitenoise.android.ui.common.DirectChatPeersFixture.Companion.KNOWN
 import dev.ipf.whitenoise.android.ui.common.DirectChatPeersFixture.Companion.NAME
@@ -303,6 +307,77 @@ class KnownNamesScreensTest {
         assertSelectedNotificationNameWarns { NewGroupRecipientPickerScreen(fixture.state, selected, {}, {}) }
     }
 
+    /** Selecting a directory name in Share keeps the warning while the local profile is still unnamed. */
+    @Test
+    fun shareKeepsTheWarningForASelectedDirectoryName() {
+        assertSelectedDirectoryProfileWarns(profile("White Noise")) {
+            ContactPickerScreen(fixture.state, "Share user", selected, {}, {})
+        }
+    }
+
+    /** Selecting a directory name in New group keeps the warning while the local profile is still unnamed. */
+    @Test
+    fun newGroupKeepsTheWarningForASelectedDirectoryName() {
+        assertSelectedDirectoryProfileWarns(profile("White Noise")) {
+            NewGroupRecipientPickerScreen(fixture.state, selected, {}, {})
+        }
+    }
+
+    /** Selecting a directory name in Add members keeps the warning while the local profile is still unnamed. */
+    @Test
+    fun addMembersKeepsTheWarningForASelectedDirectoryName() {
+        val group = MemberReviewGroup(GROUP, "Active group", colorSeed = GROUP)
+        assertSelectedDirectoryProfileWarns(profile("White Noise").copy(name = null)) {
+            ContactPickerScreen(fixture.state, "Add members", selected, {}, {}, reviewGroup = group)
+        }
+    }
+
+    /** A directory address still warns after selection even when the visible name is ordinary. */
+    @Test
+    fun newGroupKeepsTheWarningForASelectedDirectoryAddress() {
+        val directory = profile("Public profile").copy(nip05 = "support@whitenoise.chat")
+        assertSelectedDirectoryProfileWarns(directory) {
+            NewGroupRecipientPickerScreen(fixture.state, selected, {}, {})
+        }
+    }
+
+    private fun assertSelectedDirectoryProfileWarns(
+        directory: UserProfileMetadataFfi,
+        content: @Composable () -> Unit,
+    ) {
+        startCold()
+        val state = fixture.state
+        val name = checkNotNull(directory.displayName)
+        val warning = hasText("Unofficial account")
+        val unnamed = directory.copy(name = null, displayName = null, nip05 = null)
+        state.profiles.applyAccountSwitchProfileSeed(AccountSwitchProfileSeed(STRANGER, unnamed, null, null))
+        val result = searchRow(STRANGER, name, followed = false).copy(profile = directory)
+        val source = RecordingRecipientSearchSource { listOf(result) }
+        show { CompositionLocalProvider(LocalRecipientSearchSource provides source) { content() } }
+        arrival.complete(Unit)
+        val query = name.substringBefore(' ')
+        composeRule.onNode(hasSetTextAction()).performTextReplacement(query)
+        composeRule.waitUntil("the on-device search for $query starts", WAIT_MS) {
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+            query in source.deviceQueries
+        }
+        val row = hasText(name) and hasClickAction()
+        awaitCount(hasText(name), 1)
+        awaitCount(warning, 1)
+
+        composeRule.onNode(row).performClick()
+        composeRule.runOnIdle { assertEquals(STRANGER, selected.single().accountIdHex) }
+        awaitCount(hasText(name), 1)
+        awaitCount(warning, 1)
+
+        composeRule.runOnIdle {
+            val updated = unnamed.copy(about = "Updated public profile")
+            state.profiles.applyAccountSwitchProfileSeed(AccountSwitchProfileSeed(STRANGER, updated, null, null))
+        }
+        awaitCount(warning, 0)
+        awaitCount(hasText(name), 0)
+    }
+
     private fun assertSelectedNotificationNameWarns(content: @Composable () -> Unit) {
         startCold()
         val state = fixture.state
@@ -362,12 +437,13 @@ class KnownNamesScreensTest {
             state.profiles.applyAccountSwitchProfileSeed(AccountSwitchProfileSeed(STRANGER, cleared, null, null))
         }
         awaitCount(warning, 0)
-        awaitCount(hasText(name), 1)
+        awaitCount(hasText(name), 0)
 
         composeRule.runOnIdle {
             state.profiles.applyAccountSwitchProfileSeed(AccountSwitchProfileSeed(STRANGER, brandedProfile, name, null))
         }
         awaitCount(warning, 1)
+        awaitCount(hasText(name), 1)
     }
 
     /** AI Agents needs the list for its agents and to warn about one that copies an older contact's stored name. */

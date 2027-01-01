@@ -54,7 +54,14 @@ object RecipientSearch {
         val isLookedUp: Boolean = false,
         /** Local published picture from this visit's chat suggestions. */
         val localChatAvatarUrl: String? = null,
+        /** The local profile a directory result was selected against. */
+        internal val cachedProfileAtSelection: UserProfileMetadataFfi? = null,
     ) {
+        /** A later cached profile supersedes the name captured in the picker. */
+        internal fun keepsCapturedName(profile: UserProfileMetadataFfi?): Boolean =
+            profile == null ||
+                profile === cachedProfileAtSelection
+
         /**
          * Someone the user has a chat or group with, follows or nicknamed. MDK keeps the profiles a directory
          * search finds, so being on this device does not by itself mean the user knows the person.

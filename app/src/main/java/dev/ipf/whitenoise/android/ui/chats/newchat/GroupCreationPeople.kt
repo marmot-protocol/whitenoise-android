@@ -9,7 +9,6 @@ import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.state.ProfilePresentation
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.defaultPseudonymOrNull
 import dev.ipf.whitenoise.android.ui.common.rememberMeasuredControlClick
 
 /** Uses the latest identity details, with a shortened key when no search subtitle is supplied. */
@@ -31,22 +30,14 @@ internal fun groupPickerPerson(
         }
     val person =
         if (refreshOnMiss) {
-            val live = appState.contactDisplayNameCachedOrNull(id)
-            if (live == null) appState.requestProfile(id)
+            val live = selectedMemberLiveName(appState, id, published)
             val npub = appState.npubForDisplay(id).ifBlank { candidate.npub }
-            val fallback =
-                if (live == null && candidate.hasNickname) {
-                    candidate.copy(
-                        displayName = appState.defaultPseudonymOrNull(id) ?: npub.shortRecipientKey().orEmpty(),
-                        displayNameIsRealName = false,
-                        hasNickname = false,
-                    )
-                } else {
-                    candidate
-                }
-            fallback.copy(
-                displayName = selectedMemberDisplayName(fallback, live),
-                displayNameIsRealName = live != null || fallback.displayNameIsRealName,
+            val kept = candidate.keepsCapturedName(appState.profiles.cachedUserProfile(id))
+            candidate.copy(
+                displayName = selectedMemberDisplayName(candidate, appState, live),
+                displayNameIsRealName =
+                    live != null || (kept && candidate.displayNameIsRealName && !candidate.hasNickname),
+                hasNickname = live != null && candidate.hasNickname,
                 npub = npub,
             )
         } else {

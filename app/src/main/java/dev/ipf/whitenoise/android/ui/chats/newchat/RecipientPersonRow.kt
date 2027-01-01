@@ -90,11 +90,20 @@ internal fun RecipientPersonRow(
                     secondaryContent,
                     candidatePictureUrl = candidate.searchProfile?.picture,
                     selectedTitle = title.takeIf { person.selectedRecipient != null },
+                    cachedProfileAtSelection = person.selectedRecipient?.cachedProfileAtSelection,
                 ),
             trailing = trailing,
         )
     }
 }
+
+/** Keeps the local profile already known when this directory result is chosen. */
+internal fun RecipientSearch.Candidate.forSelection(appState: WhiteNoiseAppState): RecipientSearch.Candidate =
+    if (searchProfile == null) {
+        this
+    } else {
+        copy(cachedProfileAtSelection = appState.profiles.cachedUserProfile(accountIdHex))
+    }
 
 /** Only public names and addresses from the picker contribute to warnings. */
 private fun RecipientSearch.Candidate.lookalikeCandidate() =

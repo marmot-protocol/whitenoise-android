@@ -36,7 +36,9 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.core.RecipientSearch
+import dev.ipf.whitenoise.android.state.ProfilePresentation
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.defaultPseudonymOrNull
 import dev.ipf.whitenoise.android.ui.account.StartingAccount
 import dev.ipf.whitenoise.android.ui.account.StartingAccountIndicator
 import dev.ipf.whitenoise.android.ui.chats.chatsExplanation
@@ -70,13 +72,33 @@ internal fun selectedMemberDisplayName(
     }
 }
 
+/** Keeps the current published name when the shared presentation is evicted during this picker visit. */
+internal fun selectedMemberLiveName(
+    appState: WhiteNoiseAppState,
+    accountIdHex: String,
+    published: ProfilePresentation?,
+): String? =
+    appState.contactDisplayNameCachedOrNull(accountIdHex)
+        ?: published?.displayName?.takeUnless { appState.profiles.hasCachedPresentation(accountIdHex) }
+
 internal fun selectedMemberDisplayName(
     member: RecipientSearch.Candidate,
     appState: WhiteNoiseAppState,
+    live: String? = appState.contactDisplayNameCachedOrNull(member.accountIdHex),
 ): String {
-    val live = appState.contactDisplayNameCachedOrNull(member.accountIdHex)
-    if (live == null) appState.requestProfile(member.accountIdHex)
-    return selectedMemberDisplayName(member, live)
+    if (live != null) return selectedMemberDisplayName(member, live)
+    val id = member.accountIdHex
+    appState.requestProfile(id)
+    val profile = appState.profiles.cachedUserProfile(id)
+    val capturedPublicName = member.displayNameIsRealName || member.searchProfile != null
+    if (!member.hasNickname && (!capturedPublicName || member.keepsCapturedName(profile))) {
+        return selectedMemberDisplayName(member, null)
+    }
+    return appState.defaultPseudonymOrNull(id) ?: appState
+        .npubForDisplay(id)
+        .ifBlank { member.npub }
+        .shortRecipientKey()
+        .orEmpty()
 }
 
 internal fun selectedMemberAvatarUrl(

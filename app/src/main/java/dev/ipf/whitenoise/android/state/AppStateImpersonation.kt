@@ -41,6 +41,7 @@ internal data class LookalikeMatchRequest(
     val candidatePictureUrl: String? = null,
     /** The title shown for a selected recipient, if this row comes from a selection. */
     val selectedTitle: String? = null,
+    val cachedProfileAtSelection: UserProfileMetadataFfi? = null,
 )
 
 /** Local trusted references and canonical trusted account IDs used by [ImpersonationDetector]. */
@@ -63,10 +64,12 @@ internal fun WhiteNoiseAppState.withCachedLookalikeProfile(
     candidate: LookalikeCandidate,
     pictureUrl: String?,
     selectedTitle: String?,
+    cachedProfileAtSelection: UserProfileMetadataFfi?,
 ): LookalikeCandidate {
     val profile = profiles.cachedUserProfile(candidate.accountIdHex)
     val rawNames = listOfNotNull(profile?.displayName, profile?.name).filter(String::isNotBlank)
-    val useCandidate = selectedTitle == null || profile == null
+    // The local profile may already have been unnamed when a fresh directory result supplied the name.
+    val useCandidate = selectedTitle == null || profile == null || profile === cachedProfileAtSelection
     val labels =
         buildList {
             if (useCandidate) addAll(candidate.labels)

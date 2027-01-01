@@ -63,6 +63,7 @@ internal data class GroupReviewPerson(
     val nickname: String?,
     val picture: String?,
     val official: Boolean,
+    val keepsCapturedName: Boolean,
 )
 
 /** The member's public name, picture and npub as the active account currently sees them. */
@@ -75,11 +76,13 @@ internal fun rememberGroupReviewPerson(
     val revision = appState.profileRevisionForCompose
     val profile = remember(appState, member.accountIdHex, revision) { appState.userProfile(member.accountIdHex) }
     val identifier = groupReviewPublicIdentifier(appState, member)
+    val keepsCapturedName = member.keepsCapturedName(profile)
+    val discovered = member.searchProfile.takeIf { keepsCapturedName }
     val publicName =
         reviewMemberPublicName(profile?.name)
             ?: reviewMemberPublicName(profile?.displayName)
-            ?: reviewMemberPublicName(member.searchProfile?.name)
-            ?: reviewMemberPublicName(member.searchProfile?.displayName)
+            ?: reviewMemberPublicName(discovered?.name)
+            ?: reviewMemberPublicName(discovered?.displayName)
     val nickname =
         appState
             .contactNickname(member.accountIdHex)
@@ -93,7 +96,7 @@ internal fun rememberGroupReviewPerson(
                 appState.suggestedPublicAvatar(member, publicPicture, suggestionPictures.published[member.accountIdHex])
         }
     val official = OfficialAccounts.isOfficialAccount(member.accountIdHex)
-    return GroupReviewPerson(identifier, publicName, nickname, picture, official)
+    return GroupReviewPerson(identifier, publicName, nickname, picture, official, keepsCapturedName)
 }
 
 /**

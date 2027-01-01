@@ -19,6 +19,7 @@ import dev.ipf.whitenoise.android.state.ChatListLiveSubscriptions
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
+import dev.ipf.whitenoise.android.state.isHexAccountId
 import dev.ipf.whitenoise.android.state.noteOffWindowChange
 import dev.ipf.whitenoise.android.state.presentedRow
 import dev.ipf.whitenoise.android.ui.share.ACCOUNT_HEX
@@ -84,7 +85,7 @@ internal class DirectChatPeersFixture(
                 names[person]
             },
             accounts = listOf(testAccount(ACCOUNT_REF, ACCOUNT_HEX), testAccount(OTHER_REF, "b9".repeat(32))),
-            accountIdHex = { it },
+            accountIdHex = { it.takeIf(::isHexAccountId) },
         ).also { state ->
             state.liveSubscriptionOverrides.chatList =
                 ChatListLiveSubscriptions(

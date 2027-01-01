@@ -12,6 +12,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.res.stringResource
+import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarCacheChanges
 import dev.ipf.whitenoise.android.core.ImpersonationDetector
@@ -184,6 +185,7 @@ private fun rememberLookalikeResult(
                         LookalikeCandidate(hex, request.candidateLabels, request.candidateNip05),
                         request.candidatePictureUrl,
                         request.selectedTitle,
+                        request.cachedProfileAtSelection,
                     )
                 val brand = checkBrand && candidate.claimsBrand()
                 val match =
@@ -222,6 +224,7 @@ internal fun lookalikeSecondaryContent(
     existing: (@Composable () -> Unit)?,
     candidatePictureUrl: String? = null,
     selectedTitle: String? = null,
+    cachedProfileAtSelection: UserProfileMetadataFfi? = null,
 ): (@Composable () -> Unit)? {
     val index = LocalLookalikeIndex.current
     val result =
@@ -235,6 +238,7 @@ internal fun lookalikeSecondaryContent(
                     candidate.nip05,
                     candidatePictureUrl,
                     selectedTitle,
+                    cachedProfileAtSelection,
                 )
             rememberLookalikeResult(request, index, Dispatchers.Default, checkBrand = true)
         } else {

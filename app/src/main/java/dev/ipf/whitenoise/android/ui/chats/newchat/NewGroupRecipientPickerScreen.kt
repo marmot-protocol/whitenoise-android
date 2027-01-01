@@ -125,7 +125,7 @@ private fun NewGroupRecipientAccountScreen(
     /** Adds or removes a candidate, never the active account itself. */
     fun toggle(candidate: RecipientSearch.Candidate) {
         if (!owner.isCurrent()) return
-        if (!toggleNewGroupRecipient(selected, candidate, activeHex, queryState, onMemberRemoved)) return
+        if (!toggleMember(selected, candidate.forSelection(appState), activeHex, queryState, onMemberRemoved)) return
         if (!selectedFilter.value && queryState.text.isBlank()) listState.requestScrollToItem(0)
     }
 
@@ -186,7 +186,7 @@ private fun NewGroupRecipientAccountScreen(
 }
 
 /** Toggles [candidate] in [selected], excluding [activeHex] and notifying [onMemberRemoved] on removal. */
-private fun toggleNewGroupRecipient(
+private fun toggleMember(
     selected: SnapshotStateList<RecipientSearch.Candidate>,
     candidate: RecipientSearch.Candidate,
     activeHex: String?,

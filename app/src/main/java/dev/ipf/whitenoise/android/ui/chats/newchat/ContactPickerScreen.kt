@@ -210,7 +210,7 @@ internal fun ContactPickerScreen(
             if (addingMembers && identifierQuery) queryState.replaceRecipientText("")
         } else {
             val picked = if (addingMembers) candidate.forGroupSelection(appState) else candidate
-            selected.add(if (addingMembers) 0 else selected.size, picked)
+            selected.add(if (addingMembers) 0 else selected.size, picked.forSelection(appState))
             listState.requestScrollToItem(0)
             queryState.replaceRecipientText("")
         }
@@ -503,10 +503,12 @@ private fun LazyListScope.pickedContactRows(
         val shortKey = IdentityFormatter.short(npub, prefix = 10, suffix = 8)
         val name =
             if (person == null) {
-                selectedMemberDisplayName(member, appState)
+                val live = selectedMemberLiveName(appState, hex, reviewPictures.published[hex])
+                selectedMemberDisplayName(member, appState, live)
             } else {
+                val keepsCapturedName = person.keepsCapturedName && person.nickname == null
                 person.publicName
-                    ?: reviewMemberPublicName(member.displayName)?.takeIf { person.nickname == null }
+                    ?: reviewMemberPublicName(member.displayName).takeIf { keepsCapturedName }
                     ?: shortKey.ifBlank { stringResource(R.string.unknown) }
             }
         val nickname = person?.let { groupReviewNicknameLabel(it) }
