@@ -136,7 +136,8 @@ internal fun ConversationDictationController.holdSendsAfterDraftRestored(
     fun follows(
         sessionId: Long?,
         origin: ConversationDictationTarget?,
-    ) = sessionId != null && sessionId > restoredSessionId &&
+    ) = sessionId != null &&
+        sessionId > restoredSessionId &&
         origin?.matchesConversation(key.accountRef, key.groupIdHex) == true
 
     if (
@@ -154,7 +155,8 @@ internal fun ConversationDictationController.holdSendsAfterDraftRestored(
     followUp.queue =
         followUp.queue.map { pending ->
             if (
-                pending.sessionId > restoredSessionId && pending.key == key &&
+                pending.sessionId > restoredSessionId &&
+                pending.key == key &&
                 pending.mode == ConversationDictationDeliveryMode.SendOnFinish
             ) {
                 pending.copy(sendNeedsDraftReview = true)
