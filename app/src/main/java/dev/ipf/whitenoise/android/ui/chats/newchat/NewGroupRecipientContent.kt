@@ -112,7 +112,12 @@ internal fun NewGroupRecipientContent(
                         newGroupPersonRows(selected, selectedIds, actions)
                         return@WhiteNoiseLazyColumn
                     }
-                    newGroupPersonRows(browseRows, selectedIds, actions)
+                    newGroupPersonRows(
+                        browseRows,
+                        selectedIds,
+                        actions,
+                        nameSearch = query.text.isNotBlank() && recipientAddressDomain(query.text.toString()) == null,
+                    )
                     if (query.text.isNotBlank()) {
                         item { RecipientLookupSection(lookup, actions.lookup, browseRows.isEmpty(), enabled = true) }
                     } else if (browseRows.isEmpty()) {
@@ -176,14 +181,16 @@ private fun LazyListScope.newGroupPersonRows(
     people: List<NewMessagePerson>,
     selectedIds: Set<String>,
     actions: NewGroupRecipientActions,
+    nameSearch: Boolean = false,
 ) {
     itemsIndexed(people, key = { _, person -> person.candidate.accountIdHex }) { index, person ->
         val hold = LocalInvitePictureHold.current
+        val checked = person.candidate.accountIdHex.lowercase(Locale.ROOT) in selectedIds
         GroupCreationPersonRow(
-            person,
+            person.withCheckedSearchSubtitle(checked && nameSearch),
             index,
             people.size,
-            selected = person.candidate.accountIdHex.lowercase(Locale.ROOT) in selectedIds,
+            selected = checked,
             onClick = { actions.toggle(person.candidate) },
             onLongClick = { origin ->
                 val open = { actions.profile(person.candidate, origin) }

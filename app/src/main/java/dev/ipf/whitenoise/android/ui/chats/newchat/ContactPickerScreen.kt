@@ -336,7 +336,11 @@ internal fun ContactPickerScreen(
                         val isSelected = candidate.accountIdHex.lowercase(Locale.ROOT) in selectedHexes
                         val (profileModifier, profileClick) = rememberCandidateProfileClick(appState, candidate)
                         RecipientPersonRow(
-                            person = contactPickerListedPerson(appState, candidate, addressQuery, pictures),
+                            person =
+                                contactPickerListedPerson(appState, candidate, addressQuery, pictures)
+                                    .withCheckedSearchSubtitle(isSelected && !identifierQuery),
+                            isFollowed = !isSelected && candidate.isFollowing,
+                            followedAccount = candidate.accountIdHex.takeIf { isSelected },
                             modifier = profileModifier,
                             index = index,
                             count = matches.size,

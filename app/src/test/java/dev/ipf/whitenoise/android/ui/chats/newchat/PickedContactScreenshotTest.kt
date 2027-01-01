@@ -309,6 +309,61 @@ class PickedContactScreenshotTest : ShotsComposeV2Test() {
         composeRule.runOnIdle { assertEquals(39, picked.size) }
     }
 
+    /** Checking a name in Share User must not freeze the directory's follow badge. */
+    @Test fun shareUserRefreshesCheckedNameStatus() = checkLiveSearchFollow(Picker.ShareUser)
+
+    /** Keep the spoken status in Add Members in sync while the search remains active. */
+    @Test fun addMembersRefreshesCheckedNameStatus() = checkLiveSearchFollow(Picker.AddMembers)
+
+    /** New Group must drop the old follow subtitle as well as its checked row's badge. */
+    @Test fun newGroupRefreshesCheckedNameStatus() = checkLiveSearchFollow(Picker.NewGroup)
+
+    /** The account list can refresh independently of a search result that still reports a follow. */
+    private fun checkLiveSearchFollow(picker: Picker) {
+        val app = appWithContactOutsideBrowse()
+        val picked = mutableStateListOf<RecipientSearch.Candidate>()
+        val source =
+            RecordingRecipientSearchSource { listOf(searchRow(REVIEW_FIRST_MEMBER_HEX, "Maya", followed = true)) }
+        val current = FollowedPeople.of(listOf(REVIEW_FIRST_MEMBER_HEX), null, app.activeAccountRef)
+        val follows = mutableStateOf(current)
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val label = context.getString(R.string.user_search_you_follow)
+        val youFollow = hasStateDescription(label)
+        val group = if (picker == Picker.AddMembers) MemberReviewGroup("group", "Group", colorSeed = "group") else null
+        composeRule.setContent {
+            ShotsTheme {
+                CompositionLocalProvider(
+                    LocalFollowedPeople provides follows.value,
+                    LocalRecipientSearchSource provides source,
+                ) {
+                    if (picker == Picker.NewGroup) {
+                        NewGroupRecipientPickerScreen(app, picked, onBack = {}, onConfirm = {})
+                    } else {
+                        ContactPickerScreen(app, "Contacts", picked, {}, {}, reviewGroup = group)
+                    }
+                }
+            }
+        }
+        val search = composeRule.onNode(hasSetTextAction())
+        search.performTextReplacement("May")
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithText("Maya").fetchSemanticsNodes().isNotEmpty()
+        }
+        val row = composeRule.onNodeWithText("Maya")
+        row.performClick()
+        val badge = composeRule.onNodeWithTag(FOLLOWED_PERSON_BADGE_TEST_TAG, useUnmergedTree = true)
+        row.assertIsSelected().assert(youFollow)
+        badge.assertIsDisplayed()
+        composeRule.runOnIdle { follows.value = FollowedPeople.of(emptyList(), null, app.activeAccountRef) }
+        row.assertIsSelected().assert(!youFollow)
+        badge.assertDoesNotExist()
+        composeRule.onNodeWithText(label, useUnmergedTree = true).assertDoesNotExist()
+        search.assertTextEquals("May")
+        composeRule.runOnIdle { follows.value = current }
+        row.assertIsSelected().assert(youFollow)
+        badge.assertIsDisplayed()
+    }
+
     /** A search result can identify a follow before the account-wide list has loaded. */
     @Test fun checkedContactKeepsKnownFollowUntilTheFirstSnapshot() {
         val app = appWithContactOutsideBrowse()

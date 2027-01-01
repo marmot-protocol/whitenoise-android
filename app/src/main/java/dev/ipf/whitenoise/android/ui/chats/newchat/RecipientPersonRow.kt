@@ -4,6 +4,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.res.stringResource
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.LookalikeCandidate
 import dev.ipf.whitenoise.android.core.RecipientSearch
@@ -92,6 +94,22 @@ internal fun RecipientPersonRow(
             trailing = trailing,
         )
     }
+}
+
+/** A checked name result stays in search order, but its subtitle follows the same live list as its badge. */
+@Composable
+internal fun NewMessagePerson.withCheckedSearchSubtitle(checked: Boolean): NewMessagePerson {
+    if (!checked) return this
+    val follows = LocalFollowedPeople.current
+    val following = follows.contains(candidate.accountIdHex)
+    if (follows === FollowedPeople.None || following == candidate.isFollowing) return this
+    val liveSubtitle =
+        when {
+            following -> stringResource(R.string.user_search_you_follow)
+            candidate.searchProfile != null -> stringResource(R.string.user_search_result)
+            else -> candidate.npub.shortRecipientKey()
+        }
+    return copy(subtitle = liveSubtitle)
 }
 
 /** Discovery can have raw labels and an address before a profile reaches the local cache. */
