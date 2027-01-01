@@ -60,14 +60,16 @@ private class WaitingCandidate(
     var ambiguousRowLookups: Int = 0
     private var upgradeGates = firstPost.pendingUpgradeMoves
 
-    /** A journaled predecessor with no verified route can veto the final fallback but cannot authorize delivery. */
+    /** Either end of a partially moved journal entry can hold a veto. Neither can authorize delivery. */
     private val unresolvedRecordedPredecessors: Set<String>
         get() =
-            upgradeGates.mapNotNullTo(mutableSetOf()) { gate ->
-                (gate as? NotificationUpgradePostGate.Verification)
-                    ?.takeIf { it.recordedDestination != null && !it.knownPredecessor }
-                    ?.move
-                    ?.previous
+            buildSet {
+                for (gate in upgradeGates) {
+                    if (gate !is NotificationUpgradePostGate.Verification || gate.knownPredecessor) continue
+                    val intermediate = gate.recordedDestination ?: continue
+                    add(gate.move.previous)
+                    add(intermediate)
+                }
             }
 
     /** Only confirmed predecessors supply choices. Unresolved journal entries can add last-attempt vetoes. */

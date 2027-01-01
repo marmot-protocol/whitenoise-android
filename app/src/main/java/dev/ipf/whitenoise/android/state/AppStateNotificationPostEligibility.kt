@@ -92,7 +92,12 @@ internal suspend fun WhiteNoiseAppState.showRedactedNotificationUpdate(
     onNotificationWritten: () -> Unit,
 ): Boolean {
     val delivery = firstPost.fallbackDelivery
-    val alert = allowFallbackAlert && delivery?.predecessors?.hasUnconfirmedRelationship != true
+    // A verified channel does not restore a selection that ended while the receipt was waiting.
+    val alert =
+        allowFallbackAlert &&
+            delivery?.channelId != null &&
+            !delivery.predecessors.hasUnconfirmedRelationship &&
+            isNotificationUpgradeOwnerCurrent(firstPost)
     return localNotificationPresenter.show(
         update = update.copy(reactedToPreview = null),
         tapMessageIdOverride = firstPost.content?.tapMessageIdHex,
@@ -102,7 +107,7 @@ internal suspend fun WhiteNoiseAppState.showRedactedNotificationUpdate(
         shortNpub = ::cachedShortNpubOrUnknown,
         onNotificationWritten = onNotificationWritten,
         isPostStillAllowed = {
-            isNotificationUpgradeOwnerCurrent(firstPost, requireSelection = !silent) &&
+            isNotificationUpgradeOwnerCurrent(firstPost, requireSelection = !silent || alert) &&
                 isNotificationGenerationPostAllowed(
                     update = update.copy(reactedToPreview = null),
                     postEpoch = firstPost.epoch,

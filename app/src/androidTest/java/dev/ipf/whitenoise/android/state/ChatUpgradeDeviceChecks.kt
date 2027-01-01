@@ -88,6 +88,7 @@ internal suspend fun verifyBackgroundChannelUpgrade(
 ) {
     val account = checkNotNull(app.activeAccountRef)
     val old = UUID.randomUUID().toString().replace("-", "")
+    val firstTransfer = AtomicBoolean(true)
     val failChannelLookup = AtomicBoolean()
     val failedChannelLookups = AtomicInteger()
     val context =
@@ -115,7 +116,9 @@ internal suspend fun verifyBackgroundChannelUpgrade(
         seedChannel(app, account, old)
         try {
             background.prepareChatPreferences(account, head) { owner, id ->
-                head.takeIf { owner == account && id == old }?.also { failChannelLookup.set(true) }
+                head.takeIf { owner == account && id == old }?.also {
+                    failChannelLookup.set(firstTransfer.getAndSet(false))
+                }
             }
             assertTrue("the first channel transfer must fail", failedChannelLookups.get() > 0)
         } finally {

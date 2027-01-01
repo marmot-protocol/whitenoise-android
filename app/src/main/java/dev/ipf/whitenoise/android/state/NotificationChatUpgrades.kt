@@ -100,11 +100,11 @@ internal suspend fun WhiteNoiseAppState.prepareChatPreferences(
     }
 }
 
-/** An unverified predecessor cannot change a child channel already in use for an unrelated chat. */
+/** An existing child bypasses speculative discovery, but journaled moves can still veto delivery. */
 internal suspend fun WhiteNoiseAppState.upgradePostGates(update: NotificationUpdateFfi) =
     prepareChatPreferences(update.accountRef, update.groupIdHex).let { gates ->
         val shortcut = conversationShortcutId(update.accountRef, update.groupIdHex)
-        if (shortcut == null || gates.none(::isUnconfirmedUpgrade)) return@let gates
+        if (shortcut == null || gates.none(::isUnrecordedUpgrade)) return@let gates
         val existing =
             withContext(Dispatchers.IO) {
                 runCatchingCancellable {
@@ -115,14 +115,14 @@ internal suspend fun WhiteNoiseAppState.upgradePostGates(update: NotificationUpd
                     )
                 }.getOrNull()
             }
-        if (existing == null) gates else gates.filterNot(::isUnconfirmedUpgrade)
+        if (existing == null) gates else gates.filterNot(::isUnrecordedUpgrade)
     }
 
 /** An unrecorded relationship does not determine delivery for an existing conversation channel. */
-private fun isUnconfirmedUpgrade(gate: NotificationUpgradePostGate): Boolean =
+private fun isUnrecordedUpgrade(gate: NotificationUpgradePostGate): Boolean =
     when (gate) {
         is NotificationUpgradePostGate.Delivery -> false
-        is NotificationUpgradePostGate.Verification -> !gate.knownPredecessor
+        is NotificationUpgradePostGate.Verification -> !gate.knownPredecessor && gate.recordedDestination == null
     }
 
 /** Use a fresh native read when a first post waits on an unverified predecessor. */

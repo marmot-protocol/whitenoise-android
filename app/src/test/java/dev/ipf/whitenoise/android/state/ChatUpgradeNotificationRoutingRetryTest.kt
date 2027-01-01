@@ -52,7 +52,7 @@ class ChatUpgradeNotificationRoutingRetryTest {
             rememberPendingMove(context)
             val parent = ConversationNotificationChannels.primaryMessageParent(isDm = false).id
             val manager = checkNotNull(context.getSystemService(NotificationManager::class.java))
-            seedBlockedChild(manager, parent, OLD)
+            seedChild(manager, parent, OLD)
             val successor = ConversationNotificationChannels.conversationChannelId(parent, shortcut(HEAD))
             val available = AtomicBoolean(false)
             val failures = AtomicInteger()
@@ -128,7 +128,7 @@ class ChatUpgradeNotificationRoutingRetryTest {
                 assertEquals(destination, resources.begin(ACCOUNT, INTERMEDIATE, destination) { true })
                 if (laterBlocked) {
                     assertEquals(HEAD, resources.begin(ACCOUNT, OLD, HEAD) { true })
-                    seedBlockedChild(manager, parent, INTERMEDIATE)
+                    seedChild(manager, parent, INTERMEDIATE)
                 }
                 receiveWhileSwitching(fixture, pausedRead)
                 assertEquals(destination, resources.pendingEntries(ACCOUNT)[INTERMEDIATE])
@@ -166,10 +166,23 @@ class ChatUpgradeNotificationRoutingRetryTest {
 
     /** A recovered native route supplies delivery choices without reviving the previous selection's move. */
     @Test
-    fun retryVerifiesRecordedIntermediateAfterAccountSwitchWithoutMovingPreferences() =
+    fun retryVerifiesRecordedIntermediateAfterAccountSwitchWithoutMovingPreferences() {
+        verifyRouteAfterSwitch(existingChannel = false)
+    }
+
+    /** An ended selection cannot make an already-created successor channel audible. */
+    @Test
+    fun retryStaysQuietOnExistingSuccessorAfterSelectionEnds() {
+        verifyRouteAfterSwitch(existingChannel = true)
+    }
+
+    private fun verifyRouteAfterSwitch(existingChannel: Boolean) =
         runBlocking {
             val context = applicationWithChannels()
             val parent = ConversationNotificationChannels.primaryMessageParent(isDm = false).id
+            val manager = checkNotNull(context.getSystemService(NotificationManager::class.java))
+            val existing =
+                if (existingChannel) seedChild(manager, parent, HEAD, NotificationManager.IMPORTANCE_DEFAULT) else null
             val pausedRead = PausedPredecessorRead(fails = true)
             val reads = AtomicInteger()
             withOneFastRetry {
@@ -182,7 +195,7 @@ class ChatUpgradeNotificationRoutingRetryTest {
                     receiveWhileSwitching(fixture, pausedRead)
                     assertEquals("the signed-in receipt must retry the native route read", 2, reads.get())
                     assertEquals(INTERMEDIATE, ChatUpgradeResources(context).pendingEntries(ACCOUNT)[OLD])
-                    assertFallbackCard(fixture, parent, blocked = false)
+                    assertFallbackCard(fixture, parent, blocked = false, existing = existing)
                 }
             }
         }
@@ -199,7 +212,7 @@ class ChatUpgradeNotificationRoutingRetryTest {
                 withOneFastRetry {
                     withReceipt(context, beforePredecessorRead = { error("predecessor read unavailable") }) { fixture ->
                         ChatUpgradeResources(context).remember(ACCOUNT, listOf(OLD)) { true }
-                        val incoming = seedBlockedChild(manager, parent, HEAD)
+                        val incoming = seedChild(manager, parent, HEAD)
                         FailingUpgradeChannelRead.failOnceOn(incoming)
                         fixture.runWithMainLooperPumping {
                             fixture.appState.processNotificationUpdateForTest(fixture.update)
@@ -221,19 +234,42 @@ class ChatUpgradeNotificationRoutingRetryTest {
             }
         }
 
+    /** A successor's existing child cannot bypass the unresolved predecessor's sender mute. */
+    @Test
+    fun existingSuccessorChannelStillHonorsJournaledMemberMute() {
+        verifyUnresolvedRouteAtFinalRetry(blocked = false, senderMuted = true, existingChannel = true)
+    }
+
+    /** A previous transfer can move the channel block before finishing the folder write. */
+    @Test
+    fun intermediateBlockVetoesTheFinalFallback() {
+        verifyUnresolvedRouteAtFinalRetry(blocked = true, blockedGroup = INTERMEDIATE)
+    }
+
+    /** A partial transfer may have already moved the user's notification mode to the intermediate chat. */
+    @Test
+    fun intermediateMentionsOnlyVetoesTheFinalFallback() {
+        verifyUnresolvedRouteAtFinalRetry(blocked = false, mentionsOnly = true)
+    }
+
     /** Keeps both route lookups unavailable through a two-attempt retry schedule. */
     private fun verifyUnresolvedRouteAtFinalRetry(
         blocked: Boolean,
         switchesAccount: Boolean = false,
         profileAllowsOnlyPredecessor: Boolean = false,
         senderMuted: Boolean = false,
+        blockedGroup: String = OLD,
+        existingChannel: Boolean = false,
+        mentionsOnly: Boolean = false,
     ) = runBlocking {
         val context = applicationWithChannels()
         val parent = ConversationNotificationChannels.primaryMessageParent(isDm = false).id
         val manager = checkNotNull(context.getSystemService(NotificationManager::class.java))
         val pausedRead = PausedPredecessorRead(fails = true)
         val reads = AtomicInteger()
-        if (blocked) seedBlockedChild(manager, parent, OLD)
+        if (blocked) seedChild(manager, parent, blockedGroup)
+        val existing =
+            if (existingChannel) seedChild(manager, parent, HEAD, NotificationManager.IMPORTANCE_DEFAULT) else null
         withFastRetries(listOf(20L, 20L)) {
             withReceipt(
                 context,
@@ -244,6 +280,9 @@ class ChatUpgradeNotificationRoutingRetryTest {
                 canSwitch = switchesAccount,
             ) { fixture ->
                 rememberPendingMove(context)
+                if (mentionsOnly) {
+                    fixture.appState.chatMutePreferences.setMode(ACCOUNT, INTERMEDIATE, ChatNotifyMode.MENTIONS_ONLY)
+                }
                 if (senderMuted) {
                     val sender = fixture.update.sender.accountIdHex
                     fixture.appState.setMemberMutedInGroup(ACCOUNT, OLD, sender, muted = true)
@@ -263,7 +302,8 @@ class ChatUpgradeNotificationRoutingRetryTest {
                     awaitMainLooper { !fixture.appState.notificationCandidateGate.retries.hasPending }
                     assertTrue("the receipt tried both retries", reads.get() >= readsBeforeReceipt + 3)
                 }
-                assertFallbackCard(fixture, parent, blocked || profileAllowsOnlyPredecessor || senderMuted)
+                val veto = blocked || profileAllowsOnlyPredecessor || senderMuted || mentionsOnly
+                assertFallbackCard(fixture, parent, veto, existing)
                 assertEquals(INTERMEDIATE, ChatUpgradeResources(context).pendingEntries(ACCOUNT)[OLD])
             }
         }
@@ -274,19 +314,22 @@ class ChatUpgradeNotificationRoutingRetryTest {
         fixture: NotificationBootstrapTestFixture,
         parent: String,
         blocked: Boolean,
+        existing: String? = null,
     ) {
         val card = fixture.activeCardNotificationOrNull()
         if (blocked) {
             assertNull("the active delivery veto must suppress the receipt", card)
         } else {
-            assertEquals("the unread receipt must use the shared channel", parent, card?.channelId)
+            assertEquals("use the existing channel or its shared parent", existing ?: parent, card?.channelId)
             assertTrue(checkNotNull(card).extras.getBoolean(EXTRA_CONTENT_REDACTED))
             assertEquals(Notification.GROUP_ALERT_SUMMARY, card.groupAlertBehavior)
         }
         val child = ConversationNotificationChannels.conversationChannelId(parent, shortcut(HEAD))
         val context = RuntimeEnvironment.getApplication()
         val manager = checkNotNull(context.getSystemService(NotificationManager::class.java))
-        assertNull("fallback must not create a replacement child", manager.getNotificationChannel(child))
+        val saved = manager.getNotificationChannel(child)
+        assertEquals("fallback must not create or replace a child", existing, saved?.id)
+        if (saved != null) assertEquals(NotificationManager.IMPORTANCE_DEFAULT, saved.importance)
     }
 
     /** Releases the native lookup only after the account change advances the cache epoch. */
@@ -337,7 +380,7 @@ class ChatUpgradeNotificationRoutingRetryTest {
             rememberPendingMove(context)
             val manager = checkNotNull(context.getSystemService(NotificationManager::class.java))
             val parent = ConversationNotificationChannels.primaryMessageParent(isDm = false).id
-            seedBlockedChild(manager, parent, OLD)
+            seedChild(manager, parent, OLD)
             val failures = AtomicInteger()
             withOneFastRetry {
                 withReceipt(
@@ -408,7 +451,7 @@ class ChatUpgradeNotificationRoutingRetryTest {
                 }
             val manager = checkNotNull(context.getSystemService(NotificationManager::class.java))
             val parent = NotificationChannelSpec.MENTIONS.id
-            val previousChild = seedBlockedChild(manager, parent, OLD)
+            val previousChild = seedChild(manager, parent, OLD)
             val routing = ConversationNotificationRoutingPreferences(context)
             val mentions = OverridableConversationNotificationCategory.MENTIONS
             val shared = ConversationNotificationScope.USE_GLOBAL_DEFAULT
@@ -470,15 +513,16 @@ class ChatUpgradeNotificationRoutingRetryTest {
         }
     }
 
-    private fun seedBlockedChild(
+    private fun seedChild(
         manager: NotificationManager,
         parent: String,
         group: String,
+        importance: Int = NotificationManager.IMPORTANCE_NONE,
     ): String {
         val shortcut = shortcut(group)
         val child = ConversationNotificationChannels.conversationChannelId(parent, shortcut)
         manager.createNotificationChannel(
-            NotificationChannel(child, "Blocked chat", NotificationManager.IMPORTANCE_NONE).apply {
+            NotificationChannel(child, "Existing chat", importance).apply {
                 setConversationId(parent, shortcut)
             },
         )
