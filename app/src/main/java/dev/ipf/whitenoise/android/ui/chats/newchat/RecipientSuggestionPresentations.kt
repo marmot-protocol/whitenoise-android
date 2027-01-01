@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.res.stringResource
+import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.core.PicturePermission
@@ -50,6 +51,7 @@ internal data class RecipientSuggestions(
 internal data class SelectedRecipientPictures(
     val permission: PicturePermission,
     val published: Map<String, ProfilePresentation>,
+    val publishedProfiles: Map<String, UserProfileMetadataFfi>,
 )
 
 private data class RecipientLocalPresentation(

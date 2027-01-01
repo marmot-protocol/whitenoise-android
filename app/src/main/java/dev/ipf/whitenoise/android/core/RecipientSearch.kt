@@ -4,6 +4,8 @@ import dev.ipf.marmotkit.MatchQualityFfi
 import dev.ipf.marmotkit.MatchedFieldFfi
 import dev.ipf.marmotkit.UserDirectorySearchResultFfi
 import dev.ipf.marmotkit.UserProfileMetadataFfi
+import dev.ipf.whitenoise.android.core.nostr.sha256
+import dev.ipf.whitenoise.android.core.nostr.toHex
 import java.util.Locale
 
 /**
@@ -56,11 +58,14 @@ object RecipientSearch {
         val localChatAvatarUrl: String? = null,
         /** The local profile a directory result was selected against. */
         internal val cachedProfileAtSelection: UserProfileMetadataFfi? = null,
+        /** The saved fingerprint of that profile after selection is restored. */
+        internal val savedSelectionProfile: String? = null,
     ) {
         /** A later cached profile supersedes the name captured in the picker. */
         internal fun keepsCapturedName(profile: UserProfileMetadataFfi?): Boolean =
             profile == null ||
-                profile === cachedProfileAtSelection
+                profile === cachedProfileAtSelection ||
+                (savedSelectionProfile != null && savedSelectionProfile == profile.selectionFingerprint())
 
         /**
          * Someone the user has a chat or group with, follows or nicknamed. MDK keeps the profiles a directory
@@ -393,3 +398,17 @@ fun withLocalRecipientDisplayNames(
             candidate.copy(displayName = nickname, displayNameIsRealName = true, hasNickname = true)
         }
     }
+
+/** Identifies the local profile observed at selection without saving its contents. */
+internal fun UserProfileMetadataFfi.selectionFingerprint(): String {
+    val fields = listOf(name, displayName, about, picture, banner, nip05, lud16)
+    val encoded =
+        buildString {
+            for (field in fields) {
+                append(field?.length ?: -1)
+                append(':')
+                if (field != null) append(field)
+            }
+        }
+    return sha256(encoded.encodeToByteArray()).toHex()
+}

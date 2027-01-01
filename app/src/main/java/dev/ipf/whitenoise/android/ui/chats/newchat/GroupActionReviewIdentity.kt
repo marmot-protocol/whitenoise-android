@@ -74,7 +74,9 @@ internal fun rememberGroupReviewPerson(
     suggestionPictures: SelectedRecipientPictures? = null,
 ): GroupReviewPerson {
     val revision = appState.profileRevisionForCompose
-    val profile = remember(appState, member.accountIdHex, revision) { appState.userProfile(member.accountIdHex) }
+    val profile =
+        remember(appState, member.accountIdHex, revision) { appState.userProfile(member.accountIdHex) }
+            ?: suggestionPictures?.publishedProfiles?.get(member.accountIdHex)
     val identifier = groupReviewPublicIdentifier(appState, member)
     val keepsCapturedName = member.keepsCapturedName(profile)
     val discovered = member.searchProfile.takeIf { keepsCapturedName }

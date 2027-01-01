@@ -20,6 +20,7 @@ import dev.ipf.whitenoise.android.core.LookalikeCandidate
 import dev.ipf.whitenoise.android.core.LookalikeMatch
 import dev.ipf.whitenoise.android.core.LookalikeSeverity
 import dev.ipf.whitenoise.android.core.OfficialAccounts
+import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.state.LookalikeMatchRequest
 import dev.ipf.whitenoise.android.state.MAX_STORED_PROFILES
 import dev.ipf.whitenoise.android.state.TrustedContactIndex
@@ -185,7 +186,8 @@ private fun rememberLookalikeResult(
                         LookalikeCandidate(hex, request.candidateLabels, request.candidateNip05),
                         request.candidatePictureUrl,
                         request.selectedTitle,
-                        request.cachedProfileAtSelection,
+                        request.selectedRecipient,
+                        request.selectedPublishedProfile,
                     )
                 val brand = checkBrand && candidate.claimsBrand()
                 val match =
@@ -224,7 +226,8 @@ internal fun lookalikeSecondaryContent(
     existing: (@Composable () -> Unit)?,
     candidatePictureUrl: String? = null,
     selectedTitle: String? = null,
-    cachedProfileAtSelection: UserProfileMetadataFfi? = null,
+    selectedRecipient: RecipientSearch.Candidate? = null,
+    selectedPublishedProfile: UserProfileMetadataFfi? = null,
 ): (@Composable () -> Unit)? {
     val index = LocalLookalikeIndex.current
     val result =
@@ -238,7 +241,8 @@ internal fun lookalikeSecondaryContent(
                     candidate.nip05,
                     candidatePictureUrl,
                     selectedTitle,
-                    cachedProfileAtSelection,
+                    selectedRecipient,
+                    selectedPublishedProfile,
                 )
             rememberLookalikeResult(request, index, Dispatchers.Default, checkBrand = true)
         } else {

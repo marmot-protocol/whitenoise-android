@@ -497,6 +497,7 @@ private fun LazyListScope.pickedContactRows(
     val visible = if (addingMembers) members else members.asReversed()
     itemsIndexed(visible, key = { _, member -> member.accountIdHex }) { index, member ->
         val hex = member.accountIdHex
+        val publishedProfile = reviewPictures.publishedProfiles[hex]
         val person =
             if (addingMembers) rememberGroupReviewPerson(appState, member, reviewPictures) else null
         val npub = person?.identifier ?: remember(hex) { canonicalNpubFromHex(hex).orEmpty() }
@@ -504,10 +505,11 @@ private fun LazyListScope.pickedContactRows(
         val name =
             if (person == null) {
                 val live = selectedMemberLiveName(appState, hex, reviewPictures.published[hex])
-                selectedMemberDisplayName(member, appState, live)
+                selectedMemberDisplayName(member, appState, live, publishedProfile)
             } else {
                 val keepsCapturedName = person.keepsCapturedName && person.nickname == null
                 person.publicName
+                    ?: reviewMemberPublicName(appState.profiles.notificationDisplayNameHint(hex))
                     ?: reviewMemberPublicName(member.displayName).takeIf { keepsCapturedName }
                     ?: shortKey.ifBlank { stringResource(R.string.unknown) }
             }
@@ -529,6 +531,7 @@ private fun LazyListScope.pickedContactRows(
                     },
                     suggestionPictures = reviewPictures.permission,
                     selectedRecipient = member,
+                    selectedPublishedProfile = publishedProfile,
                 ),
             modifier = profileModifier,
             index = index,

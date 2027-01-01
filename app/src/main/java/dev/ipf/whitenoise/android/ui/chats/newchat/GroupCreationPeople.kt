@@ -7,7 +7,6 @@ import androidx.compose.ui.platform.testTag
 import dev.ipf.whitenoise.android.core.PicturePermission
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.core.RecipientSearch
-import dev.ipf.whitenoise.android.state.ProfilePresentation
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.common.rememberMeasuredControlClick
 
@@ -18,9 +17,11 @@ internal fun groupPickerPerson(
     subtitle: String? = appState.shortNpub(candidate.accountIdHex).takeIf { it.isNotBlank() },
     refreshOnMiss: Boolean = true,
     suggestionPictures: PicturePermission? = null,
-    published: ProfilePresentation? = null,
+    selectedPictures: SelectedRecipientPictures? = null,
 ): NewMessagePerson {
     val id = candidate.accountIdHex
+    val published = selectedPictures?.published?.get(id)
+    val publishedProfile = selectedPictures?.publishedProfiles?.get(id)
     val searchPicture = ProfileSanitizer.protocolImageUrl(candidate.searchProfile?.picture)
     val avatar =
         if (refreshOnMiss) {
@@ -32,9 +33,9 @@ internal fun groupPickerPerson(
         if (refreshOnMiss) {
             val live = selectedMemberLiveName(appState, id, published)
             val npub = appState.npubForDisplay(id).ifBlank { candidate.npub }
-            val kept = candidate.keepsCapturedName(appState.profiles.cachedUserProfile(id))
+            val kept = candidate.keepsCapturedName(appState.profiles.cachedUserProfile(id) ?: publishedProfile)
             candidate.copy(
-                displayName = selectedMemberDisplayName(candidate, appState, live),
+                displayName = selectedMemberDisplayName(candidate, appState, live, publishedProfile),
                 displayNameIsRealName =
                     live != null || (kept && candidate.displayNameIsRealName && !candidate.hasNickname),
                 hasNickname = live != null && candidate.hasNickname,
@@ -56,8 +57,11 @@ internal fun selectedGroupPickerPerson(
         appState,
         candidate,
         suggestionPictures = pictures?.permission,
-        published = pictures?.published?.get(candidate.accountIdHex),
-    ).copy(selectedRecipient = candidate)
+        selectedPictures = pictures,
+    ).copy(
+        selectedRecipient = candidate,
+        selectedPublishedProfile = pictures?.publishedProfiles?.get(candidate.accountIdHex),
+    )
 
 /** The direct chat already known for [accountIdHex], so a pasted or scanned key opens it like its listed row does. */
 internal fun List<RecipientSearch.Candidate>.knownDirectChatId(accountIdHex: String): String? =

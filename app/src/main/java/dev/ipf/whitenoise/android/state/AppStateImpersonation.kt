@@ -9,6 +9,7 @@ import dev.ipf.whitenoise.android.core.ImpersonationSkeleton
 import dev.ipf.whitenoise.android.core.LookalikeCandidate
 import dev.ipf.whitenoise.android.core.OfficialAccounts
 import dev.ipf.whitenoise.android.core.ProfilePictureFingerprint
+import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.core.TrustedContactReference
 import dev.ipf.whitenoise.android.core.cachedProfilePictureFingerprint
 import dev.ipf.whitenoise.android.core.publicProfilePictureUrl
@@ -41,7 +42,8 @@ internal data class LookalikeMatchRequest(
     val candidatePictureUrl: String? = null,
     /** The title shown for a selected recipient, if this row comes from a selection. */
     val selectedTitle: String? = null,
-    val cachedProfileAtSelection: UserProfileMetadataFfi? = null,
+    val selectedRecipient: RecipientSearch.Candidate? = null,
+    val selectedPublishedProfile: UserProfileMetadataFfi? = null,
 )
 
 /** Local trusted references and canonical trusted account IDs used by [ImpersonationDetector]. */
@@ -64,12 +66,13 @@ internal fun WhiteNoiseAppState.withCachedLookalikeProfile(
     candidate: LookalikeCandidate,
     pictureUrl: String?,
     selectedTitle: String?,
-    cachedProfileAtSelection: UserProfileMetadataFfi?,
+    selectedRecipient: RecipientSearch.Candidate?,
+    selectedPublishedProfile: UserProfileMetadataFfi?,
 ): LookalikeCandidate {
-    val profile = profiles.cachedUserProfile(candidate.accountIdHex)
+    val profile = profiles.cachedUserProfile(candidate.accountIdHex) ?: selectedPublishedProfile
     val rawNames = listOfNotNull(profile?.displayName, profile?.name).filter(String::isNotBlank)
     // The local profile may already have been unnamed when a fresh directory result supplied the name.
-    val useCandidate = selectedTitle == null || profile == null || profile === cachedProfileAtSelection
+    val useCandidate = selectedRecipient?.keepsCapturedName(profile) != false
     val labels =
         buildList {
             if (useCandidate) addAll(candidate.labels)

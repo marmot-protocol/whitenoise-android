@@ -173,7 +173,13 @@ internal class DirectChatPeersFixture(
     fun show(
         rule: ComposeContentTestRule,
         content: @Composable () -> Unit,
-    ) = rule.setContent {
+    ) = show(rule::setContent, content)
+
+    /** Shows [content] with the same account context when a saved-state tester owns composition. */
+    fun show(
+        setContent: (@Composable () -> Unit) -> Unit,
+        content: @Composable () -> Unit,
+    ) = setContent {
         val follows = FollowedPeople.of(listOf(FRIEND), ACCOUNT_HEX, checkNotNull(state.activeAccountRef))
         CompositionLocalProvider(LocalFollowedPeople provides follows) { content() }
     }

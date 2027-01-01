@@ -18,6 +18,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.PicturePermission
 import dev.ipf.whitenoise.android.core.RecipientSearch
@@ -42,6 +43,7 @@ internal data class NewMessagePerson(
     val avatarUrl: String?,
     val suggestionPictures: PicturePermission? = null,
     val selectedRecipient: RecipientSearch.Candidate? = null,
+    val selectedPublishedProfile: UserProfileMetadataFfi? = null,
 )
 
 /** Screen callbacks stay with the existing flow owner, including QR and platform sharing. */

@@ -32,6 +32,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
@@ -85,11 +86,12 @@ internal fun selectedMemberDisplayName(
     member: RecipientSearch.Candidate,
     appState: WhiteNoiseAppState,
     live: String? = appState.contactDisplayNameCachedOrNull(member.accountIdHex),
+    publishedProfile: UserProfileMetadataFfi? = null,
 ): String {
     if (live != null) return selectedMemberDisplayName(member, live)
     val id = member.accountIdHex
     appState.requestProfile(id)
-    val profile = appState.profiles.cachedUserProfile(id)
+    val profile = appState.profiles.cachedUserProfile(id) ?: publishedProfile
     val capturedPublicName = member.displayNameIsRealName || member.searchProfile != null
     if (!member.hasNickname && (!capturedPublicName || member.keepsCapturedName(profile))) {
         return selectedMemberDisplayName(member, null)

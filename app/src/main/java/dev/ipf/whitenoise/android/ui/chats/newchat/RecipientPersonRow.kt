@@ -90,7 +90,8 @@ internal fun RecipientPersonRow(
                     secondaryContent,
                     candidatePictureUrl = candidate.searchProfile?.picture,
                     selectedTitle = title.takeIf { person.selectedRecipient != null },
-                    cachedProfileAtSelection = person.selectedRecipient?.cachedProfileAtSelection,
+                    selectedRecipient = person.selectedRecipient,
+                    selectedPublishedProfile = person.selectedPublishedProfile,
                 ),
             trailing = trailing,
         )

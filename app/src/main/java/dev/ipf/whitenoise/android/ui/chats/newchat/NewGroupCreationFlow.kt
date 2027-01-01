@@ -167,7 +167,7 @@ private fun removeUnacceptedGroupMember(
     }
 }
 
-/** Saves chosen public references and display fallbacks only; native discovery metadata is not persisted. */
+/** Saves the selected public identity and the fields needed to compare it with a later profile read. */
 private val GroupMemberSelectionSaver =
     listSaver<SnapshotStateList<RecipientSearch.Candidate>, String>(
         save = { members -> members.flatMap(::savedRecipient) },

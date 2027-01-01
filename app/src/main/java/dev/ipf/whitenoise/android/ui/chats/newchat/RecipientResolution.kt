@@ -144,13 +144,13 @@ internal fun rememberRecipientSuggestions(
     val published = rememberRecipientProfileUpdates(appState, candidates, selectedIds)
     val selectedProfiles =
         buildMap {
-            for (id in selectedIds) published[id]?.let { put(id, it) }
+            for (id in selectedIds) published.presentations[id]?.let { put(id, it) }
         }
     val pictures = rememberRecipientPicturePermission(appState, chats)
     return RecipientSuggestions(
-        rememberRecipientPresentations(appState, candidates, published),
+        rememberRecipientPresentations(appState, candidates, published.presentations),
         pictures,
-        SelectedRecipientPictures(pictures, selectedProfiles),
+        SelectedRecipientPictures(pictures, selectedProfiles, published.selectedProfiles),
         chats.accountWide,
     )
 }
