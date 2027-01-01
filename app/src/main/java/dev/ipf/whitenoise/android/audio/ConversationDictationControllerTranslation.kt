@@ -25,14 +25,15 @@ internal suspend fun ConversationDictationController.prepareOutgoingTranslation(
     val mountedBinding = composerTranslationBinding?.takeIf { it.matches(target) }
     if (mountedBinding != null) {
         if (mountedBinding.resolve()?.currentEpoch() != null) {
-            return prepareMountedOutgoingTranslation(mountedBinding, request, target, choice, ::keepsOrigin)
+            return prepareMountedOutgoingTranslation(mountedBinding, request, target, ::keepsOrigin, intent::translationAllowed)
         }
     }
     val detached = detachedTranslation(target, choice)?.takeIf { it.choice == choice }
     val epoch = detached?.currentEpoch() ?: return null
 
     fun originCurrent() = keepsOrigin() && detached.currentEpoch() == epoch
-    val outgoing = translateWhileDictationOriginCurrent(::originCurrent) { detached.translate(request.payload) }
+    val outgoing =
+        translateWhileDictationOriginCurrent(::originCurrent, intent::translationAllowed) { detached.translate(request.payload) }
     return if (outgoing.isNullOrBlank()) {
         null
     } else {
@@ -49,12 +50,12 @@ private suspend fun ConversationDictationController.prepareMountedOutgoingTransl
     mountedBinding: ConversationDictationTranslationBinding,
     request: ConversationDictationSendRequest,
     target: ConversationDictationTarget,
-    choice: ConversationDictationTranslationChoice,
     keepsOrigin: () -> Boolean,
+    lockAllowsSubmission: () -> Boolean,
 ): ConversationDictationSend? {
-    val translation = mountedBinding.resolve()?.takeIf { it.choice == choice } ?: return null
+    val translation = mountedBinding.resolve()?.takeIf { it.choice == target.outgoingTranslation } ?: return null
     val epoch = translation.currentEpoch() ?: return null
-    val detachedFence = detachedTranslation(target, choice)
+    val detachedFence = detachedTranslation(target, translation.choice)
     val detachedEpoch = detachedFence?.currentEpoch()
 
     fun originCurrent(): Boolean {
@@ -67,7 +68,7 @@ private suspend fun ConversationDictationController.prepareMountedOutgoingTransl
             else -> false
         }
     }
-    return translateWhileDictationOriginCurrent(::originCurrent) { translation.translate(request.payload) }
+    return translateWhileDictationOriginCurrent(::originCurrent, lockAllowsSubmission) { translation.translate(request.payload) }
         ?.takeIf { it.isNotBlank() }
         ?.let { sendTranscriptIfOriginUnchanged.withTranslatedPayload(it, ::originCurrent) }
 }

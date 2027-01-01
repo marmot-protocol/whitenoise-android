@@ -191,7 +191,7 @@ internal class AppConversationDictation(
 
     /** Returns the current admission generation only when App Lock permits translation. */
     internal fun unlockedDictationTranslationGeneration(): Long? =
-        host.dictationAppLock.run { lockGeneration.takeUnless { screenVisible || evaluationPending } }
+        host.dictationAppLock.run { lockGeneration.takeIf { notificationActionsAllowed && it == lockGeneration } }
 
     /** Translates a detached Send only while its account, runtime and provider privacy notice remain valid. */
     internal fun detachedDictationTranslation(

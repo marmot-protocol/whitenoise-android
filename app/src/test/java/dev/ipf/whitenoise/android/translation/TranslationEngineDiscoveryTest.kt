@@ -166,7 +166,7 @@ class TranslationEngineDiscoveryTest {
                     val reselected = selectedTranslationEngine(boundContext)
                     val dictated =
                         async(start = CoroutineStart.LAZY) {
-                            translateWhileDictationOriginCurrent({ true }) {
+                            translateWhileDictationOriginCurrent({ true }, { true }) {
                                 reselected.translate("Recalled", "en", "es")
                             }
                         }
@@ -175,6 +175,39 @@ class TranslationEngineDiscoveryTest {
                     assertTrue(dictated.isCancelled)
                     awaitTranslatorBinderWorkers()
                     assertEquals(listOf("First", "en", "es"), service.submission)
+                }
+            } finally {
+                Dispatchers.resetMain()
+            }
+        }
+
+    /** App Lock can revoke a dictated Send while the Binder worker reads the provider choice. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    @Config(sdk = [36])
+    fun lockingDuringTheFinalProviderReadKeepsDictationOffBinder() =
+        runBlocking {
+            val provider = TranslationProvider.PERFECT_OFFLINE_TRANSLATOR
+            installEngine("1.7.1", 23L, publisherSignature("perfect-translator-public.crt"), provider = provider)
+            TranslationPreferences(context).selectProvider(provider)
+            val service = BoundPerfectTranslatorRequestTest.TestService()
+            val boundContext = PerfectSubmissionContext(context, service)
+            val unlocked = AtomicBoolean(true)
+
+            Dispatchers.setMain(Dispatchers.Unconfined)
+            try {
+                withTimeout(5_000L) {
+                    val engine = selectedTranslationEngine(boundContext)
+                    boundContext.beforeWorkerRead.set { unlocked.set(false) }
+
+                    val result =
+                        translateWhileDictationOriginCurrent(unlocked::get, unlocked::get) {
+                            engine.translate("Private words", "en", "es")
+                        }
+
+                    assertFalse(unlocked.get())
+                    assertNull(result)
+                    assertNull(service.submission)
                 }
             } finally {
                 Dispatchers.resetMain()

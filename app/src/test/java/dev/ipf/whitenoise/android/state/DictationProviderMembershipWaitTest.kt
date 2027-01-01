@@ -61,6 +61,8 @@ internal class DictationProviderMembershipWaitTest : ComposerExpansionDestructiv
                 Shadow
                     .extract<ShadowBiometricManager>(context.getSystemService(BiometricManager::class.java))
                     .setCanAuthenticate(true)
+                app.suppression = app.suppression.onForeground()
+                app.appLock.onAppForegrounded()
                 app.appLock.updateRequired(true)
                 assertTrue(app.appLock.screenVisible)
                 app.appLock.markUnlockSucceeded(dismissRetainedVisibleConversation = false)

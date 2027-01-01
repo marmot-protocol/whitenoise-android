@@ -99,6 +99,8 @@ class DepartedMessageNoticeTest {
                 assertEquals(true, mounts.dictationReplyTarget(account, group, target).available)
 
                 controller.removeDepartedRows(setOf(target))
+                // Model a stale composer selection after the timeline has processed the deletion.
+                controller.replyingTo = timelineAppMessage(target)
 
                 assertEquals(target, controller.replyingTo?.messageIdHex)
                 assertEquals(false, mounts.dictationReplyTarget(account, group, target).available)

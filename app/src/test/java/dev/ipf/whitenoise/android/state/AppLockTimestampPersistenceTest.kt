@@ -218,9 +218,11 @@ class AppLockTimestampPersistenceTest {
                 assertTrue(writes.last().wallMillis in before..after)
                 assertEquals(backgroundedAtElapsed, writes.last().elapsedRealtimeMillis)
                 assertTrue(state.appLock.notificationActionsAllowed)
+                assertEquals(state.appLock.lockGeneration, state.dictation.unlockedDictationTranslationGeneration())
                 ShadowSystemClock.advanceBy(Duration.ofMillis(AppLockDelay.OneMinute.delayMillis))
                 assertFalse(state.appLock.screenVisible)
                 assertFalse(state.appLock.notificationActionsAllowed)
+                assertEquals(null, state.dictation.unlockedDictationTranslationGeneration())
             } finally {
                 state.cancelAndJoinScopes()
                 Dispatchers.resetMain()
