@@ -43,8 +43,11 @@ import java.util.concurrent.atomic.AtomicInteger
 /** Only the navigation that requested a chat can install its asynchronous exact row. */
 @RunWith(RobolectricTestRunner::class)
 class OffscreenChatOwnershipTest {
+    private val effectJobs = MainLooperEffectJobs()
+    private val failure = HeldRouteReads(effectJobs, timeoutMillis = 10_000L)
+
     @get:Rule
-    val composeRule = createAndroidComposeRule<ComponentActivity>()
+    val composeRule = createAndroidComposeRule<ComponentActivity>(effectContext = effectJobs)
 
     /** State left by a previous Activity displaying a conversation. */
     private fun savedRoute(id: String) =
@@ -55,20 +58,30 @@ class OffscreenChatOwnershipTest {
             ),
         )
 
+    /** Track the effect that consumes the failure, so paging and remount never race its continuation. */
+    private fun failFirstRead(reads: AtomicInteger): ReturnFixture =
+        ReturnFixture(beforeChatListRow = {
+            if (reads.incrementAndGet() == 1) {
+                failure.awaitRelease()
+                error("temporary failure")
+            }
+        })
+
     /** A temporary read failure leaves restoration to the next mount, even if pagination finds the row. */
     @Test fun failedReadCannotOpenALaterPageUntilRemount() =
         runBlocking {
             val reads = AtomicInteger()
-            val fixture = ReturnFixture(beforeChatListRow = { if (reads.incrementAndGet() == 1) error("busy") })
+            val fixture = failFirstRead(reads)
             val id = fixture.target.groupIdHex
             val owner = ConversationTimelineTestIds.ACCOUNT_REF
             val saved = savedRoute(id)
             val mounted = mutableStateOf(true)
             fixture.withOffscreenChat(saved) { holder, chats ->
                 composeRule.setContent { if (mounted.value) holder.RestoreChatOnLaunch(chats, owner) }
+                failure.release.countDown()
                 composeRule.waitUntil(timeoutMillis = 5_000) {
                     shadowOf(Looper.getMainLooper()).idle()
-                    reads.get() == 1
+                    failure.completed()
                 }
                 val original = chats.items
                 composeRule.runOnIdle { chats.items = original + chats.projectChatRow(fixture.target) }
@@ -272,10 +285,7 @@ class OffscreenChatOwnershipTest {
     @Test fun failedOriginReadRetriesWithItsFolderAfterUnlock() =
         runBlocking {
             val reads = AtomicInteger()
-            val fixture =
-                ReturnFixture(beforeChatListRow = {
-                    if (reads.incrementAndGet() == 1) error("temporary failure")
-                })
+            val fixture = failFirstRead(reads)
             fixture.withOffscreenChat(SavedStateHandle()) { shell, chats ->
                 val mounted = mutableStateOf(true)
                 var search: MainShellGlobalSearchStateHolder? = null
@@ -293,9 +303,10 @@ class OffscreenChatOwnershipTest {
                     assertTrue(state.beginConversationSearch(fixture.target.groupIdHex, state.scopedState(), "family"))
                 }
                 composeRule.runOnIdle { checkNotNull(search).update { it.copy(isOpen = false) } }
+                failure.release.countDown()
                 composeRule.waitUntil(timeoutMillis = 5_000) {
                     shadowOf(Looper.getMainLooper()).idle()
-                    reads.get() == 1
+                    failure.completed()
                 }
                 composeRule.runOnIdle {
                     assertEquals("family", folder)

@@ -33,25 +33,24 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 /** Drives the actual chat-list actions while MarmotKit is still reading an off-window saved conversation. */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "en-w660dp-h800dp-mdpi")
 class PendingChatShellTest {
-    @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
+    private val effectJobs = MainLooperEffectJobs()
+
+    @get:Rule val rule = createAndroidComposeRule<ComponentActivity>(effectContext = effectJobs)
     private val shell = MountedContractShell(rule)
 
-    private val started = CountDownLatch(1)
-    private val answered = CountDownLatch(1)
-    private val release = CountDownLatch(1)
+    private val held = HeldRouteReads(effectJobs, TimeUnit.SECONDS.toMillis(60))
     private lateinit var current: MainShellStateHolder
 
     /** With the same delayed response and no list action, the successor must actually open. */
     @Test fun uninterruptedLookupOpensTheChat() =
         withPendingRead(false) { fixture, _ ->
-            release.countDown()
+            held.release.countDown()
             shell.awaitCondition { current.selectedChat.value?.id == fixture.target.groupIdHex }
         }
 
@@ -157,8 +156,8 @@ class PendingChatShellTest {
                 assertTrue("the list action must retire the old lookup", current.listInput.revision > before)
                 assertNull(saved.get<String>(GROUP_KEY))
             }
-            release.countDown()
-            shell.awaitCondition { answered.count == 0L }
+            held.release.countDown()
+            shell.awaitCondition { held.completed() }
             shell.settle()
             assertNull(current.selectedChat.value)
         }
@@ -182,12 +181,12 @@ class PendingChatShellTest {
                 saved,
             ) { _, holder ->
                 current = holder
-                shell.awaitCondition { started.count == 0L }
+                shell.awaitCondition { held.started.count == 0L }
                 assertEquals(OLD, saved.get<String>(GROUP_KEY))
                 exercise(fixture, saved)
             }
         } finally {
-            release.countDown()
+            held.release.countDown()
             fixture.appState.updateQuickAccountSwitching(original)
         }
     }
@@ -210,11 +209,7 @@ class PendingChatShellTest {
                 }
             },
             beforeChatListRow = { id ->
-                if (id == OLD) {
-                    started.countDown()
-                    check(release.await(60, TimeUnit.SECONDS))
-                    answered.countDown()
-                }
+                if (id == OLD) held.awaitRelease()
             },
         )
 
