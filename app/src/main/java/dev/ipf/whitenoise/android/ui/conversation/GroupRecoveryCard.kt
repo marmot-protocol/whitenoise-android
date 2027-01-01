@@ -8,8 +8,6 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -349,7 +347,7 @@ private fun GroupRejoinInvitationDialog(
             dismissEnabled = { !busy },
             title = { Text(stringResource(R.string.group_rejoin_title)) },
             text = {
-                Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.fadingVerticalScroll(), Arrangement.spacedBy(8.dp)) {
                     EmojiLabel(stringResource(R.string.group_rejoin_invited_by, inviterName, inviterIdentity))
                     Text(stringResource(R.string.group_rejoin_replaces_state))
                     if (warnAboutDelivery) Text(stringResource(R.string.chat_repair_messages_missing))
