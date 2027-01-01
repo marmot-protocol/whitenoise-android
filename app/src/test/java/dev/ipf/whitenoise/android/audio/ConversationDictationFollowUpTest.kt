@@ -322,13 +322,15 @@ class ConversationDictationFollowUpTest {
         assertFalse(fixture.controller.queueDictation("account", "bob", null))
     }
 
+    /** The new recording uses the updated provider and the original recording keeps its snapshot. */
     @Test
     fun continueUsesTheProviderInstallationAtTheNewGesture() {
         val fixture = Fixture(sendScope = CoroutineScope(Dispatchers.Unconfined))
         val controller = fixture.controller
         val selection = TranslationProviderSelection(TranslationProvider.PERFECT_OFFLINE_TRANSLATOR, 1L)
-        val prior = ConversationDictationTranslationProvider(selection, TranslationProviderInstallation(1L, 1L, 23L, true))
-        val current = prior.copy(installation = requireNotNull(prior.installation).copy(lastUpdateTime = 2L))
+        val installation = TranslationProviderInstallation(1L, 1L, 23L, true)
+        val prior = ConversationDictationTranslationProvider(selection, installation)
+        val current = prior.copy(installation = installation.copy(lastUpdateTime = 2L))
         val originalChoice = ConversationDictationTranslationChoice("de", provider = prior)
         val refreshedChoice = originalChoice.copy(provider = current)
         val original = fixture.target.copy(outgoingTranslation = originalChoice)

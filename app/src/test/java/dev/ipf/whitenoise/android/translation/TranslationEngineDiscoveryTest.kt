@@ -136,12 +136,7 @@ class TranslationEngineDiscoveryTest {
     fun perfectConnectionAndQueueDeadlinesRetryWhenTheRowsReturn() =
         withScheduledMain { clock, requests ->
             val provider = TranslationProvider.PERFECT_OFFLINE_TRANSLATOR
-            context.installTranslationEngine(
-                "1.7.1",
-                23L,
-                publisherSignature("perfect-translator-public.crt"),
-                provider = provider,
-            )
+            context.installReviewedPerfectTranslator()
             TranslationPreferences(context).selectProvider(provider)
             val binds = AtomicInteger()
             val unbinds = AtomicInteger()
@@ -259,12 +254,7 @@ class TranslationEngineDiscoveryTest {
     fun thirdMessageUsesOneDeadlineAcrossBothPerfectQueues() =
         withScheduledMain { clock, requests ->
             val provider = TranslationProvider.PERFECT_OFFLINE_TRANSLATOR
-            context.installTranslationEngine(
-                "1.7.1",
-                23L,
-                publisherSignature("perfect-translator-public.crt"),
-                provider = provider,
-            )
+            context.installReviewedPerfectTranslator()
             TranslationPreferences(context).selectProvider(provider)
             val callbacks = List(3) { CompletableDeferred<ITranslationCallback>() }
             val services =
@@ -515,12 +505,7 @@ class TranslationEngineDiscoveryTest {
         binds: AtomicInteger,
     ): OfflineTranslatorClient {
         val provider = TranslationProvider.PERFECT_OFFLINE_TRANSLATOR
-        context.installTranslationEngine(
-            "1.7.1",
-            23L,
-            publisherSignature("perfect-translator-public.crt"),
-            provider = provider,
-        )
+        context.installReviewedPerfectTranslator()
         TranslationPreferences(context).selectProvider(provider)
         return OfflineTranslatorClient(bindTestServices(services, binds))
     }

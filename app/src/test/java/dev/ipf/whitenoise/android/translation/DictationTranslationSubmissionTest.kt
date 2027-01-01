@@ -22,22 +22,19 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.util.concurrent.atomic.AtomicBoolean
 
+/** Exercise the shared text-submission check with the real provider adapters and fake services. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class DictationTranslationSubmissionTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
 
+    /** A provider switch and a recalled request each stop before transaction submission. */
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun lastBinderCheckBlocksReselectedProviderAndRecalledDictation() =
         runBlocking {
             val provider = TranslationProvider.PERFECT_OFFLINE_TRANSLATOR
-            context.installTranslationEngine(
-                "1.7.1",
-                23L,
-                publisherSignature("perfect-translator-public.crt"),
-                provider = provider,
-            )
+            context.installReviewedPerfectTranslator()
             val preferences = TranslationPreferences(context)
             preferences.selectProvider(provider)
             val service = BoundPerfectTranslatorRequestTest.TestService()
@@ -66,7 +63,7 @@ class DictationTranslationSubmissionTest {
                     boundContext.beforeWorkerRead.set { dictated.cancel() }
                     dictated.join()
                     assertTrue(dictated.isCancelled)
-                    awaitTranslatorBinderWorkers()
+                    awaitTranslatorBinderWorkers(provider)
                     assertEquals(listOf("First", "en", "es"), service.submission)
                 }
             } finally {
@@ -81,9 +78,7 @@ class DictationTranslationSubmissionTest {
         runBlocking {
             val perfect = TranslationProvider.PERFECT_OFFLINE_TRANSLATOR
             val legacy = TranslationProvider.OFFLINE_TRANSLATOR
-            context.installTranslationEngine(
-                "1.7.1", 23L, publisherSignature("perfect-translator-public.crt"), provider = perfect,
-            )
+            context.installReviewedPerfectTranslator()
             context.installTranslationEngine("0.8.10", 352L, provider = legacy)
             val perfectService = BoundPerfectTranslatorRequestTest.TestService()
             val legacyService = FakeTranslator { _, reply -> reply.onTranslationResult("Hola") }
@@ -114,18 +109,14 @@ class DictationTranslationSubmissionTest {
             }
         }
 
+    /** Both adapters recheck cancellation after the final permission read returns. */
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun cancellationDuringTheFinalAppLockCheckKeepsDictationOffBothBinders() =
         runBlocking {
             val perfect = TranslationProvider.PERFECT_OFFLINE_TRANSLATOR
             val legacy = TranslationProvider.OFFLINE_TRANSLATOR
-            context.installTranslationEngine(
-                "1.7.1",
-                23L,
-                publisherSignature("perfect-translator-public.crt"),
-                provider = perfect,
-            )
+            context.installReviewedPerfectTranslator()
             context.installTranslationEngine("0.8.10", 352L, provider = legacy)
             val perfectService = BoundPerfectTranslatorRequestTest.TestService()
             val legacyService = FakeTranslator { _, reply -> reply.onTranslationResult("Hola") }

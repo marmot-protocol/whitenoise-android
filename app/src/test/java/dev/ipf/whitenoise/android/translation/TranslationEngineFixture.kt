@@ -12,6 +12,7 @@ import dev.ipf.whitenoise.android.appModuleFile
 import org.robolectric.Shadows.shadowOf
 import java.security.cert.CertificateFactory
 
+/** Registers the package and service metadata that production discovery checks. */
 internal fun Context.installTranslationEngine(
     version: String?,
     code: Long,
@@ -54,6 +55,16 @@ internal fun Context.installTranslationEngine(
                     applicationInfo = application
                 }
         },
+    )
+}
+
+/** Installs a package fixture matching the reviewed Perfect release and its exported service. */
+internal fun Context.installReviewedPerfectTranslator() {
+    installTranslationEngine(
+        "1.7.1",
+        23L,
+        publisherSignature("perfect-translator-public.crt"),
+        provider = TranslationProvider.PERFECT_OFFLINE_TRANSLATOR,
     )
 }
 
