@@ -4,6 +4,7 @@ import android.net.Uri
 import android.os.SystemClock
 import dev.ipf.whitenoise.android.state.AttachmentCollectionOperation
 import dev.ipf.whitenoise.android.state.CollectionChunk
+import dev.ipf.whitenoise.android.state.CollectionChunkState
 import dev.ipf.whitenoise.android.state.CollectionItem
 import dev.ipf.whitenoise.android.state.CollectionItemKind
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -132,7 +133,12 @@ private suspend fun WhiteNoiseAppState.restoreCollectionOperation(
             reconciled.items
                 .filter { !it.state.isSettled && it.id in probedUnrecoverable }
                 .mapTo(linkedSetOf()) { it.id }
-        val restored = reconciled.copy(paused = true, unrecoverableItemIds = unrecoverable)
+        val restored =
+            reconciled.copy(
+                chunks = reconciled.chunks.map { it.retainRestoredAdmission(statuses) },
+                paused = true,
+                unrecoverableItemIds = unrecoverable,
+            )
         if (!registry.adopt(restored, admission)) return
         when {
             reconciled.needsStoredDraftCleanup -> finishCollectionDraftCleanup(reconciled.id)
@@ -147,6 +153,18 @@ private suspend fun WhiteNoiseAppState.restoreCollectionOperation(
         registry.admissions.release(admission)
     }
 }
+
+/** An old record can omit the admission flag. Cancel already preserves uploads, but must also keep these tokens. */
+private fun CollectionChunk.retainRestoredAdmission(statuses: Map<String, CollectionTokenStatus>): CollectionChunk =
+    if (
+        !state.isSettled &&
+        state != CollectionChunkState.UPLOADING &&
+        statuses[clientToken] == CollectionTokenStatus.UNRESOLVED
+    ) {
+        copy(admissionUnresolved = true)
+    } else {
+        this
+    }
 
 private val boundCollectionSenders =
     java.util.concurrent.ConcurrentHashMap<String, java.lang.ref.WeakReference<ConversationMediaSender>>()

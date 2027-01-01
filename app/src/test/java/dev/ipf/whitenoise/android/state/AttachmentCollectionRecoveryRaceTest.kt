@@ -23,6 +23,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -115,6 +116,69 @@ class AttachmentCollectionRecoveryRaceTest {
             assertFalse(photo.exists())
             assertTrue(journal.read(fixture.account, fixture.group).isEmpty())
             assertNull(fixture.state.toast)
+            assertTrue(fixture.server.attempts.isEmpty())
+            assertTrue(fixture.server.publishes.isEmpty())
+        }
+    }
+
+    /** A pre-admission-flag journal still owns a failed send until MDK confirms what happened to its token. */
+    @Test
+    fun discardKeepsLegacyFailedPhotoUntilNativeRejection() {
+        val lookedUp = mutableListOf<String>()
+        var unavailable = true
+        val native =
+            nativeBoundary { method, arguments ->
+                check(method == "localSendStatus")
+                lookedUp += arguments.last() as String
+                if (unavailable) error("native token lookup unavailable")
+                null
+            }
+        withRaceServer(native) { fixture ->
+            val token = "legacy-failed-photo-token"
+            val (uploading, photo) = fixture.earlyPhotoUpload(token)
+            val operation =
+                uploading.withChunkState(
+                    uploading.chunks.single().id,
+                    CollectionChunkState.FAILED,
+                    CollectionItemState.FAILED,
+                    fixture.registry.now(),
+                )
+            val noBackupFiles = fixture.state.appContext.noBackupFilesDir
+            val journal = AttachmentCollectionJournal(noBackupFiles)
+            assertTrue(journal.write(operation))
+            val record = File(noBackupFiles, "attachment_collections").walkTopDown().single { it.extension == "json" }
+            val legacy = JSONObject(record.readText())
+            legacy.getJSONArray("chunks").getJSONObject(0).remove("admissionUnresolved")
+            record.writeText(legacy.toString())
+            val savedOperation = journal.read(fixture.account, fixture.group).single()
+            val savedChunk = savedOperation.chunks.single()
+            assertFalse(savedChunk.admissionUnresolved)
+
+            fixture.state.restoreCollectionOperations(fixture.account, fixture.group, readable = { photo.isFile })
+            assertTrue(requireNotNull(fixture.operation).canDiscard)
+            assertTrue(fixture.controller.optimisticMessages.isEmpty())
+            fixture.state.clearToast()
+            fixture.controller.cancelCollection(operation.id, discardPausedOnly = true)
+            awaitAttachmentCollectionJournal()
+
+            val cancelled = journal.read(fixture.account, fixture.group).singleOrNull()
+            assertTrue("Discard must retain the original journal while MDK's answer is unknown", cancelled != null)
+            val pending = requireNotNull(cancelled)
+            assertTrue(pending.cancelRequested && pending.paused)
+            assertFalse(requireNotNull(fixture.operation).canDiscard)
+            assertEquals(CollectionChunkState.FAILED, pending.chunks.single().state)
+            assertEquals(token, pending.chunks.single().clientToken)
+            assertTrue(photo.isFile)
+            assertEquals(AppText.Resource(R.string.error_try_again), fixture.state.toast?.title)
+            assertEquals(listOf(token, token), lookedUp)
+
+            unavailable = false
+            fixture.sender.resumeCollection(operation.id)
+            awaitUntil("confirmed rejection releases the legacy photo") { fixture.operation == null }
+            awaitAttachmentCollectionJournal()
+            assertEquals(listOf(token, token, token), lookedUp)
+            assertFalse(photo.exists())
+            assertTrue(journal.read(fixture.account, fixture.group).isEmpty())
             assertTrue(fixture.server.attempts.isEmpty())
             assertTrue(fixture.server.publishes.isEmpty())
         }
