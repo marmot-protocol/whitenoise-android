@@ -39,14 +39,14 @@ class BatchDeleteControllerCoverageTest {
         val batchDelete = batchDeleteSource()
         assertTrue(
             "batch deletion must retain structured commit failures without emitting one snackbar per item",
-            "deleteForEveryone = { commitPreparedBatchDelete(it, onDispatch) }" in batchDelete &&
+            "commitPreparedBatchDelete(it, onDispatch, targets[it.messageIdHex])" in batchDelete &&
                 "hideLocally = { commitPreparedBatchLocalHide(it, onDispatch) }" in batchDelete &&
                 "BatchDeleteRetryState.from(result)" in batchDelete,
         )
         assertTrue(
-            "each outcome must settle its own pending id",
-            "presentation.pendingIds.value -= target" in batchDelete &&
-                "presentation.pendingLocalHideIds.value -= target" in batchDelete,
+            "each outcome must settle its pending id and only restore messages without a stored removal",
+            "presentation.finishPendingRemoval( target," in batchDelete &&
+                "mayRestore = !outcome.succeeded && canRestoreMessageAfterRemoval(target)" in batchDelete,
         )
     }
 

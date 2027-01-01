@@ -57,7 +57,6 @@ import dev.ipf.whitenoise.android.state.startProfileGroupInvites
 import dev.ipf.whitenoise.android.state.teamReportingAvailable
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.account.startingAccount
-import dev.ipf.whitenoise.android.ui.common.LocalTopNoticeScope
 import dev.ipf.whitenoise.android.ui.common.LocalWhiteNoiseTextFieldContainerColor
 import dev.ipf.whitenoise.android.ui.common.PreparedGroupAvatarContent
 import dev.ipf.whitenoise.android.ui.common.VISIBLE_GROUP_AVATAR_LIMIT
@@ -173,9 +172,7 @@ internal fun ProfileSheet(
             npubForDisplay = appState::npubForDisplay,
         )
     val presentationNpubShort =
-        presentationNpub.takeIf { it.isNotBlank() }?.let {
-            IdentityFormatter.short(it, prefix = 12, suffix = 8)
-        }
+        presentationNpub.takeIf { it.isNotBlank() }?.let { IdentityFormatter.short(it, prefix = 12, suffix = 8) }
     // A key abbreviation is a fallback; a generated heading also must not become a published name.
     val personName =
         (profile.displayName ?: hex?.let { appState.networkDisplayNameOrNull(it) })
@@ -189,9 +186,9 @@ internal fun ProfileSheet(
     // title or shortened key that could be mistaken for published profile data.
     val displayTitle = contactNickname ?: title
     val inviteName = contactNickname ?: personName
-    val pictureUrl = heldProfilePicture(hex?.let { appState.contactAvatarSource(it) } ?: profile.pictureUrl)
+    val url = heldProfilePicture(hex?.let { appState.contactAvatarSource(it) } ?: profile.pictureUrl)
     val bannerUrl = heldProfileBanner(profile.bannerUrl)
-    val avatarImageAvailable = rememberOpenedProfileAvatar(appState, owner, hex, pictureUrl)
+    val avatar = rememberProfileAvatar(appState, owner, hex, url)
     val about = profile.about
     val nip05 = profile.nip05
     val lightningAddress = profile.lightningAddress
@@ -287,7 +284,7 @@ internal fun ProfileSheet(
         if (!owner.canAct()) return
         if (appState.startProfileGroupInvites(targetHex, displayTitle, selected)) {
             owner.leave { onReturnToChats() }
-        } else if (appState.profileGroupInvites.isRunningForCurrentOwner()) {
+        } else if (appState.profileGroupInvites.isRunning) {
             appState.present(R.string.profile_group_invite_already_running)
             feedback = appState.toast
         }
@@ -302,7 +299,7 @@ internal fun ProfileSheet(
             try {
                 owner.requireCurrent()
                 val previousToast = appState.toast
-                val confirmation = appState.promoteProfileInGroup(targetHex, group.group.groupIdHex)
+                val confirmation = appState.promoteProfileInGroup(targetHex, group)
                 if (owner.canAct()) {
                     feedback = personProfileFeedback(previousToast, appState.toast)
                     if (confirmation != null) {
@@ -335,9 +332,9 @@ internal fun ProfileSheet(
                     displayTitle,
                     personName.orEmpty(),
                     hex ?: npub,
-                    pictureUrl,
+                    avatar.url,
                     bannerUrl,
-                    avatarImageAvailable,
+                    avatar.clickable,
                     about,
                     presentationNpub,
                     nip05,
@@ -348,6 +345,7 @@ internal fun ProfileSheet(
                     titleIsPublicKey = contactNickname == null && titleIsPublicKey,
                     publishedNameIsFallback = personName == null,
                     nip05Check = nip05Check,
+                    avatarImage = avatar.image,
                 ),
             scroll = contentScrollState,
             follow = followAction.row,
@@ -404,12 +402,12 @@ internal fun ProfileSheet(
                     if (clipboard.copy(presentationNpub)) copied = true
                 }
             },
-            onAvatar = { if (owner.canAct()) fullPictureOpen = true },
+            onAvatar = { if (owner.canAct()) avatar.load?.invoke() ?: run { fullPictureOpen = true } },
             onBanner = { if (owner.canAct()) fullBannerOpen = true },
             onCopyLightning = { if (owner.canAct()) lightningAddress?.let { clipboard.copy(it) } },
             website = { PersonProfileWebsite(appState, owner, websiteSession, hex, page == ProfileSheetPage.PROFILE) },
             error = {
-                val target = ProfileSheetLookalikeTarget(hex, targetIsSelf, personName, profile)
+                val target = ProfileSheetLookalikeTarget(hex, targetIsSelf, personName, profile, accountWideGroups)
                 val errors =
                     ProfileSheetChatErrorActions(
                         messageAction.error,
@@ -432,11 +430,9 @@ internal fun ProfileSheet(
         )
     }
 
-    // A profile opened from Contacts can show its own promotion without adopting other group notices.
-    val promotionScope = appState.transientNotice?.takeIf { it === promotionNotice }?.conversation
     MeasuredPlaybackDialog(
         origin = appState.pendingProfileOrigin,
-        noticeScope = promotionScope ?: LocalTopNoticeScope.current,
+        noticeScope = profileNoticeScope(appState, promotionNotice, groupContextController),
         sourceContour = appState.pendingProfileContour,
         ownerKey = owner to appState.pendingProfilePresentationId,
         dismissEnabled = { !creatingChat && !promotingAdmin },
@@ -648,6 +644,7 @@ internal fun ProfileSheet(
                                 groupAnimation = { id ->
                                     sharedItems[id]?.let { rememberChatListGroupAvatar(appState, it).groupAnimation }
                                 },
+                                announcedGroupId = groupContextController?.group?.groupIdHex,
                             )
                         }
                     ProfileSheetPage.NOTIFICATIONS -> {
@@ -695,7 +692,7 @@ internal fun ProfileSheet(
         seed = hex ?: npub,
         bannerUrl = bannerUrl.takeIf { fullBannerOpen },
         onDismissBanner = { fullBannerOpen = false },
-        pictureUrl = pictureUrl.takeIf { fullPictureOpen && avatarImageAvailable },
+        picture = avatar.takeIf { fullPictureOpen && it.available },
         onDismissPicture = { fullPictureOpen = false },
         securePolicy = securePolicy,
     )

@@ -11,6 +11,7 @@ import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
+import androidx.compose.runtime.toMutableStateList
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -62,16 +63,13 @@ private fun NewGroupAccountFlow(
     DisposableEffect(Unit) { onDispose { active = false } }
 
     /** True while the flow still belongs to the account and runtime that started it. */
-    fun current() =
-        active &&
-            account != null &&
-            appState.activeAccountRef == account &&
-            appState.runtimeGeneration == runtime &&
-            !appState.signOutInProgress &&
-            !appState.wipeInProgress
+    fun current() = active && appState.ownsRecipientPicker(account, runtime)
     val activeHex = appState.accountHexForRef(account)
     val selected =
         rememberSaveable(saver = GroupMemberSelectionSaver) { initialGroupMemberSelection(initialMembers, activeHex) }
+    val selectedIds = remember(selected.toList()) { selected.mapTo(mutableSetOf()) { it.accountIdHex } }
+    val pickerAccountHex = activeHex ?: appState.activeAccount?.accountIdHex
+    val suggestions = rememberRecipientSuggestions(appState, pickerAccountHex, selectedIds)
     val draft =
         rememberNewGroupDraft(
             initialRetentionSeconds = appState.defaultDisappearingMessagesSeconds(account),
@@ -97,6 +95,7 @@ private fun NewGroupAccountFlow(
                 members = selected,
                 draft = draft,
                 preparedImage = preparedImage,
+                suggestionPictures = suggestions.selectedPictures,
                 onRemoveMember = { removeUnacceptedGroupMember(current(), draft, selected, it) },
                 onBack = {
                     handleNewGroupSetupBack(
@@ -117,6 +116,7 @@ private fun NewGroupAccountFlow(
             NewGroupRecipientPickerScreen(
                 appState = appState,
                 selected = selected,
+                suggestions = suggestions,
                 onBack = { if (current()) closeFlow() },
                 onConfirm = { if (current()) setupOpen = true },
                 onMemberRemoved = { if (current()) draft.removeInitialAdmin(it) },
@@ -170,14 +170,8 @@ private fun removeUnacceptedGroupMember(
 /** Saves chosen public references and display fallbacks only; native discovery metadata is not persisted. */
 private val GroupMemberSelectionSaver =
     listSaver<SnapshotStateList<RecipientSearch.Candidate>, String>(
-        save = { members -> members.flatMap { listOf(it.accountIdHex, it.displayName, it.npub) } },
-        restore = { values ->
-            mutableStateListOf<RecipientSearch.Candidate>().apply {
-                values.chunked(3).filter { it.size == 3 }.forEach {
-                    add(RecipientSearch.Candidate(it[0], it[1], it[2]))
-                }
-            }
-        },
+        save = { members -> members.flatMap(::savedRecipient) },
+        restore = { saved -> restoredRecipients(saved).toMutableStateList() },
     )
 
 internal enum class NewGroupCreateStage {

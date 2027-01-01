@@ -174,6 +174,7 @@ internal fun OnboardingStepStateFfi.passedWarnings(): List<OnboardingFindingFfi>
 internal fun SetupPassedWarnings(
     warnings: List<OnboardingFindingFfi>,
     canRemove: Boolean,
+    step: OnboardingStepFfi? = null,
     action: @Composable () -> Unit,
 ) {
     if (warnings.isEmpty() && !canRemove) return
@@ -187,7 +188,7 @@ internal fun SetupPassedWarnings(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            warnings.forEach { SetupFindingContent(it) }
+            warnings.forEach { SetupFindingContent(it, step = step, showFullEndpoint = true) }
         }
         if (canRemove) action()
     }

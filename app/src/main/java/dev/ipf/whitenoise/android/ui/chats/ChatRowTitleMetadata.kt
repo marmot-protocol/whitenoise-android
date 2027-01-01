@@ -19,9 +19,10 @@ import dev.ipf.whitenoise.android.core.OfficialAccounts
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.KnownAgentAccounts
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.ui.common.AgentAccountBadge
+import dev.ipf.whitenoise.android.ui.common.AgentIdentityBadge
 import dev.ipf.whitenoise.android.ui.common.LocalKnownAgentAccounts
 import dev.ipf.whitenoise.android.ui.common.OfficialVerifiedBadge
+import dev.ipf.whitenoise.android.ui.common.isMyAgent
 import dev.ipf.whitenoise.android.ui.group.disappearingMessagesLabel
 
 /** True when a chat list row represents a direct chat with a known AI agent account. */
@@ -49,8 +50,9 @@ internal fun ChatRowTitleMetadata(
     if (isDm && OfficialAccounts.isOfficialAccount(avatarAccount)) {
         OfficialVerifiedBadge(compact = true)
     }
-    if (shouldShowChatRowAgentBadge(isDm, avatarAccount, LocalKnownAgentAccounts.current)) {
-        AgentAccountBadge(compact = true)
+    val knownAgentChat = shouldShowChatRowAgentBadge(isDm, avatarAccount, LocalKnownAgentAccounts.current)
+    if (knownAgentChat || (isDm && isMyAgent(avatarAccount))) {
+        AgentIdentityBadge(avatarAccount, compact = true)
     }
     dictationActivity?.let { ChatRowDictationStatus(it) }
     ChatRowVoiceStatus(appState.chatListVoiceActivity(accountRef, item))

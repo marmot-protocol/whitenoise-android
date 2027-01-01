@@ -166,6 +166,44 @@ class DictationDiagnosticStoreTest {
         assertFalse(unexpected.fields.toString().contains("Ada"))
     }
 
+    /** A service handed to a returned Send and a tap on older controls stay readable in an export. */
+    @Test
+    fun serviceHandoverAndStaleControlsSurviveTheClosedSchema() {
+        val handover = requireNotNull(DictationDiagnosticSchema.parse("event=foreground_service_handed_over"))
+        assertEquals("foreground_service_handed_over", handover.fields["event"])
+        val stale =
+            requireNotNull(
+                DictationDiagnosticSchema.parse("event=completion_action accepted=false reason=stale_controls"),
+            )
+        assertEquals("stale_controls", stale.fields["reason"])
+        assertEquals(false, stale.fields["accepted"])
+        assertEquals(0L, stale.filteredFields)
+    }
+
+    /** Every step of a recording that waits, steps aside or comes back is kept whole in an export. */
+    @Test
+    fun followUpStepsSurviveTheClosedSchema() {
+        listOf(
+            "event=follow_up action=requested accepted=true follow_up_session=3 queued=1 same_conversation=false",
+            "event=follow_up action=requested accepted=false",
+            "event=follow_up action=capture started=true",
+            "event=follow_up action=sealed chosen=SendOnFinish",
+            "event=follow_up action=discarded queued=0",
+            "event=follow_up action=discarded reason=edit_ended count=1 queued=0",
+            "event=follow_up action=discarded reason=promotion",
+            "event=follow_up action=discarded reason=target_removed count=1 queued=0",
+            "event=send_outcome outcome=retained reason=follow_up_previous_undelivered",
+            "event=follow_up action=stepped_aside for_session=3",
+            "event=follow_up action=returned returned_session=2 ended=true",
+            "event=follow_up action=aside_ended aside_session=2",
+            "event=session_finished outcome=completed aside_session=2",
+        ).forEach { event ->
+            val parsed = requireNotNull(DictationDiagnosticSchema.parse(event), { event })
+            assertEquals(event, 0L, parsed.filteredFields)
+            assertEquals(event, event.split(' ').size, parsed.fields.size)
+        }
+    }
+
     @Test
     fun finalTailAndFocusDecisionsSurviveTheClosedSchema() {
         mapOf(
@@ -176,6 +214,26 @@ class DictationDiagnosticStoreTest {
         ).forEach { (event, expected) ->
             val parsed = requireNotNull(DictationDiagnosticSchema.parse(event))
             expected.forEach { (key, value) -> assertEquals(event, value, parsed.fields[key]) }
+            assertEquals(event, 0L, parsed.filteredFields)
+        }
+    }
+
+    /** What a slow or failing speech service and a full heap did to a recording stays readable in an export. */
+    @Test
+    fun recordingRecoverySurvivesTheClosedSchema() {
+        listOf(
+            "event=caller_audio_seal_failed bytes=1920000 action=retain",
+            "event=caller_audio_feed_failed type=OutOfMemoryError",
+            "event=recognizer_start_exception type=IllegalStateException",
+            "event=recognizer_start_timeout generation=3 elapsed_ms=10000",
+        ).plus(
+            ConversationDictationFailure.entries.map {
+                "event=recognizer_restart_scheduled reason=recording failure=${it.name} delay_ms=4000"
+            },
+        ).forEach { event ->
+            val parsed = requireNotNull(DictationDiagnosticSchema.parse(event)) { event }
+            val expected = event.split(" ").drop(1).associate { it.substringBefore("=") to it.substringAfter("=") }
+            assertEquals(event, expected, parsed.fields.filterKeys(expected::containsKey).mapValues { "${it.value}" })
             assertEquals(event, 0L, parsed.filteredFields)
         }
     }

@@ -1,14 +1,26 @@
 package dev.ipf.whitenoise.android.audio
 
-import dev.ipf.whitenoise.android.audio.ConversationDictationController.Companion.CALLER_AUDIO_DRAIN_TIMEOUT_MILLIS
 import dev.ipf.whitenoise.android.audio.ConversationDictationController.Companion.PROCESSING_TIMEOUT_MILLIS
 
-/** Preserves origin validation while the user explicitly chooses what to do with recovered text. */
+/**
+ * Preserves origin validation while the user explicitly chooses what to do with recovered text. Text whose chat is
+ * gone has no destination left, so it stays exactly as it is shown.
+ */
 internal fun ConversationDictationController.deliverRetainedTranscript(
     failed: ConversationDictationState.Failed,
     mode: ConversationDictationDeliveryMode,
 ) {
-    if (mode == ConversationDictationDeliveryMode.SendOnFinish) completion.dispatch.resetBlockedNotice()
+    if (draftTargetRemoved) {
+        conversationDictationDiagnostic(
+            "event=completion_action action=${mode.name} source=explicit accepted=false reason=target_removed",
+        )
+        return
+    }
+    if (mode == ConversationDictationDeliveryMode.SendOnFinish) {
+        completion.dispatch.resetBlockedNotice()
+        // The person reviewed exactly this text, so the end of its recorder no longer holds it back.
+        followUp.blockedSendSessionId = null
+    }
     recoveryTimeoutHandle?.cancel()
     recoveryTimeoutHandle = null
     recoveryDeadlineElapsedMillis = null
@@ -69,7 +81,7 @@ internal fun ConversationDictationController.stopWithDeliveryMode(
     }
     if (foregroundLease.active && !foregroundLease.ready) {
         finishRequested = true
-        finalizeAccumulatedTranscript(requireNotNull(current.sessionId), requireNotNull(current.target))
+        finishBeforeServiceIsReady(requireNotNull(current.sessionId), requireNotNull(current.target))
         return
     }
     if (current is ConversationDictationState.Processing) {
@@ -115,13 +127,20 @@ internal fun ConversationDictationController.stopWithDeliveryMode(
     stopActiveGenerationCapture(sessionId, target, generationId, captureGeneration)
 }
 
-/** Moves the session to processing and arms the processing deadline for this generation. */
+/**
+ * Moves the session to processing and arms the processing deadline for this generation. While the microphone keeps
+ * recording, the end of speech is no answer either, so the limit for an answer runs on or starts here if none ran.
+ */
 internal fun ConversationDictationController.enterGenerationProcessing(
     sessionId: Long,
     target: ConversationDictationTarget,
     generationId: Long,
 ) {
     state = ConversationDictationState.Processing(sessionId, target)
+    if (!finishRequested && generation.callerAudioEndpointingActive) {
+        armLiveAnswerTimeout(sessionId, target, generationId)
+        return
+    }
     armGenerationTimeout(
         sessionId,
         generationId,
@@ -147,6 +166,31 @@ private fun ConversationDictationController.stopActiveGenerationCapture(
             }
         }
     }.onFailure { failOrRetainTranscript(sessionId, target, ConversationDictationFailure.Unknown) }
+}
+
+/**
+ * Ends the recording while the foreground service still starts. Its readiness then starts the drain, and if it never
+ * comes, the audio stays for Retry.
+ */
+private fun ConversationDictationController.finishBeforeServiceIsReady(
+    sessionId: Long,
+    target: ConversationDictationTarget,
+) {
+    if (!callerAudioHasPendingOr(false)) {
+        finalizeAccumulatedTranscript(sessionId, target)
+        return
+    }
+    silenceTimeoutHandle?.cancel()
+    silenceTimeoutHandle = null
+    silenceDeadlineElapsedMillis = null
+    cancelPendingRestart()
+    state = ConversationDictationState.Starting(sessionId, target)
+    val captureGeneration = captureClosureGeneration
+    val closed: () -> Unit = {
+        acknowledgeCaptureClosed(sessionId, captureGeneration)
+        finishPlaybackInterruption(sessionId)
+    }
+    if (!runCatching { platform.finishCallerAudioCapture(closed) }.getOrDefault(false)) closed()
 }
 
 /** Seals a caller-owned partial chunk and starts one final provider generation to drain it. */
@@ -178,7 +222,7 @@ internal fun ConversationDictationController.sealAndDrainCallerAudio(
     }
 }
 
-/** Keeps one drain deadline active while replacement recognizers move through their states. */
+/** Keeps one drain deadline active while replacement recognizers move through their states, until audio is resolved. */
 internal fun ConversationDictationController.armCallerAudioDrainTimeout(
     sessionId: Long,
     target: ConversationDictationTarget,
@@ -186,7 +230,7 @@ internal fun ConversationDictationController.armCallerAudioDrainTimeout(
     recognitionDeadlines.beginCallerAudioDrain(sessionId) {
         diagnosticTimeout(
             sessionId,
-            CALLER_AUDIO_DRAIN_TIMEOUT_MILLIS,
+            currentAnswerLimitMillis(),
             "caller_audio_drain",
             isCurrent = { finishRequested && state.sessionId == sessionId },
         ) {

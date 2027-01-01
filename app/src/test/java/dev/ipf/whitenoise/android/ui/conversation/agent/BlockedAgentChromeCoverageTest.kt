@@ -29,7 +29,7 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * Verifies blocked and unresolved kind-1201 agent senders cannot populate live conversation chrome (running/waiting
- * bar, subagent bar, composer stop, slash commands, composer selector, or agent overview) or expose interactive
+ * bar, subagent bar, menu Stop, slash commands, composer selector, or agent overview) or expose interactive
  * timeline approval controls, while unblocked agents surface normally once the block list resolves.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -66,7 +66,7 @@ class BlockedAgentChromeCoverageTest {
             WhiteNoiseTheme {
                 waiting.value = rememberAgentWaitingItems(controller, state)
                 working.value = rememberWorkingAgentTurns(controller, state)
-                AgentRunningBar(waiting.value, working.value, controller, agentActivity = null, onReview = {})
+                AgentRunningBar(waiting.value, controller, agentActivity = null, onReview = {})
             }
         }
         assertChromeSuppressed(waiting, working)
@@ -211,8 +211,14 @@ class BlockedAgentChromeCoverageTest {
         val directory = "src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent"
         val filter = appModuleSource("$directory/AgentRosterAgents.kt").functionBody("allowedAgents")
         assertTrue("allowedAgents must drop blocked senders", "isBlockedOrUnresolved(" in filter)
-        for (file in listOf("ConversationAgentSessions.kt", "AgentOpeningReads.kt")) {
+        for (file in listOf("ConversationAgentSessions.kt", "AgentOpeningReads.kt", "AgentOverviewsLoading.kt")) {
             assertTrue("$file must use allowedAgents", "allowedAgents(" in appModuleSource("$directory/$file"))
+        }
+        val chosen = appModuleSource("$directory/AgentOverviewSelection.kt").functionBody("agentOverviewSelection")
+        assertTrue("agentOverviewSelection must use allowedAgents", "allowedAgents(" in chosen)
+        for (file in listOf("AgentActivitySheet.kt", "AgentOverview.kt")) {
+            val source = appModuleSource("$directory/$file")
+            assertTrue("$file must use agentOverviewSelection", ".agentOverviewSelection(" in source)
         }
     }
 

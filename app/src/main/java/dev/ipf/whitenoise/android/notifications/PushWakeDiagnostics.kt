@@ -23,6 +23,7 @@ internal enum class PushWakeEvent(
     ServiceStarted(PerformancePhase.PUSH_SERVICE_STARTED),
     Scheduled(PerformancePhase.PUSH_SCHEDULED),
     ScheduleFailed(PerformancePhase.PUSH_SCHEDULE_FAILED),
+    HandOffsSpent(PerformancePhase.PUSH_HANDOFFS_SPENT),
     PersistenceFailed(PerformancePhase.PUSH_PERSISTENCE_FAILED),
     WorkerStarted(PerformancePhase.PUSH_WORKER_STARTED),
     AttemptStarted(PerformancePhase.PUSH_ATTEMPT_STARTED),

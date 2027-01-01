@@ -97,6 +97,7 @@ class AccountResidueCoverageTest {
                 Decision.Registry("lookalikeDismissalPreferences.removeAccounts("),
             "whitenoise.member_mute" to Decision.Registry("memberMutePreferences.removeAccounts("),
             "whitenoise.member_mute.keystore" to Decision.Registry("memberMutePreferences.removeAccounts("),
+            "whitenoise.my_agents" to Decision.Registry("myAgentsStore.removeAccounts("),
             "whitenoise.notification_action_retries" to
                 Decision.Registry("NotificationActionRetryStore.create(appContext).removeAccounts("),
             "whitenoise.notification_profile_repeats" to Decision.Own("notificationProfileRepeats.retainAccounts("),
@@ -174,6 +175,7 @@ class AccountResidueCoverageTest {
             "known_agent_accounts." to Decision.OwnFile("whitenoise.known_agent_accounts"),
             "lock_started_at_" to Decision.OwnFile("whitenoise.notification_action_retries"),
             "media_auto_download_matrix:" to Decision.MainKey,
+            "my_agents." to Decision.OwnFile("whitenoise.my_agents"),
             "notification_action_account_" to Decision.Registry("cancelAccountNotificationActions("),
             // The account digest each action record and tap token carries, removed with its record.
             "owner_" to Decision.Registry("NotificationActionRetryStore.create(appContext).removeAccounts("),

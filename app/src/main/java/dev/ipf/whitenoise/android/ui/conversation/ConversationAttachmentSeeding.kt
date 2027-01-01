@@ -14,6 +14,7 @@ import dev.ipf.whitenoise.android.state.trackComposerAttachmentPrompt
 import dev.ipf.whitenoise.android.ui.conversation.share.VCARD_MIME_TYPE
 import dev.ipf.whitenoise.android.ui.conversation.share.attachedVCardContact
 import dev.ipf.whitenoise.android.ui.conversation.share.formatContactShareText
+import dev.ipf.whitenoise.android.ui.conversation.share.isStandaloneAgentMentionCaption
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
@@ -35,12 +36,15 @@ internal suspend fun ConversationMediaSender.seedPreparedAttachments(
                 .queueAttachments(
                     attachments = prepared.images + prepared.documents.attachments,
                     caption = caption,
-                    canQueue = { controller.replySelectionVersion == replyVersion && admission.canQueue() },
+                    canQueue = {
+                        admission.matchesReply(controller.replySelectionVersion, replyVersion) && admission.canQueue()
+                    },
                     outboundVisibleStartedAtElapsedMs = outboundVisibleStartedAtElapsedMs,
                     replyTarget = replyTarget,
                     replyVersion = replyVersion,
                     beforeQueue = admission.handover::claim,
                     draftCaption = admission.draftCaption ?: caption,
+                    detachedReply = admission.handover.detachedReply,
                 )?.trackComposerAttachmentPrompt(controller)
                 // A reply settles only after its upload, but its message is already visible and final.
                 ?.also { admission.handover.published() },
@@ -59,7 +63,13 @@ internal suspend fun ConversationMediaSender.seedPreparedAttachments(
         // A caption the user typed wins over the generated one.
         val contact = withContext(Dispatchers.Default) { attachedVCardContact(attachment) }
         val itemAttachment = if (contact == null) attachment else attachment.copy(mediaType = VCARD_MIME_TYPE)
-        val itemCaption = userCaption ?: contact?.let(::formatContactShareText)
+        val itemCaption =
+            when {
+                userCaption == null -> contact?.let(::formatContactShareText)
+                contact != null && isStandaloneAgentMentionCaption(userCaption) ->
+                    "$userCaption\n${formatContactShareText(contact)}"
+                else -> userCaption
+            }
         queueStagedRow(
             listOf(itemAttachment),
             itemCaption,

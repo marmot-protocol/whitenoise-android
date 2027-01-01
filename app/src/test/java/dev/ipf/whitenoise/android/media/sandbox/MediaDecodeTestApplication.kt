@@ -85,7 +85,11 @@ internal object TestMediaDecodeTransport : MediaDecodeTransport {
         dev.ipf.whitenoise.android.media.MediaPipeline
             .readExifOrientationInDecoder(bytes)
 
-    override fun inspect(bytes: ByteArray): ImageInspection? = PlatformMediaDecoder.inspect(bytes)
+    /** Applies the check that both production transports make on a worker's reply. */
+    override fun inspect(bytes: ByteArray): ImageInspection? =
+        PlatformMediaDecoder.inspect(bytes)?.let {
+            validatedImageInspection(it.width, it.height, it.mime, it.orientation)
+        }
 
     override fun region(
         bytes: ByteArray,

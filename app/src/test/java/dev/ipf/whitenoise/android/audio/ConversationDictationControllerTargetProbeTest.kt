@@ -364,11 +364,7 @@ class ConversationDictationControllerTargetProbeTest : ConversationDictationCont
     fun retainedAudioRetryAcceptsExistingReceiptBeforeReplayingItsFirstGeneration() {
         val platform = FakePlatform().apply { pendingCallerAudio = true }
         var terminalReceipt = true
-        var acknowledged = 0
-        platform.onRetainedCallerAudioRetry = {
-            terminalReceipt = false
-            acknowledged++
-        }
+        platform.onRetainedCallerAudioRetry = { terminalReceipt = false }
         val fixture = fixture(draft = TextFieldValue("Draft", TextRange(5)), platform = platform)
         fixture.controller.requestStart(ACCOUNT, GROUP, fixture.drafts.getValue(key()))
         fixture.controller.paste()
@@ -376,8 +372,8 @@ class ConversationDictationControllerTargetProbeTest : ConversationDictationCont
         assertTrue(fixture.controller.canRetryRetainedAudio)
         val failedGeneration = platform.listener
         fixture.controller.retry()
-        assertEquals(1, acknowledged)
         fixture.scheduler.advanceBy(500L)
+        assertFalse(terminalReceipt)
         assertFalse(platform.listener === failedGeneration)
         assertEquals(1, platform.captureSessionsStarted)
         val replay = platform.listener
@@ -520,14 +516,11 @@ class ConversationDictationControllerTargetProbeTest : ConversationDictationCont
         fixture.controller.cancel()
     }
 
-    /** A recorder fault after Send keeps PCM and text recoverable until actual microphone closure. */
+    /** After a recorder fault behind Send the rest is still recognized, and the text waits in the draft unsent. */
     @Test
     fun captureFailureDuringFinishNeverSendsPartialTextOrAcknowledgesEarlyClosure() {
         val platform =
-            FakePlatform(deferCaptureCompletion = true).apply {
-                pendingCallerAudio = true
-                deferCallerAudioFinish = true
-            }
+            FakePlatform(deferCaptureCompletion = true).apply { pendingCallerAudio = true }
         var sends = 0
         val fixture =
             fixture(
@@ -550,28 +543,26 @@ class ConversationDictationControllerTargetProbeTest : ConversationDictationCont
             }
         report(ConversationDictationCallerAudioFailure.CaptureFailed)
         shadowOf(Looper.getMainLooper()).idle()
-        val failed = fixture.controller.state as ConversationDictationState.Failed
         assertEquals(1, consumed)
-        assertEquals(ConversationDictationFailure.SendBlocked, failed.reason)
-        assertEquals(ConversationDictationFailure.Unknown, failed.cause)
-        assertTrue(failed.recognitionIncomplete)
-        assertEquals("recognized prefix", failed.retainedTranscript)
-        assertEquals("Draft recognized prefix", fixture.drafts.getValue(key()).text)
-        assertTrue(fixture.controller.canRetryRetainedAudio)
+        assertTrue(fixture.controller.state is ConversationDictationState.Processing)
+        assertTrue(platform.pendingCallerAudio)
         assertTrue(fixture.controller.foregroundMicrophoneRequired)
-        assertEquals(0, sends)
-        checkNotNull(platform.callerAudioFinishCallback).invoke()
+        platform.session.completeCapture()
         assertFalse(fixture.controller.foregroundMicrophoneRequired)
-        fixture.controller.cancel()
+        platform.pendingCallerAudio = false
+        platform.listener.onResult("tail")
+        assertEquals("Draft recognized prefix tail", fixture.drafts.getValue(key()).text)
+        assertEquals(0, sends)
+        assertTrue(fixture.controller.state is ConversationDictationState.Idle)
     }
 
-    /** Pipe failures use the existing logical-session retry budget and reject the dead provider's final. */
+    /** Pipe failures while recording use the bounded recording retries and reject the dead provider's final. */
     @Test
     fun callerAudioPipeRetriesAreBoundedAndRetainUnrecognizedAudio() {
         val platform = FakePlatform().apply { pendingCallerAudio = true }
         val fixture = fixture(draft = TextFieldValue("Draft"), platform = platform)
         fixture.controller.requestStart(ACCOUNT, GROUP, fixture.drafts.getValue(key()))
-        listOf(500L, 1_000L, 2_000L).forEach { delay ->
+        listOf(500L, 1_000L, 2_000L, 4_000L, 8_000L, 15_000L, 30_000L).forEach { delay ->
             val dead = platform.listener
             val session = platform.session
             val report = mainThreadDictationCallerAudioFailure(dead) { true }
@@ -668,12 +659,12 @@ class ConversationDictationControllerTargetProbeTest : ConversationDictationCont
         assertEquals(2, platform.sessions.size)
     }
 
-    /** A claimed chunk ending empty after a long generation still exhausts at its bound and keeps its PCM. */
+    /** A claimed audible chunk ending empty after a long generation still exhausts at its bound and keeps its PCM. */
     @Test
     fun claimedChunkLongEmptyEndsStillExhaustAndRetainAudio() {
         val f = fixture(draft = TextFieldValue(""))
         val buffer = ConversationDictationAudioChunkBuffer(1L, chunkBytes = 8, requestBytes = 16, maxBufferedBytes = 24)
-        assertTrue(buffer.append(ByteArray(8) { 1 }, 8, hasSpeech = true))
+        assertTrue(buffer.append(ByteArray(8) { AUDIBLE_PCM }, 8, hasSpeech = true))
         buffer.finish()
         f.platform.audioBuffer = buffer
         f.platform.pendingCallerAudio = true

@@ -1,0 +1,45 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/DetachedCollectionSends.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "A detached dictation whose attachments need more than one message is not sent and keeps its draft",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/DetachedCollectionSends.kt",
+        "anchor": "fun isOneMessage(",
+        "test_ids": [
+          "DIC-008"
+        ]
+      },
+      {
+        "surface": "A detached dictation's collection that is dropped before its words are accepted puts the words back into the draft and says Not sent",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/DetachedCollectionSends.kt",
+        "anchor": "fun claimed(",
+        "test_ids": [],
+        "coverage_exception": "Needs an account switch in the moment between the collection's journal write and its first pending message, which a tester cannot time. DetachedDictationAttachmentSendTest.anAccountSwitchAfterTheCollectionIsJournaledGivesTheWordsBack covers it, and DetachedDictationDraftRecoveryTest covers the words reaching an open composer, newer typing that contains them, and a draft that already holds them."
+      },
+      {
+        "surface": "A detached dictation's collection that cannot prepare one of its files publishes nothing",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/DetachedCollectionSends.kt",
+        "anchor": "suspend fun givesUp(",
+        "test_ids": [],
+        "coverage_exception": "Needs a stored attachment that passes the check before the send and fails in the collection's own preparation, such as storage running out between the two, which a release build cannot trigger on demand. DetachedDictationAttachmentSendTest.aFileLostInTheCollectionsOwnPreparationSendsNothing covers it."
+      },
+      {
+        "surface": "A detached dictation's collection that is dropped gives no words and no Not sent notice to an account that was signed out or wiped meanwhile, or to a chat that was deleted meanwhile",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/DetachedCollectionSends.kt",
+        "anchor": "private suspend fun WhiteNoiseAppState.restoreUnsentWords(",
+        "test_ids": [],
+        "coverage_exception": "Needs a sign-out, wipe or Leave and Delete that finishes in the moment between the collection's journal write and the read of its saved draft, which a tester cannot time. DetachedDictationDraftRecoveryTest.aWipedAccountGetsNoWordsBack, aDraftReadThatAWipeOvertakesGivesNoWordsBack and aChatDeletedWhileItsDraftIsReadGetsNoWordsBack cover it. DetachedDictationRetirementTest also checks deletion before a successor is discovered, recovery during an upgrade, and pending or failed clears."
+      },
+      {
+        "surface": "A translated detached dictation whose collection is dropped gives back the words as dictated, not their translation",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/DetachedCollectionSends.kt",
+        "anchor": "words[added.id] = request.recoveryText",
+        "test_ids": [],
+        "coverage_exception": "Needs a collection that is dropped after it took the dictation, by an account switch or a lost file in a moment a tester cannot time, with translation on. DetachedDictationDraftRecoveryTest.aDroppedTranslatedDictationGivesBackTheWordsAsDictated and ConversationDictationBackgroundSendCoverageTest.aTranslatedSendKeepsTheWordsAsDictatedForTheDraft cover it."
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

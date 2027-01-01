@@ -1,17 +1,19 @@
 package dev.ipf.whitenoise.android.audio
 
-import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.speech.RecognitionListener
 import android.speech.SpeechRecognizer
+import dev.ipf.whitenoise.android.audio.ConversationDictationCallerAudioStream.ProviderTerminal
 import java.util.concurrent.atomic.AtomicReference
 
 /**
  * One recognizer generation, which owns [recognizer] from construction to [destroy].
  *
  * @param offline present only for the signer-verified offline provider, whose readiness gates caller audio.
+ * @param callerAudio present when White Noise records for this session. The provider's microphone never replaces it:
+ *   that one stops after a short silence or a minute, which would cut a long dictation unnoticed.
  */
 @Suppress("TooManyFunctions")
 internal class AndroidConversationDictationPlatformSession(
@@ -25,9 +27,13 @@ internal class AndroidConversationDictationPlatformSession(
     private var started = false
     private var destroyed = false
     private var callerAudioCapturing = false
+    private var needsSetup = false
     private val captureFinished = AtomicReference<(() -> Unit)?>(null)
 
-    /** The provider's first error, kept while its cause is looked up or caller audio closes. */
+    /** Whether the provider ended this request. Whatever it reports after that changes neither outcome nor cause. */
+    private var ended = false
+
+    /** The error that ended the request, kept while its cause is looked up or caller audio closes. */
     private var reportedFailure: OfflineSpeechExplanation? = null
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -42,7 +48,9 @@ internal class AndroidConversationDictationPlatformSession(
                 /** Reports that the platform recognizer is ready for audio. */
                 override fun onReadyForSpeech(params: Bundle?) {
                     if (!providerIsCurrent()) {
-                        deliverAfterCallerAudioCloses {
+                        if (!acceptTerminal()) return
+                        needsSetup = true
+                        deliverAfterCallerAudioCloses(ProviderTerminal.Failure) {
                             listener.onError(ConversationDictationFailure.ProviderUnavailable)
                         }
                     } else {
@@ -69,12 +77,18 @@ internal class AndroidConversationDictationPlatformSession(
 
                 /** Defers a terminal platform error until caller-owned audio has closed and its cause is known. */
                 override fun onError(error: Int) {
+                    if (!acceptTerminal()) return
                     val explanation =
                         offline?.explain(error)
                             ?: OfflineSpeechExplanation(error.toConversationDictationFailure()).apply { settle(null) }
-                    if (reportedFailure == null) reportedFailure = explanation
-                    deliverAfterCallerAudioCloses(emptyRecognition = explanation.fallback.isEmptyRecognition) {
-                        explanation.whenSettled { failure ->
+                    reportedFailure = explanation
+                    needsSetup = error in languageErrors
+                    val empty = explanation.fallback.isEmptyRecognition
+                    deliverAfterCallerAudioCloses(
+                        if (empty) ProviderTerminal.EmptyRecognition else ProviderTerminal.Failure,
+                    ) {
+                        explanation.whenSettled { reported ->
+                            val failure = besideOwnMicrophone(reported)
                             conversationDictationDiagnostic("event=platform_error code=$error failure=${failure.name}")
                             listener.onError(failure)
                         }
@@ -83,8 +97,12 @@ internal class AndroidConversationDictationPlatformSession(
 
                 /** Defers the final transcript until caller-owned audio has closed. */
                 override fun onResults(results: Bundle?) {
+                    if (!acceptTerminal()) return
                     val transcript = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
-                    deliverAfterCallerAudioCloses(emptyRecognition = transcript.isNullOrBlank()) {
+                    val empty = transcript.isNullOrBlank()
+                    deliverAfterCallerAudioCloses(
+                        if (empty) ProviderTerminal.EmptyRecognition else ProviderTerminal.Result,
+                    ) {
                         listener.onResult(transcript)
                     }
                 }
@@ -131,35 +149,21 @@ internal class AndroidConversationDictationPlatformSession(
         started = true
         val capturing = callerAudio?.start(waitForProvider = offline != null) == true
         callerAudioCapturing = capturing
+        if (!capturing && callerAudio != null) throw ConversationDictationCaptureUnavailableException()
         check(!requireCallerAudio || capturing) { "Caller-audio drain requires a provider audio stream" }
         conversationDictationDiagnostic("event=platform_start_listening caller_audio=$capturing")
-        val intent = startIntent(capturing).let { offline?.outgoing(it) ?: it }
+        val request = callerAudio?.withCallerAudio(recognitionIntent) ?: recognitionIntent
+        val intent = offline?.outgoing(request) ?: request
         // Keep the read end until the provider is ready. SpeechRecognizer.startListening only
         // queues the request on the main looper, so the intent, and the descriptor inside it, is
         // marshalled after this returns; closing here would hand the provider a dead descriptor
         // and fail the session with ERROR_CLIENT.
         runCatching { recognizer.startListening(intent) }
             .onFailure {
-                deliverAfterCallerAudioCloses {
+                deliverAfterCallerAudioCloses(ProviderTerminal.Failure) {
                     listener.onError(ConversationDictationFailure.Unknown)
                 }
             }
-    }
-
-    /**
-     * Adds White Noise's own capture to the request when capture actually started. Capture that
-     * refuses to start falls back to the provider's own microphone so a configuration that already
-     * works keeps working.
-     */
-    private fun startIntent(capturing: Boolean): Intent {
-        val source = callerAudio
-        if (capturing && source != null) {
-            return source.withCallerAudio(recognitionIntent)
-        }
-        if (source != null) {
-            conversationDictationDiagnostic("event=caller_audio_unavailable fallback=provider_microphone")
-        }
-        return recognitionIntent
     }
 
     /** Requests the provider to finish the current utterance and return its final result. */
@@ -178,9 +182,12 @@ internal class AndroidConversationDictationPlatformSession(
     /** Requests a final result when no capture acknowledgement is required. */
     override fun stop() = stop {}
 
+    /** Whether this is the first terminal of the request, which callers take before they publish anything about it. */
+    private fun acceptTerminal(): Boolean = !ended.also { ended = true }
+
     /** Delivers a terminal callback after caller audio closes, queued behind any PipeFailed already posted. */
     private fun deliverAfterCallerAudioCloses(
-        emptyRecognition: Boolean = false,
+        terminal: ProviderTerminal,
         delivery: () -> Unit,
     ) {
         if (!callerAudioCapturing) {
@@ -192,7 +199,7 @@ internal class AndroidConversationDictationPlatformSession(
         val source = callerAudio ?: return callerAudioCompletionBarrier.deliverImmediately(delivery)
         callerAudioCompletionBarrier.deliver(
             { continuation ->
-                source.endFeedAfterProviderTerminal(emptyRecognition) { mainHandler.post(continuation) }
+                source.endFeedAfterProviderTerminal(terminal) { mainHandler.post(continuation) }
             },
             source::onCaptureClosed,
             delivery,
@@ -203,8 +210,22 @@ internal class AndroidConversationDictationPlatformSession(
     override fun takeReportedFailure(onFailure: (ConversationDictationFailure) -> Unit): Boolean {
         val failure = reportedFailure ?: return false
         callerAudioCompletionBarrier.retire()
-        failure.whenSettled(onFailure)
+        failure.whenSettled { onFailure(besideOwnMicrophone(it)) }
         return true
+    }
+
+    /**
+     * While White Noise records, a provider's audio error means that it could not read our pipe. A bare server error
+     * that broke off the feed names no cause either, so it too counts as a lost connection and the audio is sent again.
+     */
+    private fun besideOwnMicrophone(failure: ConversationDictationFailure): ConversationDictationFailure {
+        val bareServerError = failure == ConversationDictationFailure.ProviderUnavailable && !needsSetup
+        val brokeOff = bareServerError && callerAudio?.feedBrokeOff() == true
+        return if (callerAudioCapturing && (brokeOff || failure == ConversationDictationFailure.MicrophoneInUse)) {
+            ConversationDictationFailure.ProviderDisconnected
+        } else {
+            failure
+        }
     }
 
     /** Serializes terminal callback decisions with UI actions on Android's main thread. */
@@ -251,6 +272,9 @@ internal class AndroidConversationDictationPlatformSession(
     /** Acknowledges only this recognizer generation’s caller-audio chunk after its final result. */
     override fun acknowledgeCallerAudio(): Boolean = callerAudio?.acknowledge() == true
 
+    /** Set by a language error or a changed provider app, and never cleared: each request has its own session. */
+    override fun needsSetup(): Boolean = needsSetup
+
     override fun callerAudioRequest(): ConversationDictationAudioRequest? = callerAudio?.request()
 
     override fun callerAudioRequestVersion(): String? = callerAudio?.requestVersion()
@@ -269,6 +293,9 @@ internal class AndroidConversationDictationPlatformSession(
     /** Distinguishes a successful exact-chunk write from cancellation, stalls and broken pipes. */
     override fun callerAudioFullyFed(): Boolean = callerAudio?.fullyFed() == true
 
+    /** False without caller audio: a provider with its own microphone gives no such sign before it is ready. */
+    override fun callerAudioIsRead(): Boolean = callerAudio?.providerReads() == true
+
     /** Reports exact final-chunk ownership while the sealed PCM still belongs to this generation. */
     override fun callerAudioIsFinalChunk(): Boolean = callerAudio?.isFinalChunk() == true
 
@@ -280,12 +307,19 @@ internal class AndroidConversationDictationPlatformSession(
 
     override fun retryCallerAudioWithContext(): Boolean = callerAudio?.retryWithContext() == true
 
-    /** Reports the actual capture mode after start; a failed caller-audio start falls back safely. */
+    /** Whether White Noise records for this session, known once it has started. */
     override fun usesCallerAudioCapture(): Boolean = callerAudioCapturing
+
+    /** Provider preparation before capture and startup after it do not move the microphone cue deadline. */
+    override val recorderStartedAtMillis: Long? get() = callerAudio?.recorderStartedAtMillis
 
     /** Releases the recognizer when no capture acknowledgement is required. */
     override fun destroy() = destroy {}
 }
+
+/** The service cannot use the chosen language, however often it is asked. */
+private val languageErrors =
+    setOf(SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED, SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE)
 
 /** Reports only whether a callback contained text, never the recognized content. */
 private fun Bundle?.hasRecognitionText(): Boolean =

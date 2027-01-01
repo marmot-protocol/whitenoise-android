@@ -29,15 +29,16 @@ import org.junit.Test
 import org.robolectric.annotation.Config
 
 /**
- * The overview opened from an agent's More settings after that agent left the chat: it stays on the agent, unavailable,
- * with Retry, the switcher to the other agents and Activity, rather than showing another agent's settings.
+ * The overview opened from Agent details for an agent that is still in the chat but whose session is missing or cannot
+ * be read: it stays on the agent, unavailable, with Retry, the switcher to the other agents and Activity, rather than
+ * showing another agent's settings.
  */
 @Config(qualifiers = "w360dp-h1400dp-mdpi")
 class AgentOverviewPinnedScreenshotTest : ShotsComposeV2Test() {
     private var retries = 0
 
     /** Retry reads the agents again, and only an explicit switch shows another agent's settings. */
-    @Test fun pinnedAgentThatLeftLight() {
+    @Test fun pinnedAgentWithoutASessionLight() {
         val codex = codexOverview()
         render(listOf(codex), dark = false)
         composeRule.onNodeWithTag("$AGENT_OVERVIEW_CHIP_TAG_PREFIX.$CLAUDE_HEX").assertIsSelected()
@@ -57,14 +58,14 @@ class AgentOverviewPinnedScreenshotTest : ShotsComposeV2Test() {
     }
 
     /** The same state in AMOLED, right to left, with a large font. */
-    @Test fun pinnedAgentThatLeftAmoledRtlLarge() {
+    @Test fun pinnedAgentWithoutASessionAmoledRtlLarge() {
         render(listOf(codexOverview()), dark = true, rtlLarge = true)
         composeRule
             .onNodeWithTag(TAG)
             .captureRoboImage("src/test/snapshots/agent_overview_pinned_unavailable_amoled_rtl_large.png")
     }
 
-    /** Draws the sheet as it resolves Claude, pinned from its More settings, among [overviews]. */
+    /** Draws the sheet as it resolves Claude, pinned from its Agent details, among [overviews]. */
     private fun render(
         overviews: List<AgentOverview>,
         dark: Boolean,
@@ -76,10 +77,11 @@ class AgentOverviewPinnedScreenshotTest : ShotsComposeV2Test() {
                 Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
                     Column(Modifier.width(360.dp).padding(vertical = WhiteNoiseSpacing.Related).testTag(TAG)) {
                         WhiteNoiseSheetHeader("Agents in this chat", onClose = {})
-                        val selection = resolveAgentOverviewSelection(overviews, selectedHex, CLAUDE_HEX, pinned = true)
+                        val selection = resolveAgentOverviewSelection(overviews, selectedHex)
                         val nameOf: (String) -> String = { if (it == CLAUDE_HEX) "Claude Code" else "Codex" }
                         AgentOverviewLayout(onOpenActivity = {}) {
-                            val unavailable = (selection as? AgentOverviewSelection.Unavailable)?.agentPubkeyHex
+                            val missing = selection as? AgentOverviewSelection.Unavailable
+                            val unavailable = listOfNotNull(missing?.agentPubkeyHex)
                             val shown = selection?.agentPubkeyHex
                             AgentOverviewSwitcher(overviews, shown, nameOf, { null }, { selectedHex = it }, unavailable)
                             when (selection) {

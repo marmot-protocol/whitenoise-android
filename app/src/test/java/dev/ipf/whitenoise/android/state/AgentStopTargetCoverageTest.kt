@@ -127,15 +127,42 @@ class AgentStopTargetCoverageTest {
                 ),
             )
             assertNull("a closed session", stop("closed"))
-            assertNull("a closed session's settings", setModel("closed-model"))
+            assertNull("a closed session's own action", ownAction("closed-own"))
+            assertEquals("a closed current session's settings", "accepted", setModel("closed-model"))
             assertEquals("one search after the replacement left", 2 * older, timeline.olderPages())
         }
 
-    /** New session acts on the current session item whatever its state, and on no other; settings need it open. */
+    /** MDK can hold a turn for a while after it expired. Its Stop is refused, though its row still reads as open. */
     @Test
-    fun newSessionIsAcceptedForTheCurrentSessionWhateverItsState() =
+    fun stopIsRefusedForAnExpiredTurn() =
+        withOpenChat {
+            val now = (System.currentTimeMillis() / 1_000).toULong()
+            val others = timeline.records - turn
+            val expired = turn.copy(retentionExpiresAt = now - 1uL)
+            timeline.records = listOf(expired) + others
+            assertNull("an expired turn", stop("expired", expired))
+            val lasting = turn.copy(retentionExpiresAt = now + 600uL)
+            timeline.records = listOf(lasting) + others
+            assertEquals("accepted", stop("lasting", lasting))
+        }
+
+    /** The deadline can also pass while the turn is looked up, before the request goes out. */
+    @Test
+    fun stopIsRefusedForATurnThatExpiresDuringItsLookup() =
+        withOpenChat {
+            val deadline = System.currentTimeMillis() / 1_000 + 2
+            val expiring = turn.copy(retentionExpiresAt = deadline.toULong())
+            timeline.records = listOf(expiring) + (timeline.records - turn)
+            timeline.afterRead = { while (System.currentTimeMillis() / 1_000 <= deadline) Thread.sleep(50) }
+            assertNull(stop("expiring", expiring))
+        }
+
+    /** New session and settings act on the current session item whatever its state; own actions need it open. */
+    @Test
+    fun newSessionAndSettingsAreAcceptedForTheCurrentSessionWhateverItsState() =
         withOpenChat {
             assertEquals("accepted", newSession("open"))
+            assertEquals("accepted", ownAction("open-own"))
             val item = requireNotNull(session.agentItem)
             val done = item.copy(state = AgentItemStateFfi.DONE)
             val closed = listOf(done, item.copy(state = AgentItemStateFfi.CANCELLED), done.copy(session = null))
@@ -149,11 +176,13 @@ class AgentStopTargetCoverageTest {
                     ),
                 )
                 assertEquals("accepted", newSession("closed-$index"))
-                assertNull("a closed session's settings", setModel("closed-model-$index"))
+                assertEquals("accepted", setModel("closed-model-$index"))
+                assertNull("a closed session's own action", ownAction("closed-own-$index"))
             }
 
             timeline.put(agent.session("s2", 9_901), index = 9_901)
             assertNull("the session was replaced", newSession("replaced"))
+            assertNull("a replaced session's settings", setModel("replaced-model"))
         }
 
     /** A turn or session that MDK has stored refuses the controls of the one it replaced before it is announced. */
@@ -198,7 +227,13 @@ class AgentStopTargetCoverageTest {
 
             timeline.put(session.finished())
             assertEquals("s2" to false, shownSession())
-            assertNull("no running session", setModel("all-finished"))
+            assertNull("non-current finished session", setModel("all-finished"))
+            assertEquals(
+                "current finished session accepts settings",
+                "accepted",
+                setModel("current-finished", replacement),
+            )
+            assertNull("current finished session refuses own action", ownAction("current-finished-own", replacement))
         }
 
     /**
@@ -219,6 +254,29 @@ class AgentStopTargetCoverageTest {
             assertEquals("accepted", setModel("far-session"))
             assertEquals("s" to AgentStatus.Working, statusAfter(first))
             assertEquals(older, timeline.olderPages())
+        }
+
+    /**
+     * The first read settles a turn known from an earlier page only when it met that turn's session, so one running
+     * further back than it looks keeps its Stop. The read that looks everywhere finds it.
+     */
+    @Test
+    fun theFirstReadLeavesATurnItDidNotLookForAlone() =
+        withOpenChat {
+            val far = agent.turn("far", "other", 2)
+            val replaced = agent.turn("replaced", "s", 9_990)
+            val newest = agent.turn("newest", "s", 9_995)
+            timeline.records =
+                listOf(far) + agent.messages(5_000, from = 3) + agent.session("s", 9_985) + replaced + newest
+            val shown = listOf(far, replaced).map { requireNotNull(AgentItemReader.input(it)) }
+            val known = shown.mapNotNull(AgentItemReader::read)
+            controller.agentTimeline.sessionReads.learn(known)
+
+            val first = requireNotNull(controller.readAgentSession(agent.sender))
+            assertEquals(newest.messageIdHex, first.turn?.rowId)
+            assertEquals("the session it read", listOf(false, true), known.map(first::hasChecked))
+            val read = requireNotNull(controller.readAgentSessionAndTurn(agent.sender, first, serial = 1L))
+            assertEquals(listOf(far, newest).map { it.messageIdHex }, read.turns.map { it.rowId })
         }
 
     /** Without an earlier read, a request for the far running session is checked against the same session. */
@@ -269,17 +327,23 @@ class AgentStopTargetCoverageTest {
             assertEquals("s" to other.messageIdHex, next.session?.session to next.turn?.rowId)
         }
 
-    /** The settings show a session that has no turn yet with the turn before it, without reading the older history. */
+    /**
+     * The settings show a session that has no turn yet with the turn before it. The opening read looks no further back,
+     * and the next one only a few pages, for a turn that another session still works on.
+     */
     @Test
-    fun aNewSessionWithoutATurnReadsNoOlderPages() =
+    fun aNewSessionWithoutATurnReadsFewOlderPages() =
         withOpenChat {
             val ended = agent.turn("t0", "s0", 20_001).finished()
             timeline.records +=
                 listOf(agent.session("s0", 20_000).finished(), ended, agent.session("new", 20_002))
             val first = requireNotNull(controller.readAgentSession(agent.sender))
-            val read = requireNotNull(controller.readAgentSessionAndTurn(agent.sender, first, serial = 1L))
-            assertEquals("new" to ended.messageIdHex, read.session?.session to read.turn?.rowId)
             assertEquals(0, timeline.olderPages())
+            repeat(2) {
+                val read = requireNotNull(controller.readAgentSessionAndTurn(agent.sender, first, serial = 1L))
+                assertEquals("new" to ended.messageIdHex, read.session?.session to read.turn?.rowId)
+                assertEquals(AGENT_CHECK_PAGES, timeline.olderPages())
+            }
         }
 
     /**
@@ -348,6 +412,42 @@ class AgentStopTargetCoverageTest {
             assertEquals("accepted", stop("settled"))
         }
 
+    /**
+     * With two agents working, each Stop names only its own agent and turn, and one agent's turn ending leaves the
+     * other's Stop working (#6533).
+     */
+    @Test
+    fun twoWorkingAgentsAreStoppedSeparately() =
+        runTest {
+            val agents = listOf(AgentHistoryRows(), AgentHistoryRows("b2".repeat(32)))
+            val (first, second) = agents.map { it.turn("t", "s", 2) }
+            val timeline = FakeAgentTimeline()
+            timeline.records = agents.map { it.session("s", 1) } + first + second
+            val published = mutableListOf<List<List<String>>>()
+            val app =
+                scriptedMediaSendAppState(
+                    StandardTestDispatcher(testScheduler),
+                    stopNative(timeline::read, published),
+                )
+            val controller = fileBackedController(app) { _, _ -> error("unused") }
+            val chat = OpenChat(timeline, controller)
+            try {
+                controller.retryMembers()
+                assertEquals("accepted", chat.stop("second", second))
+                assertEquals(listOf(listOf("p", second.sender)), published.single().filter { it.first() == "p" })
+                assertEquals(listOf(listOf("e", second.messageIdHex)), published.single().filter { it.first() == "e" })
+
+                timeline.put(second.finished())
+                assertNull("the second agent's turn ended", chat.stop("second-again", second))
+                assertEquals("accepted", chat.stop("first", first))
+                assertEquals(listOf(listOf("p", first.sender)), published.last().filter { it.first() == "p" })
+                assertEquals(listOf(listOf("e", first.messageIdHex)), published.last().filter { it.first() == "e" })
+                assertEquals(2, published.size)
+            } finally {
+                controller.onCleared()
+            }
+        }
+
     /** Runs [block] in an open chat whose agent sent 10,000 messages since the turn it is still working on. */
     private fun withOpenChat(block: suspend OpenChat.() -> Unit) =
         runTest {
@@ -379,8 +479,11 @@ class AgentStopTargetCoverageTest {
             controller.appState.retainedConversationStates
                 .agentHistory(controller.boundAccountRef, controller.group.groupIdHex)
 
-        /** Presses the turn's Stop and returns the sent request, or null when it was refused. */
-        suspend fun stop(token: String): String? = send(turn, AgentRequest.Interrupt(words = "Stop"), token)
+        /** Presses the Stop of [target], the chat's turn by default, and returns the request, or null when refused. */
+        suspend fun stop(
+            token: String,
+            target: TimelineMessageRecordFfi = turn,
+        ): String? = send(target, AgentRequest.Interrupt(words = "Stop"), token)
 
         /** Picks a model in [target]'s settings and returns the sent request, or null when it was refused. */
         suspend fun setModel(
@@ -410,6 +513,12 @@ class AgentStopTargetCoverageTest {
 
         /** Presses the session's New session and returns the sent request, or null when it was refused. */
         suspend fun newSession(token: String): String? = send(session, AgentRequest.NewSession("New session"), token)
+
+        /** Invokes an own action on [target] and returns the sent request, or null when it was refused. */
+        suspend fun ownAction(
+            token: String,
+            target: TimelineMessageRecordFfi = session,
+        ): String? = send(target, AgentRequest.Own("compact", "Compact"), token)
 
         /** Sends [request] for the item shown from [row]. */
         private suspend fun send(

@@ -196,6 +196,14 @@ object ChatListMessageSearch {
         /** Whether MDK placed the row in a NIP-22 thread (its projected `thread` is set). */
         val inThread: Boolean
             get() = false
+
+        /** Whether the body holds the lowercase [ciNeedle], also across collapsed whitespace on request. */
+        fun bodyContains(
+            ciNeedle: String,
+            normalizeWhitespace: Boolean,
+        ): Boolean =
+            searchTextContains(plaintext, ciNeedle) ||
+                (normalizeWhitespace && bodyMatches(plaintext, ciNeedle, Int.MAX_VALUE))
     }
 
     /**
@@ -220,8 +228,7 @@ object ChatListMessageSearch {
         normalizeBodyWhitespace: Boolean,
     ): Boolean {
         if (ciNeedle.isEmpty()) return record.plaintext.isNotBlank() || record.mediaTypes.isNotEmpty()
-        return searchTextContains(record.plaintext, ciNeedle) ||
-            (normalizeBodyWhitespace && bodyMatches(record.plaintext, ciNeedle, Int.MAX_VALUE)) ||
+        return record.bodyContains(ciNeedle, normalizeBodyWhitespace) ||
             record.attachmentNames.any { searchTextContains(it, ciNeedle) } ||
             record.webLinks.orEmpty().any { searchTextContains(it, ciNeedle) }
     }

@@ -35,6 +35,13 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
 
+/** Reopens the persisted shelf when resuming an operation that still belongs to the composer. */
+internal fun WhiteNoiseAppState.discardReconciledComposerCollection(paused: AttachmentCollectionOperation) {
+    if (!attachmentCollections.discard(paused.id)) {
+        retainedConversationStates.recordNativeComposerCleanup(paused.accountRef, paused.groupIdHex)
+    }
+}
+
 /**
  * Records accepted ownership before removing stored originals and the accepted caption. A failed draft read or write
  * leaves the journal recoverable, and repeating a successful removal finds no matching native IDs or draft save.
@@ -135,8 +142,8 @@ internal suspend fun WhiteNoiseAppState.reconcileDraftSends(
 }
 
 /**
- * Original draft IDs the composer shelf must not offer: those covered by a collection or awaiting a single-send
- * acceptance lookup, and those a send of this chat still owns in this process. A reply keeps its picks on the shelf
+ * Original draft IDs the composer shelf must not offer: those covered by a collection, held until a journal release
+ * succeeds, or still owned by a send of this chat. A reply keeps its picks on the shelf
  * until acceptance, so its cleanup record hides only originals MDK accepted and Android has not yet removed. A send
  * that took photos early may have no draft row for one, so it hides that photo's pick by the pick's own id.
  */
@@ -157,24 +164,8 @@ internal fun WhiteNoiseAppState.collectionOwnedDraftIds(
                     }
                 }
             }
-        } + sendOwnedDraftIds(account, group)
-
-/**
- * Lets the composer read its native draft again once [operation] stops hiding originals from the shelf: a discarded or
- * cancelled collection keeps its unsent originals in the draft, and nothing else tells a mounted shelf to show them.
- */
-internal fun WhiteNoiseAppState.showReleasedCollectionOriginals(operation: AttachmentCollectionOperation) {
-    if (operation.items.any { it.storedDraft?.consumed == false }) {
-        retainedConversationStates.recordNativeComposerCleanup(operation.accountRef, operation.groupIdHex)
-    }
-}
-
-/** Discards [operationId] at the user's request and returns the originals it was hiding to the shelf. */
-internal fun WhiteNoiseAppState.discardCollection(operationId: String) {
-    val operation = attachmentCollections.operations.value[operationId] ?: return
-    attachmentCollections.discard(operationId)
-    showReleasedCollectionOriginals(operation)
-}
+        } + attachmentCollections.draftReleaseJournal.ownedOriginals(account, group) +
+        sendOwnedDraftIds(account, group) + detachedStagedSends.ownedDraftIds(account, group)
 
 /** Copies stored bodies from their selected native revision before the collection accepts the composer shelf. */
 internal suspend fun WhiteNoiseAppState.copyStoredCollectionSources(

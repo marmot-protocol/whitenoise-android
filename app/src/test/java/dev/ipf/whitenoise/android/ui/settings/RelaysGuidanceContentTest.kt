@@ -1,17 +1,31 @@
 package dev.ipf.whitenoise.android.ui.settings
 
 import android.content.Context
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountRelayWarningFfi
+import dev.ipf.marmotkit.RelayHealthFaultFfi
 import dev.ipf.marmotkit.RelayHealthStateFfi
+import dev.ipf.marmotkit.RelayRepairActionFfi
+import dev.ipf.marmotkit.RelayRepairModeFfi
 import dev.ipf.marmotkit.RelayRoleFfi
 import dev.ipf.marmotkit.RelayWarningKindFfi
 import dev.ipf.marmotkit.RelayWarningSeverityFfi
@@ -24,6 +38,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * Relays with MDK's guidance: the count warning under Account relays rather than invitation delivery, Dismiss and
@@ -58,6 +73,331 @@ class RelaysGuidanceContentTest {
         composeRule.onNodeWithTag("relay-warning.INBOX_LIST_EMPTY.dismiss").assertDoesNotExist()
         composeRule.onNodeWithTag("$COUNT_TAG.dismiss").performClick()
         composeRule.runOnIdle { assertEquals(listOf(TOO_MANY), dismissed) }
+    }
+
+    /**
+     * Replacing a warning of the same kind and severity with a different affected relay mid-press does not dismiss
+     * either warning on touch-up, while a fresh click dismisses the replacement.
+     */
+    @Test fun replacingWarningMidDismissPressDoesNotDismissReplacement() {
+        val original = warning(kind = RelayWarningKindFfi.INBOX_RELAY_UNREACHABLE, relays = listOf(INBOX))
+        val replacement = warning(kind = RelayWarningKindFfi.INBOX_RELAY_UNREACHABLE, relays = listOf(POSTING))
+        val activeWarnings = mutableStateOf(listOf(original))
+        val rows = listOf(healthRow(url = INBOX), healthRow(url = POSTING, roles = listOf(RelayRoleFfi.WRITE)))
+        val state = RelaysUiState(lists = relayLists(nip65 = listOf(POSTING), inbox = listOf(INBOX)))
+        composeRule.setUiOtherContent(darkTheme = false) {
+            val view =
+                RelayHealthView(
+                    health(rows = rows, warnings = activeWarnings.value),
+                    onDismissWarning = { dismissed += it },
+                )
+            RelaysContent(
+                state = state,
+                onBack = {},
+                onOpenRelay = {},
+                onAdd = {},
+                onRefresh = {},
+                onRestore = {},
+                health = view,
+            )
+        }
+        composeRule.onNodeWithTag("${original.tag}.dismiss").performTouchInput { down(center) }
+        composeRule.runOnIdle { activeWarnings.value = listOf(replacement) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("${replacement.tag}.dismiss").assertIsDisplayed().performTouchInput { up() }
+        composeRule.runOnIdle { assertTrue("Expected replacement warning to stay active", dismissed.isEmpty()) }
+        composeRule.onNodeWithTag("${replacement.tag}.dismiss").performClick()
+        composeRule.runOnIdle { assertEquals(listOf(replacement), dismissed) }
+    }
+
+    /** Clearing delivery warnings above a scrolled Check inbox relays row keeps the check row visible in view. */
+    @Test fun clearingWarningAboveScrolledCheckRowKeepsCheckRowInView() {
+        val first = warning(kind = RelayWarningKindFfi.INBOX_RELAY_UNREACHABLE, relays = listOf(INBOX))
+        val second = warning(kind = RelayWarningKindFfi.INBOX_RELAY_FAILING, relays = listOf(INBOX))
+        val activeWarnings = mutableStateOf(listOf(first, second))
+        val extraRelays = (1..12).map { "wss://relay-$it.example" }
+        val rows = listOf(healthRow(url = INBOX)) + extraRelays.map { healthRow(url = it) }
+        val state = RelaysUiState(lists = relayLists(nip65 = extraRelays, inbox = listOf(INBOX)))
+        composeRule.setUiOtherContent(darkTheme = false) {
+            Box(Modifier.size(360.dp, 420.dp)) {
+                val view =
+                    RelayHealthView(
+                        health(rows = rows, warnings = activeWarnings.value),
+                        repair = RelayRepairModeFfi.APPLICABLE.takeIf { activeWarnings.value.isNotEmpty() },
+                    )
+                RelaysContent(
+                    state = state,
+                    onBack = {},
+                    onOpenRelay = {},
+                    onAdd = {},
+                    onRefresh = {},
+                    onRestore = {},
+                    health = view,
+                )
+            }
+        }
+        val initialTop =
+            composeRule
+                .onNodeWithTag(RELAY_HEALTH_CHECK_TAG)
+                .assertIsDisplayed()
+                .getBoundsInRoot()
+                .top
+        composeRule.onNodeWithTag("settings.list").performTouchInput {
+            down(center)
+            moveBy(Offset(0f, -(initialTop.value - 40f)), delayMillis = 200L)
+            up()
+        }
+        composeRule.waitForIdle()
+        val checkBefore = composeRule.onNodeWithTag(RELAY_HEALTH_CHECK_TAG).assertIsDisplayed().getBoundsInRoot()
+        assertTrue(
+            "Expected check row scrolled past warnings (was $initialTop, now ${checkBefore.top})",
+            checkBefore.top < initialTop - 150.dp,
+        )
+        composeRule.runOnIdle { activeWarnings.value = emptyList() }
+        composeRule.waitForIdle()
+        val checkAfter = composeRule.onNodeWithTag(RELAY_HEALTH_CHECK_TAG).assertIsDisplayed().getBoundsInRoot()
+        assertEquals(checkBefore.top, checkAfter.top)
+    }
+
+    /** Expanding a warning group and dismissing its first warning keeps the remaining warnings expanded. */
+    @Test fun dismissingFirstWarningKeepsExpandedGroupOpen() {
+        val first = warning(kind = RelayWarningKindFfi.INBOX_RELAY_UNREACHABLE, relays = listOf(INBOX))
+        val second = warning(kind = RelayWarningKindFfi.INBOX_RELAY_FAILING, relays = listOf(INBOX))
+        val third =
+            warning(
+                kind = RelayWarningKindFfi.RELAY_EVENT_LIMIT_TOO_SMALL,
+                severity = RelayWarningSeverityFfi.NOTICE,
+                relays = listOf(INBOX),
+            )
+        val activeWarnings = mutableStateOf(listOf(first, second, third))
+        val rows = listOf(healthRow(url = INBOX), healthRow(url = POSTING, roles = listOf(RelayRoleFfi.WRITE)))
+        val state = RelaysUiState(lists = relayLists(nip65 = listOf(POSTING), inbox = listOf(INBOX)))
+        composeRule.setUiOtherContent(darkTheme = false) {
+            val view =
+                RelayHealthView(
+                    health(rows = rows, warnings = activeWarnings.value),
+                    onDismissWarning = { dismissedWarning ->
+                        dismissed += dismissedWarning
+                        activeWarnings.value = activeWarnings.value.filterNot { it == dismissedWarning }
+                    },
+                )
+            RelaysContent(
+                state = state,
+                onBack = {},
+                onOpenRelay = {},
+                onAdd = {},
+                onRefresh = {},
+                onRestore = {},
+                health = view,
+            )
+        }
+        composeRule.onNodeWithTag("relay-warnings.toggle.${first.tag}").performClick()
+        composeRule.onNodeWithTag(third.tag).assertIsDisplayed()
+        composeRule.onNodeWithTag("${first.tag}.dismiss").performClick()
+        composeRule.onNodeWithTag(second.tag).assertIsDisplayed()
+        composeRule.onNodeWithTag(third.tag).assertIsDisplayed()
+        composeRule.runOnIdle { assertEquals(listOf(first), dismissed) }
+    }
+
+    /**
+     * Consecutive size-limit warning and notice tiers render distinct titles and independent inline dismiss buttons
+     * once the collapsed secondary warning is expanded.
+     */
+    @Test fun tieredSizeLimitWarningsRenderDistinctTitlesAndInlineDismiss() {
+        val severe =
+            warning(RelayWarningKindFfi.RELAY_EVENT_LIMIT_TOO_SMALL, RelayWarningSeverityFfi.WARNING, listOf(INBOX))
+        val mild =
+            warning(RelayWarningKindFfi.RELAY_EVENT_LIMIT_TOO_SMALL, RelayWarningSeverityFfi.NOTICE, listOf(POSTING))
+        render(warnings = listOf(severe, mild))
+        composeRule.onNodeWithText(app.getString(R.string.relay_health_size_limit_title)).assertIsDisplayed()
+        composeRule.onNodeWithTag(mild.tag).assertDoesNotExist()
+        composeRule.onNodeWithTag("relay-warnings.toggle.${severe.tag}").performClick()
+        composeRule.onNodeWithText(app.getString(R.string.relay_health_size_limit_notice_title)).assertIsDisplayed()
+        composeRule.onNodeWithTag("${mild.tag}.dismiss").performClick()
+        composeRule.runOnIdle { assertEquals(listOf(mild), dismissed) }
+    }
+
+    /**
+     * In a 360x780dp phone viewport with all five mixed warnings active, the entire first relay row stays above the
+     * fold, account-wide warnings stay reachable above the relay rows, and each dismiss icon names its warning.
+     */
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun fiveMixedWarningsKeepFirstRelayRowAbovePhoneFoldAndExpandRemaining() {
+        val working = "wss://relay.example.com"
+        val failing = "wss://paid.example.com"
+        val (view, inboxNotice, tooMany) = mixedFiveWarningsView(working, failing)
+        val state = RelaysUiState(lists = relayLists(nip65 = listOf(working), inbox = listOf(working, failing)))
+        composeRule.setUiOtherContent(darkTheme = false) {
+            Box(Modifier.size(360.dp, 780.dp)) {
+                RelaysContent(
+                    state = state,
+                    onBack = {},
+                    onOpenRelay = {},
+                    onAdd = {},
+                    onRefresh = {},
+                    onRestore = {},
+                    health = view,
+                )
+            }
+        }
+        val listBounds = composeRule.onNodeWithTag("settings.list").getBoundsInRoot()
+        val accountToggle = "relay-warnings.toggle.relay-warning.NIP65_RELAYS_NOT_ALLOWED"
+        val accountToggleBounds =
+            composeRule
+                .onNodeWithTag(accountToggle)
+                .assertIsDisplayed()
+                .getBoundsInRoot()
+        val relayBounds =
+            composeRule
+                .onNodeWithTag("relays.row.$working")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected account warning toggle above first relay row: toggle=$accountToggleBounds relay=$relayBounds",
+            accountToggleBounds.bottom <= relayBounds.top,
+        )
+        assertTrue(
+            "Expected entire first relay row above 780dp fold: relay=$relayBounds list=$listBounds",
+            relayBounds.bottom <= listBounds.bottom && relayBounds.bottom <= 780.dp,
+        )
+        composeRule.onNodeWithTag(inboxNotice.tag).assertDoesNotExist()
+        composeRule.onNodeWithTag("relay-warnings.toggle.relay-warning.INBOX_RELAY_UNREACHABLE").performClick()
+        composeRule.onNodeWithTag(inboxNotice.tag).assertIsDisplayed()
+        assertNamedDismissAndClick(inboxNotice.tag, R.string.relay_health_size_limit_notice_title)
+        composeRule.onNodeWithTag("settings.list").performScrollToNode(hasTestTag(accountToggle))
+        composeRule.onNodeWithTag(accountToggle).performClick()
+        composeRule.onNodeWithTag("settings.list").performScrollToNode(hasTestTag("${tooMany.tag}.dismiss"))
+        assertNamedDismissAndClick(tooMany.tag, R.string.relay_health_many_title)
+        composeRule.runOnIdle { assertEquals(listOf(inboxNotice, tooMany), dismissed) }
+    }
+
+    /** Verifies a warning's dismiss icon announces the named warning in TalkBack and clicks it. */
+    private fun assertNamedDismissAndClick(
+        warningTag: String,
+        titleRes: Int,
+    ) {
+        composeRule
+            .onNodeWithTag("$warningTag.dismiss")
+            .assert(hasContentDescription(app.getString(R.string.relay_health_dismiss_named, app.getString(titleRes))))
+            .performClick()
+    }
+
+    /**
+     * With 17 relays, a delivery warning, Fix setup, a dismissed-warning restore row, and an account-wide count
+     * warning, the entire first relay row still fits above 780dp and the account warning stays above the relay list.
+     */
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun seventeenRelaysCountWarningKeepsFirstRelayFullyAboveFoldAndAccountWarningAboveList() {
+        val relays = (1..17).map { "wss://relay-$it.example.com" }
+        val delivery = warning(kind = RelayWarningKindFfi.INBOX_RELAY_FAILING, relays = listOf(relays.first()))
+        val dismissedWarning =
+            warning(
+                kind = RelayWarningKindFfi.SINGLE_INBOX_RELAY,
+                severity = RelayWarningSeverityFfi.NOTICE,
+                relays = listOf(relays.first()),
+            ).copy(dismissed = true)
+        val countWarning =
+            warning(
+                kind = RelayWarningKindFfi.TOO_MANY_RELAYS,
+                severity = RelayWarningSeverityFfi.NOTICE,
+                actions = listOf(RelayRepairActionFfi.TRIM_RELAYS),
+            ).copy(observedValue = 17u)
+        val view =
+            RelayHealthView(
+                health(
+                    rows = relays.map { healthRow(url = it) },
+                    warnings = listOf(delivery, dismissedWarning, countWarning),
+                ),
+                repair = RelayRepairModeFfi.APPLICABLE,
+            )
+        val state = RelaysUiState(lists = relayLists(nip65 = relays, inbox = listOf(relays.first())))
+        composeRule.setUiOtherContent(darkTheme = false) {
+            Box(Modifier.size(360.dp, 780.dp)) {
+                RelaysContent(
+                    state = state,
+                    onBack = {},
+                    onOpenRelay = {},
+                    onAdd = {},
+                    onRefresh = {},
+                    onRestore = {},
+                    health = view,
+                )
+            }
+        }
+        val listBounds = composeRule.onNodeWithTag("settings.list").getBoundsInRoot()
+        val accountWarning = composeRule.onNodeWithTag(countWarning.tag).assertIsDisplayed()
+        val firstRelay = composeRule.onNodeWithTag("relays.row.${relays.first()}").assertIsDisplayed()
+        val firstRelayBounds = firstRelay.getUnclippedBoundsInRoot()
+        assertTrue(accountWarning.getBoundsInRoot().bottom <= firstRelayBounds.top)
+        assertTrue(
+            "Expected first relay fully above 780dp: relay=$firstRelayBounds list=$listBounds",
+            firstRelayBounds.bottom <= listBounds.bottom && firstRelayBounds.bottom <= 780.dp,
+        )
+    }
+
+    /** Builds the five-warning mixed health fixture with inbox and account-wide warnings. */
+    private fun mixedFiveWarningsView(
+        working: String,
+        failing: String,
+    ): Triple<RelayHealthView, AccountRelayWarningFfi, AccountRelayWarningFfi> {
+        val inboxNotice =
+            warning(
+                kind = RelayWarningKindFfi.RELAY_EVENT_LIMIT_TOO_SMALL,
+                severity = RelayWarningSeverityFfi.NOTICE,
+                relays = listOf(failing),
+                actions = listOf(RelayRepairActionFfi.REMOVE_INBOX_RELAY),
+            )
+        val tooMany =
+            warning(
+                kind = RelayWarningKindFfi.TOO_MANY_RELAYS,
+                severity = RelayWarningSeverityFfi.NOTICE,
+                actions = listOf(RelayRepairActionFfi.TRIM_RELAYS),
+            )
+        val warnings =
+            listOf(
+                warning(
+                    kind = RelayWarningKindFfi.INBOX_RELAY_UNREACHABLE,
+                    relays = listOf(failing),
+                    actions = listOf(RelayRepairActionFfi.REMOVE_INBOX_RELAY),
+                ),
+                warning(
+                    kind = RelayWarningKindFfi.RELAY_EVENT_LIMIT_TOO_SMALL,
+                    relays = listOf(working, POSTING),
+                    actions =
+                        listOf(
+                            RelayRepairActionFfi.REMOVE_INBOX_RELAY,
+                            RelayRepairActionFfi.REMOVE_NIP65_RELAY,
+                        ),
+                ),
+                warning(
+                    kind = RelayWarningKindFfi.NIP65_RELAYS_NOT_ALLOWED,
+                    relays = listOf(POSTING),
+                    actions = listOf(RelayRepairActionFfi.REMOVE_NIP65_RELAY),
+                ),
+                inboxNotice,
+                tooMany,
+            )
+        val checkedAt = 1_764_500_000uL
+        val rows =
+            listOf(
+                healthRow(
+                    url = failing,
+                    state = RelayHealthStateFfi.FAILING,
+                    fault = RelayHealthFaultFfi.PAYMENT_REQUIRED,
+                    checkedAtUnix = checkedAt,
+                ),
+                healthRow(url = working, state = RelayHealthStateFfi.HEALTHY, checkedAtUnix = checkedAt),
+                healthRow(url = POSTING, state = RelayHealthStateFfi.HEALTHY, roles = listOf(RelayRoleFfi.WRITE)),
+            )
+        val view =
+            RelayHealthView(
+                health(rows = rows, warnings = warnings),
+                repair = RelayRepairModeFfi.APPLICABLE,
+                onDismissWarning = { dismissed += it },
+            )
+        return Triple(view, inboxNotice, tooMany)
     }
 
     /** A dismissed warning is not shown, and Show dismissed warnings counts it and asks MDK to bring it back. */

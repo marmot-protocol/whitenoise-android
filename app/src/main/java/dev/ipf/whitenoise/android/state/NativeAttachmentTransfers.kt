@@ -8,6 +8,7 @@ import dev.ipf.marmotkit.PolicyBlockReasonFfi
 import dev.ipf.whitenoise.android.diagnostics.PerformanceLayer
 import dev.ipf.whitenoise.android.diagnostics.PerformancePhase
 import dev.ipf.whitenoise.android.diagnostics.PerformanceResult
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
@@ -107,6 +108,7 @@ internal suspend fun WhiteNoiseAppState.openNativeAttachmentFeed(
  * Observes native-owned acquisition. Interactive demand joins live work;
  * only the explicit Retry intent permits terminal recovery.
  * Closing an observer does not cancel durable native work.
+ * [allowNativeDemand] guards a scoped request when it finally reaches the native demand lane.
  */
 @Suppress("ReturnCount", "ThrowsCount", "LongParameterList") // Terminal states map to outcomes; escalation is live.
 internal suspend fun WhiteNoiseAppState.acquireNativeAttachment(
@@ -116,6 +118,7 @@ internal suspend fun WhiteNoiseAppState.acquireNativeAttachment(
     diagnostics: AttachmentFetchDiagnostics? = null,
     ticket: Long,
     redownloadUnreadableNative: Boolean = false,
+    allowNativeDemand: (() -> Boolean)? = null,
     escalated: () -> Boolean = { false },
 ): AttachmentTransferRequest {
     val target =
@@ -158,6 +161,7 @@ internal suspend fun WhiteNoiseAppState.acquireNativeAttachment(
         },
         onState = { state -> diagnostics?.transferUpdate(state) },
         pausedGraceMillis = automaticPauseGrace(priority, demandIntent),
+        yieldOnBackoff = demandIntent == AttachmentDemandIntent.BatchJoin,
         escalated = escalated,
         demandRevision = { demandRevision },
         demandPolicyBlockReason = { demandPolicyBlockReason },
@@ -170,8 +174,11 @@ internal suspend fun WhiteNoiseAppState.acquireNativeAttachment(
             val intent = if (automatic) AttachmentDemandIntent.Join else demandIntent
             val rev = attachmentPermissionRefresh.permissions.appliedRevision(request.accountRef)
             demandRevision = NativeDemandRevision(rev, askedAutomatic)
-            marmotIo { requestNativeDemand(request, ffiTarget, askedAutomatic, intent) }
-                ?.also { demandPolicyBlockReason = it.policyBlockReason }
+            marmotIo {
+                requestNativeDemand(request, ffiTarget, askedAutomatic, intent) {
+                    ensureBatchAttachmentAdmission(allowNativeDemand, escalated)
+                }
+            }?.also { demandPolicyBlockReason = it.policyBlockReason }
                 ?.state
         }
     }
@@ -190,7 +197,7 @@ private fun automaticPauseGrace(
 /**
  * Installs native subscription ownership before caller cancellation can resume, then always releases it. A
  * non-null [pausedGraceMillis] ends observation of a transfer that stays paused that long, unless [escalated] says a
- * tap has since made the download the user's own.
+ * tap has since made the download the user's own. [yieldOnBackoff] lets a batch advance past paused native work.
  */
 @Suppress("LongParameterList") // Each callback is one observation hook a caller may set on its own.
 internal suspend fun awaitNativeAttachment(
@@ -198,6 +205,7 @@ internal suspend fun awaitNativeAttachment(
     onDemand: () -> Unit = {},
     onState: (AttachmentTransferStateFfi) -> Unit = {},
     pausedGraceMillis: Long? = null,
+    yieldOnBackoff: Boolean = false,
     escalated: () -> Boolean = { false },
     demandRevision: () -> NativeDemandRevision? = { null },
     demandPolicyBlockReason: () -> PolicyBlockReasonFfi? = { null },
@@ -208,7 +216,14 @@ internal suspend fun awaitNativeAttachment(
         withContext(NonCancellable) { owned = open() }
         val pauseGrace = pausedGraceMillis?.let { PauseGrace(it, escalated) }
         val observer =
-            NativeTransferObserver(onDemand, onState, pauseGrace, demandRevision, demandPolicyBlockReason)
+            NativeTransferObserver(
+                onDemand,
+                onState,
+                pauseGrace,
+                yieldOnBackoff,
+                demandRevision,
+                demandPolicyBlockReason,
+            )
         observeNativeAttachment(checkNotNull(owned), observer, demand)
     } finally {
         withContext(NonCancellable + Dispatchers.IO) { owned?.close() }
@@ -227,6 +242,7 @@ internal suspend fun awaitNativeAttachment(
             onDemand,
             onState,
             pauseGrace = null,
+            yieldOnBackoff = false,
             demandRevision = { null },
             demandPolicyBlockReason = { null },
         )
@@ -244,9 +260,17 @@ private class NativeTransferObserver(
     val onDemand: () -> Unit,
     val onState: (AttachmentTransferStateFfi) -> Unit,
     val pauseGrace: PauseGrace?,
+    val yieldOnBackoff: Boolean,
     val demandRevision: () -> NativeDemandRevision?,
     val demandPolicyBlockReason: () -> PolicyBlockReasonFfi?,
-)
+) {
+    /** Ends batch observation of paused native work so the next video can use the slot. */
+    fun releaseParkedBatch(state: AttachmentTransferStateFfi?) {
+        if (yieldOnBackoff && state in NATIVE_TRANSFER_IDLE_STATES) {
+            throw NativeBatchTransferDeferredException()
+        }
+    }
+}
 
 /** Waits for one demanded acquisition after ownership has already been made cancellation-safe. */
 private suspend fun observeNativeAttachment(
@@ -267,6 +291,7 @@ private suspend fun observeNativeAttachment(
     }
     while (outcome?.state != AttachmentTransferStateFfi.READY) {
         val state = outcome?.state
+        observer.releaseParkedBatch(state)
         if (state in NATIVE_TRANSFER_TERMINAL_FAILURES) {
             throw NativeAttachmentTerminalException(
                 requireNotNull(state),
@@ -360,6 +385,17 @@ internal class NativeAttachmentNotAdmittedException(
 internal class NativeAttachmentPausedException(
     val policyBlockReason: PolicyBlockReasonFfi? = null,
 ) : IOException("native attachment transfer stayed paused")
+
+/** Releases the batch's observation of a parked transfer while MarmotKit keeps the admitted transfer. */
+internal class NativeBatchTransferDeferredException : NativeBatchInterruptedException("native transfer parked")
+
+/** Admission tied to a gallery stopped. Independent callers can still request the same clip. */
+internal class NativeBatchAdmissionRevokedException : NativeBatchInterruptedException("batch admission revoked")
+
+/** The gallery owner ended without sending a deliberate user Cancel to the shared slot. */
+internal sealed class NativeBatchInterruptedException(
+    message: String,
+) : CancellationException(message)
 
 /** A terminal native acquisition must not be turned into a host transport retry. */
 internal class NativeAttachmentTerminalException(

@@ -4,7 +4,6 @@ import android.util.Log
 import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.GroupProjector
-import dev.ipf.whitenoise.android.state.ManagementSnapshotRead.APPLIED
 
 /**
  * Set the per-group disappearing-message retention. `0` disables it; any
@@ -74,10 +73,11 @@ internal suspend fun ConversationController.cancelBlockedLeave(): Boolean =
         }
         // MDK can durably cancel before its membership projection is updated.
         // Read back even after a native error or an already-cancelled request.
-        refreshManagementState()
+        readAfterCancellation(account, groupId)
         if (!ownsBlockedLeaveAction(account, groupId)) return@withMutationLockResult false
         val stayed = isSelfMember && !showsBlockedLeave && !group.leaveRequestPending
-        if (!stayed) {
+        // Once MDK reported the leave as over, the error no longer says that the cancellation failed.
+        if (!stayed && blockedLeave.isOutstanding) {
             result.exceptionOrNull()?.let {
                 recordMutationFailure(R.string.toast_couldnt_cancel_leave, "GROUP_CANCEL_LEAVE", it)
             }
@@ -86,7 +86,7 @@ internal suspend fun ConversationController.cancelBlockedLeave(): Boolean =
     }
 
 /** Details and capabilities share one native frontier; later group updates supersede this read. */
-suspend fun ConversationController.refreshManagementState(): Boolean = readManagementSnapshot() == APPLIED
+suspend fun ConversationController.refreshManagementState(): Boolean = refreshListedSnapshot(forMutation = false)
 
 /** Install and require the lifecycle component in one admin commit. */
 suspend fun ConversationController.enableGroupDisbanding(): Boolean =
@@ -153,9 +153,9 @@ suspend fun ConversationController.acknowledgeDisbandFailure(): Boolean =
  * overflow) fall back to the generic "Left chat" copy.
  */
 suspend fun ConversationController.leaveGroup(displayName: String? = null): Boolean =
-    withMutationLockResult(false) {
+    leavingThisChat {
         lastMutationError = null
-        val account = conversationAccountRef ?: return@withMutationLockResult false
+        val account = conversationAccountRef ?: return@leavingThisChat false
         val activeAccountIdHex = conversationAccountIdHex
         // Decide the leave from a live roster read rather than the in-memory
         // `members` count, which can be stale (#811). If the roster is just
@@ -172,7 +172,7 @@ suspend fun ConversationController.leaveGroup(displayName: String? = null): Bool
             )
         if (!soleMember && !GroupProjector.canLeaveGroup(group, activeAccountIdHex, liveMemberCount)) {
             appState.present(R.string.toast_make_another_admin_before_leaving, R.string.toast_group_needs_admin)
-            return@withMutationLockResult false
+            return@leavingThisChat false
         }
         var demotedBeforeLeave = false
         runCatchingCancellable {
@@ -249,14 +249,17 @@ suspend fun ConversationController.setArchived(archived: Boolean): Boolean =
             try {
                 runCatchingCancellable {
                     appState.withGroupCommitLock(account, groupIdHex) {
-                        val updated = groupArchivedUpdater(account, groupIdHex, archived)
+                        val answer = groupArchivedUpdater(account, groupIdHex, archived)
+                        val updated = answer.keepingDepartureOf(group)
                         // A newer authoritative application (subscription update
                         // or details round-trip) that landed while this commit
                         // was in flight wins over the late success; the engine's
                         // own archive-change event reconverges the projection.
                         if (mutationPresentation.groupAuthorityEpoch == authorityEpochBefore) {
                             if (mutationPresentation.ownsCurrentPresentation()) group = updated
-                            appState.attachedChatList.applyLocalGroupUpdate(updated, account)
+                            appState.attachedChatList
+                                .forAccount(account)
+                                ?.applyLocalArchiveUpdate(updated)
                         }
                     }
                     presentConversationTransient(

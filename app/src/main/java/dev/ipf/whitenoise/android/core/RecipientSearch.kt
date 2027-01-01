@@ -50,6 +50,10 @@ object RecipientSearch {
         val isDirectoryOnly: Boolean = false,
         /** True when the active account gave this person a private nickname. */
         val hasNickname: Boolean = false,
+        /** True when the user looked this person up in the directory or by their key, known before or not. */
+        val isLookedUp: Boolean = false,
+        /** Local published picture from this visit's chat suggestions. */
+        val localChatAvatarUrl: String? = null,
     ) {
         /**
          * Someone the user has a chat or group with, follows or nicknamed. MDK keeps the profiles a directory
@@ -210,6 +214,7 @@ object RecipientSearch {
                         searchRadius = remote.searchRadius,
                         searchMatchedField = remote.searchMatchedField,
                         isFollowing = remote.isFollowing,
+                        isLookedUp = remote.isLookedUp,
                     )
                 } ?: candidate
             }

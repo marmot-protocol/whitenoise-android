@@ -38,6 +38,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 private const val APP_STATE_PATH = "src/main/java/dev/ipf/whitenoise/android/state/AppState.kt"
 private const val DELIVERY_PATH = "src/main/java/dev/ipf/whitenoise/android/state/NotificationDeliveryController.kt"
+private const val AVAILABILITY_PATH = "src/main/java/dev/ipf/whitenoise/android/state/LocalNotificationAvailability.kt"
 private const val SERVICE_PATH =
     "src/main/java/dev/ipf/whitenoise/android/notifications/NotificationStreamForegroundService.kt"
 private const val RECORD_PATH = "src/main/java/dev/ipf/whitenoise/android/notifications/ConversationForegroundRecord.kt"
@@ -300,8 +301,12 @@ class BackgroundConnectionResumeCoverageTest {
     fun onlyForegroundReturnUsesTheResumePath() {
         val appState = appModuleSource(APP_STATE_PATH)
         val foreground = appState.functionBody("setAppInForeground")
-        assertTrue("resumeBackgroundConnectionService()" in foreground)
+        assertTrue("resumeBackgroundConnectionWhenShown()" in foreground)
         assertFalse("startBackgroundConnectionService()" in foreground)
+        assertTrue(
+            "notificationDelivery.resumeBackgroundConnectionService()" in
+                appModuleSource(AVAILABILITY_PATH).functionBody("resumeBackgroundConnectionWhenShown"),
+        )
         val delivery = appModuleSource(DELIVERY_PATH)
         assertTrue("startBackgroundConnectionService()" in delivery.functionBody("setBackgroundConnectionEnabled"))
         assertTrue(

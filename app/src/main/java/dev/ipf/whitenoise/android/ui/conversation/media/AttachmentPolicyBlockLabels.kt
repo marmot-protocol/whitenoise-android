@@ -111,10 +111,12 @@ private val IDLE_FAILURE_PROBE_PHASES =
  * Projects a bounded one-shot idle status read into [NativeAttachmentProgress] for locally removed, cancelled,
  * failed ([showFailure] only), or policy-held attachments so idle tiles never silently regress to a bare download
  * arrow and non-actionable holds supersede stale retained reasons without turning idle tiles into active transfers.
+ * [showStorageBlock] keeps a storage-parked gallery clip on its explicit Retry path.
  */
 internal fun probedTileProgress(
     outcome: NativeTransferOutcome?,
     showFailure: Boolean = false,
+    showStorageBlock: Boolean = false,
 ): NativeAttachmentProgress? =
     when {
         outcome == null -> null
@@ -124,6 +126,8 @@ internal fun probedTileProgress(
         // An explicit download past MDK's hard size ceiling keeps its Retry on reopen. Video and voice tiles run their
         // own resolver on a tap, which reports the failure itself, so only callers that ask see it here.
         showFailure && outcome.state in IDLE_FAILURE_PROBE_PHASES ->
+            NativeAttachmentProgress(outcome.state, 0uL, 0uL, null, null, null)
+        showStorageBlock && outcome.state == AttachmentTransferStateFfi.STORAGE_BLOCKED ->
             NativeAttachmentProgress(outcome.state, 0uL, 0uL, null, null, null)
         outcome.state == AttachmentTransferStateFfi.POLICY_BLOCKED && outcome.policyBlockReason != null ->
             NativeAttachmentProgress(

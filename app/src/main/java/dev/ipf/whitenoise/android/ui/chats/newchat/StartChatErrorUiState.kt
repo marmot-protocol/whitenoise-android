@@ -14,6 +14,8 @@ internal data class StartChatErrorUiState(
     val title: AppText = AppText.Resource(R.string.toast_couldnt_start_chat),
     val retryGroupIdHex: String? = null,
     val missingInbox: Boolean = false,
+    /** The known direct chat whose lookup failed, so Retry checks it again before anything can be created. */
+    val existingDmGroupIdHex: String? = null,
 ) {
     val copyable: Boolean
         get() = !diagnosticReport.isNullOrBlank()

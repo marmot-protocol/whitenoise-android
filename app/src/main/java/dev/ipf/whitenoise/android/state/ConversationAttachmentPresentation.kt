@@ -1,5 +1,9 @@
 package dev.ipf.whitenoise.android.state
 
+import android.graphics.Bitmap
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -30,6 +34,31 @@ internal class ConversationAttachmentPresentation(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val transfers = AttachmentTransferCoordinator(scope)
+
+    /** Cache keys of HTML file cards first shown plain this visit. They can show a still on the next visit. */
+    val plainHtmlCards = mutableSetOf<String>()
+
+    /** Identifies this visit even across controllers for the same chat. */
+    var visit by mutableStateOf(Any())
+        private set
+
+    private var visited = false
+
+    /**
+     * The user opened the chat, so the cards may show what was saved during an earlier visit. Until [endVisit] it stays
+     * the same visit, also when the app was locked or its activity was built anew in between.
+     */
+    fun beginVisit() {
+        if (visited) return
+        visited = true
+        plainHtmlCards.clear()
+        visit = Any()
+    }
+
+    /** The user closed the chat. Opening it again starts a new visit, also while it still closes. */
+    fun endVisit() {
+        visited = false
+    }
 
     /** Releases UI waiters; explicit native cancellation is a separate user action. */
     fun dispose() = scope.cancel()

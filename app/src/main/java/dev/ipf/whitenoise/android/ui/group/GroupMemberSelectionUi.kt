@@ -31,7 +31,6 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.LookalikeCandidate
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.state.otherGroupMutationInFlight
 import dev.ipf.whitenoise.android.state.removeSelectedMembers
 import dev.ipf.whitenoise.android.ui.chats.DirectSelectionAction
@@ -41,6 +40,7 @@ import dev.ipf.whitenoise.android.ui.common.ConfirmDialog
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
 import dev.ipf.whitenoise.android.ui.common.dialogRowOverhang
 import dev.ipf.whitenoise.android.ui.common.lookalikeSecondaryContent
+import dev.ipf.whitenoise.android.ui.conversation.rememberRosterPicture
 import dev.ipf.whitenoise.android.ui.navigation.floatingDictationFooter
 import dev.ipf.whitenoise.android.ui.theme.Dimens
 
@@ -178,7 +178,7 @@ internal fun GroupMemberRemovalReview(
 
 /** Everyone the confirmation covers, in the page's order, which puts admins first and marks them. */
 @Composable
-private fun RemovalPeople(
+internal fun RemovalPeople(
     controller: ConversationController,
     people: List<AppGroupMemberRecordFfi>,
 ) {
@@ -189,16 +189,18 @@ private fun RemovalPeople(
             .testTag(MEMBER_REMOVAL_PEOPLE_TAG),
     ) {
         items(people, key = { it.memberIdHex }) { member ->
+            val picture = rememberRosterPicture(member.memberIdHex, controller.memberAvatarUrl(member), controller)
             PersonRow(
                 segmented = false,
                 title = controller.memberDisplayName(member),
                 subtitle = if (controller.isAdmin(member)) stringResource(R.string.admin) else null,
                 secondaryContent = lookalikeSecondaryContent(LookalikeCandidate(member.memberIdHex, emptyList()), null),
                 avatarSeed = member.memberIdHex,
-                avatarUrl = controller.memberAvatarUrl(member),
+                avatarUrl = picture.url,
+                avatarImage = picture.image,
                 officialAccount = member.memberIdHex,
                 avatarDomain = AvatarImageLoader.publicProfiles(),
-                allowRemoteAvatarFetch = !controller.automaticMediaBlockedFor(member.memberIdHex),
+                allowRemoteAvatarFetch = picture.allowed,
             )
         }
     }

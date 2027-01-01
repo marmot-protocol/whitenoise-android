@@ -143,7 +143,7 @@
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/PrivateKeyReminder.kt",
       "calls": {
-        "fadingVerticalScroll": 1
+        "fadingVerticalScroll": 3
       },
       "family": "chats",
       "policy": "Keep the reminder actions reachable in a short window while reserving space for chat rows.",
@@ -513,12 +513,14 @@
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/GroupRecoveryCard.kt",
       "calls": {
-        "fadingVerticalScroll": 1
+        "fadingVerticalScroll": 2
       },
       "family": "conversation/ConversationScreen.kt",
       "policy": "ordinary",
       "test_ids": [
-        "GRP-039"
+        "GRP-021",
+        "GRP-039",
+        "GRP-078"
       ]
     },
     {
@@ -597,11 +599,27 @@
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentOverview.kt",
       "calls": {
-        "fadingVerticalScroll": 1
+        "WhiteNoiseLazyColumn": 1
       },
       "family": "conversation/agent",
       "policy": "ordinary",
       "test_ids": [
+        "CON-064",
+        "SCR-001",
+        "SCR-002",
+        "SCR-003",
+        "SCR-004"
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentOverviewsLoading.kt",
+      "calls": {
+        "WhiteNoiseLazyColumn": 1
+      },
+      "family": "conversation/agent",
+      "policy": "ordinary",
+      "test_ids": [
+        "CON-059",
         "CON-064",
         "SCR-001",
         "SCR-002",
@@ -618,21 +636,6 @@
       "policy": "ordinary",
       "test_ids": [
         "CON-072",
-        "SCR-001",
-        "SCR-002",
-        "SCR-003",
-        "SCR-004"
-      ]
-    },
-    {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentWorkingSummary.kt",
-      "calls": {
-        "fadingVerticalScroll": 1
-      },
-      "family": "conversation/agent",
-      "policy": "ordinary",
-      "test_ids": [
-        "CON-081",
         "SCR-001",
         "SCR-002",
         "SCR-003",
@@ -762,6 +765,28 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ConversationDictationKeptRecording.kt",
+      "calls": {
+        "fadingVerticalScroll": 1
+      },
+      "family": "conversation/composer",
+      "policy": "Only the reason scrolls when very large text or a short window bounds it; Discard and Retry stay outside the mask.",
+      "test_ids": [
+        "DIC-033"
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ConversationDictationUnsavedText.kt",
+      "calls": {
+        "fadingVerticalScroll": 1
+      },
+      "family": "conversation/composer",
+      "policy": "Only the dictated words scroll once they pass 240 dp; the explanation, Copy and Close stay outside the mask.",
+      "test_ids": [
+        "DIC-033"
+      ]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/MentionPicker.kt",
       "calls": {
         "WhiteNoiseLazyColumn": 1
@@ -850,6 +875,20 @@
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/DocumentAttachmentViewer.kt",
+      "calls": {
+        "fadingVerticalScroll": 1
+      },
+      "family": "conversation/media",
+      "policy": "ordinary",
+      "test_ids": [
+        "SCR-001",
+        "SCR-002",
+        "SCR-003",
+        "SCR-004"
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/HtmlPictureDialog.kt",
       "calls": {
         "fadingVerticalScroll": 1
       },
@@ -1305,6 +1344,21 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunAgentPage.kt",
+      "calls": {
+        "SettingsList": 1
+      },
+      "family": "onboarding",
+      "policy": "ordinary",
+      "test_ids": [
+        "SCR-001",
+        "SCR-002",
+        "SCR-003",
+        "SCR-004",
+        "ONB-034"
+      ]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunChatsScreen.kt",
       "calls": {
         "whiteNoiseVerticalScroll": 2
@@ -1373,6 +1427,21 @@
         "SCR-002",
         "SCR-003",
         "SCR-004"
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/setup/DirectoryDraft.kt",
+      "calls": {
+        "whiteNoiseVerticalScroll": 1
+      },
+      "family": "onboarding",
+      "policy": "Scroll the relay choice, explanation and host lists within the dialog. Keep Save and Cancel outside the viewport.",
+      "test_ids": [
+        "SCR-001",
+        "SCR-002",
+        "SCR-003",
+        "SCR-004",
+        "ONB-026"
       ]
     },
     {
@@ -1619,9 +1688,9 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AgentKeyReviewScreen.kt",
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AgentDetailsScreen.kt",
       "calls": {
-        "whiteNoiseVerticalScroll": 1
+        "SettingsList": 1
       },
       "family": "settings",
       "policy": "ordinary",
@@ -1633,9 +1702,23 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AiAgentsScreen.kt",
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AgentDirectorySection.kt",
       "calls": {
         "SettingsList": 1
+      },
+      "family": "settings",
+      "policy": "ordinary",
+      "test_ids": [
+        "SCR-001",
+        "SCR-002",
+        "SCR-003",
+        "SCR-004"
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AgentKeyReviewScreen.kt",
+      "calls": {
+        "whiteNoiseVerticalScroll": 1
       },
       "family": "settings",
       "policy": "ordinary",
@@ -2029,6 +2112,21 @@
         "SCR-002",
         "SCR-003",
         "SCR-004"
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NetworkProxyScreen.kt",
+      "calls": {
+        "SettingsList": 1
+      },
+      "family": "settings",
+      "policy": "ordinary",
+      "test_ids": [
+        "SCR-001",
+        "SCR-002",
+        "SCR-003",
+        "SCR-004",
+        "SEC-031"
       ]
     },
     {
@@ -2577,7 +2675,7 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkConsent.kt",
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkConsentPage.kt",
       "calls": {
         "whiteNoiseVerticalScroll": 1
       },
@@ -2650,6 +2748,19 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesHealthSections.kt",
+      "calls": {
+        "fadingVerticalScroll": 1
+      },
+      "family": "settings",
+      "policy": "Scroll recovery guidance when it exceeds the dialog viewport. Keep the title and actions outside the viewport.",
+      "test_ids": [
+        "SCR-001",
+        "SCR-002",
+        "SET-065"
+      ]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesScreen.kt",
       "calls": {
         "SettingsList": 1
@@ -2673,6 +2784,21 @@
       "test_ids": [
         "SCR-001",
         "SCR-002",
+        "SET-064"
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/SignInReviewSection.kt",
+      "calls": {
+        "SettingsList": 1
+      },
+      "family": "settings",
+      "policy": "ordinary",
+      "test_ids": [
+        "SCR-001",
+        "SCR-002",
+        "SCR-003",
+        "SCR-004",
         "SET-064"
       ]
     },

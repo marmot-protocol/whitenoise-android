@@ -10,6 +10,14 @@
         "test_ids": [
           "PRO-015"
         ]
+      },
+      {
+        "surface": "WithKnownAgent",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/AgentAccountBadge.kt",
+        "anchor": "fun WithKnownAgent(",
+        "test_ids": [
+          "PRO-015"
+        ]
       }
     ],
     "settings_controls": [

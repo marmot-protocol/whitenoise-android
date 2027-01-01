@@ -140,6 +140,27 @@ class ConversationDictationCallerAudioRoutingCoverageTest : ConversationDictatio
             assertFalse(buffer.hasPending)
         }
 
+    /** The setting describes dictation inside White Noise, because a provider with its own screen never reads it. */
+    @Test
+    fun aProviderWithItsOwnScreenPausesNothingWhetherTheSettingIsOnOrOff() {
+        for (pauseOtherAudio in listOf(true, false)) {
+            val pauses = mutableListOf<Boolean>()
+            val f =
+                fixture(
+                    draft = TextFieldValue(""),
+                    platform = FakePlatform(callerAudio = ConversationDictationCallerAudioRequirement.Unsupported),
+                    pauseOtherAudio = { pauseOtherAudio },
+                    onBeforeRecognition = { pauses += it.pauseOtherAudio },
+                )
+            assertTrue(f.controller.requestStart(ACCOUNT, GROUP, TextFieldValue("")))
+            assertTrue(f.controller.beginProviderActivityLaunch(f.controller.providerActivityRequestId))
+            f.controller.onProviderActivityResult("provider words")
+
+            assertEquals("the words arrive", "provider words", f.drafts.getValue(key()).text)
+            assertEquals("setting on=$pauseOtherAudio", emptyList<Boolean>(), pauses)
+        }
+    }
+
     @Test
     fun captureRoutingUsesEstablishedSupportEvenWhenTheProviderCanRecord() {
         assertTrue(conversationDictationUsesCallerAudio(true, true, requirement(integrated, true)))

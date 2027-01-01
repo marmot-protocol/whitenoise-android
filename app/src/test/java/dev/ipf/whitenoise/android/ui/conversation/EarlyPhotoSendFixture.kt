@@ -18,6 +18,7 @@ import dev.ipf.whitenoise.android.media.editor.MessageDraftRepository
 import dev.ipf.whitenoise.android.media.editor.NoOpEditorStringStore
 import dev.ipf.whitenoise.android.media.editor.PhotoEditRecipe
 import dev.ipf.whitenoise.android.share.PrivateShareFiles
+import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.AttachmentCollectionJournal
 import dev.ipf.whitenoise.android.state.AttachmentCollectionOperation
 import dev.ipf.whitenoise.android.state.CollectionOperationPhase
@@ -203,11 +204,16 @@ internal class EarlyPhotoFixture(
 
 /**
  * Runs [block] with Main on the test scheduler, a working picker, and everything cleaned up afterwards. The sender's
- * provider reads use [providerReadTimeoutMs] as their idle limit.
+ * provider reads use [providerReadTimeoutMs] as their idle limit. [runtime] handles native cleanup after acceptance.
+ * [scheduleDraftIo] delivers draft results on the test scheduler so tests can drain the read and Main together.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 internal fun earlyPhotoConversation(
     providerReadTimeoutMs: Long = DEFAULT_PROVIDER_READ_TIMEOUT_MS,
+    runtime: AppMarmotRuntime? = null,
+    beforeSeed: suspend (String) -> Unit = {},
+    beforeUpload: suspend () -> Unit = {},
+    scheduleDraftIo: Boolean = false,
     block: suspend TestScope.(EarlyPhotoFixture) -> Unit,
 ) = runTest {
     Dispatchers.setMain(StandardTestDispatcher(testScheduler))
@@ -215,6 +221,7 @@ internal fun earlyPhotoConversation(
     val picker =
         Robolectric.buildContentProvider(PickedPhotoProvider::class.java).create(PickedPhotoProvider.AUTHORITY)
     val draft = InMemoryMessageDraftGateway()
+    val draftIo = if (scheduleDraftIo) StandardTestDispatcher(testScheduler) else Dispatchers.IO
     val sessions = EditorSessionStore(NoOpEditorStringStore)
     val state =
         WhiteNoiseAppState(
@@ -223,14 +230,17 @@ internal fun earlyPhotoConversation(
             accountIdHexResolver = { ACCOUNT_ID },
             accounts = listOf(StateRecords.accountSummary(label = ACCOUNT_REF, accountIdHex = ACCOUNT_ID)),
             activeAccountRef = ACCOUNT_REF,
-            messageDraftRepository = MessageDraftRepository(draft, sessions),
+            messageDraftRepository = MessageDraftRepository(draft, sessions, draftIo),
+            initialMarmotRuntime = runtime,
         )
     val events = Collections.synchronizedList(mutableListOf<String>())
     val uploads = Mutex()
     val controller =
         collectionLifecycleController(
             state,
+            beforeSeed = beforeSeed,
             upload = { request ->
+                beforeUpload()
                 uploads.withLock { events += "upload " + request.attachments.joinToString { "${it.dim}" } }
             },
             publish = { caption -> events += "publish $caption" },

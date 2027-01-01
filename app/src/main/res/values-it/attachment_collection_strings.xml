@@ -2,14 +2,15 @@
 <resources>
     <string name="attachment_collection_reselect">Selezionali o condividili di nuovo per inviarli.</string>
     <string name="attachment_collection_progress">Invio allegati: %1$d di %2$d inviati</string>
-    <string name="attachment_collection_blocked">Un messaggio non è stato inviato. Gli allegati successivi attendono finché non lo riprovi o lo salti.</string>
     <string name="attachment_collection_paused">L\'invio è stato interrotto: %1$d di %2$d inviati.</string>
     <string name="attachment_collection_skip_failed">Salta non inviati</string>
     <string name="attachment_collection_resume">Riprendi</string>
     <string name="attachment_collection_cancel">Annulla invio</string>
     <string name="attachment_collection_show_items">Mostra elementi</string>
     <string name="attachment_collection_hide_items">Nascondi elementi</string>
-    <string name="attachment_collection_not_sent">%1$d di %2$d non inviati</string>
+    <string name="attachment_collection_sent_failed">%1$d di %2$d inviati, %3$d non riusciti</string>
+    <string name="attachment_collection_retry_failed">Riprova non inviati</string>
+    <string name="attachment_collection_waiting_connection">In attesa di connessione</string>
     <string name="attachment_collection_hide_details">Nascondi dettagli</string>
     <string name="attachment_collection_state_queued">In attesa</string>
     <string name="attachment_collection_state_preparing">Preparazione</string>

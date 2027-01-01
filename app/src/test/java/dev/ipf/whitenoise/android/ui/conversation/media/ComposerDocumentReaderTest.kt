@@ -100,6 +100,41 @@ class ComposerDocumentReaderTest {
             }
         }
 
+    /** A draft HTML file opens before it is sent, from its inline bytes or only from the file it was restored to. */
+    @Test
+    fun draftHtmlOpensInlineAndFromItsBackedPresentationFile() =
+        runTest {
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val page = "<p>Draft</p><img src='data:image/png;base64,AAAA'>"
+            val staged = prepared("text/html", "restored.html")
+            val inline = staged.copy(attachment = staged.attachment.copy(plaintext = page.toByteArray()))
+            withComposerHtmlBytes(context, inline) { assertEquals(1, it.liftPictures().pictures.size) }
+            val document =
+                staged.copy(
+                    attachment = staged.attachment.copy(plaintext = byteArrayOf()),
+                    restoredFromNative = true,
+                    storedBytes = page.length.toLong(),
+                )
+            val stored = checkNotNull(draftPresentationFile(context, document.attachment))
+            try {
+                stored.writeText(page)
+                val uri = checkNotNull(draftPresentationUri(context, stored, document.attachment))
+                val target = composerDocumentReaderTarget(context, uri, document)
+                assertEquals(DocumentAttachmentKind.Html, target?.documentKind)
+                withComposerHtmlBytes(context, document) { assertEquals(1, it.liftPictures().pictures.size) }
+                assertTrue("the draft keeps its file", stored.isFile)
+                val oversized = document.copy(storedBytes = HTML_READER_MAX_BYTES + 1L)
+                assertNull(composerDocumentReaderTarget(context, uri, oversized))
+                val truncated = runCatching { withComposerHtmlBytes(context, document.copy(storedBytes = 1)) {} }
+                assertTrue(truncated.isFailure)
+                val attachment = document.attachment.copy(mediaType = "text/plain", fileName = "a.txt")
+                val text = document.copy(attachment = attachment)
+                assertNull("the text reader still needs inline bytes", composerDocumentReaderTarget(context, uri, text))
+            } finally {
+                stored.delete()
+            }
+        }
+
     @Test fun pdfFileLivesThroughUseAndIsDeletedOnDismiss() =
         runTest {
             val ready = CompletableDeferred<File>()

@@ -1539,7 +1539,7 @@
           "selector": {
             "id": "composer.agent.menu"
           },
-          "scope": "Actual composer opens the agent menu over two synthetic agents; Back closes it, a setting's options page reports the chosen value and More settings closes it.",
+          "scope": "Actual composer opens the agent menu over two synthetic working agents, each with its own Stop; Back closes it, a setting's options page reports the chosen value and Agent details closes it.",
           "entry_assertion": {
             "id": "composer.agent.menu"
           },
@@ -1549,29 +1549,6 @@
         }
       ],
       "remaining": "Generated fixtures have no chat with an agent session, so CON-072 still covers menus built from live sessions and requests sent to the agent."
-    },
-    {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentWorkingSummary.kt",
-      "symbol": "AgentWorkingPopup",
-      "bindings": [
-        {
-          "case": "presentation-extra-composer-agent-selector",
-          "selector": {
-            "text": "Stop Claude Code",
-            "childOf": {
-              "id": "agent.working.list"
-            }
-          },
-          "scope": "The production working-agent popup opens from the collapsed row, exposes both named Stop controls for synthetic turns and closes on Back.",
-          "entry_assertion": {
-            "id": "agent.working.list"
-          },
-          "opened_by": {
-            "id": "agent.working.summary"
-          }
-        }
-      ],
-      "remaining": "CON-081 covers live Stop delivery and closing the popup when a working agent leaves or the chat changes."
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerEmojiKeyboard.kt",
@@ -1768,6 +1745,25 @@
             "text": "Couldn't open file"
           },
           "visible_on_entry": true
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/SharedLibraryViewer.kt",
+      "symbol": "SharedLibraryViewer",
+      "bindings": [
+        {
+          "case": "presentation-extra-native-shared-viewer",
+          "selector": {
+            "text": "Fixture shared gallery.png"
+          },
+          "scope": "The shared gallery viewer presents the selected tile with locally seeded image bytes. Back clears its selection.",
+          "entry_assertion": {
+            "text": "Fixture shared gallery.png"
+          },
+          "opened_by": {
+            "text": "Open fixture gallery attachment"
+          }
         }
       ]
     },
@@ -2547,9 +2543,9 @@
           "selector": {
             "text": "Send anyway"
           },
-          "scope": "Real composer draft containing an nsec opens the send-time confirmation dialog from Send, verifies Send private key? and Send anyway, cancels back to the inline warning, and strips the key via Remove key.",
+          "scope": "Real composer draft containing an nsec opens the send-time confirmation dialog from Send, verifies Message contains a private key and Send anyway, cancels back to the inline warning, and strips the key via Remove key.",
           "entry_assertion": {
-            "text": "Send private key?"
+            "text": "Message contains a private key"
           },
           "opened_by": {
             "text": "Send"
@@ -2569,7 +2565,7 @@
           },
           "scope": "Shared host that shows ComposerSecretSendDialog while a send is held back, reached here from the composer; the dialog is opened from Send and closed again with Cancel.",
           "entry_assertion": {
-            "text": "Send private key?"
+            "text": "Message contains a private key"
           },
           "opened_by": {
             "text": "Send"
@@ -2605,6 +2601,13 @@
       "bindings": [],
       "remaining": "This checking state appears only after Review on a link request from a second installation of the same account, which the single-emulator runner cannot provide. Its pending, retry and Not now behavior is covered by DeviceLinkReviewGateTest and manual SET-061; add a direct assertion when the runner can seed a second device.",
       "second_device": ["SET-061"]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatRepairSection.kt",
+      "symbol": "ChatRepairCard",
+      "bindings": [],
+      "remaining": "The repair row appears only while the account has another linked device, which the single-emulator runner cannot provide. GRP-078 covers the confirmation, progress, results and restore; ChatRepairSectionTest covers when the row is offered and the failed status check.",
+      "second_device": ["GRP-078"]
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ConversationNotificationSettingsScreen.kt",
@@ -3133,6 +3136,26 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/setup/DirectoryDraft.kt",
+      "symbol": "DirectoryAction",
+      "bindings": [
+        {
+          "case": "onboarding",
+          "selector": {
+            "text": "Account relays"
+          },
+          "scope": "Open Setup relays before key import and check the restriction and account destinations without sending a request.",
+          "entry_assertion": {
+            "text": "Selected relays only"
+          },
+          "opened_by": {
+            "text": "Setup relays"
+          }
+        }
+      ],
+      "remaining": "Confirm the effective selection on retry, after restart and across accounts with the native runtime."
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunChatsScreen.kt",
       "symbol": "FirstRunChatsScreen",
       "bindings": [
@@ -3141,10 +3164,10 @@
           "selector": {
             "text": "Use an existing account"
           },
-          "scope": "The first-run page shows an editable greeting and Settings. Find people, Share your contact and New group appear together above Take a quick tour and Chat with the team. Use an existing account stands alone."
+          "scope": "The first-run page shows an editable greeting and Settings. Find people, Share your contact, New group and Connect your agent appear together above Take a quick tour and Chat with the team. Use an existing account stands alone."
         }
       ],
-      "remaining": "Verify that editing the name, viewing the tour, pasting and opening Sign in create nothing. Share, New group, Chat with the team, Search by name and opening a contact each create one account and open their destination. Exercise Retry after a failed creation."
+      "remaining": "Verify that editing the name, viewing the tour, opening Connect your agent, pasting and opening Sign in create nothing. Share, New group, Chat with the team, Search by name and opening a contact each create one account and open their destination. Exercise Retry after a failed creation."
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunChatsScreen.kt",
@@ -5787,11 +5810,11 @@
         {
           "case": "nested-diagnostics-log-confirm-cancel",
           "selector": {
-            "text": "Share group diagnostic logs with White Noise[?]"
+            "text": "Share diagnostic logs"
           },
           "scope": "Diagnostics & Improvements log-sharing confirmation dismisses without enabling log upload.",
           "entry_assertion": {
-            "text": "Share group diagnostic logs with White Noise[?]"
+            "text": "Share diagnostic logs"
           },
           "opened_by": {
             "text": "Share group diagnostic logs"
@@ -6516,11 +6539,11 @@
         {
           "case": "presentation-modal-group-control-reset",
           "selector": {
-            "text": "Reset this group\\?"
+            "text": "Reset group"
           },
           "scope": "Actual reset dialog Cancel/Back/reopen and bounded reset dispatch; direct/invitation/busy guards have separate cases, no history or encryption deletion.",
           "entry_assertion": {
-            "text": "Reset this group\\?"
+            "text": "Reset group"
           },
           "opened_by": {
             "text": "Reset and wait for a new invite"
@@ -6535,11 +6558,11 @@
         {
           "case": "presentation-modal-group-control-reset",
           "selector": {
-            "text": "Reset this group\\?"
+            "text": "Reset group"
           },
           "scope": "The shared single-chat abandonment review opened from the group reset control; the same reset fixture covers its Cancel/Back/reopen and bounded confirm dispatch, no history or encryption deletion.",
           "entry_assertion": {
-            "text": "Reset this group\\?"
+            "text": "Reset group"
           },
           "opened_by": {
             "text": "Reset and wait for a new invite"
@@ -6954,11 +6977,11 @@
         {
           "case": "presentation-modal-key-feedback-raw",
           "selector": {
-            "text": "Couldn't export secret key"
+            "text": "Couldn't export private key"
           },
           "scope": "Shared actual export error/expiry dialog and exact dismissal, Back/reopen; no secret export, SAF write or chooser delivery.",
           "entry_assertion": {
-            "text": "Couldn't export secret key"
+            "text": "Couldn't export private key"
           },
           "visible_on_entry": true
         },
@@ -8017,6 +8040,20 @@
       "second_device": ["SET-065"]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesHealthSections.kt",
+      "symbol": "ProtectYourAccountDialog",
+      "bindings": [],
+      "remaining": "This dialog opens from the Devices compromise alert strip, which requires a native compromise warning from a second installation. Its recovery steps, disclaimer and Keep/Hide actions are covered by DeviceManagementContentTest and manual SET-065.",
+      "second_device": ["SET-065"]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesHealthSections.kt",
+      "symbol": "RemovedDeviceChatsDialog",
+      "bindings": [],
+      "remaining": "This dialog opens from the Devices removed-device alert strip when MDK reports chats still holding a removed device, which requires a second installation. Its explanation and dismissal are covered by DeviceManagementContentTest and manual SET-065.",
+      "second_device": ["SET-065"]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesChatSyncInfoSheet.kt",
       "symbol": "LinkedDevicesChatSyncInfoSheet",
       "bindings": [],
@@ -8876,6 +8913,49 @@
       "bindings": [],
       "remaining": "The warning requires a group member whose own device is out of date, which needs a second installation. GRP-044 covers the warning icon, its reason and OK. GroupMemberListViewScreenshotTest covers them on the real Members page.",
       "second_device": ["GRP-044"]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ConversationDictationUnsavedText.kt",
+      "symbol": "ConversationDictationUnsavedTextDialog",
+      "bindings": [],
+      "remaining": "The dialog needs real recognized speech and a second installation whose admin removes the person during the dictation. Its words, Copy and Close are covered by JVM tests and manual DIC-033.",
+      "second_device": [
+        "DIC-033"
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NetworkProxyScreen.kt",
+      "symbol": "NetworkProxyScreen",
+      "bindings": [
+        {
+          "case": "settings-privacy",
+          "selector": {
+            "id": "network_proxy.mode_group"
+          },
+          "scope": "Network & proxy screen opened from Privacy & security, asserting the proxy mode selector group and Back.",
+          "opened_by": {
+            "text": "Network & proxy"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/MyAgentMarks.kt",
+      "symbol": "MyAgentConfirmDialog",
+      "bindings": [],
+      "remaining": "Marking an agent requires a chat with an agent on another installation. PRO-026 covers the full key, Cancel and Keys match from the agent page and the profile. MyAgentMarkTest and MyAgentsScreenshotTest cover the dialog.",
+      "second_device": [
+        "PRO-026"
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/HtmlPictureDialog.kt",
+      "symbol": "HtmlPictureWebsites",
+      "bindings": [],
+      "remaining": "The list of websites appears when a picture that a received HTML file links from a website is tapped. The file comes from another installation and its pictures from public websites. HtmlPictureDownloadControlsTest covers its words, Cancel and Allow, and manual MED-130 covers a device.",
+      "second_device": [
+        "MED-130"
+      ]
     }
   ]
 }

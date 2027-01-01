@@ -1,5 +1,19 @@
 package dev.ipf.whitenoise.android.audio
 
+/** Why nothing may be tried again: the chat is gone, or the message may already be on its way. */
+internal fun ConversationDictationController.retryRefusal(failed: ConversationDictationState.Failed): String? =
+    when {
+        draftTargetRemoved -> "target_removed"
+        failed.reason == ConversationDictationFailure.DeliveryUnknown -> "delivery_unknown"
+        else -> null
+    }
+
+/** The failure that Retry acts on. Speech for the edit of a deleted message is first pointed at the chat's draft. */
+internal fun ConversationDictationController.failureToRetry(): ConversationDictationState.Failed? {
+    (state as? ConversationDictationState.Failed)?.let { leaveDeletedEdit(it.target) }
+    return state as? ConversationDictationState.Failed
+}
+
 /** Revalidates retained text without upgrading an automatic completion to an explicit Send. */
 internal fun ConversationDictationController.retryRetainedTranscript(
     failed: ConversationDictationState.Failed,
@@ -62,7 +76,6 @@ internal fun ConversationDictationController.retainSupersededSendDraft(
 
 /** Retranscribes the sealed audio while preserving its original completion intent. */
 internal fun ConversationDictationController.retryRetainedCallerAudio(failed: ConversationDictationState.Failed) {
-    platform.acknowledgeRetainedCallerAudioFailure()
     state = ConversationDictationState.Starting(failed.sessionId, failed.target)
     armCallerAudioDrainTimeout(failed.sessionId, failed.target)
     recognition.resetFailure()
@@ -81,6 +94,37 @@ internal fun ConversationDictationController.retryRetainedCallerAudio(failed: Co
         // Pending foreground ownership protects a background return during provider backoff.
         // Promotion acknowledgment cannot start recognition before this timer completes.
         ensureDurableSession(failed.sessionId, failed.target)
+    }
+}
+
+/**
+ * Whether a recognized chunk still has somewhere to go. A user's Retry after the reply or edit is gone writes into the
+ * chat's draft, so only the loss of the chat ends that.
+ */
+internal fun ConversationDictationController.canContinueInto(target: ConversationDictationTarget): Boolean =
+    targetAvailableForDrain(target) ||
+        (
+            finishRequested &&
+                recoveryHandedToComposer &&
+                completedTargetValidation(target, includeReply = false) !=
+                ConversationDictationTargetValidation.DefinitelyRemoved
+        )
+
+/** Ends the take because its target is gone. Audio that nobody has recognized yet stays for Retry. */
+internal fun ConversationDictationController.endWithoutTarget(
+    sessionId: Long,
+    target: ConversationDictationTarget,
+) {
+    if (runCatching(platform::callerAudioHasPending).getOrDefault(false)) {
+        failWithRetainedCallerAudio(sessionId, target, ConversationDictationFailure.Unknown)
+    } else {
+        fail(
+            sessionId,
+            target,
+            ConversationDictationFailure.Unknown,
+            captureEnd = DictationFailureCapture.Cancel,
+            retainedTranscript = accumulatedTranscript.trim(),
+        )
     }
 }
 
@@ -141,6 +185,7 @@ internal fun ConversationDictationController.failWithRetainedCallerAudio(
     recognizedTranscript: String? = null,
 ) {
     if (state.sessionId != sessionId) return
+    val reachable = reachableTarget(target)
     conversationDictationDiagnostic(
         "event=session_failed failure=${failure.name} retained_audio=true " +
             "retained_transcript=${accumulatedTranscript.isNotBlank()}",
@@ -155,7 +200,7 @@ internal fun ConversationDictationController.failWithRetainedCallerAudio(
     finishTiming.reset()
     val retained = recognizedTranscript ?: accumulatedTranscript.trim().ifBlank { null }
     // An explicit Send requests the whole recording, never automatic submission of a prefix.
-    val recovery = recoverRecognizedDraftResult(sessionId, target, retained)
+    val recovery = recoverRecognizedDraftResult(sessionId, reachable, retained)
     if (state.sessionId != sessionId) return
     val blockedSendNoticePublished = publishBlockedSendNotice(sessionId, retained, failure)
     if (!recovery.draftRecovered && recovery != ConversationDictationDraftRecovery.Result.Superseded) {
@@ -164,7 +209,7 @@ internal fun ConversationDictationController.failWithRetainedCallerAudio(
     val failed =
         ConversationDictationState.Failed(
             sessionId = sessionId,
-            target = target,
+            target = reachable,
             reason =
                 if (requestedDeliveryMode == ConversationDictationDeliveryMode.SendOnFinish &&
                     !retained.isNullOrBlank()
@@ -187,5 +232,8 @@ internal fun ConversationDictationController.failWithRetainedCallerAudio(
     state = failed
     notificationActionGeneration += 1L
     protectRetainedRecovery(failed)
+    unseenRecoverySessions += sessionId
+    // Said first, because closing can set this recording aside for a dictation that already waits its turn.
+    mentionUnseenRecovery()
     closeRecoveryCapture(failed, drainAlreadyExpired)
 }

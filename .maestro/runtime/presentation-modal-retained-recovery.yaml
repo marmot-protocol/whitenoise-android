@@ -7,7 +7,7 @@ name: presentation-modal-retained-recovery
 - assertVisible:
     text: Can’t open this profile
 - assertVisible:
-    text: '(?s).*signs this profile out on this device\..*the reset sends nothing new\..*private key or access to its signer app\..*'
+    text: '(?s).*signs this profile out on this device\..*nothing new is published\..*access to this profile’s private key or signer app.*'
 - tapOn:
     text: Cancel
 - assertNotVisible:
@@ -24,6 +24,7 @@ name: presentation-modal-retained-recovery
 - assertVisible:
     text: Can’t open this profile
 - tapOn:
+    id: onboarding-saved-account-confirm
     text: Reset setup
 - assertVisible:
     id: presentation.complete

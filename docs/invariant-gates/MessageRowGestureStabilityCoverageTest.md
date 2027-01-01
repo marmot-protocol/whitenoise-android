@@ -8,4 +8,4 @@ Message-row gesture modifiers always mount their pointer nodes and gate availabi
 
 ## Owning primitive or boundary
 
-`ui/common/AnchoredDragSelection.kt`, `ui/common/DirectionalSwipe.kt`, `ui/conversation/messages/MessageBubbleDoubleTapSeek.kt`, `MessageBubble.kt` row chain
+`ui/common/AnchoredDragSelection.kt`, `ui/common/PointerInputWhile.kt`, `ui/common/DirectionalSwipe.kt`, `ui/conversation/messages/MessageBubbleDoubleTapSeek.kt`, `MessageBubble.kt` row chain

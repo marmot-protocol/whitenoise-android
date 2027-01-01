@@ -4,9 +4,9 @@
   "categories": {
     "composable_surfaces": [
       {
-        "surface": "ShellNavigator.rememberSearchOwner",
+        "surface": "MainShellStateHolder.rememberSearchOwner",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/navigation/ShellSearchOwner.kt",
-        "anchor": "internal fun ShellNavigator.rememberSearchOwner(",
+        "anchor": "internal fun MainShellStateHolder.rememberSearchOwner(",
         "test_ids": [
           "CHL-005"
         ]

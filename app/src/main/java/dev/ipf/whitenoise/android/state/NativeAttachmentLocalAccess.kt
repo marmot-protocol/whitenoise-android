@@ -19,7 +19,7 @@ import java.util.concurrent.atomic.AtomicLong
 internal const val NATIVE_ATTACHMENT_READ_CHUNK_BYTES = 1024 * 1024
 internal const val NATIVE_ATTACHMENT_TARGET_LIMIT = 64
 private val nativeAttachmentLeaseCounter = AtomicLong()
-private val preparedNativeAttachmentRoots = mutableSetOf<String>()
+private val sweptNativeAttachmentRoots = mutableSetOf<String>()
 
 /** Exact native identity for an attachment displayed in a projected timeline row. */
 internal data class NativeAttachmentTarget(
@@ -61,8 +61,9 @@ internal class NativeAttachmentLocalAccess(
      * Returns one result for every target, preserving target order and duplicates.
      *
      * [maxBytes] is the budget of a byte-returning read. An asset that declares more comes back as
-     * [AttachmentPlaintext.Oversized] before any lease file is created or any chunk is read, so refusing it costs no
-     * disk copy. Without a budget every retained asset is materialized whole for file-backed consumers.
+     * [AttachmentPlaintext.Oversized] before the lease directory is prepared, any lease file is created or any
+     * chunk is read, so refusing it needs no free storage. Without a budget every retained asset is materialized
+     * whole for file-backed consumers.
      */
     @Suppress("TooGenericExceptionCaught") // Dispatcher cancellation must also release acquired leases.
     suspend fun open(
@@ -75,9 +76,11 @@ internal class NativeAttachmentLocalAccess(
         val acquired = mutableListOf<AttachmentPlaintext?>()
         try {
             return withContext(Dispatchers.IO) {
-                prepareLeaseDirectory()
+                // Also before a miss, whose download may need the space. A read that copies checks the result below.
+                removeOrphanedLeases()
                 val assets = queryAssets(targets.map(NativeAttachmentTarget::toFfi))
                 check(assets.size == targets.size) { "native local asset response changed target cardinality" }
+                if (assets.any { it.reference != null && !it.exceeds(maxBytes) }) prepareLeaseDirectory()
                 assets.forEach { asset -> acquired += materialize(asset, maxBytes) }
                 acquired.toList()
             }
@@ -87,16 +90,24 @@ internal class NativeAttachmentLocalAccess(
         }
     }
 
-    /** Removes process-orphaned plaintext once before creating the first new lease. */
-    private fun prepareLeaseDirectory() {
+    /** Removes plaintext orphaned by an earlier process, once per process, before any lease of this one exists. */
+    private fun removeOrphanedLeases(): Boolean {
         val directory = File(cacheRoot, MediaCacheDirs.NATIVE_ATTACHMENT_LEASES)
-        synchronized(preparedNativeAttachmentRoots) {
-            if (directory.absolutePath in preparedNativeAttachmentRoots && directory.isDirectory) return
-            check(directory.deleteRecursively()) { "failed to remove orphaned native attachment plaintext" }
-            check(directory.mkdirs() || directory.isDirectory) { "failed to create native attachment lease directory" }
-            preparedNativeAttachmentRoots.add(directory.absolutePath)
+        return synchronized(sweptNativeAttachmentRoots) {
+            directory.absolutePath in sweptNativeAttachmentRoots ||
+                (directory.deleteRecursively() && sweptNativeAttachmentRoots.add(directory.absolutePath))
         }
     }
+
+    /** Makes room for the first new lease, never beside plaintext that an earlier process left behind. */
+    private fun prepareLeaseDirectory() {
+        check(removeOrphanedLeases()) { "failed to remove orphaned native attachment plaintext" }
+        val directory = File(cacheRoot, MediaCacheDirs.NATIVE_ATTACHMENT_LEASES)
+        check(directory.mkdirs() || directory.isDirectory) { "failed to create native attachment lease directory" }
+    }
+
+    /** Whether the declared size alone already refuses this asset for a read of at most [maxBytes]. */
+    private fun AttachmentLocalAssetFfi.exceeds(maxBytes: Long?) = maxBytes != null && byteCount > maxBytes.toULong()
 
     /** A readable native asset without a byte verdict must never become a plaintext lease. */
     private fun AttachmentLocalAssetFfi.requireVerification() = verification ?: throw IOException("unverified asset")
@@ -115,7 +126,7 @@ internal class NativeAttachmentLocalAccess(
         val verification = asset.requireVerification()
         require(asset.byteCount <= Long.MAX_VALUE.toULong()) { "native attachment is too large for Android file APIs" }
         val declared = asset.byteCount.toLong()
-        if (maxBytes != null && declared > maxBytes) return AttachmentPlaintext.Oversized(declared, maxBytes)
+        if (maxBytes != null && asset.exceeds(maxBytes)) return AttachmentPlaintext.Oversized(declared, maxBytes)
         val directory = File(cacheRoot, MediaCacheDirs.NATIVE_ATTACHMENT_LEASES)
         check(directory.isDirectory) { "native attachment lease directory is unavailable" }
         val file = File(directory, "lease-${nativeAttachmentLeaseCounter.incrementAndGet()}.tmp")

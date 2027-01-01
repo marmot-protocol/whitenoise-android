@@ -35,7 +35,16 @@ data class AgentItem(
     val harness: String = "",
     /** MDK's timeline position for this row. */
     val timelineAt: ULong = 0uL,
-)
+    /** The group epoch this row came from, or null when MDK does not know it. */
+    val sourceEpoch: ULong? = null,
+    /** Whether this row came from a group message, rather than only from this device. */
+    val fromGroupMessage: Boolean = false,
+    /** The unix second at which this row disappears, or null when it stays. MDK can still hold it for a while after. */
+    val expiresAt: ULong? = null,
+) {
+    /** Whether this row has disappeared by [nowSeconds]. */
+    fun isExpired(nowSeconds: ULong): Boolean = expiresAt?.let { it <= nowSeconds } == true
+}
 
 /** An item's state, as MDK reports it. */
 enum class AgentItemState {
@@ -296,7 +305,44 @@ data class AgentSessionSetting(
      * owner-only control in a session that does not name its owner, which keeps its [approve] gate.
      */
     val requiredOwner: String? = null,
-)
+    /** Optional human-readable labels keyed by wire option values (marmot-agents D-201). */
+    val optionLabels: Map<String, String> = emptyMap(),
+    /** The harness of the session that has this setting, since two harnesses can mean different things by one value. */
+    val harness: String = "",
+) {
+    /** Model names are resolved over the whole list, so two ids of one list never look the same. */
+    private val modelNames: Map<String, String> =
+        if (id == AGENT_MODEL_SETTING_ID) agentModelNames(options + listOfNotNull(value), optionLabels) else emptyMap()
+
+    /**
+     * What the app shows for a wire option [optionValue]: the agent's own label, else a short model name for the
+     * model, else the sanitized wire value.
+     */
+    fun displayOption(optionValue: String): String = modelNames[optionValue] ?: labelOrWireValue(optionValue)
+
+    /** Human-readable display label for the current [value], or null when unset. */
+    val displayValue: String? get() = value?.let(::displayOption)
+
+    /**
+     * The exact id behind a model shown by another name, or null when [displayOption] already shows it. Spaces at
+     * its ends, which would not show, count as another name and are written as their codes.
+     */
+    fun exactModelId(optionValue: String): String? {
+        val exact = exactAgentModelId(optionValue)
+        return exact.takeIf { id == AGENT_MODEL_SETTING_ID && it != displayOption(optionValue) }
+    }
+
+    /**
+     * Plain fallback summary sent in [AgentRequest.Set.words] for [optionValue]. It goes to the agent, so it names the
+     * agent's own label or the wire value and never a name the app made up.
+     */
+    fun requestSummary(optionValue: String): String = "$label · ${labelOrWireValue(optionValue)}"
+
+    private fun labelOrWireValue(optionValue: String): String {
+        val label = optionLabels[optionValue]
+        return label ?: AgentItemSanitizer.singleLine(optionValue, MAX_AGENT_PATH_LENGTH)
+    }
+}
 
 /**
  * Who in the chat may prompt and who may approve, as the agent states it. Only the agent enforces its rights, so an app

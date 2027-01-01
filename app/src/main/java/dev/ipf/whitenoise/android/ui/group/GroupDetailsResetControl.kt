@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ErrorPresentation
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.isSignedInSigningAccount
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.chats.newchat.DangerActionRow
 import dev.ipf.whitenoise.android.ui.chats.newchat.GroupActingAccountIdentity
@@ -154,11 +155,11 @@ internal fun GroupDetailsResetControl(
 }
 
 /**
- * Shared confirmation for Group Details and the chat list. It names the action, the exact conversation and the
- * acting account, states that history and encryption state are erased on this account-device only, and keeps a
- * readable failure with a retry. Confirm is disabled while the forget runs, so repeated taps submit once. A failed
- * attempt shows [error]'s detail with its Copy action inside the dialog, since the screen's own error banner sits
- * behind this modal window and cannot be reached while it is open.
+ * Shared confirmation for Group Details and the chat list. It names the action, the exact conversation and (when more
+ * than one account is signed in) the acting account, states that messages are cleared on this account-device only, and
+ * keeps a readable failure with a retry. Confirm is disabled while the forget runs, so repeated taps submit once. A
+ * failed attempt shows [error]'s detail with its Copy action inside the dialog, since the screen's own error banner
+ * sits behind this modal window and cannot be reached while it is open.
  */
 @Suppress("FunctionNaming")
 @Composable
@@ -282,7 +283,11 @@ private fun GroupAbandonmentBody(
                     EmojiLabel(stringResource(identity, target.conversationTitle), style = style, color = color)
                 }
             }
-            targets.firstOrNull()?.let { GroupActingAccountIdentity(appState, it.accountRef, showRole = true) }
+            if (appState.accounts.count { it.isSignedInSigningAccount() } > 1) {
+                targets.firstOrNull()?.let {
+                    GroupActingAccountIdentity(appState, it.accountRef, showRole = true, preferDisplayName = true)
+                }
+            }
         }
         if (targets.any { it.isDm }) Text(stringResource(R.string.chat_abandon_dialog_message))
         if (targets.any { !it.isDm }) Text(stringResource(R.string.group_reset_dialog_message))

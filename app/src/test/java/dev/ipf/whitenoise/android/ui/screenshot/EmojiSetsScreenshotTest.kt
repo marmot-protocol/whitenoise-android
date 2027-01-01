@@ -130,7 +130,7 @@ class EmojiSetsScreenshotTest : ShotsComposeTest() {
         val pendingFox = CompletableDeferred<Unit>()
         val failures = mutableSetOf("frog")
         val source = GallerySource(failing = failures, blocked = mapOf("fox" to pendingFox))
-        val images = EmojiSetImages(galleryFixture(), source) { GalleryArt[it.first().toInt()] }
+        val images = EmojiSetImages(galleryFixture(), source, "alice") { GalleryArt[it.first().toInt()] }
         setTheme(dark = false, rtl = false) { galleryContent(images) }
         composeRule.waitForIdle()
         assertEquals("Nothing loads before the user asks", emptyList<String>(), source.requests)
@@ -200,7 +200,7 @@ class EmojiSetsScreenshotTest : ShotsComposeTest() {
     ) {
         val set = galleryFixture().copy(installed = installed)
         val source = GallerySource(failing = setOf("frog"), pending = pending)
-        val images = EmojiSetImages(set, source) { GalleryArt[it.first().toInt()] }
+        val images = EmojiSetImages(set, source, "alice") { GalleryArt[it.first().toInt()] }
         if (requested) images.request()
         // The pulsing blanks never settle, so frames advance by hand.
         composeRule.mainClock.autoAdvance = false

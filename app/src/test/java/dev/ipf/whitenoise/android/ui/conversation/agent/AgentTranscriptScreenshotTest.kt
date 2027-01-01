@@ -47,7 +47,7 @@ class AgentTranscriptScreenshotTest : ShotsComposeV2Test() {
     @get:Rule val clock = ShotsClockRule()
     private val harness = AgentTranscriptHarness()
 
-    /** A mid-turn approval waits in chat without a Stop control, and Stop appears only in the activity sheet. */
+    /** A mid-turn approval waits in chat, and neither the chat nor the activity log's working line has a Stop. */
     @Test fun approvalWaitsMidTurnAmoled() {
         val scene = scene("codex_approval_allowed", agentName = "Codex", events = 6, prompt = RUN_PROMPT)
         render(scene, amoled = true)
@@ -57,10 +57,10 @@ class AgentTranscriptScreenshotTest : ShotsComposeV2Test() {
         composeRule.onNodeWithText("Stop").assertDoesNotExist()
         capture("agent_transcript_approval_amoled")
         composeRule.onNodeWithContentDescription("Codex agent").performClick()
-        composeRule.onNodeWithText("Stop").assertIsEnabled()
+        composeRule.onNodeWithText("Working").assertExists()
+        composeRule.onNodeWithText("Stop").assertDoesNotExist()
         composeRule.onNodeWithContentDescription("Close").performClick()
         composeRule.onNodeWithText("Allow once").assertIsEnabled()
-        composeRule.onNodeWithText("Stop").assertDoesNotExist()
     }
 
     /** A finished turn shows only the conversation, keeping its work, duration and answered approval out of chat. */

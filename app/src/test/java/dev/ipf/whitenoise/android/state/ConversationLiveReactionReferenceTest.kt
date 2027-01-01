@@ -6,13 +6,18 @@ import dev.ipf.marmotkit.ConversationMessageReferencesFfi
 import dev.ipf.marmotkit.ConversationReactionFfi
 import dev.ipf.marmotkit.ConversationReactionsFfi
 import dev.ipf.marmotkit.ConversationWindowRevisionFfi
+import dev.ipf.marmotkit.SelectedMessageDraftContentFfi
 import dev.ipf.marmotkit.TimelinePageFfi
+import dev.ipf.marmotkit.TimelineReactionEmojiFfi
+import dev.ipf.marmotkit.TimelineReactionSummaryFfi
 import dev.ipf.whitenoise.android.core.ReactionTally
 import dev.ipf.whitenoise.android.state.TimelinePageOutcome.Advanced
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -119,6 +124,54 @@ class ConversationLiveReactionReferenceTest {
                 assertEquals(listOf(ReactionTally("👍", 1, mine = false)), controller.reactions[messageId])
                 handle.replace(frame(sequence = 3uL, reactions = null))
                 awaitLiveWindowApplied(handle, calls = 3) { controller.reactions[messageId] == null }
+            } finally {
+                controller.onCleared()
+                awaitConversationCondition { handle.closed }
+            }
+        }
+
+    /** A draft save and a read mark install their frame without publishing the rows again; a reaction publishes. */
+    @Test
+    fun draftSaveAndReadMarkInstallTheirFrameWithoutPublishing() =
+        runBlocking {
+            val row = hydratedRecord(messageId, 1uL, "ready")
+            val opening = frame(sequence = 1uL, reactions = null)
+            val handle = InstalledWindowHandle(timelinePage(row), opening)
+            val controller = controller(handle)
+            try {
+                awaitLiveWindowApplied(handle, calls = 1) {
+                    timelineMessageIds(controller) == listOf(messageId) && controller.window.frame == opening
+                }
+                val flags = controller.publishedTimelineScanFlags
+                val shown = controller.timeline
+
+                val sequence = ConversationWindowRevisionFfi("test", 2uL)
+                val typed = SelectedMessageDraftContentFfi("group", "typed so far", null, emptyList(), 1L, 2L)
+                val draft = MarmotWindowTestFakes.conversationFrame("Timeline group").draft.copy(draft = typed)
+                val drafted = opening.copy(revision = sequence, draft = draft)
+                assertNotEquals(opening.draft, drafted.draft)
+                handle.replace(drafted)
+                awaitLiveWindowApplied(handle, calls = 2) { controller.window.frame == drafted }
+                val shownDraft = controller.window.frame?.draft
+                assertEquals("typed so far", shownDraft?.draft?.content)
+
+                val readState = drafted.readState.copy(lastReadMessageIdHex = messageId, lastReadTimelineAt = 1uL)
+                val read = drafted.copy(revision = sequence.copy(sequence = 3uL), readState = readState)
+                handle.replace(read)
+                awaitLiveWindowApplied(handle, calls = 3) { controller.window.frame == read }
+
+                assertSame(flags, controller.publishedTimelineScanFlags)
+                assertSame(shown, controller.timeline)
+
+                val thumb = TimelineReactionEmojiFfi("👍", 1u, listOf(ConversationTimelineTestIds.SENDER_ID))
+                val reacted = row.copy(reactions = TimelineReactionSummaryFfi(listOf(thumb), emptyList()))
+                handle.install(timelinePage(reacted), frame(sequence = 4uL, reactions = thumbsUp()))
+                handle.replace(frame(sequence = 4uL, reactions = thumbsUp()))
+                awaitLiveWindowApplied(handle, calls = 4) { controller.reactions[messageId] != null }
+
+                assertEquals(TimelinePublishMode.ROWS_REPLACED_IN_PLACE, controller.lastTimelinePublishMode)
+                val published = controller.timeline.single().projected
+                assertEquals(reacted.reactions, published?.reactions)
             } finally {
                 controller.onCleared()
                 awaitConversationCondition { handle.closed }

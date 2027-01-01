@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_repair_action">从其他设备修复</string>
+    <string name="chat_repair_confirm_title">从其他设备修复？</string>
+    <string name="chat_repair_confirm_message">这会向你的其他关联设备请求此聊天的可用副本。请在聊天正常的设备上保持 White Noise 打开。你的消息记录会保留。</string>
+    <string name="chat_repair_confirm">修复</string>
+    <string name="chat_repair_looking">正在查找可用副本。请在此聊天正常的设备上保持 White Noise 打开。</string>
+    <string name="chat_repair_running">另一台设备有可用副本。正在修复此聊天…</string>
+    <string name="chat_repair_needs_confirmation">另一台设备有可用副本。查看后即可完成修复。</string>
+    <string name="chat_repair_done">此聊天已从其他设备修复。</string>
+    <string name="chat_repair_already_matches">此设备已与其他设备一致。未做任何更改。</string>
+    <string name="chat_repair_needs_admin">你的其他设备无法修复此聊天。需要管理员重新添加此设备。</string>
+    <string name="chat_repair_no_working_copy">未找到可用副本。请在另一台设备上打开此聊天，然后重试。</string>
+    <string name="chat_repair_needs_invitation">你的其他设备未能修复此聊天。你可能需要新的邀请。</string>
+    <string name="chat_repair_failed">修复未完成。请重试。</string>
+    <string name="chat_repair_messages_missing">你的部分消息可能没有送达其他人。这些消息不会自动重新发送。</string>
+    <string name="chat_repair_refused_not_linked">此设备尚未与你的其他设备关联。请先关联，然后重试。</string>
+    <string name="chat_repair_refused_setting_up">此设备仍在与你的其他设备进行设置。请几分钟后重试。</string>
+    <string name="chat_repair_refused_unavailable">无法从其他设备修复此聊天。</string>
+    <string name="chat_repair_start_failed">无法开始修复。请重试。</string>
+</resources>

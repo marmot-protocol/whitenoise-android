@@ -132,6 +132,9 @@ internal data class MediaTransportOperation(
 
     /** Whether the worker's reply did not arrive before [deadline]. */
     var replyTimedOut: Boolean = false
+
+    /** A verified image-decoder reply explicitly declined the request. */
+    var decoderRejected: Boolean = false
 }
 
 /** One reusable domain's admission, kept while any of its requests is queued or running. */

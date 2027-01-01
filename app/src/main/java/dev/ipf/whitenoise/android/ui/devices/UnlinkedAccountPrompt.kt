@@ -41,6 +41,7 @@ internal fun UnlinkedAccountPromptHost(
         unlinkedLabel = appState.activeAccount?.takeIf { it.unlinked }?.label,
         inView = appState.activeAccountRef,
         hidden = blocked || appState.wipeInProgress,
+        canClose = { !blocked && !appState.wipeInProgress },
         onRemove = { label -> launchUnlinkedProfileRemoval(appState, label, epoch, requireInView = true) },
     )
 }
@@ -57,6 +58,7 @@ internal fun UnlinkedAccountPromptGate(
     unlinkedLabel: String?,
     hidden: Boolean,
     inView: String? = unlinkedLabel,
+    canClose: () -> Boolean = { !hidden },
     onRemove: (String) -> Unit,
 ) {
     var attemptedFor by remember { mutableStateOf<String?>(null) }
@@ -70,10 +72,12 @@ internal fun UnlinkedAccountPromptGate(
     if (hidden || closedFor == label) return
     UnlinkedAccountPrompt(
         onRemove = {
+            if (closedFor == label) return@UnlinkedAccountPrompt
             attemptedFor = label
             onRemove(label)
         },
         onClose = { closedFor = label }.takeIf { attemptedFor == label },
+        canClose = { canClose() && closedFor != label },
     )
 }
 
@@ -86,6 +90,7 @@ internal fun UnlinkedAccountPromptGate(
 internal fun UnlinkedAccountPrompt(
     onRemove: () -> Unit,
     onClose: (() -> Unit)? = null,
+    canClose: () -> Boolean = { true },
 ) {
     WhiteNoiseAlertDialog(
         onDismissRequest = {},
@@ -95,8 +100,11 @@ internal fun UnlinkedAccountPrompt(
         text = { Text(stringResource(R.string.unlinked_account_remove_detail)) },
         confirmButton = {
             // Removing the account deletes its local data, so the confirm takes the error colour.
+            // Host visibility (wipeInProgress) owns hiding the prompt when removal starts so a
+            // retry failure before recomposition never leaves the dialog closed without actions.
             TextButton(
-                onClick = onRemove,
+                onClick = { if (acceptsInput) onRemove() },
+                enabled = acceptsInput,
                 modifier = Modifier.testTag(UNLINKED_ACCOUNT_REMOVE_TAG),
                 colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
             ) {
@@ -106,7 +114,11 @@ internal fun UnlinkedAccountPrompt(
         dismissButton =
             onClose?.let { close ->
                 {
-                    TextButton(onClick = close, modifier = Modifier.testTag(UNLINKED_ACCOUNT_CLOSE_TAG)) {
+                    TextButton(
+                        onClick = { if (canClose()) closeNow(close) },
+                        enabled = acceptsInput,
+                        modifier = Modifier.testTag(UNLINKED_ACCOUNT_CLOSE_TAG),
+                    ) {
                         Text(stringResource(R.string.close))
                     }
                 }

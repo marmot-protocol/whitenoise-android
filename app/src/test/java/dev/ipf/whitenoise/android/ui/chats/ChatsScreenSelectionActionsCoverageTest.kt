@@ -326,8 +326,9 @@ class ChatsScreenSelectionActionsCoverageTest {
             "state = chatListState" in source,
         )
         assertTrue(
-            "a folder-chip edit must activate the in-place editor handoff",
-            "onEditFolder = { folderHandoff.editingFolderId = it }" in source,
+            "a folder-chip edit must claim navigation before the in-place editor handoff",
+            "onEditFolder = { onListNavigation() folderHandoff.editingFolderId = it }" in
+                source.replace(Regex("""\s+"""), " "),
         )
         assertTrue(
             "closing the folder editor must clear both create and edit handoff state",
@@ -355,10 +356,10 @@ class ChatsScreenSelectionActionsCoverageTest {
     }
 
     /**
-     * Chat drag selection resets on the account and runtime keys its state always used, and every caller passes the
-     * values of the composition that built it: a row its own callback's inputs, the edge-scroll loop its launch inputs.
+     * Chat drag selection resets on the account and runtime keys its state always used, and the row callbacks and the
+     * edge-scroll loop both resolve ranges in the newest order, so they never disagree about the rows on screen.
      */
-    @Test fun chatDragSelectionKeepsResetKeysAndComposedInputs() {
+    @Test fun chatDragSelectionKeepsResetKeysAndReadsTheNewestOrder() {
         val screen = chatsScreenSource().readText()
         val row = sourceFile("ui/chats/ChatListRowContent.kt").readText()
         val drag = sourceFile("ui/chats/ChatListDragSelection.kt").readText()
@@ -376,18 +377,14 @@ class ChatsScreenSelectionActionsCoverageTest {
                 "completeSelection = completeSelectionState," in screen &&
                 completeSelectionKeys in screen,
         )
-        assertFalse(
-            "no caller may read another composition's inputs",
-            "rememberUpdatedState" in drag || "latest" in drag,
+        assertTrue(
+            "every range is resolved in the newest order",
+            "val latest = rememberUpdatedState(inputs)" in drag && "with(latest.value) {" in drag,
         )
         assertTrue(
-            "row callbacks keep their identity while the drag inputs are unchanged",
-            "remember(chatListState, visibleChatIds, orderedVisibleChatIds) {" in screen,
-        )
-        assertTrue(
-            "a row resolves its range with the inputs of its own composition",
+            "a row resolves its range from the pointer alone",
             "chatDragSelection.moveChatDragPointer(pointerWindowY)\n" in row &&
-                "chatDragSelection.updateChatDragSelection(pointerWindowY, chatDragInputs)" in row,
+                "chatDragSelection.updateChatDragSelection(pointerWindowY)" in row,
         )
         val effects =
             drag.requiredSection("@NonRestartableComposable\n    fun chatDragSelectionEffects(", "\n    }\n}\n")
@@ -399,8 +396,8 @@ class ChatsScreenSelectionActionsCoverageTest {
             datasetReset >= 0 && datasetReset < anchorRemoved && anchorRemoved < edgeScroll,
         )
         assertTrue(
-            "the edge-scroll loop resolves with the inputs it launched with",
-            "updateChatDragSelection(pointerWindowY, inputs)" in effects.substring(edgeScroll),
+            "the edge-scroll loop resolves its range the same way",
+            "updateChatDragSelection(pointerWindowY)" in effects.substring(edgeScroll),
         )
         val accountReset =
             screen.indexOf(

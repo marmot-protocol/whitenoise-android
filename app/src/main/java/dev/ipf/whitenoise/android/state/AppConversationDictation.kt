@@ -23,6 +23,8 @@ import dev.ipf.whitenoise.android.audio.MicrophoneCaptureCoordinator
 import dev.ipf.whitenoise.android.audio.OFFLINE_SPEECH_TO_TEXT_PACKAGE
 import dev.ipf.whitenoise.android.audio.dictationProviderRecoveryGuidance
 import dev.ipf.whitenoise.android.audio.endMessageEditDictation
+import dev.ipf.whitenoise.android.audio.keepQueuedWordsInDraft
+import dev.ipf.whitenoise.android.audio.lostTheChatOf
 import dev.ipf.whitenoise.android.audio.noteMountedOriginDetaching
 import dev.ipf.whitenoise.android.audio.speechProviderInstallation
 import dev.ipf.whitenoise.android.core.OutgoingSecretDetector
@@ -81,8 +83,8 @@ internal interface AppConversationDictationHost {
 
     fun presentMessageTooLong()
 
-    /** Presents the terminal send notice with an optional cause for the live announcement. */
-    fun presentDictationSendBlocked(cause: AppText? = null)
+    /** The app's top notices, for what dictation has to say outside the chat it belongs to. */
+    val notices: TransientNotices
 }
 
 /**
@@ -104,14 +106,26 @@ internal class AppConversationDictation(
     /** Lifecycle checks and the chat list observe dictation without creating a controller in an idle process. */
     internal fun initializedController(): ConversationDictationController? = initialized
 
-    /** Notifies an active dictation before a conversation screen detaches so reply/edit mismatches stay latched. */
+    /** True while words wait whose chat this person can no longer write in. */
+    private val chatGone: Boolean get() = initialized?.draftTargetRemoved == true
+
+    /** Says that a dictated message a send had taken was not sent after all, as a refused one says it. */
+    internal fun presentNotSent() = host.presentDictationSendBlocked(appContext, cause = null)
+
+    /**
+     * Notifies an active dictation before a conversation screen detaches so reply/edit mismatches stay latched.
+     * A reply to a message that the chat knows to be gone counts as closed too, as nobody can ask the chat later.
+     */
     internal fun noteConversationControllerDetaching(controller: ConversationController) {
-        initialized?.noteMountedOriginDetaching(
-            accountRef = controller.boundAccountRef,
-            groupIdHex = controller.group.groupIdHex,
-            replyToMessageIdHex = controller.replyingTo?.messageIdHex,
-            editingMessageId = controller.editingMessageId,
-        )
+        val reply = controller.replyingTo?.messageIdHex
+        for (shown in if (controller.lostReplyTarget(reply)) listOf(reply, null) else listOf(reply)) {
+            initialized?.noteMountedOriginDetaching(
+                accountRef = controller.boundAccountRef,
+                groupIdHex = controller.group.groupIdHex,
+                replyToMessageIdHex = shown,
+                editingMessageId = controller.editingMessageId,
+            )
+        }
     }
 
     private val owner =
@@ -167,7 +181,10 @@ internal class AppConversationDictation(
                 preferredWords = host::preferredSpeechWords,
                 onSendBlocked = { failure ->
                     val cause = failure?.let { AppText.Resource(dictationFailureLabelResource(appContext, it)) }
-                    host.presentDictationSendBlocked(cause)
+                    host.presentDictationSendBlocked(appContext, cause, chatGone)
+                },
+                onRecoveryElsewhere = {
+                    host.presentDictationRecoveryElsewhere(chatGone = initialized?.lostTheChatOf(it) == true)
                 },
             ).also { initialized = it }
         }
@@ -207,7 +224,8 @@ internal class AppConversationDictation(
         )
     }
 
-    private fun conversationDictationDraftSnapshot(
+    /** The draft of one chat as dictation reads it before it pastes or sends. */
+    internal fun conversationDictationDraftSnapshot(
         accountRef: String,
         groupIdHex: String,
     ): ConversationDictationDraftSnapshot {
@@ -220,11 +238,22 @@ internal class AppConversationDictation(
             val before = host.draftWriter.generation(accountRef, groupIdHex)
             val value = host.draftStore.getDraft(accountRef, groupIdHex)?.textFieldValue ?: TextFieldValue("")
             val after = host.draftWriter.generation(accountRef, groupIdHex)
-            if (before == after) return ConversationDictationDraftSnapshot(value, after.value)
+            if (before == after) return snapshot(accountRef, groupIdHex, value, after.value)
         }
         val latest = host.draftWriter.generation(accountRef, groupIdHex)
         val value = host.draftStore.getDraft(accountRef, groupIdHex)?.textFieldValue ?: TextFieldValue("")
-        return ConversationDictationDraftSnapshot(value, latest.value)
+        return snapshot(accountRef, groupIdHex, value, latest.value)
+    }
+
+    /** The draft [value] at [revision], and whether an edited translation waits with it. */
+    private fun snapshot(
+        accountRef: String,
+        groupIdHex: String,
+        value: TextFieldValue,
+        revision: Long,
+    ): ConversationDictationDraftSnapshot {
+        val translation = host.composerDraftExpansionBridge.translations.of(accountRef, groupIdHex)
+        return ConversationDictationDraftSnapshot(value, revision, translation.waitsWith(value.text))
     }
 
     private fun writeCompletedDictationDraft(
@@ -255,16 +284,23 @@ internal class AppConversationDictation(
     /**
      * Runs on the process mutationsScope's main dispatcher, as do composer mode changes.
      * The draft is reserved with origin resolution. Mounted admission rechecks the route after native reads.
-     * Each transport claims [ConversationDictationSendRequest.beginDispatch] itself, right before it publishes.
+     * Each transport claims [ConversationDictationSendRequest.beginDispatch] itself, right before it publishes, and
+     * that claim asks once more for the reply target, because preparing a message takes time.
      * Failed or unknown sends preserve their captured text instead of borrowing another editor's state.
      */
-    internal suspend fun sendDictationTranscriptIfOriginUnchanged(request: ConversationDictationSendRequest): Boolean {
-        warmAgentTargetNpub(host.newestMatchingController(request.accountRef, request.groupIdHex))
+    internal suspend fun sendDictationTranscriptIfOriginUnchanged(admitted: ConversationDictationSendRequest): Boolean {
+        val opened = host.newestMatchingController(admitted.accountRef, admitted.groupIdHex)
+        warmAgentTargetNpub(opened)
+        val reply = admitted.replyToMessageIdHex
+        // The event ID is fixed here, as the row that maps a send token to it can be gone when the send publishes.
+        val replyNames = setOfNotNull(reply, reply?.let { opened?.confirmedReplyTarget(it) })
+        val claim = { !replyLost(admitted, opened, replyNames) && admitted.beginDispatch() }
+        val request = admitted.copy(beginDispatch = claim)
         if (!canBeginDictationDispatch(request)) return false
         return if (OutgoingSecretDetector.detect(request.payload) != null) {
             // Dictation cannot show the composer's confirmation dialog; refuse before transport
             // so the text stays in the draft under the inline warning banner.
-            host.presentDictationSendBlocked()
+            host.presentDictationSendBlocked(appContext, cause = null)
             rejectDictationDispatchBeforeTransport(request)
         } else {
             when (
@@ -283,7 +319,10 @@ internal class AppConversationDictation(
         }
     }
 
-    /** Verifies draft revision, reply origin, and reserves the captured draft before any send checks run. */
+    /**
+     * Verifies the draft revision, the reply origin and that no edited translation returned, then reserves the captured
+     * draft before any send checks run.
+     */
     private fun canBeginDictationDispatch(request: ConversationDictationSendRequest): Boolean {
         val current = conversationDictationDraftSnapshot(request.accountRef, request.groupIdHex)
         val initialReply =
@@ -301,9 +340,11 @@ internal class AppConversationDictation(
                     request.replyToMessageIdHex == null || isPublishableReplyTarget(request.replyToMessageIdHex)
                 ConversationDictationReplyTargetResolution.Mismatch -> false
                 is ConversationDictationReplyTargetResolution.Mounted ->
-                    !initialReply.controller.agentAnswerWrites().inProgress
+                    !initialReply.controller.agentAnswerWrites().inProgress &&
+                        !initialReply.controller.lostReplyTarget(request.replyToMessageIdHex)
             }
-        return draftMatches && replyOriginAvailable && request.reserveDispatch()
+        val admitted = draftMatches && replyOriginAvailable && !current.editedTranslationWaits
+        return admitted && request.reserveDispatch()
     }
 
     private suspend fun sendDetachedDictationChecked(request: ConversationDictationSendRequest): Boolean =
@@ -323,6 +364,18 @@ internal class AppConversationDictation(
         return false
     }
 
+    /**
+     * Whether the replied-to message is known to be deleted when the message is about to be published. The chat can be
+     * opened, closed or replaced after Send began, so both the [opened] one and the one that is open now are asked.
+     */
+    private fun replyLost(
+        request: ConversationDictationSendRequest,
+        opened: ConversationController?,
+        replyNames: Set<String>,
+    ): Boolean =
+        listOfNotNull(opened, host.newestMatchingController(request.accountRef, request.groupIdHex))
+            .any { replyNames.any(it::lostReplyTarget) }
+
     /** Sends through the mounted composer: with its staged attachments when it holds any, else as plain text. */
     private suspend fun sendDictationThroughMountedController(
         controller: ConversationController,
@@ -331,7 +384,7 @@ internal class AppConversationDictation(
         controller.stagedAttachmentSender
             ?.takeIf(StagedAttachmentSender::hasStagedAttachments)
             ?.let { staged -> return sendDictationWithStagedAttachments(staged, request) }
-        val replyTarget = controller.replyingTo
+        val finishReply = controller.captureReplyRollback()
         var pendingShown = false
         var durablyAccepted = false
         return try {
@@ -347,9 +400,7 @@ internal class AppConversationDictation(
                 )
             if (!durablyAccepted && !pendingShown) rejectDictationDispatchBeforeTransport(request) else durablyAccepted
         } finally {
-            if (!durablyAccepted && replyTarget != null && controller.replyingTo == null) {
-                controller.replyingTo = replyTarget
-            }
+            finishReply(!durablyAccepted && pendingShown)
         }
     }
 
@@ -435,10 +486,79 @@ private fun dictationProviderUnavailableResource(context: Context): Int {
     }
 }
 
-/** The conversation's unsaved edits; when a message edit ends, a dictation meant for it ends too. */
+/**
+ * Whether in-app dictation is using the speech service or a follow-up is still recording for it, read live from
+ * snapshot state. A finished, cancelled or failed dictation no longer counts, whichever account started it.
+ */
+internal val WhiteNoiseAppState.dictatingInApp: Boolean
+    get() = initializedConversationDictation()?.run { inActiveRecognitionState || followUp.capturing } == true
+
+/** Advances the stale-send fence without a text change, so a send already under way leaves this draft alone. */
+private fun WhiteNoiseAppState.keepDraftFromEarlierSends(
+    accountRef: String,
+    groupIdHex: String,
+) {
+    val draft = draftStore.getDraft(accountRef, groupIdHex) ?: return
+    composerDraftExpansionBridge.setDraft(accountRef, groupIdHex, draft.textFieldValue, textChanged = true)
+}
+
+/**
+ * The conversation's unsaved edits. When a message edit ends, a dictation meant for it ends too. A changed translation
+ * keeps its original from being cleared by an earlier send, and keeps waiting recordings from being sent without it.
+ */
 internal fun ConversationController.dictationAwareUnsavedEdits() =
-    ConversationUnsavedEdits { messageId ->
+    ConversationUnsavedEdits(
+        translations = {
+            val drafts = appState.composerDraftExpansionBridge.translations
+            boundAccountRef?.let { drafts.of(it, group.groupIdHex) } ?: ComposerTranslationDraft()
+        },
+        onTranslationChanged = {
+            boundAccountRef?.let { account ->
+                appState.keepDraftFromEarlierSends(account, group.groupIdHex)
+                appState.dictation.initializedController()?.keepQueuedWordsInDraft(account, group.groupIdHex)
+            }
+        },
+        isMessageDeleted = ::editedMessageDeleted,
+        captureDraftText = ::captureDraftText,
+    ) { edit ->
+        val deleted = edit.removed || editedMessageDeleted(edit.messageId)
         appState.dictation
             .initializedController()
-            ?.endMessageEditDictation(boundAccountRef, group.groupIdHex, messageId)
+            ?.endMessageEditDictation(
+                boundAccountRef,
+                group.groupIdHex,
+                edit.messageId,
+                endedByUser = !deleted,
+                messageDeleted = deleted,
+                copiedToDraft = edit.copiedToDraft,
+            )
     }
+
+/** Attachment preparation can advance the draft without replacing the caption an edit started above. */
+private fun ConversationController.captureDraftText(): () -> Boolean {
+    val account = boundAccountRef ?: return { false }
+    val groupId = group.groupIdHex
+    val drafts = appState.messageDraftRepository.coordinated
+    val generation = drafts.generation(account, groupId)
+    return { drafts.isTextCurrent(account, groupId, generation) }
+}
+
+/**
+ * Whether the edited message [id] is known to be deleted or expired. A row that merely left the loaded window is not.
+ */
+private fun ConversationController.editedMessageDeleted(id: String) = lostReplyTarget(id) || isRetainedRowGone(id)
+
+/** Closes the edit with its conversation. Nobody chose to drop what was dictated for it, so that speech is kept. */
+internal fun ConversationController.leaveMessageEdit() {
+    val controller = appState.dictation.initializedController()
+    editingMessageId?.let {
+        controller?.endMessageEditDictation(
+            boundAccountRef,
+            group.groupIdHex,
+            it,
+            endedByUser = false,
+            messageDeleted = editedMessageDeleted(it),
+        )
+    }
+    cancelMessageEdit()
+}

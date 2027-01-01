@@ -152,7 +152,7 @@ internal fun <T> ConversationRouteAnimatedContent(
 ) {
     val view = LocalView.current
     val background = MaterialTheme.colorScheme.background
-    var hostBounds by remember { mutableStateOf(Rect.Zero) }
+    val hostBounds = remember { mutableStateOf(Rect.Zero) }
     val replacingConversation =
         transition.currentState != null &&
             transition.targetState != null &&
@@ -173,7 +173,7 @@ internal fun <T> ConversationRouteAnimatedContent(
             suppressMotion,
             replacingConversation,
             source,
-            hostBounds,
+            hostBounds::value,
             contentKey,
         )
     val nativeBodies = remember(transition) { androidx.compose.runtime.mutableStateMapOf<Any?, NativePageBody>() }
@@ -189,12 +189,12 @@ internal fun <T> ConversationRouteAnimatedContent(
         modifier =
             Modifier
                 .fillMaxSize()
-                .onGloballyPositioned { hostBounds = it.motionBoundsOnScreen(view) }
+                .onGloballyPositioned { hostBounds.value = it.motionBoundsOnScreen(view) }
                 .drawWithContent {
                     if (containerMorph && conversationVisibility.value > 0f) {
                         drawMeasuredPage(
-                            measuredPageBounds(checkNotNull(source), hostBounds, conversationVisibility.value)
-                                .translate(-hostBounds.topLeft),
+                            measuredPageBounds(checkNotNull(source), hostBounds.value, conversationVisibility.value)
+                                .translate(-hostBounds.value.topLeft),
                             conversationVisibility.value,
                             background,
                         )
@@ -255,7 +255,7 @@ internal fun <T> ConversationRouteAnimatedContent(
                             isDeparting = isDeparting,
                             isHiddenAt = isHiddenAt,
                             config = slotConfig,
-                            targetBody = { nativeBodies[targetKey]?.bounds?.translate(-hostBounds.topLeft) },
+                            targetBody = { nativeBodies[targetKey]?.bounds?.translate(-hostBounds.value.topLeft) },
                         ),
                 ) {
                     CompositionLocalProvider(
@@ -274,7 +274,7 @@ internal fun <T> ConversationRouteAnimatedContent(
 /** Shared inputs for one retained route slot's native draw, fallback layer, and hidden-pointer gate. */
 private class RouteSlotConfig(
     val nativeBody: NativePageBody,
-    val hostBounds: Rect,
+    val hostBounds: State<Rect>,
     val visibility: State<Float>,
     val conversationRoute: Boolean,
     val isTarget: Boolean,
@@ -287,11 +287,11 @@ private class RouteSlotConfig(
 ) {
     /** Computes the native body and header geometry/visibility shared by drawing and pointer gating. */
     fun drawFrame(currentVisibility: Float): RouteSlotDrawFrame {
-        val body = nativeBody.bounds?.translate(-hostBounds.topLeft)
+        val body = nativeBody.bounds?.translate(-hostBounds.value.topLeft)
         val bodyPresence = if (isOwner) nativePageBodyPresence(currentVisibility, conversationRoute) else 0f
         val header =
             conversationRouteHeaderMotion(
-                header = nativeBody.header?.translate(-hostBounds.topLeft),
+                header = nativeBody.header?.translate(-hostBounds.value.topLeft),
                 body = body,
                 visibility = currentVisibility,
                 conversationRoute = conversationRoute,
@@ -435,14 +435,15 @@ internal object ConversationRouteMotionHelpers {
 
     /**
      * Returns whether the measured route container morph should draw for the current transition.
-     * Settled routes return false so open conversations incur zero full-screen clip or background overdraw.
+     * Settled routes return false so open conversations incur zero full-screen clip or background overdraw. They do
+     * not read [hostBounds] either, so moving the pane that holds a settled route does not recompose it.
      */
     fun <T> canMorph(
         transition: ConversationRouteTransition<T>,
         suppressMotion: Boolean,
         replacingConversation: Boolean,
         source: Rect?,
-        hostBounds: Rect,
+        hostBounds: () -> Rect,
         contentKey: (T) -> Any? = { it },
     ): Boolean {
         val activeTransition =
@@ -452,8 +453,7 @@ internal object ConversationRouteMotionHelpers {
             !replacingConversation &&
             source != null &&
             !source.isEmpty &&
-            !hostBounds.isEmpty &&
-            source.overlaps(hostBounds)
+            hostBounds().let { !it.isEmpty && source.overlaps(it) }
     }
 
     /** Returns whether [transition] has not yet settled on its target route and visibility. */

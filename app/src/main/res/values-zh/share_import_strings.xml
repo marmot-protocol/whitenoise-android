@@ -4,7 +4,7 @@
     <string name="share_import_error_title">部分文件无法导入</string>
     <string name="share_import_recovery">取消并从来源应用重新分享，或继续使用可用项目。</string>
     <string name="share_import_unreadable">文件无法读取或访问权限已过期。</string>
-    <string name="share_import_scheme">仅支持内容提供程序的文件。</string>
+    <string name="share_import_scheme">另一个应用以 White Noise 无法读取的方式分享了文件。请先将文件保存到设备，改为在聊天中添加附件。</string>
     <string name="share_import_empty">共享文件为空。</string>
     <string name="share_import_file_limit">文件超过导入限制（图片为 %1$s，其他文件为 %2$s）。</string>
     <string name="share_import_batch_limit">文件总大小超过 %1$s 限制。</string>

@@ -228,16 +228,19 @@ internal fun hydratedRecord(
 /** Runs a check against a loaded controller and closes its scripted subscription. */
 internal suspend fun withSeededController(
     seed: List<TimelineMessageRecordFfi>,
+    clockMillis: () -> Long = System::currentTimeMillis,
+    subscription: ScriptedConversationTimelineSubscription? = null,
+    runtime: AppMarmotRuntime? = null,
     block: suspend (ConversationController) -> Unit,
 ) {
     val page = TimelinePageFfi(seed, hasMoreBefore = false, hasMoreAfter = false)
-    val subscription = ScriptedConversationTimelineSubscription(snapshotPage = page)
+    val script = subscription ?: ScriptedConversationTimelineSubscription(snapshotPage = page)
     val scripted =
         ScriptedConversationLiveSubscriptions(
-            timelineScripts = listOf(subscription),
+            timelineScripts = listOf(script),
             group = conversationTimelineTestGroup(),
         )
-    val appState = conversationTimelineTestAppState(scripted.subscriptions)
+    val appState = conversationTimelineTestAppState(scripted.subscriptions, marmotRuntime = runtime)
     val controller =
         ConversationController(
             appState = appState,
@@ -245,10 +248,15 @@ internal suspend fun withSeededController(
             initialMemberSnapshot = conversationTimelineMemberSnapshot(),
             groupRosterReader = { _, _ -> conversationTimelineGroupRoster() },
             startOnConstruction = true,
+            clockMillis = clockMillis,
         )
     try {
         shadowOf(Looper.getMainLooper()).idle()
-        controller.applyTimelinePage(page, replaceWindow = true, updatePagination = true)
+        if (subscription == null) {
+            controller.applyTimelinePage(page, replaceWindow = true, updatePagination = true)
+        } else {
+            awaitConversationCondition { script.nextWindowCallCount >= 1 && controller.timeline.size == seed.size }
+        }
         block(controller)
         shadowOf(Looper.getMainLooper()).idle()
     } finally {

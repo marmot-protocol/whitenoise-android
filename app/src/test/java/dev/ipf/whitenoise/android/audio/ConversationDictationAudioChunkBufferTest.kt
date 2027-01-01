@@ -146,7 +146,7 @@ class ConversationDictationAudioChunkBufferTest {
         assertFalse(buffer.append(pcm, 2, hasSpeech = true))
     }
 
-    /** Long continuous capture maintains exact ordering and its existing 90-second memory ceiling. */
+    /** Long continuous capture maintains exact ordering and holds no more than the unread audio. */
     @Test
     fun heldHardBoundariesPreserveEverySampleAcrossContinuousCapture() {
         val buffer =

@@ -9,6 +9,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -17,7 +18,10 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.withResumed
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.AppLockController
 import dev.ipf.whitenoise.android.state.AppText
 
 /**
@@ -67,6 +71,20 @@ internal fun AppLockScreen(
                     }
                 },
             )
+        }
+    }
+}
+
+/** Asks for authentication once the lock decision is known and the activity is resumed, and again on each retry. */
+@Composable
+internal fun AppUnlockRequestEffect(
+    appLock: AppLockController,
+    onRequestAppUnlock: () -> Unit,
+) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(lifecycleOwner, appLock.screenVisible, appLock.promptRequestId, appLock.evaluationPending) {
+        lifecycleOwner.lifecycle.withResumed {
+            if (appLock.screenVisible && !appLock.evaluationPending) onRequestAppUnlock()
         }
     }
 }

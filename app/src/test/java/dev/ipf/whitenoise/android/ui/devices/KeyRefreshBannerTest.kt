@@ -3,7 +3,6 @@ package dev.ipf.whitenoise.android.ui.devices
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
@@ -13,7 +12,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.robolectric.annotation.Config
 
-/** The chat-list warning gives the user a direct route to the active profile's Devices screen. */
+/** The chat-list notice asks the user to keep White Noise open with no dead-end action button. */
 @Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class KeyRefreshBannerTest : ShotsComposeTest() {
     /** A change re-reads the native flag, including when the user repairs from the Devices window. */
@@ -47,17 +46,16 @@ class KeyRefreshBannerTest : ShotsComposeTest() {
             )
         }
 
-    /** The entire message and the action fit a narrow phone. */
+    /** The informational notice fits a narrow phone and has no dead-end Open devices button. */
     @Test
-    fun opensDevices() {
-        var opened = 0
+    fun showsNoticeWithoutDeadEndButton() {
         composeRule.setContent {
-            ShotsTheme(darkTheme = true) { KeyRefreshBanner { opened++ } }
+            ShotsTheme(darkTheme = true, amoled = true) { KeyRefreshBanner() }
         }
-        composeRule.onNodeWithText("Keep White Noise open").assertIsDisplayed()
+        composeRule.onNodeWithText("Keep White Noise open and online").assertIsDisplayed()
+        composeRule.onNodeWithText("Otherwise, new chats may stop reaching this device.").assertIsDisplayed()
+        composeRule.onNodeWithText("Open devices").assertDoesNotExist()
         val notice = composeRule.onNodeWithTag("devices.key_refresh_notice")
         notice.captureRoboImage("src/test/snapshots/key_refresh_overdue.png")
-        composeRule.onNodeWithText("Open devices").assertIsDisplayed().performClick()
-        assertEquals(1, opened)
     }
 }

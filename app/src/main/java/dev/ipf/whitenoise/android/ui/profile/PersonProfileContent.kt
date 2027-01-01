@@ -51,7 +51,7 @@ import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.account.StartingAccount
 import dev.ipf.whitenoise.android.ui.account.StartingAccountIndicator
-import dev.ipf.whitenoise.android.ui.common.AgentAccountBadge
+import dev.ipf.whitenoise.android.ui.common.AgentIdentityBadge
 import dev.ipf.whitenoise.android.ui.common.AppDivider
 import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.IdentityHeader
@@ -60,10 +60,11 @@ import dev.ipf.whitenoise.android.ui.common.LocalReadyPeople
 import dev.ipf.whitenoise.android.ui.common.LocalWhiteNoiseHeaderScroll
 import dev.ipf.whitenoise.android.ui.common.NameWithReadyToChat
 import dev.ipf.whitenoise.android.ui.common.OfficialAccountTrustStatus
+import dev.ipf.whitenoise.android.ui.common.ProfileMyAgentMark
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButtonDefaults
-import dev.ipf.whitenoise.android.ui.common.isKnownAgentAccount
 import dev.ipf.whitenoise.android.ui.common.shapedPressFeedback
 import dev.ipf.whitenoise.android.ui.common.shapedTouchTarget
+import dev.ipf.whitenoise.android.ui.common.showsAgentBadge
 import dev.ipf.whitenoise.android.ui.common.viewPictureName
 import dev.ipf.whitenoise.android.ui.common.whiteNoiseVerticalScroll
 import dev.ipf.whitenoise.android.ui.settings.CopyablePublicKey
@@ -166,6 +167,7 @@ internal fun PersonProfileContent(
                     onOpenContactSettings = onOpenContactSettings,
                     onOpenGroupsHub = onOpenGroupsHub,
                 )
+                ProfileMyAgentMark(person.seed)
                 PersonProfileSafetySection(block = block, onBlock = onBlock, onTeamReport = onTeamReport)
             }
         }
@@ -248,18 +250,17 @@ private fun PersonProfileIdentity(
                     person.seed,
                     avatarSize,
                     pictureUrl = person.pictureUrl,
+                    picture = person.avatarImage,
                     pictureDomain = AvatarImageLoader.publicProfiles(),
                     followedAccount = person.seed.takeUnless { person.self },
                 )
-                // The highlight covers the round avatar only — a clip on the box would cut away the followed
-                // badge that overhangs the avatar's corner.
+                // Clip only the highlight so the followed badge can overhang the avatar.
                 Box(Modifier.matchParentSize().shapedPressFeedback(avatarPress, CircleShape))
             }
         },
     ) {
-        val keyShown = person.publicKey.isNotBlank()
         val ready = !person.self && LocalReadyPeople.current.contains(person.seed)
-        PersonProfileNames(person, keyShown, ready)
+        PersonProfileNames(person, person.publicKey.isNotBlank(), ready)
         person.about?.let { about ->
             Surface(
                 Modifier.fillMaxWidth().testTag("person_profile.about"),
@@ -278,7 +279,7 @@ private fun PersonProfileIdentity(
         }
         website()
         PersonProfileAddresses(person, onCopyLightning)
-        if (keyShown) {
+        if (person.publicKey.isNotBlank()) {
             // One key: short until tapped, then copied and expanded in full (#3321, #3565).
             CopyablePublicKey(
                 npub = person.publicKey,
@@ -340,8 +341,8 @@ private fun PersonProfileNames(
         nip05 = person.nip05,
         allowImpersonationWarning = !person.self && person.hasTarget,
     )
-    if (!person.self && isKnownAgentAccount(person.seed)) {
-        AgentAccountBadge()
+    if (!person.self && showsAgentBadge(person.seed)) {
+        AgentIdentityBadge(person.seed)
     }
 }
 

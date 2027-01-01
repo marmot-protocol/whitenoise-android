@@ -80,7 +80,6 @@ private const val READER_ACTIONS_MAXIMUM_HEIGHT_FRACTION = 0.55f
 
 internal const val TEXT_ATTACHMENT_READER_TAG = "text-attachment-reader"
 internal const val TEXT_ATTACHMENT_READER_BODY_TAG = "text-attachment-reader-body"
-internal const val TEXT_ATTACHMENT_READER_RETRY_TAG = "text-attachment-reader-retry"
 internal const val TEXT_ATTACHMENT_READER_FILENAME_TAG = "text-attachment-reader-filename"
 internal const val TEXT_ATTACHMENT_READER_FILENAME_DIALOG_TAG = "text-attachment-reader-filename-dialog"
 internal const val TEXT_ATTACHMENT_READER_FULL_FILENAME_TAG = "text-attachment-reader-full-filename"
@@ -94,6 +93,7 @@ internal fun TextAttachmentReaderDialog(
     appState: WhiteNoiseAppState,
     speechContext: TextAttachmentSpeechContext?,
     loadBytes: suspend () -> ByteArray,
+    retryLoad: ReaderLoadRetry,
     onOpenExternal: (suspend () -> Unit)?,
     onDismiss: () -> Unit,
     origin: Rect? = null,
@@ -186,7 +186,7 @@ internal fun TextAttachmentReaderDialog(
             candidate = candidate,
             state = state,
             onDismiss = dismiss,
-            onRetry = { loadGeneration += 1 },
+            onRetry = { retryLoad { loadGeneration += 1 } },
             onCopy = { value ->
                 clipboard.copy(value, "text attachment")
             },

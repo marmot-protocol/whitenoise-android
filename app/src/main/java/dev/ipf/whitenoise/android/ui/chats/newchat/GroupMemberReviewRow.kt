@@ -21,12 +21,15 @@ import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.IdentityFormatter
+import dev.ipf.whitenoise.android.core.PicturePermission
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.media.MediaTrustDomain
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
+import dev.ipf.whitenoise.android.ui.common.mayRequest
+import dev.ipf.whitenoise.android.ui.common.picturesOf
 
 /** Scrollable review body holding destination rows (with optional role switches) and member rows. */
 @Composable
@@ -39,6 +42,7 @@ internal fun GroupMembersReviewBody(
     initialAdminIds: Set<String>,
     onInitialAdminChange: ((RecipientSearch.Candidate, Boolean) -> Unit)?,
     destinationRoles: GroupReviewDestinationRoles?,
+    suggestionPictures: SelectedRecipientPictures? = null,
 ) {
     Column(
         Modifier.fillMaxWidth().fadingVerticalScroll(rememberScrollState()),
@@ -57,6 +61,7 @@ internal fun GroupMembersReviewBody(
                         busy = busy,
                         initialAdminIds = initialAdminIds,
                         onInitialAdminChange = onInitialAdminChange,
+                        suggestionPictures = suggestionPictures,
                     )
                 }
             }
@@ -72,8 +77,9 @@ internal fun GroupMemberReviewRow(
     busy: Boolean,
     initialAdminIds: Set<String>,
     onInitialAdminChange: ((RecipientSearch.Candidate, Boolean) -> Unit)?,
+    suggestionPictures: SelectedRecipientPictures? = null,
 ) {
-    val person = rememberGroupReviewPerson(appState, member)
+    val person = rememberGroupReviewPerson(appState, member, suggestionPictures)
     val label =
         person.publicName
             ?: IdentityFormatter.short(person.identifier, prefix = 10, suffix = 8).ifBlank {
@@ -87,14 +93,7 @@ internal fun GroupMemberReviewRow(
         val stacked = groupReviewStacked(maxWidth) || person.official
         val identity: @Composable (Modifier) -> Unit = { modifier ->
             val content: @Composable RowScope.() -> Unit = {
-                Avatar(
-                    person.publicName ?: person.identifier,
-                    member.accountIdHex,
-                    GroupReviewAvatarSize,
-                    pictureUrl = person.picture,
-                    pictureDomain = AvatarImageLoader.publicProfiles(),
-                    followedAccount = member.accountIdHex,
-                )
+                GroupReviewPersonAvatar(member, person, GroupReviewAvatarSize, suggestionPictures?.permission)
                 Column(Modifier.weight(1f)) {
                     GroupReviewPersonText(person, memberRole, copyable = false)
                 }
@@ -209,5 +208,27 @@ internal fun GroupReviewAvatar(
         picture = group.image,
         groupAnimation = group.groupAnimation,
         pictureDomain = MediaTrustDomain.Unique,
+        permission = group.permission,
+    )
+}
+
+/** The reviewed person's public picture, or initials while there is no reason to load it (#6279). */
+@Composable
+internal fun GroupReviewPersonAvatar(
+    member: RecipientSearch.Candidate,
+    person: GroupReviewPerson,
+    size: Dp,
+    suggestionPictures: PicturePermission? = null,
+) {
+    val pictures = picturesOf(member, suggestionPictures)
+    Avatar(
+        person.publicName ?: person.identifier,
+        member.accountIdHex,
+        size,
+        pictureUrl = person.picture,
+        pictureDomain = AvatarImageLoader.publicProfiles(),
+        followedAccount = member.accountIdHex,
+        allowRemoteFetch = pictures?.mayRequest(member.accountIdHex) != false,
+        permission = pictures,
     )
 }

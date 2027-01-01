@@ -12,7 +12,8 @@ import dev.ipf.whitenoise.android.core.GroupProjector
 import dev.ipf.whitenoise.android.core.MentionComposer
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import kotlinx.coroutines.flow.distinctUntilChanged
+import dev.ipf.whitenoise.android.state.cachedContactAvatarSource
+import dev.ipf.whitenoise.android.state.requestRosterProfiles
 
 @Stable
 internal class ConversationMentionPickerState(
@@ -35,13 +36,14 @@ internal fun rememberConversationMentionPickerState(
     requestProfiles: Boolean = true,
 ): ConversationMentionPickerState {
     val enabled = !controller.isDm
-    LaunchedEffect(controller, appState, enabled, requestProfiles) {
+    LaunchedEffect(controller, appState, appState.activeAccountRef, enabled, requestProfiles) {
         if (!enabled || !requestProfiles) return@LaunchedEffect
-        snapshotFlow { controller.members.map { it.memberIdHex } }
-            .distinctUntilChanged()
-            .collect { memberIds ->
-                if (memberIds.isNotEmpty()) appState.requestProfiles(memberIds)
-            }
+        // Publishing a profile clears cached presentations without changing membership.
+        snapshotFlow {
+            appState.profilePresentationEpochForCompose to controller.members.map { it.memberIdHex }
+        }.collect { (_, memberIds) ->
+            appState.requestRosterProfiles(controller.conversationAccountRef, memberIds)
+        }
     }
     val candidatesState =
         remember(controller, appState, enabled) {
@@ -67,8 +69,12 @@ internal fun rememberConversationMentionPickerState(
                                 npub = mentionNpub,
                                 displayName = authoredName ?: appState.contactDisplayNameCached(member.memberIdHex),
                                 displayNameIsRealName = authoredName != null,
-                                nip05 = appState.userProfile(member.memberIdHex)?.nip05,
-                                avatarUrl = appState.contactAvatarSource(member.memberIdHex),
+                                nip05 = appState.userProfileCached(member.memberIdHex)?.nip05,
+                                avatarUrl =
+                                    appState.cachedContactAvatarSource(
+                                        member.memberIdHex,
+                                        controller.conversationAccountRef,
+                                    ),
                             )
                         }
                 }

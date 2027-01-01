@@ -168,14 +168,21 @@ class StickerPackChangeAfterCloseTest {
 
     /** Goes from the picker through the pack browser to the only pack's page. */
     private fun openPackFromBrowser() {
-        awaitMain { composeRule.onAllNodes(hasTestTag("sticker.browse")).fetchSemanticsNodes().isNotEmpty() }
+        // Each page resizes the sheet when its first reads finish, which moves the target of a tap made meanwhile.
+        awaitMain { conversation.stickerLibrary.hasLoadedInstalled }
         composeRule.onNodeWithTag("sticker.browse").performClick()
-        awaitMain { runCatching { scrollToPack() }.isSuccess }
+        awaitMain { browserHasLoaded() }
+        composeRule.onNodeWithTag(BROWSER).performScrollToNode(hasText(TITLE))
         composeRule.onNode(hasText(TITLE)).performClick()
         composeRule.onNodeWithTag(TOGGLE).assertExists()
     }
 
-    private fun scrollToPack() = composeRule.onNodeWithTag("sticker.browser").performScrollToNode(hasText(TITLE))
+    /** Whether the browser is open and shows its packs or their absence instead of progress. */
+    private fun browserHasLoaded(): Boolean {
+        val progress = PROGRESS and hasAnyAncestor(hasTestTag(BROWSER))
+        return composeRule.onAllNodes(hasTestTag(BROWSER)).fetchSemanticsNodes().isNotEmpty() &&
+            composeRule.onAllNodes(progress, useUnmergedTree = true).fetchSemanticsNodes().isEmpty()
+    }
 
     /** Taps Add or Remove and waits until the change reached the native engine. */
     private fun tapToggle() {
@@ -241,6 +248,7 @@ class StickerPackChangeAfterCloseTest {
     private companion object {
         const val WAIT_MS = 15_000L
         const val TOGGLE = "sticker.pack.toggle"
+        const val BROWSER = "sticker.browser"
         const val TITLE = "Office cats"
         val COORDINATE = "30031:${"cd".repeat(32)}:cats"
         val PROGRESS = SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo)

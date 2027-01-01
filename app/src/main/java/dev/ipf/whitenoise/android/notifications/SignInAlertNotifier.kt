@@ -155,6 +155,12 @@ internal object SignInAlertNavigation {
     private const val EXTRA_ID = "dev.ipf.whitenoise.android.extra.SIGN_IN_ALERT_ID"
     private const val EXTRA_ACCOUNT_REF = "dev.ipf.whitenoise.android.extra.SIGN_IN_ALERT_ACCOUNT"
 
+    /** An authenticated sign-in notification tap: target account and whether it came from the Review notice. */
+    data class Tap(
+        val accountRef: String,
+        val openReview: Boolean,
+    )
+
     /** Lets an accepted security tap replace any pending conversation navigation. */
     fun open(
         accountRef: String,
@@ -162,12 +168,13 @@ internal object SignInAlertNavigation {
         pinTapGate: PinnedShortcutTapGate,
         inbound: NotificationInboundState,
         foreground: ForegroundConversationDismissalCoordinator,
+        openReview: Boolean = false,
     ) {
         pinTapGate.supersede()
         inbound.target = null
         appState.conversationDictation.clearMicrophoneRecovery()
         foreground.onNotificationRouteObserved()
-        appState.signInAlerts.requestDevices(accountRef)
+        appState.signInAlerts.requestDevices(accountRef, openReview = openReview)
     }
 
     /** The intent that opens [accountRef]'s Devices screen. The data URI only keeps accounts' intents apart. */
@@ -191,24 +198,30 @@ internal object SignInAlertNavigation {
             putExtra(EXTRA_ACCOUNT_REF, accountRef)
         }
 
-    /** The account a tapped sign-in notification is for, or null when [intent] is not such a tap. */
-    fun accountRef(
+    /** Authenticates a sign-in notification tap, preserving whether it came from the Review notification. */
+    fun tap(
         intent: Intent?,
         tokens: NotificationTapTokens,
-    ): String? {
+    ): Tap? {
         val data =
             intent
                 ?.takeIf { it.action == ACTION_OPEN }
                 ?.data
                 ?.takeIf { it.scheme == URI_SCHEME && it.host == URI_HOST }
                 ?: return null
-        val account = intent.getStringExtra(EXTRA_ACCOUNT_REF)?.takeIf(String::isNotBlank)
+        val account = intent.getStringExtra(EXTRA_ACCOUNT_REF)?.takeIf(String::isNotBlank) ?: return null
         val id = intent.getIntExtra(EXTRA_ID, -1)
-        return account?.takeIf {
+        val valid =
             (id == SignInAlertNotifier.REVIEW_ID || id == SignInAlertNotifier.COMPROMISE_ID) &&
-                tokens.isValid(tapKey(it, id), data.pathSegments.singleOrNull())
-        }
+                tokens.isValid(tapKey(account, id), data.pathSegments.singleOrNull())
+        return if (valid) Tap(account, openReview = id == SignInAlertNotifier.REVIEW_ID) else null
     }
+
+    /** The account a tapped sign-in notification is for, or null when [intent] is not such a tap. */
+    fun accountRef(
+        intent: Intent?,
+        tokens: NotificationTapTokens,
+    ): String? = tap(intent, tokens)?.accountRef
 
     fun tapKey(
         accountRef: String,

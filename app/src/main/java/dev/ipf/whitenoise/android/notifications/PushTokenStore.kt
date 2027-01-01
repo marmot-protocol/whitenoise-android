@@ -188,7 +188,10 @@ class PushTokenStore(
                 .commit()
         }
 
-    /** Records a new wake and reopens an eligible exhausted episode in one durable transaction. */
+    /**
+     * Records a new wake and admits a spent episode in one durable transaction: after its cooldown the episode
+     * reopens, during it the wake records the one reopen that cooldown owes (#6391).
+     */
     @SuppressLint("ApplySharedPref")
     internal fun recordPendingPushWakeCatchUpAndAdmitEpisode(nowMs: Long): Boolean =
         synchronized(LOCK) {
@@ -203,12 +206,8 @@ class PushTokenStore(
                 .putLong(KEY_PUSH_WAKE_CATCH_UP_SEQUENCE, nextGeneration)
                 .putLong(KEY_PENDING_PUSH_WAKE_CATCH_UP_GENERATION, nextGeneration)
                 .remove(KEY_PENDING_PUSH_WAKE_CATCH_UP)
-                .apply {
-                    if (pushWakeAttempts() >= PUSH_WAKE_MAX_ATTEMPTS && pushWakeRetryDelay(nowMs) == 0L) {
-                        remove(KEY_WAKE_ATTEMPTS)
-                        remove(KEY_WAKE_RETRY_AT)
-                    }
-                }.commit()
+                .also { admitSpentPushWakeEpisodeLocked(it, nowMs) }
+                .commit()
         }
 
     /** Clears the current pending wake while retaining its sequence for future distinct wake identities. */
@@ -234,8 +233,7 @@ class PushTokenStore(
             .edit()
             .remove(KEY_PENDING_PUSH_WAKE_CATCH_UP_GENERATION)
             .remove(KEY_PENDING_PUSH_WAKE_CATCH_UP)
-            .remove(KEY_WAKE_ATTEMPTS)
-            .remove(KEY_WAKE_RETRY_AT)
+            .clearPushWakeEpisode()
             .commit()
 
     /** Returns the shared service/worker budget; changing owners never resets it. */
@@ -309,38 +307,40 @@ class PushTokenStore(
                     } else {
                         putLong(KEY_WAKE_RETRY_AT, claim.priorRetryAtMs)
                     }
+                    // The restored episode has attempts left, so a reopen owed to its spent state is void.
+                    remove(KEY_WAKE_REOPEN_REQUESTED)
                 }.commit()
         }
 
-    /** Persists backoff for every owner, including pushes arriving during a failing episode. */
+    /** Persists backoff for every owner and refills the workers' hand-off budget, since a failed attempt settled. */
     @SuppressLint("ApplySharedPref")
     internal fun deferPushWakeRetry(nowMs: Long): Boolean =
         synchronized(LOCK) {
             val delayMs = PUSH_WAKE_BACKOFF_MS * (1L shl (pushWakeAttempts() - 1).coerceIn(0, 3))
-            preferences.edit().putLong(KEY_WAKE_RETRY_AT, nowMs + delayMs).commit()
+            preferences
+                .edit()
+                .putLong(KEY_WAKE_RETRY_AT, nowMs + delayMs)
+                .remove(KEY_WAKE_HANDOFFS)
+                .commit()
         }
 
     /** Successful native settlement ends the failing episode even if a newer wake still needs a fresh fetch. */
     @SuppressLint("ApplySharedPref")
     internal fun completePushWakeAttempt(): Boolean =
         synchronized(LOCK) {
-            preferences
-                .edit()
-                .remove(KEY_WAKE_ATTEMPTS)
-                .remove(KEY_WAKE_RETRY_AT)
-                .commit()
+            preferences.edit().clearPushWakeEpisode().commit()
         }
 
-    /** Only an external wake/lifecycle edge may reopen an exhausted episode after its cooldown. */
+    /**
+     * Only an external wake/lifecycle edge may reopen a spent episode or refill the workers' hand-off budget: after a
+     * spent episode's cooldown at once, during it by recording the one reopen that cooldown owes (#6391). Internal
+     * scheduling never calls this.
+     */
     @SuppressLint("ApplySharedPref")
     internal fun admitPushWakeEpisode(nowMs: Long): Boolean =
         synchronized(LOCK) {
-            if (pushWakeAttempts() < PUSH_WAKE_MAX_ATTEMPTS || pushWakeRetryDelay(nowMs) > 0L) return@synchronized true
-            preferences
-                .edit()
-                .remove(KEY_WAKE_ATTEMPTS)
-                .remove(KEY_WAKE_RETRY_AT)
-                .commit()
+            if (pushWakeAttempts() < PUSH_WAKE_MAX_ATTEMPTS && pushWakeHandOffs() == 0) return@synchronized true
+            preferences.edit().also { admitSpentPushWakeEpisodeLocked(it, nowMs) }.commit()
         }
 
     /** Interprets a legacy pending Boolean as the first generation until a newer durable wake is recorded. */

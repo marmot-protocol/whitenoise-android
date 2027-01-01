@@ -49,6 +49,7 @@ internal abstract class NotificationDeliveryModeTestBase {
         fcmAvailable = true,
     )
 
+    /** Builds an app on [appContext] with [platform] as its background connection. */
     protected fun fixture(
         platform: NativePushFallbackPlatform,
         nativeEnabled: Boolean,
@@ -60,8 +61,9 @@ internal abstract class NotificationDeliveryModeTestBase {
         onSetNative: ((String, Boolean) -> NotificationSettingsFfi)? = null,
         onClear: ((String) -> PushRegistrationShareOutcomeFfi)? = null,
         onNotificationSettings: ((String) -> NotificationSettingsFfi)? = null,
+        appContext: Context = context,
     ) = NotificationBootstrapTestFixture(
-        context = context,
+        context = appContext,
         accounts = accounts,
         initialNotificationSettings = settings(ACCOUNT_A, nativeEnabled, localEnabled = initialLocalEnabled),
         nativePushFallbackPlatform = platform,

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -48,10 +49,12 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.DeviceLinkCommand
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseOutlinedButton
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseScaffold
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTopBar
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTopBarNavigation
 import dev.ipf.whitenoise.android.ui.common.boundedIntrinsicHeight
 import dev.ipf.whitenoise.android.ui.settings.SettingsCallout
 import dev.ipf.whitenoise.android.ui.settings.SettingsList
-import dev.ipf.whitenoise.android.ui.settings.SettingsScaffold
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
 internal const val DEVICE_LINK_CODE_TAG = "device_link.code"
@@ -68,6 +71,10 @@ private const val EMOJI_LINE = 1.2f
 
 /** The space on each side of an emoji's cell. */
 private val NAME_PADDING = 4.dp
+
+/** The commands that end a link, so the main action shows no progress for them. */
+private val REFUSING_COMMANDS =
+    setOf(DeviceLinkCommand.ReportMismatch, DeviceLinkCommand.Cancel, DeviceLinkCommand.Decline)
 
 /** The share of a cell a shrunk word may fill, leaving room for rounding so it never wraps or ellipsizes. */
 private const val NAME_FIT = 0.92f
@@ -107,6 +114,7 @@ private fun rememberFittedNames(
 }
 
 internal const val DEVICE_LINK_PRIMARY_TAG = "device_link.primary"
+internal const val DEVICE_LINK_MISMATCH_TAG = "device_link.mismatch"
 internal const val DEVICE_LINK_SECONDARY_TAG = "device_link.secondary"
 internal const val DEVICE_LINK_FAILED_TAG = "device_link.failed"
 
@@ -115,6 +123,7 @@ internal enum class DeviceLinkAction(
     @param:StringRes val label: Int,
 ) {
     ConfirmMatch(R.string.link_device_they_match),
+    DontMatch(R.string.link_device_they_dont_match),
     Cancel(R.string.cancel),
     TryAgain(R.string.link_device_try_again),
     Retry(R.string.retry),
@@ -128,7 +137,8 @@ internal enum class DeviceLinkAction(
 
 /**
  * One step of linking as a screen shows it: what to say, the code to compare when MDK supplies one, and at most
- * one main action beside one way out. Every field follows MDK's state; nothing here advances the link.
+ * one main action beside one way out. A step that asks the user to compare also offers the [mismatch] answer between
+ * the two. Every field follows MDK's state; nothing here advances the link.
  */
 internal data class DeviceLinkStep(
     @param:StringRes val title: Int,
@@ -136,7 +146,9 @@ internal data class DeviceLinkStep(
     val detailArgs: List<String> = emptyList(),
     val code: List<DeviceLinkEmojiFfi> = emptyList(),
     val primary: DeviceLinkAction? = null,
+    val mismatch: DeviceLinkAction? = null,
     val secondary: DeviceLinkAction? = null,
+    val inProgress: Boolean = false,
 )
 
 /**
@@ -151,6 +163,7 @@ internal fun newDeviceLinkStep(state: NewDeviceLinkStateFfi): DeviceLinkStep =
                 title = R.string.link_device_waiting_title,
                 detail = R.string.link_device_waiting_detail,
                 secondary = DeviceLinkAction.Cancel,
+                inProgress = true,
             )
         is NewDeviceLinkStateFfi.Comparing ->
             DeviceLinkStep(
@@ -158,6 +171,7 @@ internal fun newDeviceLinkStep(state: NewDeviceLinkStateFfi): DeviceLinkStep =
                 detail = R.string.link_device_compare_detail,
                 code = state.code,
                 primary = DeviceLinkAction.ConfirmMatch,
+                mismatch = DeviceLinkAction.DontMatch,
                 secondary = DeviceLinkAction.Cancel,
             )
         NewDeviceLinkStateFfi.WaitingForOtherDevice ->
@@ -165,12 +179,14 @@ internal fun newDeviceLinkStep(state: NewDeviceLinkStateFfi): DeviceLinkStep =
                 title = R.string.link_device_waiting_other_title,
                 detail = R.string.link_device_waiting_other_detail,
                 secondary = DeviceLinkAction.Cancel,
+                inProgress = true,
             )
         NewDeviceLinkStateFfi.Joining ->
             DeviceLinkStep(
                 title = R.string.link_device_joining_title,
                 detail = R.string.link_device_joining_detail,
                 secondary = DeviceLinkAction.Cancel,
+                inProgress = true,
             )
         NewDeviceLinkStateFfi.Linked ->
             DeviceLinkStep(
@@ -313,6 +329,7 @@ private fun DeviceLinkEmojiCell(
  * there is one, any extra [content], then the step's actions. While a command runs the main action shows progress
  * and a second tap submits nothing. [failureMessage] explains a refusal on the step itself.
  */
+@Suppress("LongParameterList")
 @Composable
 internal fun DeviceLinkStepLayout(
     screenTitle: String,
@@ -323,66 +340,96 @@ internal fun DeviceLinkStepLayout(
     primaryEnabled: Boolean = true,
     failureMessage: Int? = null,
     onCodeVisible: (() -> Unit)? = null,
-    content: @Composable () -> Unit = {},
+    closeNavigation: Boolean = false,
+    content: (@Composable () -> Unit)? = null,
 ) {
-    SettingsScaffold(title = screenTitle, onBack = onBack) {
+    val nav = if (closeNavigation) WhiteNoiseTopBarNavigation.Close else WhiteNoiseTopBarNavigation.Back
+    WhiteNoiseScaffold(
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        topBar = {
+            WhiteNoiseTopBar(
+                title = screenTitle,
+                onBack = onBack,
+                navigation = nav,
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+            )
+        },
+    ) { padding ->
         SettingsList(
-            modifier = Modifier.testTag(DEVICE_LINK_STEP_TAG),
+            modifier = Modifier.padding(padding).testTag(DEVICE_LINK_STEP_TAG),
             verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.FormField),
         ) {
-            val text = Modifier.padding(horizontal = WhiteNoiseSpacing.SettingsSectionInset)
-            val block = Modifier.padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin)
-            item(key = "title") {
-                Text(
-                    stringResource(step.title),
-                    style = MaterialTheme.typography.headlineSmall,
-                    modifier = text.semantics { heading() },
-                )
-            }
-            item(key = "detail") {
-                Text(
-                    stringResource(step.detail, *step.detailArgs.toTypedArray()),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = text.semantics { liveRegion = LiveRegionMode.Polite },
-                )
-            }
-            if (step.code.isNotEmpty()) {
-                item(key = "code") {
-                    val reportVisibility =
-                        if (onCodeVisible == null) {
-                            Modifier
-                        } else {
-                            Modifier.onGloballyPositioned {
-                                val bounds = it.boundsInWindow()
-                                if (bounds.width > 0f && bounds.height > 0f) onCodeVisible()
-                            }
-                        }
-                    DeviceLinkCode(step.code, block.then(reportVisibility))
-                }
-            }
-            item(key = "content") {
-                Column(verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.FormField)) { content() }
-            }
-            if (failureMessage != null) {
-                val polite = LiveRegionMode.Polite
-                item(key = "failed") {
-                    SettingsCallout(
-                        text = stringResource(failureMessage),
-                        isError = true,
-                        modifier = Modifier.testTag(DEVICE_LINK_FAILED_TAG).semantics { liveRegion = polite },
-                    )
-                }
-            }
-            item(key = "actions") {
-                Column(block, verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related)) {
-                    DeviceLinkStepActions(step, running, primaryEnabled, onAction)
-                }
-            }
+            deviceLinkStepItems(step, running, primaryEnabled, failureMessage, onCodeVisible, onAction, content)
         }
     }
 }
 
-/** The step's main action above its way out; both are disabled while a command runs. */
+@Suppress("LongParameterList")
+private fun androidx.compose.foundation.lazy.LazyListScope.deviceLinkStepItems(
+    step: DeviceLinkStep,
+    running: DeviceLinkCommand?,
+    primaryEnabled: Boolean,
+    failureMessage: Int?,
+    onCodeVisible: (() -> Unit)?,
+    onAction: (DeviceLinkAction) -> Unit,
+    content: (@Composable () -> Unit)?,
+) {
+    val block = Modifier.padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin)
+    item(key = "title") {
+        Text(
+            stringResource(step.title),
+            style = MaterialTheme.typography.headlineSmall,
+            modifier = block.semantics { heading() },
+        )
+    }
+    item(key = "detail") {
+        Text(
+            stringResource(step.detail, *step.detailArgs.toTypedArray()),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = block.semantics { liveRegion = LiveRegionMode.Polite },
+        )
+    }
+    if (step.inProgress && failureMessage == null) {
+        item(key = "progress") { LinearProgressIndicator(modifier = block.fillMaxWidth()) }
+    }
+    if (step.code.isNotEmpty()) {
+        item(key = "code") {
+            val reportVisibility =
+                if (onCodeVisible == null) {
+                    Modifier
+                } else {
+                    Modifier.onGloballyPositioned {
+                        val bounds = it.boundsInWindow()
+                        if (bounds.width > 0f && bounds.height > 0f) onCodeVisible()
+                    }
+                }
+            DeviceLinkCode(step.code, block.then(reportVisibility))
+        }
+    }
+    if (content != null) {
+        item(key = "content") {
+            Column(verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.FormField)) { content() }
+        }
+    }
+    if (failureMessage != null) {
+        val polite = LiveRegionMode.Polite
+        item(key = "failed") {
+            SettingsCallout(
+                text = stringResource(failureMessage),
+                isError = true,
+                modifier = Modifier.testTag(DEVICE_LINK_FAILED_TAG).semantics { liveRegion = polite },
+            )
+        }
+    }
+    item(key = "actions") {
+        Column(block, verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related)) {
+            DeviceLinkStepActions(step, running, primaryEnabled, onAction)
+        }
+    }
+}
+
+/** The step's main action, the answer that the emoji differ, then its way out; all wait while a command runs. */
 @Composable
 private fun DeviceLinkStepActions(
     step: DeviceLinkStep,
@@ -397,18 +444,19 @@ private fun DeviceLinkStepActions(
             WhiteNoiseButton(
                 onClick = { onAction(action) },
                 enabled = enabled,
-                loading =
-                    running != null && running != DeviceLinkCommand.Cancel && running != DeviceLinkCommand.Decline,
+                loading = running != null && running !in REFUSING_COMMANDS,
                 loadingLabel = stringResource(action.label),
                 modifier = Modifier.fillMaxWidth().testTag(DEVICE_LINK_PRIMARY_TAG),
             ) { Text(stringResource(action.label)) }
         }
     }
-    step.secondary?.let { action ->
+    val refusals = listOf(step.mismatch to DEVICE_LINK_MISMATCH_TAG, step.secondary to DEVICE_LINK_SECONDARY_TAG)
+    refusals.forEach { (action, tag) ->
+        if (action == null) return@forEach
         WhiteNoiseOutlinedButton(
             onClick = { onAction(action) },
             enabled = running == null,
-            modifier = Modifier.fillMaxWidth().testTag(DEVICE_LINK_SECONDARY_TAG),
+            modifier = Modifier.fillMaxWidth().testTag(tag),
         ) { Text(stringResource(action.label)) }
     }
 }

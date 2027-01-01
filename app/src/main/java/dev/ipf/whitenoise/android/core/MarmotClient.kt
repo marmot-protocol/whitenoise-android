@@ -9,8 +9,12 @@ import dev.ipf.marmotkit.MarmotOptions
 import dev.ipf.marmotkit.marmotDeploymentWhiteNoise
 import dev.ipf.whitenoise.android.diagnostics.StartupDiagnosticStage
 import dev.ipf.whitenoise.android.diagnostics.StartupDiagnostics
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.job
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 
 /** Serializes root ownership while a cold preflight opens, reads, and closes its temporary client. */
@@ -19,6 +23,28 @@ internal object MarmotClientRootGate {
 
     /** Foreground construction publishes its client before a waiting preflight checks for reuse. */
     suspend fun <T> withLease(block: suspend () -> T): T = mutex.withLock { block() }
+
+    /** Bounded blocking lease for off-main pre-client policy reads with optional cancellation abort hook. */
+    fun <T> withBlockingLease(
+        timeoutMillis: Long,
+        registerAbort: (((() -> Unit)?) -> Unit)? = null,
+        block: () -> T,
+    ): T? =
+        try {
+            runBlocking {
+                val waiter = coroutineContext.job
+                registerAbort?.invoke { waiter.cancel() }
+                try {
+                    withTimeoutOrNull(timeoutMillis) {
+                        withLease { block() }
+                    }
+                } finally {
+                    registerAbort?.invoke(null)
+                }
+            }
+        } catch (_: CancellationException) {
+            null
+        }
 }
 
 class MarmotClient(

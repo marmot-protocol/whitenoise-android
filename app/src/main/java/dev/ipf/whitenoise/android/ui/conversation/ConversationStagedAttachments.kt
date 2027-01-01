@@ -29,6 +29,7 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.captureAgentPromptRoute
 import dev.ipf.whitenoise.android.state.consumeInboundShareStreamsCapped
 import dev.ipf.whitenoise.android.state.sendAgentAddressedCaption
+import dev.ipf.whitenoise.android.state.tappedDraft
 import dev.ipf.whitenoise.android.ui.conversation.media.ComposerDocumentReader
 import dev.ipf.whitenoise.android.ui.conversation.media.ComposerDocumentSelection
 import dev.ipf.whitenoise.android.ui.conversation.media.PendingMediaSlot
@@ -44,14 +45,6 @@ import java.util.concurrent.atomic.AtomicReference
 // A reply is still one message, so ConversationMediaSender keeps it to ATTACHMENT_CHUNK_MAX_ITEMS.
 internal const val MEDIA_PICKER_MAX_ITEMS = dev.ipf.whitenoise.android.state.ATTACHMENT_COLLECTION_MAX_ITEMS
 
-/** Carries the pre-transform composer caption, captured route guard, late-draft cleanup ownership and handover. */
-internal data class StagedSendAdmission(
-    val draftCaption: String? = null,
-    val canQueue: () -> Boolean = { true },
-    val canClearLateDraft: () -> Boolean = { true },
-    val handover: StagedSendHandover = StagedSendHandover(),
-)
-
 /** What a conversation's staged attachments need from the screen that hosts them. */
 internal data class StagedAttachmentOwner(
     val appState: WhiteNoiseAppState,
@@ -59,6 +52,7 @@ internal data class StagedAttachmentOwner(
     val chat: ChatListItem,
     val mediaSender: ConversationMediaSender,
     val context: Context,
+    val detached: Boolean = false,
 )
 
 /** The saveable and remembered state behind one conversation's staged attachments. */
@@ -145,6 +139,7 @@ internal class ConversationStagedAttachments(
             states.importedShareAccount,
             states.activeMediaDraft.get(),
             states.sendClaim.isHeld,
+            owner.mediaSender.pdfChoices::keepsOriginal,
         )
     }
 
@@ -167,7 +162,7 @@ internal class ConversationStagedAttachments(
     ) {
         states.sendClaim.send(
             onResult = onResult,
-            canStart = { canStartSend(caption) },
+            canStart = { canStartSend(admission.publishedCaption(caption)) },
         ) { onAccepted, onRejected ->
             // Clear synchronously: a refused send may release its claim before a snapshot observer runs.
             stagedDocument = null
@@ -214,6 +209,7 @@ internal class ConversationStagedAttachments(
         }
     }
 
+    /** Refuses more picks than one send takes, or a caption over the message limit, and says why. */
     private fun canStartSend(caption: String): Boolean {
         val withinLimit =
             !importedComposerExceedsLimit(
@@ -222,7 +218,7 @@ internal class ConversationStagedAttachments(
                 MEDIA_PICKER_MAX_ITEMS,
                 states.importedShareFiles::owns,
             )
-        val captionTooLong = exceedsOutgoingMessageLimit(caption.trim())
+        val captionTooLong = exceedsOutgoingMessageLimit(caption)
         when {
             !withinLimit -> owner.appState.present(R.string.share_import_recovered_limit)
             captionTooLong -> owner.appState.present(R.string.toast_message_too_long)
@@ -272,6 +268,7 @@ internal class ConversationStagedAttachments(
         val documents = pendingDocumentUris
         val sameRoute = owner.appState.captureAgentPromptRoute(owner.controller)
         val sameShelf = mediaDraftState.captureSendSettlement()
+        val tappedDraft = owner.controller.tappedDraft()
         val choices = owner.mediaSender.pdfChoices
         choices.confirmThen(documents, attempt::cancelled, { attempt.settle(false) }) { consent ->
             if (!sameRoute() || !sameShelf() || !caption.isCurrent()) {
@@ -291,6 +288,9 @@ internal class ConversationStagedAttachments(
                             draftCaption = caption.draftText,
                             canQueue = { sameRoute() && caption.isCurrent() },
                             handover = handover,
+                            exactCaption = caption.exactText,
+                            tappedDraft = tappedDraft,
+                            detached = owner.detached,
                         )
                     val shown = attempt::markShown
                     sendWithCaption(addressed, attempt::settle, onCaptionSettled, consent, admission, shown)
@@ -579,6 +579,10 @@ private fun StagedAttachmentSenderRegistration(
     DisposableEffect(controller) {
         val sender = staged.registeredSender(imageDropImport) { currentStaged }
         controller.stagedAttachmentSender = sender
-        onDispose { if (controller.stagedAttachmentSender === sender) controller.stagedAttachmentSender = null }
+        val closed = staged.shownToDetachedSends(imageDropImport) { currentStaged }
+        onDispose {
+            closed()
+            if (controller.stagedAttachmentSender === sender) controller.stagedAttachmentSender = null
+        }
     }
 }

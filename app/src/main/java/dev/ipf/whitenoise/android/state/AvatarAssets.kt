@@ -18,13 +18,14 @@ internal const val DURABLE_AVATAR_MAX_BYTES: ULong = 16_777_216uL
 
 /**
  * Whether MarmotKit should be asked to acquire this asset. `READY` needs nothing, and an acquisition the
- * engine already queued or is fetching would only be repeated; everything else names a visible target the
- * engine does not hold yet, or holds stale.
+ * engine already queued or is fetching would only be repeated. Let MDK reconsider policy holds as the
+ * network and relationships change. A block must be lifted before we ask again.
  */
 internal fun AvatarAssetFfi.wantsAcquisition(): Boolean =
     availability != AvatarAvailabilityFfi.READY &&
         acquisition != AvatarAcquisitionStateFfi.QUEUED &&
-        acquisition != AvatarAcquisitionStateFfi.FETCHING
+        acquisition != AvatarAcquisitionStateFfi.FETCHING &&
+        acquisition != AvatarAcquisitionStateFfi.HELD_FOR_BLOCKED_ACCOUNT
 
 /**
  * Whether this asset can be drawn right now. `STALE` still has usable bytes, so it renders while the
@@ -54,13 +55,15 @@ internal fun AvatarAssetFfi.cacheKey(accountRef: String): String? {
  * caller never substitutes a second URL acquisition for an authoritative MDK asset. The decode runs in
  * [domain]'s worker, or the domain the chat list names for this asset when null. Only callers serving a screen
  * that is showing (rows, the cold-start prewarm, prepared avatar windows) pass [abandonable], letting a decode
- * that is still queued once all of them have left be skipped.
+ * that is still queued once all of them have left be skipped. [mayRequest] is asked right before MDK is told to
+ * acquire a missing picture.
  */
 @Suppress("LongParameterList") // Optional scheduling and cache ownership belong to the request.
 internal suspend fun WhiteNoiseAppState.durableAvatar(
     asset: AvatarAssetFfi?,
     accountRef: String? = activeAccountRef,
     acquireMissing: Boolean = true,
+    mayRequest: (() -> Boolean)? = null,
     domain: dev.ipf.whitenoise.android.media.MediaTrustDomain? = null,
     abandonable: Boolean = false,
     displayKey: DisplayAvatarKey? = null,
@@ -68,7 +71,9 @@ internal suspend fun WhiteNoiseAppState.durableAvatar(
 ): ImageBitmap? {
     val ownedAsset = asset?.copy()
     val lifetime = AvatarImageLoader.currentCacheLifetime()
-    if (acquireMissing && ownedAsset?.wantsAcquisition() == true) requestAvatars(listOf(ownedAsset.target), accountRef)
+    if (acquireMissing && ownedAsset?.wantsAcquisition() == true) {
+        requestAvatars(listOf(ownedAsset.target), accountRef, mayRequest)
+    }
     val account = accountRef
     val renderable = ownedAsset?.takeIf(AvatarAssetFfi::isRenderable)
     val key = account?.let { renderable?.cacheKey(it) }
@@ -166,15 +171,19 @@ internal fun WhiteNoiseAppState.retainedAvatarBytesReader(
 
 /**
  * Asks MarmotKit to acquire avatars for [targets] it does not hold yet. Acquisition is the engine's own
- * bounded, retrying work, so this only names the targets a screen is showing and never waits for bytes.
+ * bounded, retrying work, so this only names the targets a screen is showing and never waits for bytes. The call can
+ * wait for its thread, so [mayRequest] is asked there, and null is always yes.
  */
 internal suspend fun WhiteNoiseAppState.requestAvatars(
     targets: Collection<String>,
     accountRef: String? = activeAccountRef,
+    mayRequest: (() -> Boolean)? = null,
 ) {
     val wanted = targets.filter { it.isNotBlank() }.distinct().takeIf { it.isNotEmpty() } ?: return
     val account = accountRef ?: return
-    runCatchingCancellable { marmotIo { requestAvatarAssets(account, wanted) } }
+    runCatchingCancellable {
+        marmotIo { if (mayRequest?.invoke() != false) requestAvatarAssets(account, wanted) }
+    }
 }
 
 /** Drops the account's stored avatars; the engine re-acquires what the screens ask for next. */

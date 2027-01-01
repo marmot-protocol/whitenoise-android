@@ -76,6 +76,27 @@ class SharedMediaPurgeTest {
             assertTrue(staged.name in context.revoked)
         }
 
+    /** Until the index is rewritten for a confirmed send, removing its message still finds the copy shared before. */
+    @Test
+    fun copySharedWhileSendingIsPurgedBeforeItsIndexIsRewritten() =
+        runBlocking {
+            val prefix = sharedPlaintextPrefix(application, "alice")
+            val copies =
+                listOf("deleted", "expired", "kept").associateWith { name ->
+                    share(MediaCacheDirs.SHARED, "${prefix}message_$name.txt").also {
+                        recordSharedMediaMessageFile(application, it, messageIdHex = "temp-$name")
+                    }
+                }
+            val hash = "66".repeat(32)
+            recordPendingSharedMediaRebind("temp-deleted", "confirmed-deleted")
+            recordPendingSharedMediaRebind("temp-expired", "confirmed-expired", listOf("67".repeat(32), hash))
+            recordPendingSharedMediaRebind("temp-kept", "confirmed-kept", listOf("68".repeat(32)))
+
+            val purged = purgeMessageSharedPlaintext(application, setOf("confirmed-deleted"), setOf(hash))
+            assertEquals(setOf("deleted", "expired").mapTo(HashSet()) { copies.getValue(it).name }, purged)
+            assertEquals(listOf("kept"), copies.filterValues(File::exists).keys.toList())
+        }
+
     /** A video fence captured before materialization refuses to stage or dispatch after message removal. */
     @Test
     fun shareVideoRefusesToStageAfterPreMaterializationFenceIsTripped() =

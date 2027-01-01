@@ -11,6 +11,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Rect
@@ -135,6 +136,40 @@ internal fun NewMessageScreen(
     }
 }
 
+/** Keeps one prewarm scope per resolved query while lookup follows the chat revision effect. */
+@Composable
+internal fun rememberRecipientPreparation(
+    session: NewMessageSession,
+    preparationKey: NewMessageRecipientPreparationKey?,
+): NewMessageRecipientPreparationCoordinator =
+    key(
+        preparationKey?.accountRef,
+        preparationKey?.runtimeGeneration,
+        preparationKey?.query,
+        preparationKey?.recipientId,
+    ) {
+        val prewarmScope = rememberCoroutineScope()
+        val coordinator = remember(session) { NewMessageRecipientPreparationCoordinator(prewarmScope) }
+        DisposableEffect(coordinator) { onDispose { coordinator.clear() } }
+        coordinator
+    }
+
+/** Keeps the resolved recipient stable while its presentation reference warms. */
+private fun WhiteNoiseAppState.recipientPreparationKey(
+    accountRef: String,
+    runtimeGeneration: Int,
+    query: String,
+    resolvedHex: String,
+): NewMessageRecipientPreparationKey =
+    NewMessageRecipientPreparationKey(
+        accountRef = accountRef,
+        runtimeGeneration = runtimeGeneration,
+        query = query,
+        targetReference = npubForDisplay(resolvedHex).ifBlank { resolvedHex },
+        chatRevision = forwardTargetsRevision,
+        recipientId = resolvedHex,
+    )
+
 /** Opens the recipient picker and records a content-free compose observation. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Suppress("FunctionNaming", "LongMethod", "CyclomaticComplexMethod") // One captured UI/native callback owner.
@@ -156,7 +191,6 @@ private fun NewMessageAccountScreen(
         remember(accountRef) {
             NewMessageSession(friendsPage) { appState.ownsRecipientPicker(accountRef, runtimeGeneration) }
         }
-    val preparationCoordinator = remember(session) { NewMessageRecipientPreparationCoordinator() }
     val contactsLoadAttempt =
         remember(session) {
             appState.beginHostPerformance(HostPerformanceOperationFfi.CONTACTS_LOAD)
@@ -176,7 +210,6 @@ private fun NewMessageAccountScreen(
     var startChatError by remember { mutableStateOf<StartChatErrorUiState?>(null) }
     DisposableEffect(session) {
         onDispose {
-            preparationCoordinator.clear()
             contactsLoadAttempt.cancel()
             session.dispose()
             scannerSession = null
@@ -220,10 +253,7 @@ private fun NewMessageAccountScreen(
     val activeHex = appState.activeAccount?.accountIdHex
     val myNpub = activeHex?.let(appState::npubForDisplay)
     val myQrContent = myNpub?.let { ProfileLink.parse(it)?.qrUri }
-    val candidates =
-        remember(appState.chatListItems, activeHex, appState.profileRevisionForCompose) {
-            deriveRecipientCandidates(appState, activeHex)
-        }
+    val (candidates, suggestionPictures) = rememberRecipientSuggestions(appState, activeHex)
     val identifierQuery = query.isNotBlank() && !isPlainNameQuery(query, appState::accountIdHexForMention)
     val lookup =
         rememberRecipientLookup(query, appState) { stage ->
@@ -269,20 +299,14 @@ private fun NewMessageAccountScreen(
     }
     val identifierPreparationKey =
         if (identifierQuery && accountRef != null && resolvedHex != null) {
-            NewMessageRecipientPreparationKey(
-                accountRef = accountRef,
-                runtimeGeneration = runtimeGeneration,
-                query = query,
-                targetReference = appState.npubForDisplay(resolvedHex).ifBlank { resolvedHex },
-                chatRevision = appState.forwardTargetsRevision,
-            )
+            appState.recipientPreparationKey(accountRef, runtimeGeneration, query, resolvedHex)
         } else {
             null
         }
+    val preparationCoordinator = rememberRecipientPreparation(session, identifierPreparationKey)
     LaunchedEffect(identifierPreparationKey) {
         val key = identifierPreparationKey
         if (key == null) {
-            preparationCoordinator.clear()
             profileTimingKey = null
             return@LaunchedEffect
         }
@@ -293,8 +317,8 @@ private fun NewMessageAccountScreen(
                 scope = this,
                 key = key,
                 prewarm = {
-                    session.currentValue {
-                        appState.prewarmNewMessageRecipient(key.accountRef, key.targetReference)
+                    appState.prewarmNewMessageRecipient(key.accountRef, key.targetReference, session) {
+                        queryState.text.toString() == key.query
                     }
                 },
                 lookup = {
@@ -393,12 +417,8 @@ private fun NewMessageAccountScreen(
                                         }
                                     }
                                 },
-                                createGroup = { target ->
-                                    creation.value { appState.createProfileChatGroup(target) }
-                                },
-                                loadCreatedChatListItem = { id ->
-                                    creation.value { appState.loadCreatedChatListItem(id) }
-                                },
+                                createGroup = { creation.value { appState.createProfileChatGroup(it) } },
+                                loadCreatedChatListItem = { creation.value { appState.loadCreatedChatListItem(it) } },
                                 displayName = appState::displayName,
                                 invitationRecipientName = { accountIdHex ->
                                     appState.contactDisplayNameCachedOrNull(accountIdHex)
@@ -408,6 +428,7 @@ private fun NewMessageAccountScreen(
                                 abandonCreateOpenTiming = { if (mayOpen()) appState.abandonChatCreateOpenTiming(it) },
                                 directChatLookupAlreadyStarted = preparedLookup != null,
                                 diagnosticAttempt = diagnosticAttempt,
+                                existingDmGroupIdHex = existingDmGroupIdHex,
                             )
                     ) {
                         is StartChatAttemptResult.Open ->
@@ -440,19 +461,19 @@ private fun NewMessageAccountScreen(
             npub = candidate.npub.ifBlank { candidate.accountIdHex },
             hexForProgress = candidate.accountIdHex,
             recipientName = candidate.displayName,
-            existingDmGroupIdHex = candidate.existingDmGroupIdHex,
+            existingDmGroupIdHex = candidate.directChatId(candidates),
         )
     }
 
     val people =
         rememberNewMessagePeople(
             appState = appState,
-            identifierQuery = identifierQuery,
-            resolutionHex = resolution.resolvedHex,
+            resolvedIdentifier = identifierQuery && resolution.resolvedHex != null,
             resolvedHex = resolvedHex,
             matches = matches,
             addressFallback = recipientAddressDomain(query) != null && resolution.resolvedHex == null,
             addressResultLabel = stringResource(R.string.user_search_address_result),
+            suggestionPictures = suggestionPictures,
         )
 
     /** True while the flow is current and no creation or scan is in progress. */
@@ -487,8 +508,14 @@ private fun NewMessageAccountScreen(
             agentSettings = { if (canInteract() && !inviteShareInProgress) agentSettingsOpen = true },
             lookup = lookup.actions.guardedBy(::canInteract),
             retryChat = {
-                startChatError?.let { error ->
-                    openOrCreateChat(error.npub, error.progressHex, error.recipientName, error.retryGroupIdHex)
+                startChatError?.let {
+                    openOrCreateChat(
+                        it.npub,
+                        it.progressHex,
+                        it.recipientName,
+                        it.retryGroupIdHex,
+                        it.existingDmGroupIdHex,
+                    )
                 }
             },
             pasteRejected = {
@@ -562,3 +589,7 @@ private fun NewMessageAccountScreen(
         )
     }
 }
+
+/** Existing direct chat for this search candidate, falling back to the loaded recipient-candidate list. */
+private fun RecipientSearch.Candidate.directChatId(candidates: List<RecipientSearch.Candidate>): String? =
+    existingDmGroupIdHex ?: candidates.knownDirectChatId(accountIdHex)

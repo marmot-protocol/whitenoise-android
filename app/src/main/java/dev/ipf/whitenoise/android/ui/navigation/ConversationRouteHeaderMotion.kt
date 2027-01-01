@@ -75,15 +75,22 @@ internal fun Modifier.conversationRouteHeaderMotion(): Modifier {
 
 /**
  * Sends [event] to the route owner and audits the result. A Settings-only event is dropped while no account owns
- * the section, because master's section writes are ignored then.
+ * the section, because master's section writes are ignored then. An event that opens a conversation also brings it
+ * on screen when the chat list fills the window, unless [reveal] is false because nobody asked to see it.
  */
-internal fun MainShellStateHolder.dispatchShellNav(event: ShellNavEvent) {
+internal fun MainShellStateHolder.dispatchShellNav(
+    event: ShellNavEvent,
+    reveal: Boolean = event.requestedConversation != null,
+) {
     if (event !is ShellNavEvent.SectionOnly || sectionState.hasOwner) {
         // Retire a share even if the user leaves its destination before the chat list has loaded.
         val leavesTarget =
             event is ShellNavEvent.AccountSwitched && event.previous == pendingStagedShareOpen?.accountRef
         if (leavesTarget || event is ShellNavEvent.OpenSettings) pendingStagedShareOpen = null
+        if (event is ShellNavEvent.OpenSettings) listInput.changed()
+        if (reveal) revealRequestedTranscript(event)
         shellNavigator.dispatch(event)
+        if (reveal) paneStops.revealConversation()
     }
     auditShellRoute(event.eventName)
 }
@@ -107,15 +114,17 @@ internal fun MainShellStateHolder.conversationRoute(
 
 /**
  * The route for [item] restored after process death, owned by [accountRef], the account its saved key was just
- * validated against. It does not read the route owner, which a fresh holder may not have bound yet.
+ * validated against. It does not read the route owner, which a fresh holder may not have bound yet. The page of
+ * [openedFromAgent], when a chat came from one, is still the step before it.
  */
 internal fun restoredConversationRoute(
     item: ChatListItem,
     accountRef: String,
+    openedFromAgent: String? = null,
 ): ShellRoute.Conversation =
     ShellRoute.Conversation(
         accountRef = accountRef,
         groupIdHex = item.group.groupIdHex,
-        open = ConversationOpenContext(),
+        open = ConversationOpenContext(openedFromAgent = openedFromAgent),
         item = item,
     )

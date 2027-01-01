@@ -29,11 +29,12 @@
 *.SecondaryAvatarBlockedZeroFetchGuardTest.agentSurfacesDrawTheStoredPictureOnTheirFirstFrameWithoutFetchingTheUrl
 
 *.InviteKeyCheckTest.onlyAcceptWaitsForConfirmation
-*.KeyRefreshBannerTest.opensDevices
+*.KeyRefreshBannerTest.showsNoticeWithoutDeadEndButton
 
 *.MessageBubbleCodeBlockAndTextMenuTest.codePathNativeSelectionKeepsScrolledFilename
 *.MessageBubbleCodeBlockAndTextMenuTest.swipeOnFittingCodeBlockBeginsReply
 *.MessageBubbleCodeBlockAndTextMenuTest.swipeOnFittingMathBlockBeginsReply
+*.MessageBubbleLongPressDragTest.secondaryClickOpensActionsForTheClickedMessageOnly
 
 
 *.StartupReadyRecoveryRouteTest.rootRendersRecoveryWithoutRemountingTheBindOrRestoringProtectedContent
@@ -182,6 +183,9 @@
 *.PendingSendDraftPresentationTest.nativeDraftCannotFlashDuringAcceptedSendLight
 *.ProfileAddToGroupsFlowTest.addToGroupsPickerReadyStateScreenshot
 *.ProfileAddToGroupsFlowTest.makeAdminPickerReturnsTheSelectedSharedGroup
+*.ProfileSheetGroupNoticeTest.stillSendingLight
+*.ProfileSheetGroupNoticeTest.stillSendingAmoled
+*.ProfileSheetGroupNoticeTest.stillSendingNarrowLargeRtl
 *.ReactionDetailsSheetTest.liveParticipantUpdatesPreserveTheSelectedFilter
 *.ReactionDetailsSheetTest.ownReactionRowRetainsTapToRemove
 *.ReactionDetailsSheetTest.completeDetailsInAmoled
@@ -355,3 +359,7 @@
 *.SignUpProfileReminderTest.retryLight
 *.SignUpProfileReminderTest.lostDark
 *.SignUpProfileReminderTest.retryLargeRtl
+
+# Only these two setup tests capture the relay choices.
+*.SetupDirectoryTest.ordinary
+*.SetupDirectoryTest.limited

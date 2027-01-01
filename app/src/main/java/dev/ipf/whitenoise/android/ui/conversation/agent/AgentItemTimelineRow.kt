@@ -23,13 +23,13 @@ import dev.ipf.whitenoise.android.core.agent.AgentItemBody
 import dev.ipf.whitenoise.android.media.MediaTrustDomain
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.state.hidesTranscriptSenderAvatars
+import dev.ipf.whitenoise.android.state.remotePictureBlockedFor
 import dev.ipf.whitenoise.android.state.usesDirectTranscriptChrome
 import dev.ipf.whitenoise.android.ui.EmojiLabel
-import dev.ipf.whitenoise.android.ui.common.AgentAccountBadge
+import dev.ipf.whitenoise.android.ui.common.AgentIdentityBadge
 import dev.ipf.whitenoise.android.ui.common.Avatar
-import dev.ipf.whitenoise.android.ui.common.isKnownAgentAccount
+import dev.ipf.whitenoise.android.ui.common.showsAgentBadge
 import dev.ipf.whitenoise.android.ui.conversation.LocalTailAvatarMotion
 import dev.ipf.whitenoise.android.ui.conversation.messages.conversationSenderAvatarUrl
 import dev.ipf.whitenoise.android.ui.theme.Dimens
@@ -99,7 +99,7 @@ internal fun AgentItemSenderHeader(
     agentPubkeyHex: String,
 ) {
     val modifier = Modifier.padding(start = Dimens.spaceXs, bottom = Dimens.spaceXxs)
-    if (!isKnownAgentAccount(agentPubkeyHex)) {
+    if (!showsAgentBadge(agentPubkeyHex)) {
         EmojiLabel(
             text = agentName,
             style = MaterialTheme.typography.labelMedium,
@@ -118,7 +118,7 @@ internal fun AgentItemSenderHeader(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f, fill = false),
             )
-            AgentAccountBadge(compact = true)
+            AgentIdentityBadge(agentPubkeyHex, compact = true)
         }
     }
 }
@@ -144,6 +144,7 @@ private fun rememberTimelineActions(
             !context.readOnly &&
                 !senderBlocked &&
                 !controller.agentTimeline.sessionReads.mayHideRunningSession(agentItem),
+        rowId = agentItem.rowId,
         status = requests.status,
         noResponse = requests.noResponse,
         onSend = requests::send,
@@ -168,7 +169,7 @@ private fun AgentRowAvatar(
     controller: ConversationController,
 ) {
     val hex = agentItem.agentPubkeyHex
-    val allowRemoteFetch = !controller.automaticMediaBlockedFor(hex)
+    val allowRemoteFetch = !controller.remotePictureBlockedFor(hex)
     val picture = rememberAgentAvatarPicture(hex, controller, appState, AgentRowAvatarSize)
     Avatar(
         title = agentName,

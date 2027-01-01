@@ -473,7 +473,7 @@ class EarlyPhotoSendCoverageTest {
     fun anAccountSwitchInterruptsTheWaitAndPausesTheSend() =
         earlyPhotoConversation(providerReadTimeoutMs = IDLE_MS) { fixture ->
             PickedPhotoProvider.stallReads()
-            fixture.send(listOf(fixture.photo(0)))
+            fixture.send(listOf(fixture.photo(0)), "summer")
             awaitUntil("the photo read again after acceptance", PATIENT_ROUNDS) { fixture.readsAfterAcceptance }
             val startedAt = System.nanoTime()
             fixture.activateAccount("another account")
@@ -488,6 +488,6 @@ class EarlyPhotoSendCoverageTest {
             fixture.activateAccount(fixture.account)
             fixture.sender.resumeCollection(requireNotNull(fixture.operation).id)
             awaitUntil("operation finished", PATIENT_ROUNDS) { fixture.operation == null }
-            assertEquals(listOf("accepted", upload(0), "publish null"), fixture.events)
+            assertEquals(listOf("accepted", upload(0), "publish summer"), fixture.events)
         }
 }

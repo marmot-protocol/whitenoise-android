@@ -9,20 +9,29 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.createBitmap
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.test.espresso.Espresso
+import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.MessageAttachments
 import dev.ipf.whitenoise.android.notifications.setAppLockScreenVisibleForTest
 import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds
+import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
 import dev.ipf.whitenoise.android.state.ScriptedConversationTimelineSubscription
+import dev.ipf.whitenoise.android.state.cacheMediaThumbnail
+import dev.ipf.whitenoise.android.state.mediaCacheKey
 import dev.ipf.whitenoise.android.state.timelinePage
 import dev.ipf.whitenoise.android.state.timelineRecord
+import dev.ipf.whitenoise.android.ui.conversation.media.HTML_FILE_STILL_TEST_TAG
+import dev.ipf.whitenoise.android.ui.conversation.media.HTML_STILL_EDGE_PX
 import dev.ipf.whitenoise.android.ui.group.GROUP_RELAYS_SCREEN_TAG
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -89,6 +98,24 @@ class ShellAppLockLifetimeContractTest {
             assertNull(holder.selectedChat.value)
             assertTrue(app.shown(TARGET_ROW_PREFIX + fixture.target.groupIdHex))
             assertFalse(composeRule.activity.isFinishing)
+        }
+    }
+
+    /** Under the lock no still of an opened HTML file is composed. It is back with the chat. */
+    @Test fun theStillOfAnHtmlFileIsNotComposedUnderTheLock() {
+        val file = MediaDownloadIntegrationFixture.reference(0).copy(mediaType = "text/html", fileName = "page.html")
+        val account = ConversationTimelineTestIds.ACCOUNT_REF
+        val key = mediaCacheKey(account, ConversationTimelineTestIds.GROUP_ID, "ab".repeat(32), 0)
+        app.withMountedApp(messageFixture(listOf(file))) { fixture, holder ->
+            composeRule.runOnIdle {
+                fixture.appState.cacheMediaThumbnail(key, createBitmap(768, 400), HTML_STILL_EDGE_PX)
+            }
+            app.openTarget(fixture, holder)
+            app.awaitCondition { stillIsShown() }
+            app.lock(fixture.appState)
+            assertFalse("no still may be composed under the lock", stillIsShown())
+            app.unlock(fixture.appState)
+            app.awaitCondition { stillIsShown() }
         }
     }
 
@@ -214,11 +241,20 @@ class ShellAppLockLifetimeContractTest {
         return composeRule.onAllNodes(hasText(label)).fetchSemanticsNodes().isNotEmpty()
     }
 
-    /** A fixture whose target conversation holds one message with text no other surface carries. */
-    private fun messageFixture(): ReturnFixture {
+    private fun stillIsShown() =
+        composeRule
+            .onAllNodesWithTag(HTML_FILE_STILL_TEST_TAG, useUnmergedTree = true)
+            .fetchSemanticsNodes()
+            .isNotEmpty()
+
+    /** A fixture whose target conversation holds one message with [files] and text no other surface carries. */
+    private fun messageFixture(files: List<MediaAttachmentReferenceFfi> = emptyList()): ReturnFixture {
         val message =
-            timelineRecord("ab".repeat(32), 1uL)
-                .copy(groupIdHex = ConversationTimelineTestIds.GROUP_ID, plaintext = CONVERSATION_MESSAGE)
+            timelineRecord("ab".repeat(32), 1uL).copy(
+                groupIdHex = ConversationTimelineTestIds.GROUP_ID,
+                plaintext = CONVERSATION_MESSAGE,
+                media = MessageAttachments.acceptedOutcomes(files),
+            )
         return ReturnFixture(timelineScripts = listOf(ScriptedConversationTimelineSubscription(timelinePage(message))))
     }
 

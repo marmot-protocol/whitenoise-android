@@ -94,6 +94,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalTextToolbar
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -591,20 +592,15 @@ internal fun ComposerPill(
             dismissInProgress = dismissInProgress,
         )
     val textMeasurer = rememberTextMeasurer()
+    val windowHeightPx = LocalWindowInfo.current.containerSize.height
     val compactDraftMeasurement =
         compactMeasurementWidth?.let { measurementWidth ->
             val editingWidthPx =
-                with(density) {
-                    (measurementWidth - (EditingEditorStartInset + ExpandedEditorEndInset))
-                        .coerceAtLeast(1.dp)
-                        .roundToPx()
-                }
+                density.composerMeasuredWidthPx(measurementWidth - (EditingEditorStartInset + ExpandedEditorEndInset))
             val compactWidthPx =
-                with(density) {
-                    (measurementWidth - (compactEditorStartInset + compactMeasurementTrailingReserve))
-                        .coerceAtLeast(1.dp)
-                        .roundToPx()
-                }
+                density.composerMeasuredWidthPx(
+                    measurementWidth - (compactEditorStartInset + compactMeasurementTrailingReserve),
+                )
             val startsEditing = editingRequested && !multilineControlsSuppressed
             remember(
                 transformedText.text,
@@ -613,6 +609,7 @@ internal fun ComposerPill(
                 compactWidthPx,
                 startsEditing,
                 multilineControlsSuppressed,
+                windowHeightPx,
                 textMeasurer,
             ) {
                 composerDestinationTextLayout(
@@ -623,6 +620,7 @@ internal fun ComposerPill(
                     compactWidthPx = compactWidthPx,
                     startsEditing = startsEditing,
                     multilineControlsSuppressed = multilineControlsSuppressed,
+                    enoughHeightPx = windowHeightPx,
                 )
             }
         }

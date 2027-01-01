@@ -17,20 +17,21 @@ import dev.ipf.whitenoise.android.state.CollectionItemKind
 import dev.ipf.whitenoise.android.state.CollectionItemState
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.DraftSendClearToken
+import dev.ipf.whitenoise.android.state.LiveCollectionCaption
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.PendingAttachment
 import dev.ipf.whitenoise.android.state.PlannedCollectionItem
 import dev.ipf.whitenoise.android.state.UnverifiedStoredDraftPdf
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.attachmentCollections
-import dev.ipf.whitenoise.android.state.cancelUnaccepted
-import dev.ipf.whitenoise.android.state.claimCollectionResume
+import dev.ipf.whitenoise.android.state.awaitPausedCollection
 import dev.ipf.whitenoise.android.state.collectionDocumentIds
 import dev.ipf.whitenoise.android.state.journalHash
 import dev.ipf.whitenoise.android.state.planAttachmentChunks
 import dev.ipf.whitenoise.android.state.registerVisibleCollectionHandoff
 import dev.ipf.whitenoise.android.state.releaseCollectionResume
 import dev.ipf.whitenoise.android.state.replanned
+import dev.ipf.whitenoise.android.state.resolveFollowUpAgentMentions
 import dev.ipf.whitenoise.android.state.resumedWithout
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.state.shouldAcceptMediaUploadForAccount
@@ -44,7 +45,7 @@ import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.util.UUID
 
-/** What one Send hands to a collection operation; [caption] is already trimmed and null when blank. */
+/** What one Send hands to a collection operation; [caption] goes out as it is and is null when blank. */
 internal data class CollectionSendRequest(
     val imageSlots: List<PendingMediaSlot>,
     val documentUris: List<Uri>,
@@ -56,6 +57,7 @@ internal data class CollectionSendRequest(
     /** The declared types of the photos Send took before the composer prepared them, by slot id. */
     val unpreparedPhotos: Map<String, String> = emptyMap(),
     val sendAdmission: StagedSendAdmission = StagedSendAdmission(),
+    val followUpAgentMentions: List<String> = emptyList(),
 ) {
     /** The slot ids of [unpreparedPhotos]. */
     val unpreparedPhotoIds: Set<String> get() = unpreparedPhotos.keys
@@ -156,25 +158,38 @@ internal fun ConversationMediaSender.startCollectionSend(
                     // Without the lease, stale cleanup could delete private sources before their chunk is read.
                     return@launchMutation appState.present(R.string.share_import_storage)
                 }
+            val followUpMentions =
+                request.followUpAgentMentions.ifEmpty {
+                    appState.resolveFollowUpAgentMentions(controller, request.caption) ?: return@launchMutation
+                }
+            val resolvedRequest = request.copy(followUpAgentMentions = followUpMentions)
             val shared = SharedReadDeadline(providerReadTimeoutMs)
-            val sizes = resolveCollectionItemSizes(context, request, shared.forSizes(request).leftMs)
+            val sizes = resolveCollectionItemSizes(context, resolvedRequest, shared.forSizes(resolvedRequest).leftMs)
             val operation =
                 withContext(Dispatchers.IO) {
                     val sizing = CollectionSizing(appState.mediaQuality, sizes)
-                    val plan = planCollectionOperation(context, account, groupIdHex, request, registry.now(), sizing)
+                    val plan =
+                        planCollectionOperation(
+                            context,
+                            account,
+                            groupIdHex,
+                            resolvedRequest,
+                            registry.now(),
+                            sizing,
+                        )
                     stagedOperation = plan
-                    val copied = appState.copyStoredCollectionSources(context, plan, request, permit)
-                    holdEarlyPhotos(context, copied, request, permit, shared)
+                    val copied = appState.copyStoredCollectionSources(context, plan, resolvedRequest, permit)
+                    holdEarlyPhotos(context, copied, resolvedRequest, permit, shared)
                 }
             // Keep Main-confined route/caption checks on Main before and after the IO journal handoff.
-            val outcome = appState.admitCollectionOperation(request, operation, sessionEpoch, admission)
+            val outcome = appState.admitCollectionOperation(resolvedRequest, operation, sessionEpoch, admission)
             if (outcome == CollectionAdmissionResult.STORAGE_FAILED) appState.present(R.string.share_import_storage)
             started = outcome == CollectionAdmissionResult.ADMITTED
             if (!started) return@launchMutation
             completion.accept()
             controller.registerVisibleCollectionHandoff(operation.id, startedAtElapsedMs)
             onAfterSend()
-            val run = request.startRun(operation, sessionEpoch)
+            val run = resolvedRequest.startRun(operation, sessionEpoch)
             val held = lease.also { lease = null }
             AttachmentCollectionSender { latestCollectionSender(account, groupIdHex) ?: original }.drive(run, held)
         } catch (_: UnverifiedStoredDraftPdf) {
@@ -242,17 +257,19 @@ internal fun planCollectionOperation(
         chunks = planAttachmentChunks(id, all.map { (item, size) -> PlannedCollectionItem(item.id, item.kind, size) }),
         createdAtMs = nowMs,
         updatedAtMs = nowMs,
+        followUpAgentMentions = request.followUpAgentMentions,
+        liveCaption = request.caption?.let { LiveCollectionCaption(it, request.draftClear) },
     )
 }
 
 /**
- * Whether the composer draft should resume the unsent selection. Preserve the operation if it sent early, has an
- * accepted chunk, or holds an unsettled private source without a corresponding unconsumed native draft row.
+ * Only return a send to the composer if no chunk was accepted or still has a live token. The operation
+ * retains early photos and private files that no unconsumed native draft can restore.
  */
 internal val AttachmentCollectionOperation.ownedByComposerDraft: Boolean
     get() =
         !sentEarly &&
-            chunks.none { it.state == CollectionChunkState.ACCEPTED } &&
+            chunks.none { it.state == CollectionChunkState.ACCEPTED || (!it.state.isSettled && it.clientToken != null) } &&
             items.none { !it.state.isSettled && it.holdsPrivateSource && it.storedDraft?.consumed != false }
 
 /** MDK's answer for each recorded token of an unsettled chunk not queued here; a failed probe is unresolved. */
@@ -291,9 +308,7 @@ internal fun ConversationMediaSender.resumeCollection(
     tokenStatus: (suspend (String) -> CollectionTokenStatus?)? = null,
 ) {
     val registry = appState.attachmentCollections
-    val paused = registry.operations.value[operationId]?.takeIf { it.paused } ?: return
-    // Claimed before the first suspension, so a second tap cannot start a second runner for the same chunks.
-    if (!claimCollectionResume(operationId)) return
+    if (!registry.claimPausedResume(operationId)) return
     val sessionEpoch = appState.mediaUploadSessionEpoch()
     val original = this
     appState.launchMutation {
@@ -301,13 +316,10 @@ internal fun ConversationMediaSender.resumeCollection(
         var keepPdfMetadata = emptySet<Uri>()
         val updated =
             try {
-                val optimistic = appState.optimisticMessages(paused.accountRef, paused.groupIdHex)
-                val statuses =
-                    collectionTokenStatuses(
-                        paused,
-                        { token -> optimistic[collectionChunkKey(token)] != null },
-                        tokenStatus ?: appState.mdkCollectionTokenStatus(paused.accountRef, paused.groupIdHex),
-                    )
+                val held = registry.awaitPausedCollection(operationId) ?: return@launchMutation
+                val lookup = tokenStatus ?: appState.mdkCollectionTokenStatus(held.accountRef, held.groupIdHex)
+                val paused = controller.reconcilePausedPublications(held, lookup) ?: return@launchMutation
+                val statuses = controller.missingCollectionRowStatuses(paused, lookup)
                 if (CollectionTokenStatus.UNRESOLVED in statuses.values) {
                     // Sending on could duplicate a chunk MDK may already hold, so the operation stays paused.
                     appState.present(R.string.error_try_again)
@@ -315,14 +327,10 @@ internal fun ConversationMediaSender.resumeCollection(
                 }
                 val reconciled = paused.withTokenStatuses(statuses, registry.now())
                 if (reconciled.ownedByComposerDraft) {
-                    // As on restore: with nothing accepted, the composer's draft still owns the selection, the
+                    // With nothing accepted or still queued, the composer's draft owns the selection, the
                     // caption and its clearing, so sending from here would lose the caption or duplicate the draft.
                     registry.update(operationId) { it.withTokenStatuses(statuses, registry.now()) }
-                    registry.discard(operationId)
-                    appState.retainedConversationStates.recordNativeComposerCleanup(
-                        paused.accountRef,
-                        paused.groupIdHex,
-                    )
+                    appState.discardReconciledComposerCollection(paused)
                     return@launchMutation
                 }
                 keepPdfMetadata = confirmResumedPdfMetadata(reconciled, canAskForPdfConsent) ?: return@launchMutation
@@ -363,7 +371,7 @@ internal fun ConversationMediaSender.resumeCollection(
 }
 
 /**
- * Retries the chunk holding later ones through the same path as its failed message. A failure before a message
+ * Retries one failed chunk through the same path as its failed message. A failure before a message
  * was queued can start a fresh preparation directly.
  */
 internal suspend fun ConversationController.retryCollectionChunk(
@@ -398,37 +406,11 @@ internal suspend fun ConversationController.skipCollectionChunk(
             ?.chunks
             ?.firstOrNull { it.id == chunkId } ?: return
     if (chunk.state.isSettled) return
-    chunk.clientToken?.let { token -> timeline.firstOrNull { it.id == collectionChunkKey(token) } }?.let {
-        discardFailedSend(it)
-    }
-    registry.update(operationId) { it.withoutFailedItems(chunk, registry.now()) }
-}
-
-/**
- * Cancels everything MDK has not accepted. A queued chunk is withdrawn through its bubble; if MDK already
- * owns it, the cancellation is refused there and the chunk later settles as sent. A paused operation has no
- * runner, so its record is dropped at once.
- */
-internal suspend fun ConversationController.cancelCollection(operationId: String) {
-    val registry = appState.attachmentCollections
-    val before = registry.operations.value[operationId] ?: return
-    val cancelled = registry.update(operationId) { it.cancelUnaccepted(registry.now()) }
-    // Whatever was cancelled stays in the native draft, so the shelf that was hiding it reads the draft again.
-    appState.showReleasedCollectionOriginals(before)
-    if (before.paused || cancelled == null) return registry.discard(operationId)
-    // Tokens come from the cancelled snapshot, so one recorded after `before` is withdrawn as well, and a chunk
-    // MDK accepted meanwhile is never touched.
-    val wasOpen = before.chunks.filter { !it.state.isSettled }.mapTo(hashSetOf()) { it.id }
-    val withdrawn =
-        cancelled.chunks.filter { chunk ->
-            chunk.state != CollectionChunkState.ACCEPTED && (!chunk.state.isSettled || chunk.id in wasOpen)
-        }
-    withdrawn.mapNotNull { it.clientToken }.forEach { token ->
-        val item = timeline.firstOrNull { it.id == collectionChunkKey(token) } ?: return@forEach
-        if (item.status == MessageStatus.Failed) {
-            discardFailedSend(item)
-        } else {
-            deleteMessage(item.record, presentFailure = false, optimisticKeyOverride = item.id)
-        }
+    // Withdrawal owns the skip. A refused Delete must never fall through and transfer its caption anyway.
+    val queued = chunk.clientToken?.let { optimisticMessages[collectionChunkKey(it)] }
+    if (queued != null) {
+        discardFailedSend(queued)
+    } else {
+        registry.update(operationId) { it.withoutFailedItems(chunk, registry.now()) }
     }
 }

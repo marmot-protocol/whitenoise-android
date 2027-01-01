@@ -314,9 +314,9 @@ class ConversationAgentSessionsTest {
         assertNotNull(sessions.read(AGENT_ID))
     }
 
-    /** A departed agent's retained timeline and cached session cannot keep its pinned settings open. */
+    /** A departed agent's retained timeline and cached session cannot keep its pinned page open. */
     @Test
-    fun pinnedOverviewBecomesUnavailableWhenAgentLeavesVerifiedRoster() {
+    fun pinnedOverviewIsDroppedWhenAgentLeavesVerifiedRoster() {
         val state = harness.appState("Claude", FakeAgentTimeline(rows).marmot())
         val controller = harness.controller(state, group = true).also { tracked += it }
         val page = TimelinePageFfi(rows.mapNotNull { it.projected }, hasMoreBefore = false, hasMoreAfter = false)
@@ -338,10 +338,7 @@ class ConversationAgentSessionsTest {
         }
         awaitReads { overviews?.isEmpty() == true }
         assertNull(sessions.read(AGENT_ID))
-        assertEquals(
-            AgentOverviewSelection.Unavailable(AGENT_ID),
-            resolveAgentOverviewSelection(checkNotNull(overviews), AGENT_ID, displayedHex = AGENT_ID, pinned = true),
-        )
+        assertNull(controller.agentOverviewSelection(checkNotNull(overviews), AGENT_ID, working = emptyList()))
     }
 
     /** Blocks [agent] for the signed-in account. */

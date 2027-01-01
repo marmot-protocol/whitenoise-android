@@ -65,13 +65,35 @@ class DeviceLinkRequestPresentationCoverageTest {
         assertTrue(close in 0 until route.indexOf("onOpen()"))
     }
 
-    /** MDK can drop the prompt, and the screen with it, before a decline returns, so the refusal is recorded first. */
+    /** MDK can drop the prompt, and the screen with it, before an answer returns, so the refusal is recorded first. */
     @Test
     fun aRefusalIsRecordedBeforeMdkIsAsked() {
         val report = appModuleSource(CONSENT).functionBody("reportLinkRequest")
-        val decline = appModuleSource(HOST).substringAfter("onDecline = {", missingDelimiterValue = "")
+        val host = appModuleSource(HOST)
+        val refusal = host.substringAfter("fun refuse(", missingDelimiterValue = "")
         assertTrue(report.indexOf("watcher.refuse(request)") in 0 until report.indexOf("declineDeviceLink("))
-        assertTrue(decline.indexOf("watcher.refuse(request)") in 0 until decline.indexOf("controller.decline("))
+        assertTrue(refusal.indexOf("watcher.refuse(request)") in 0 until refusal.indexOf("controller.answer("))
+        assertTrue("onMismatch = { refuse { reportMismatch(it) } }" in host)
+        assertTrue("onDecline = { refuse { decline(it) } }" in host)
+    }
+
+    /** Failed profile switch closes watcher only on the false branch, and both Not now actions run immediately. */
+    @Test
+    fun failedProfileSwitchClosesWatcherAndDoesNotPreCloseDialog() {
+        val otherDialog = appModuleSource(HOST).functionBody("DeviceLinkOtherProfileDialog")
+        assertTrue("closeNow(onReview)" !in otherDialog)
+        assertTrue("closeNow(onNotNow)" in otherDialog)
+        val pendingDialog = appModuleSource(HOST).functionBody("DeviceLinkReviewPendingDialog")
+        assertTrue("closeNow(onNotNow)" in pendingDialog)
+        val host = appModuleSource(HOST).functionBody("DeviceLinkRequestHost")
+        assertTrue("reviewLinkRequestOnOtherProfile(" in host)
+        assertTrue("appState::setActiveAccount" in host)
+        val helper = appModuleSource(NOTICE).functionBody("reviewLinkRequestOnOtherProfile")
+        val elseBranch = helper.substringAfter("} else {", missingDelimiterValue = "")
+        val trueBranch = helper.substringBefore("} else {", missingDelimiterValue = "")
+        assertTrue("watcher.refresh(" in trueBranch)
+        assertTrue("watcher.close" !in trueBranch)
+        assertTrue("watcher.closeIfPresented(request)" in elseBranch)
     }
 
     /** The main source files whose text matches [call], relative to the app module. */

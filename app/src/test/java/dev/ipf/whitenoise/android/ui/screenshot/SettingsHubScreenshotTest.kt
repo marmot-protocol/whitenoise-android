@@ -94,7 +94,11 @@ class SettingsHubScreenshotTest : ShotsRobolectricTest() {
 
     /** The transcription row shows progress until readiness discovery answers, so the baseline waits for its switch. */
     @Test fun voiceNotesRtlLargeFont() =
-        capture("settings_voice_notes_rtl_large_font", ShotsLook.LargeRtl, beforeCapture = ::awaitTranscriptionSwitch) {
+        capture(
+            name = "settings_voice_notes_rtl_large_font",
+            look = ShotsLook.LargeRtl,
+            beforeCapture = { awaitTranscriptionSwitch() },
+        ) {
             VoiceNoteSettingsScreen(it, {})
         }
 
@@ -211,7 +215,10 @@ class SettingsHubScreenshotTest : ShotsRobolectricTest() {
 
     @Test fun soundsLight() = capture("notification_sounds_light") { NotificationSoundsScreen(it, {}) }
 
-    @Test fun deliveryLight() = capture("notification_delivery_light") { NotificationDeliveryScreen(it, {}) }
+    @Test fun deliveryLight() =
+        capture("notification_delivery_light", beforeCapture = composeRule::awaitDeliveryStatus) {
+            NotificationDeliveryScreen(it, {})
+        }
 
     /** Push is available at 200 % in RTL, so the longer disclosure wraps. */
     @Test fun deliveryPushAvailableRtlLargeFont() =
@@ -219,7 +226,10 @@ class SettingsHubScreenshotTest : ShotsRobolectricTest() {
             name = "notification_delivery_push_available_rtl_large_font",
             look = ShotsLook.LargeRtl,
             pushAvailable = true,
-            beforeCapture = { composeRule.onNodeWithTag("notification-delivery.fcm").assertExists() },
+            beforeCapture = { appState ->
+                composeRule.awaitDeliveryStatus(appState)
+                composeRule.onNodeWithTag("notification-delivery.fcm").assertExists()
+            },
         ) {
             NotificationDeliveryScreen(it, {})
         }
@@ -229,7 +239,7 @@ class SettingsHubScreenshotTest : ShotsRobolectricTest() {
         name: String,
         look: ShotsLook = ShotsLook.Light,
         pushAvailable: Boolean = false,
-        beforeCapture: () -> Unit = {},
+        beforeCapture: (WhiteNoiseAppState) -> Unit = {},
         afterCapture: () -> Unit = {},
         content: @Composable (WhiteNoiseAppState) -> Unit,
     ) {
@@ -248,7 +258,7 @@ class SettingsHubScreenshotTest : ShotsRobolectricTest() {
             appState.notificationDelivery.nativePushCapabilityCache.capability = NativePushCapability.Available
         }
         composeRule.setScaledContent(look) { content(appState) }
-        beforeCapture()
+        beforeCapture(appState)
         composeRule.onRoot().captureRoboImage("src/test/snapshots/$name.png")
         afterCapture()
     }

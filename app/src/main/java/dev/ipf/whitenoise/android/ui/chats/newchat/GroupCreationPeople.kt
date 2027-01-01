@@ -4,8 +4,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.testTag
+import dev.ipf.whitenoise.android.core.PicturePermission
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.core.RecipientSearch
+import dev.ipf.whitenoise.android.state.ProfilePresentation
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.common.rememberMeasuredControlClick
 
@@ -14,14 +16,47 @@ internal fun groupPickerPerson(
     appState: WhiteNoiseAppState,
     candidate: RecipientSearch.Candidate,
     subtitle: String? = appState.shortNpub(candidate.accountIdHex).takeIf { it.isNotBlank() },
-) = NewMessagePerson(
-    candidate.copy(
-        displayName = selectedMemberDisplayName(candidate, appState),
-        npub = appState.npubForDisplay(candidate.accountIdHex).ifBlank { candidate.npub },
-    ),
-    subtitle,
-    selectedMemberAvatarUrl(candidate, appState.contactAvatarSource(candidate.accountIdHex)),
-)
+    refreshOnMiss: Boolean = true,
+    suggestionPictures: PicturePermission? = null,
+    published: ProfilePresentation? = null,
+): NewMessagePerson {
+    val id = candidate.accountIdHex
+    val searchPicture = ProfileSanitizer.protocolImageUrl(candidate.searchProfile?.picture)
+    val avatar =
+        if (refreshOnMiss) {
+            appState.selectedSuggestedAvatar(candidate, published, searchPicture)
+        } else {
+            appState.localSuggestedAvatar(candidate, published, searchPicture)
+        }
+    val person =
+        if (refreshOnMiss) {
+            candidate.copy(
+                displayName = selectedMemberDisplayName(candidate, appState),
+                npub = appState.npubForDisplay(id).ifBlank { candidate.npub },
+            )
+        } else {
+            candidate
+        }
+    return NewMessagePerson(person, subtitle, avatar, suggestionPictures)
+}
+
+/** Renders a chosen recipient using the picker's live permission and any retained profile update. */
+internal fun selectedGroupPickerPerson(
+    appState: WhiteNoiseAppState,
+    candidate: RecipientSearch.Candidate,
+    pictures: SelectedRecipientPictures?,
+): NewMessagePerson =
+    groupPickerPerson(
+        appState,
+        candidate,
+        suggestionPictures = pictures?.permission,
+        published = pictures?.published?.get(candidate.accountIdHex),
+    )
+
+/** The direct chat already known for [accountIdHex], so a pasted or scanned key opens it like its listed row does. */
+internal fun List<RecipientSearch.Candidate>.knownDirectChatId(accountIdHex: String): String? =
+    firstOrNull { it.accountIdHex.equals(accountIdHex, ignoreCase = true) && it.existingDmGroupIdHex != null }
+        ?.existingDmGroupIdHex
 
 /**
  * Checked rows lead with the shared checkbox and keep long-press profile preview;
@@ -63,45 +98,64 @@ internal fun GroupCreationPersonRow(
 @Composable
 internal fun rememberNewMessagePeople(
     appState: WhiteNoiseAppState,
-    identifierQuery: Boolean,
-    resolutionHex: String?,
+    resolvedIdentifier: Boolean,
     resolvedHex: String?,
     matches: List<RecipientSearch.Candidate>,
     addressFallback: Boolean,
     addressResultLabel: String,
+    suggestionPictures: PicturePermission,
 ): List<NewMessagePerson> {
     val profileRevision = appState.profileRevisionForCompose
     return remember(
-        identifierQuery,
-        resolutionHex,
+        resolvedIdentifier,
         resolvedHex,
         matches,
         addressFallback,
         addressResultLabel,
         profileRevision,
+        suggestionPictures,
     ) {
         val displayed =
-            if (identifierQuery && resolutionHex != null) {
+            if (resolvedIdentifier) {
                 resolvedHex
                     ?.let {
-                        listOf(RecipientSearch.Candidate(it, appState.displayName(it), appState.npubForDisplay(it)))
+                        val npub = appState.npubForDisplay(it)
+                        listOf(RecipientSearch.Candidate(it, appState.displayName(it), npub, isLookedUp = true))
                     }.orEmpty()
             } else {
                 matches
             }
         displayed.map { person ->
-            NewMessagePerson(
-                candidate = person.copy(npub = appState.npubForDisplay(person.accountIdHex).ifBlank(person::npub)),
+            listedPerson(
+                appState,
+                candidate = person,
                 subtitle =
                     if (addressFallback) {
                         addressResultLabel
                     } else {
-                        appState.shortNpub(person.accountIdHex).takeIf { it.isNotBlank() }
+                        person.npub.shortRecipientKey()
                     },
-                avatarUrl =
-                    appState.contactAvatarSource(person.accountIdHex)
-                        ?: ProfileSanitizer.protocolImageUrl(person.searchProfile?.picture),
+                refreshOnMiss = false,
+                suggestionPictures = suggestionPictures,
             )
         }
     }
+}
+
+/** One listed person with the user's own photo of them, or the picture of their profile or search result. */
+internal fun listedPerson(
+    appState: WhiteNoiseAppState,
+    candidate: RecipientSearch.Candidate,
+    subtitle: String?,
+    refreshOnMiss: Boolean = true,
+    suggestionPictures: PicturePermission? = null,
+): NewMessagePerson {
+    val avatar =
+        if (refreshOnMiss) appState.selectedSuggestedAvatar(candidate) else appState.localSuggestedAvatar(candidate)
+    return NewMessagePerson(
+        candidate,
+        subtitle,
+        selectedMemberAvatarUrl(candidate, avatar),
+        suggestionPictures,
+    )
 }

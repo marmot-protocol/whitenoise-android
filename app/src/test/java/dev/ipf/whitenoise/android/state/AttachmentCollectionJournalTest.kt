@@ -89,6 +89,17 @@ class AttachmentCollectionJournalTest {
         assertFalse("captions or names never reach the journal", text.contains("caption\":\""))
     }
 
+    /** A frozen early send can resume with its caption, but never persists that prose or prints it. */
+    @Test
+    fun earlyCaptionStaysInMemory() {
+        val words = "private photo caption"
+        val send = operation().copy(sentEarly = true, liveCaption = LiveCollectionCaption(words, null))
+        val encoded = encodeCollectionOperation(send, withUris = true)
+        assertFalse(encoded.toString().contains(words))
+        assertFalse(send.toString().contains(words))
+        assertNull(decodeCollectionOperation(encoded).liveCaption)
+    }
+
     /** The caption token, draft save times and reply target survive the journal without storing the text. */
     @Test
     fun sentCaptionRoundTripsWithoutItsText() {
@@ -100,6 +111,34 @@ class AttachmentCollectionJournalTest {
         assertTrue(journal.write(written))
         assertEquals(caption, journal.read("account", "group").single().sentCaption)
         assertNull(decodeCollectionOperation(encodeCollectionOperation(base, withUris = true)).sentCaption)
+    }
+
+    /** Follow-up agent npub mentions survive the journal without ever storing user caption prose. */
+    @Test
+    fun followUpAgentMentionsRoundTripWithoutCaptionProse() {
+        val journal = journal()
+        val mentions =
+            listOf(
+                "npub1agentaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "npub1agentbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            )
+        val written = operation(id = "addressed").copy(followUpAgentMentions = mentions)
+        assertTrue(journal.write(written))
+        val read = journal.read("account", "group").single()
+        assertEquals(mentions, read.followUpAgentMentions)
+        assertEquals("@${mentions[0]} @${mentions[1]}", read.followUpCaption)
+        val text =
+            folder.root
+                .walkTopDown()
+                .filter { it.isFile }
+                .single()
+                .readText()
+        assertFalse("captions or names never reach the journal", text.contains("caption\":\""))
+        assertTrue(
+            decodeCollectionOperation(encodeCollectionOperation(operation(id = "plain"), withUris = true))
+                .followUpAgentMentions
+                .isEmpty(),
+        )
     }
 
     /** A captured caption waits for cleanup only once MDK accepted the chunk its token names. */
@@ -297,6 +336,35 @@ class AttachmentCollectionJournalTest {
         assertTrue(folder.root.walkTopDown().none { it.isFile })
     }
 
+    /** A read-only timeline releases the preparing document but retains cleanup of the accepted one. */
+    @Test
+    fun freezingAfterTheFirstAcceptanceReleasesTheUnqueuedSecondDocument() {
+        val journal = journal()
+        val registry = AttachmentCollectionRegistry(journal, clock = { now })
+        val plan = operation(count = 2)
+        val items = plan.items.map { it.copy(storedDraft = CollectionStoredDraft(it.id, 3L, "application/example")) }
+        val first = plan.chunks.first().id
+        val second = plan.chunks.last().id
+        val sending =
+            plan
+                .copy(items = items)
+                .withChunkToken(first, "accepted", now)
+                .withChunkState(first, CollectionChunkState.ACCEPTED, CollectionItemState.PUBLISHED, now)
+                .withChunkState(second, CollectionChunkState.PREPARING, CollectionItemState.PREPARING, now)
+        assertTrue(registry.start(sending))
+
+        registry.invalidateConversation(plan.accountRef, plan.groupIdHex)
+        awaitAttachmentCollectionJournal()
+
+        val remaining = registry.operations.value.getValue(plan.id)
+        assertEquals(CollectionChunkState.ACCEPTED, remaining.chunks.first().state)
+        assertEquals(CollectionChunkState.CANCELLED, remaining.chunks.last().state)
+        assertTrue(registry.draftReleaseJournal.ownedOriginals(plan.accountRef, plan.groupIdHex).isEmpty())
+        assertEquals(CollectionItemState.CANCELLED, remaining.items.last().state)
+        assertEquals(listOf("item0"), remaining.pendingDraftFiles.map { it.attachmentId })
+        assertEquals(remaining.chunks, journal.read(plan.accountRef, plan.groupIdHex).single().chunks)
+    }
+
     /** Account or conversation removal during copying cannot recreate its journal after cleanup. */
     @Test
     fun destinationRemovalInvalidatesWaitingAdmissionsOnlyForThatDestination() {
@@ -305,7 +373,7 @@ class AttachmentCollectionJournalTest {
         val deleting = registry.admissions.begin("second", "deleted")
         val retained = registry.admissions.begin("second", "retained")
         registry.forgetAccount("account")
-        registry.invalidateConversation("second", "deleted")
+        registry.invalidateConversation("second", "deleted", deleted = true)
         assertFalse(registry.start(operation(), leaving))
         assertFalse(registry.start(operation(id = "deleted", account = "second", group = "deleted"), deleting))
         assertTrue(registry.start(operation(id = "retained", account = "second", group = "retained"), retained))
@@ -386,6 +454,71 @@ class AttachmentCollectionJournalTest {
         journal.sweepExpired()
         assertTrue("an unreadable record keeps its copy however old it is", draftSource.exists())
         assertTrue(journalFile.exists())
+    }
+
+    /** An active early send has no composer copy to return to during a temporary freeze. */
+    @Test
+    fun aFrozenEarlySendPausesUntilRecoveryOrPermanentRetirement() {
+        val journal = journal()
+        val early = operation().copy(sentEarly = true)
+        val registry = AttachmentCollectionRegistry(journal, clock = { now })
+        assertTrue(registry.start(early))
+        registry.invalidateConversation(early.accountRef, early.groupIdHex)
+        awaitAttachmentCollectionJournal()
+        val paused = registry.operations.value[early.id]
+        assertTrue(requireNotNull(paused).paused)
+        assertTrue(journal.contains(early))
+        registry.invalidateConversation(early.accountRef, early.groupIdHex, retired = true)
+        awaitAttachmentCollectionJournal()
+        assertFalse(journal.contains(early))
+    }
+
+    /** With no runner after restart, only permanent retirement releases an unfinished photo's private copy. */
+    @Test
+    fun retirementAfterRestartDropsOnlyRecordsWithNothingLeftToSettle() {
+        val cache = folder.newFolder("retired-cache")
+        val sources = CollectionDraftSourceFiles(cache)
+        val journal = AttachmentCollectionJournal(folder.root, clock = { now }, draftSources = sources)
+        val early = operation(id = "photo").copy(sentEarly = true)
+        val pending = operation(id = "queued").copy(sentEarly = true)
+        val queued = pending.withChunkToken(pending.chunks.first().id, "pending", now)
+        val plain = operation(id = "plain")
+        val ordinary = plain.withChunkToken(plain.chunks.first().id, "ordinary", now)
+        val other = operation(id = "other", group = "other-group")
+        val cleanup = operation(id = "cleanup", count = 1)
+        val draft = CollectionStoredDraft("accepted", 3L, "application/example")
+        val stored = cleanup.items.single().copy(storedDraft = draft)
+        val chunk = cleanup.chunks.single().id
+        val accepted =
+            cleanup
+                .copy(items = listOf(stored))
+                .withChunkState(chunk, CollectionChunkState.ACCEPTED, CollectionItemState.PUBLISHED, now)
+        assertTrue(accepted.needsStoredDraftCleanup)
+        listOf(early, queued, ordinary, other, accepted).forEach { assertTrue(journal.write(it)) }
+        val name = "account_${"a".repeat(64)}_collection-${journalHash(early.id)}-0.jpg"
+        val copy = File(File(cache, "shared_media").apply { mkdirs() }, name)
+        copy.writeBytes(byteArrayOf(1, 2, 3))
+
+        val tokenCopy = File(copy.parentFile, name.replace(journalHash(early.id), journalHash(queued.id)))
+        tokenCopy.writeBytes(byteArrayOf(4, 5, 6))
+        val registry = AttachmentCollectionRegistry(journal, clock = { now })
+        registry.invalidateConversation(early.accountRef, early.groupIdHex)
+        awaitAttachmentCollectionJournal()
+        assertTrue(tokenCopy.exists())
+        assertTrue(copy.exists())
+        assertTrue(registry.journaledFor(early.accountRef, early.groupIdHex).any { it.id == early.id })
+
+        registry.invalidateConversation(early.accountRef, early.groupIdHex, retired = true)
+        awaitAttachmentCollectionJournal()
+        assertFalse(copy.exists())
+        val remaining = journal.read(early.accountRef, early.groupIdHex)
+        assertEquals(setOf(queued.id, ordinary.id, accepted.id), remaining.map { it.id }.toSet())
+        val kept = remaining.single { it.id == queued.id }
+        assertEquals("pending", kept.chunks.first().clientToken)
+        assertFalse(tokenCopy.exists())
+        assertTrue(kept.items.all { it.uri.isEmpty() })
+        assertFalse(kept.outlivesExpiry)
+        assertTrue(journal.contains(other))
     }
 
     /** Only the operation still holds photos Send took early, so neither its record nor its copies expire. */

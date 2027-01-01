@@ -80,13 +80,12 @@ class AgentSelectorModelTest {
         assertEquals(null, emptyList<AgentSelectorEntry>().resolveSetting("ab", "s1", "model"))
     }
 
-    /** The open menu keeps the order it opened with; an agent that joined since comes last. */
+    /** The open menu keeps the agents and the order it opened with; an agent that joined since waits. */
     @Test
     fun menuOrderFollowsTheSnapshot() {
         fun entry(key: String) = AgentSelectorEntry(key, key, null, null, null, emptyList())
         val live = listOf(entry("new"), entry("B"), entry("a"))
-        assertEquals(listOf("a", "B", "new"), live.inMenuOrder(listOf("a", "b")).map { it.pubkeyHex })
-        assertEquals(live, live.inMenuOrder(emptyList()))
+        assertEquals(listOf("a", "B"), live.inMenuOrder(listOf("a", "b", "gone")).map { it.pubkeyHex })
     }
 
     /** With every gate open, each setting the viewer has the right for is enabled; paths stay in details. */
@@ -101,18 +100,50 @@ class AgentSelectorModelTest {
         assertEquals(listOf(true, true, true), open.map { it.enabled })
     }
 
-    /** A read-only chat, a closed or unnamed session and a request in flight each disable every setting. */
+    /** A read-only chat or a request in flight disables settings; joined and ended current sessions keep them open. */
     @Test
     fun closedGatesDisableEverySetting() {
         fun disabled(settings: List<AgentSelectorSetting>) = settings.none { it.enabled || it.opensOptions }
 
         assertTrue(disabled(agentSelectorSettings(overview(), VIEWER, readOnly = true, requestIdle = true)))
-        assertTrue(disabled(agentSelectorSettings(overview(), VIEWER, readOnly = false, requestIdle = false)))
+        val pending = agentSelectorSettings(overview(), VIEWER, readOnly = false, requestIdle = false)
+        assertTrue(disabled(pending))
+        // A request in flight keeps the rows; a chat that is read-only has none.
+        assertEquals(listOf(true, true, false), pending.map { it.waits })
+        val closedSettings = agentSelectorSettings(overview(), VIEWER, readOnly = true, requestIdle = false)
+        assertTrue(closedSettings.none { it.waits })
         val closed = overview(state = AgentItemState.Done)
         assertFalse(closed.sessionCanSend)
-        assertTrue(disabled(agentSelectorSettings(closed, VIEWER, readOnly = false, requestIdle = true)))
-        val unnamed = overview(session = null)
-        assertTrue(disabled(agentSelectorSettings(unnamed, VIEWER, readOnly = false, requestIdle = true)))
+        assertEquals(
+            listOf(true, true, true),
+            agentSelectorSettings(closed, VIEWER, readOnly = false, requestIdle = true).map { it.enabled },
+        )
+        val joined = overview(state = AgentItemState.Done, session = null)
+        assertFalse(joined.sessionCanSend)
+        val rights = AgentSessionRights(prompt = members(VIEWER), approve = members(OTHER))
+        assertEquals(
+            listOf(true, false, true),
+            agentSelectorSettings(
+                overview(rights = rights, state = AgentItemState.Done, session = null),
+                VIEWER,
+                readOnly = false,
+                requestIdle = true,
+            ).map { it.enabled },
+        )
+        val joinedEntry =
+            AgentSelectorEntry(
+                AGENT,
+                "Codex",
+                null,
+                AgentStatus.Idle,
+                null,
+                agentSelectorSettings(joined, VIEWER, readOnly = false, requestIdle = true),
+                session = null,
+            )
+        assertEquals(
+            joinedEntry to joined.body.settings.first(),
+            listOf(joinedEntry).resolveSetting(AGENT, null, "model"),
+        )
     }
 
     /** A viewer the agent does not list may change nothing, and an unknown viewer neither. */
@@ -160,7 +191,7 @@ class AgentSelectorModelTest {
                     ),
             )
         assertEquals(listOf("effort", "model"), entry.quickSettings.map { it.setting.id })
-        assertEquals("gpt-5.1", entry.modelValue)
+        assertEquals("GPT-5.1", entry.modelValue)
     }
 
     /** A read-only Model leaves the quick rows and is still the entry's model value, which the menu summary shows. */
@@ -183,7 +214,44 @@ class AgentSelectorModelTest {
                     ),
             )
         assertEquals(listOf("effort"), entry.quickSettings.map { it.setting.id })
-        assertEquals("gpt-5.1", entry.modelValue)
+        assertEquals("GPT-5.1", entry.modelValue)
+    }
+
+    /**
+     * A refresh omitting the model setting keeps the published display label while preserving wire-value lab
+     * detection.
+     */
+    @Test
+    fun agentMarkForRetainsPublishedModelLabelAcrossRefresh() {
+        val modelSetting =
+            AgentSessionSetting(
+                id = "model",
+                label = "Model",
+                value = "gpt-6.2-sol",
+                options = listOf("gpt-6.2-sol"),
+                optionLabels = mapOf("gpt-6.2-sol" to "Sol 6.2"),
+            )
+        val first = agentMarkFor("sess-1", "codex", listOf(modelSetting))
+        assertEquals(AgentLab.OpenAi, first.lab)
+        assertEquals("gpt-6.2-sol", first.model)
+        assertEquals("Sol 6.2", first.modelLabel)
+
+        val refreshed = agentMarkFor("sess-1", "codex", emptyList(), seen = first)
+        assertEquals(AgentLab.OpenAi, refreshed.lab)
+        assertEquals("gpt-6.2-sol", refreshed.model)
+        assertEquals("Sol 6.2", refreshed.modelLabel)
+
+        val entry =
+            AgentSelectorEntry(
+                pubkeyHex = AGENT,
+                name = "Codex",
+                pictureUrl = null,
+                status = AgentStatus.Idle,
+                lab = refreshed.lab,
+                settings = emptyList(),
+                knownModel = refreshed.modelLabel,
+            )
+        assertEquals("Sol 6.2", entry.modelValue)
     }
 
     /** A named owner limits an owner-only control to that owner; without one, the declared right alone decides. */

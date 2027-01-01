@@ -55,6 +55,12 @@ internal fun ConversationDictationController.armMicrophoneSettingsRecovery(nativ
         }
 }
 
+/**
+ * Retries the failed request once Microphone access is back, while its recovery is armed and not expired.
+ *
+ * Returns true when it retried, or still waits for the app to be in front again, and false when there is nothing
+ * to retry now.
+ */
 internal fun ConversationDictationController.resumeMicrophoneSettingsRecovery(): Boolean {
     val pending = microphoneSettingsRecovery ?: return false
     return when {
@@ -79,7 +85,11 @@ internal fun ConversationDictationController.resumeMicrophoneSettingsRecovery():
                 !microphoneRecoveryAllowed() || !microphoneHostReady() -> true
                 else -> {
                     clearMicrophoneRecovery()
+                    val newestBefore = nextSessionId
                     retry()
+                    // The retry gets a new session id, and a tap made while the microphone was blocked still waits
+                    // to be felt when its dictation listens, so the new session is recorded as resuming the request.
+                    if (nextSessionId > newestBefore) microphone.resumed(pending.failure.sessionId, nextSessionId)
                     true
                 }
             }

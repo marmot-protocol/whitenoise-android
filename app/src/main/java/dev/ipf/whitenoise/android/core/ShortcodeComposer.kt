@@ -31,7 +31,8 @@ object ShortcodeComposer {
             return null
         }
         var start = caret
-        while (start > 0 && isCodeChar(text[start - 1])) {
+        // One character past the longest query is enough to reject it, however long an unbroken draft is.
+        while (start > 0 && caret - start <= MAX_QUERY_LENGTH && isCodeChar(text[start - 1])) {
             start--
         }
         val colon = start - 1

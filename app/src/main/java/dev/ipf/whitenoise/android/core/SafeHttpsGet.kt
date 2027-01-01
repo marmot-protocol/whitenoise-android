@@ -1,6 +1,5 @@
 package dev.ipf.whitenoise.android.core
 
-import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
@@ -49,16 +48,24 @@ internal class ActiveConnectionCancellation(
 ) {
     private val cancelled = AtomicBoolean(false)
     private val activeConnection = AtomicReference<HttpURLConnection?>(null)
+    private val activeAbort = AtomicReference<(() -> Unit)?>(null)
 
     init {
         registerCancellation {
             cancelled.set(true)
+            activeAbort.getAndSet(null)?.invoke()
             activeConnection.getAndSet(null)?.disconnect()
         }
     }
 
     /** Whether cancellation has already been requested. */
     fun isCancelled(): Boolean = cancelled.get()
+
+    /** Registers or clears a lookup abort callback, invoking it immediately if already cancelled. */
+    fun setAbort(abort: (() -> Unit)?) {
+        activeAbort.set(abort)
+        if (abort != null && cancelled.get()) activeAbort.getAndSet(null)?.invoke()
+    }
 
     /** Publishes a hop atomically, disconnecting it if cancellation won the race. */
     fun activate(connection: HttpURLConnection): Boolean {
@@ -111,27 +118,21 @@ internal class ActiveConnectionCancellation(
 object SafeHttpsGet {
     const val DEFAULT_MAX_REDIRECT_HOPS = 5
 
-    private val SENSITIVE_REDIRECT_HEADERS =
-        setOf(
-            "authorization",
-            "cookie",
-            "proxy-authorization",
-        )
+    private val SENSITIVE_REDIRECT_HEADERS = setOf("authorization", "cookie", "proxy-authorization")
 
     internal val defaultDependencies =
         SafeHttpsGetDependencies(
-            resolve = { host -> InetAddress.getAllByName(host) },
+            resolve = { host -> AppNetworkTransport.resolveHost(host) },
             openPinnedConnection = { request -> openPinnedConnection(request) },
         )
 
     internal fun requestDeadlineMillis(
         connectTimeoutMillis: Int,
         readTimeoutMillis: Int,
-    ): Long =
-        maxOf(
-            connectTimeoutMillis.toLong() + readTimeoutMillis.toLong(),
-            readTimeoutMillis.toLong() * 2L,
-        ).coerceAtLeast(1L)
+    ): Long {
+        val total = connectTimeoutMillis.toLong() + readTimeoutMillis.toLong()
+        return maxOf(total, readTimeoutMillis.toLong() * 2L).coerceAtLeast(1L)
+    }
 
     /**
      * Executes a bounded request and exposes one cancellation callback that
@@ -177,10 +178,11 @@ object SafeHttpsGet {
         hostAllowed: (URL) -> Boolean = { true },
         contentTypeAllowed: (String?) -> Boolean = { true },
         registerCancellation: (onCancelled: () -> Unit) -> Unit = {},
+        meter: SafeHttpsBodyMeter = SafeHttpsBodyMeter(),
         dependencies: SafeHttpsGetDependencies,
     ): ByteArray? {
         val cancellation = ActiveConnectionCancellation(registerCancellation)
-        val original = runCatching { URL(url) }.getOrNull() ?: return null
+        val original = runCatching { URL(url).withAsciiHost() }.getOrNull() ?: return null
         val now = dependencies.nanoTime
         val requestDeadlineNanos =
             now() + TimeUnit.MILLISECONDS.toNanos(requestDeadlineMillis(connectTimeoutMillis, readTimeoutMillis))
@@ -188,7 +190,7 @@ object SafeHttpsGet {
         var hops = 0
         while (true) {
             if (cancellation.isCancelled() || deadlineExceeded(requestDeadlineNanos, now())) return null
-            val parsed = runCatching { URL(currentSpec) }.getOrNull() ?: return null
+            val parsed = runCatching { URL(currentSpec).withAsciiHost() }.getOrNull() ?: return null
             if (parsed.protocol?.lowercase(Locale.ROOT) != "https") return null
             val host = parsed.host
             if (host.isNullOrBlank()) return null
@@ -196,7 +198,7 @@ object SafeHttpsGet {
             if (parsed.port != -1 && parsed.port != 443) return null
             if (HostSafety.isPrivateOrLoopbackHost(host)) return null
             if (!hostAllowed(parsed)) return null
-            val resolved = runCatching { dependencies.resolve(host) }.getOrNull()
+            val resolved = cancellation.resolve(host, requestDeadlineNanos, now, dependencies.resolve)
             if (resolved.isNullOrEmpty() || resolved.any { HostSafety.isPrivateOrLoopbackAddress(it) }) return null
 
             val connection =
@@ -231,8 +233,7 @@ object SafeHttpsGet {
                     code !in 200..299 -> return null
                     else -> {
                         if (!contentTypeAllowed(connection.contentType)) return null
-                        if (connection.contentLengthLong > maxBodyBytes) return null
-                        return connection.readBoundedBody(maxBodyBytes, requestDeadlineNanos, now, cancellation)
+                        return connection.readBoundedBody(maxBodyBytes, requestDeadlineNanos, now, cancellation, meter)
                     }
                 }
             } catch (_: IOException) {
@@ -335,7 +336,7 @@ object SafeHttpsGet {
     ): HttpsURLConnection? =
         parsed.host?.let { host ->
             pinnedUrl(parsed, address)
-                ?.let { runCatching { it.openConnection() }.getOrNull() as? HttpsURLConnection }
+                ?.let { runCatching { AppNetworkTransport.openHttpsConnection(it) }.getOrNull() }
                 ?.apply {
                     connectTimeout = connectTimeoutMillis
                     readTimeout = readTimeoutMillis
@@ -402,15 +403,8 @@ object SafeHttpsGet {
         maxRedirectHops: Int = DEFAULT_MAX_REDIRECT_HOPS,
         hostAllowed: (URL) -> Boolean = { true },
     ): String? =
-        get(
-            url = url,
-            maxBodyBytes = maxBodyBytes,
-            connectTimeoutMillis = connectTimeoutMillis,
-            readTimeoutMillis = readTimeoutMillis,
-            requestHeaders = requestHeaders,
-            maxRedirectHops = maxRedirectHops,
-            hostAllowed = hostAllowed,
-        )?.toString(Charsets.UTF_8)
+        get(url, maxBodyBytes, connectTimeoutMillis, readTimeoutMillis, requestHeaders, maxRedirectHops, hostAllowed)
+            ?.toString(Charsets.UTF_8)
 }
 
 /**
@@ -421,6 +415,7 @@ object SafeHttpsGet {
  * result is wrapped in [SniPinnedSslSocket] because the platform HTTP stack
  * re-labels the socket with the URL host after this factory returns.
  */
+@Suppress("MissingUseCall") // Plain sockets transfer ownership to delegate.createSocket(..., autoClose = true).
 internal class SniPinningSslSocketFactory(
     private val delegate: SSLSocketFactory,
     private val hostname: String,
@@ -436,33 +431,30 @@ internal class SniPinningSslSocketFactory(
         autoClose: Boolean,
     ): Socket = pinned(delegate.createSocket(socket, hostname, port, autoClose))
 
-    // The host argument on the non-layering variants is the pinned URL's
-    // authority — the vetted IP literal, which the Socket constructors parse
-    // without a DNS query — so connect the plain socket there and layer TLS
-    // labeled with the real hostname on top.
+    // Non-layering variants route through AppProxySocketFactory so they honor MDK's proxy policy.
     override fun createSocket(
         host: String?,
         port: Int,
-    ): Socket = layered(Socket(host, port), port)
+    ): Socket = layered(AppProxySocketFactory().createSocket(requireNotNull(host), port), port)
 
     override fun createSocket(
         host: String?,
         port: Int,
         localHost: InetAddress?,
         localPort: Int,
-    ): Socket = layered(Socket(host, port, localHost, localPort), port)
+    ): Socket = layered(AppProxySocketFactory().createSocket(requireNotNull(host), port), port)
 
     override fun createSocket(
         host: InetAddress?,
         port: Int,
-    ): Socket = layered(Socket(host, port), port)
+    ): Socket = layered(AppProxySocketFactory().createSocket(requireNotNull(host), port), port)
 
     override fun createSocket(
         address: InetAddress?,
         port: Int,
         localAddress: InetAddress?,
         localPort: Int,
-    ): Socket = layered(Socket(address, port, localAddress, localPort), port)
+    ): Socket = layered(AppProxySocketFactory().createSocket(requireNotNull(address), port), port)
 
     private fun layered(
         plain: Socket,
@@ -646,36 +638,3 @@ internal class SniPinnedSslSocket(
 
     override fun toString(): String = delegate.toString()
 }
-
-/**
- * Reads up to [limit] response bytes while checking cancellation and the monotonic [deadlineNanos]
- * both before and immediately after every blocking read, including EOF.
- */
-internal fun HttpURLConnection.readBoundedBody(
-    limit: Int,
-    deadlineNanos: Long,
-    nanoTime: () -> Long,
-    cancellation: ActiveConnectionCancellation,
-): ByteArray? =
-    inputStream.use { input ->
-        val output = ByteArrayOutputStream()
-        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-        var total = 0
-        var failed = false
-        var eof = false
-        while (!failed && !eof) {
-            val stopBefore = cancellation.isCancelled() || SafeHttpsGet.deadlineExceeded(deadlineNanos, nanoTime())
-            val read = if (stopBefore) -1 else input.read(buffer)
-            val stopAfter = cancellation.isCancelled() || SafeHttpsGet.deadlineExceeded(deadlineNanos, nanoTime())
-            when {
-                stopBefore || stopAfter -> failed = true
-                read == -1 -> eof = true
-                total + read > limit -> failed = true
-                else -> {
-                    total += read
-                    output.write(buffer, 0, read)
-                }
-            }
-        }
-        if (failed) null else output.toByteArray()
-    }

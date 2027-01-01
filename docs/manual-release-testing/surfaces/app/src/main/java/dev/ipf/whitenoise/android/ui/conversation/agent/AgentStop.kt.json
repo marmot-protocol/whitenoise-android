@@ -1,0 +1,74 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentStop.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "AgentMenuStop",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentStop.kt",
+        "anchor": "fun AgentMenuStop(",
+        "test_ids": [
+          "CON-059",
+          "CON-081"
+        ]
+      },
+      {
+        "surface": "List<AgentSelectorEntry>.withStops",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentStop.kt",
+        "anchor": "fun List<AgentSelectorEntry>.withStops(",
+        "test_ids": [
+          "CON-059"
+        ]
+      },
+      {
+        "surface": "AgentItemActions.stopStatusText",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentStop.kt",
+        "anchor": "fun AgentItemActions.stopStatusText(",
+        "test_ids": [
+          "CON-059"
+        ]
+      },
+      {
+        "surface": "AgentMenuStopIcon",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentStop.kt",
+        "anchor": "fun AgentMenuStopIcon(",
+        "test_ids": [
+          "CON-059"
+        ]
+      },
+      {
+        "surface": "R.string.agent_turn_stop_description",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentStop.kt",
+        "anchor": "R.string.agent_turn_stop_description",
+        "test_ids": [
+          "CON-059"
+        ]
+      },
+      {
+        "surface": "R.string.agent_turn_stopping",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentStop.kt",
+        "anchor": "R.string.agent_turn_stopping",
+        "test_ids": [
+          "CON-059"
+        ]
+      },
+      {
+        "surface": "R.string.agent_request_unanswered",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentStop.kt",
+        "anchor": "R.string.agent_request_unanswered",
+        "test_ids": [
+          "CON-059"
+        ]
+      },
+      {
+        "surface": "R.string.agent_turn_stop",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentStop.kt",
+        "anchor": "R.string.agent_turn_stop",
+        "test_ids": [
+          "CON-059"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

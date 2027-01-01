@@ -9,12 +9,12 @@ import dev.ipf.whitenoise.android.audio.tts.TtsPassage
 import dev.ipf.whitenoise.android.audio.tts.TtsVisibleTextSpan
 import dev.ipf.whitenoise.android.audio.tts.speech.PreparedSentence
 import dev.ipf.whitenoise.android.audio.tts.speech.PreparedSpeechMessage
-import dev.ipf.whitenoise.android.audio.tts.speech.scanAll
 import dev.ipf.whitenoise.android.ui.SpeakableTextProjection
 import dev.ipf.whitenoise.android.ui.SpeakableTextProjectionSpan
 import dev.ipf.whitenoise.android.ui.TtsActiveLeaves
 import dev.ipf.whitenoise.android.ui.TtsLeafHighlight
 import dev.ipf.whitenoise.android.ui.TtsSentenceChoice
+import dev.ipf.whitenoise.android.ui.speakableUrlOmissions
 import java.util.Collections
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
@@ -355,7 +355,7 @@ private fun sourceOffsetAtRenderedHit(
         }
     if (candidates.isEmpty()) return null
     if (projection.visibleLeaves.isNotEmpty() && !allowOmittedLinkNeighbor) {
-        if (isOmittedHit(hit, candidates)) return null
+        if (isOmittedHit(hit, candidates, projection.visibleLeaves)) return null
     }
     val mapped = nearestRenderedSpan(hit.renderedText, hit.renderedOffset, candidates) ?: return null
     val renderedEnd = mapped.renderedStart + mapped.source.spokenEnd - mapped.source.spokenStart
@@ -551,12 +551,15 @@ private fun nearestRenderedSpan(
 }
 
 private const val TTS_SENTENCE_EXCERPT_LENGTH = 160
-private val OMITTED_LINK_PATTERN = Regex("https?://\\S+")
 
-/** Whether [hit] lands on visible content or a link that none of the spoken [candidates] maps. */
+/**
+ * Whether [hit] lands on visible content or a link that none of the spoken [candidates] maps. [leaves] complete a link
+ * that a long line's slices share.
+ */
 private fun isOmittedHit(
     hit: RenderedTextHit,
     candidates: List<RenderedProjectionSpan>,
+    leaves: Map<String, String>,
 ): Boolean {
     val mapped =
         candidates.any {
@@ -565,8 +568,9 @@ private fun isOmittedHit(
         }
     val character = hit.renderedText.getOrNull(hit.renderedOffset)
     val content = character != null && !character.isWhitespace() && character !in ".!?,;:"
-    val link = OMITTED_LINK_PATTERN.scanAll(hit.renderedText).any { hit.renderedOffset in it.range }
-    return !mapped && (content || link)
+    if (mapped || content) return !mapped
+    val (text, start) = withWordsCutBySlices(hit.leafId, hit.renderedText, leaves)
+    return speakableUrlOmissions(text).any { start + hit.renderedOffset in it.start until it.end }
 }
 
 private const val TTS_SENTENCE_CHOICE_LIMIT = 200

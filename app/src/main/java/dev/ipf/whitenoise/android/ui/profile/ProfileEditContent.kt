@@ -405,7 +405,8 @@ internal fun ProfileAvatar(
             enabled = url != null,
             awaitCached = { AvatarImageLoader.awaitCached(checkNotNull(url), lifetime) },
         ) {
-            AvatarImageLoader.load(checkNotNull(url), AvatarImageLoader.publicProfiles(), owner)
+            val domain = AvatarImageLoader.publicProfiles()
+            AvatarImageLoader.load(checkNotNull(url), domain, owner, allowRemoteFetch = null)
         }
     }
     Box(
@@ -445,7 +446,7 @@ internal fun ProfileBanner(
     LaunchedEffect(url, targetWidthPx, owner) {
         // A kind-0 banner is published, so it decodes in the public profiles.
         if (bitmap == null) {
-            bitmap = AvatarImageLoader.loadBanner(url, targetWidthPx, AvatarImageLoader.publicProfiles(), owner)
+            bitmap = loadEditedBanner(url, targetWidthPx, owner)
         }
         loaded = true
     }

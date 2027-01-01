@@ -47,7 +47,7 @@ internal data class AccountWipeCleanup(
     val sessionRetired: Boolean = false,
     /** A replay can sweep only unattributed camera and paste files that were present when departure began. */
     val outgoingOriginalsAtDeparture: Set<String> = emptySet(),
-    /** Wiped contact nicknames, notes, picture records and picture files still require removal. */
+    /** Wiped contact nicknames, notes, picture records, picture files and agent marks still require removal. */
     val contactPending: Boolean = false,
 )
 

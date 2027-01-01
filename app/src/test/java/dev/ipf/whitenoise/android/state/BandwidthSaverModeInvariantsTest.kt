@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.state
 import android.content.Context
 import android.net.ConnectivityManager
 import dev.ipf.whitenoise.android.core.AvatarPreWarmPolicy
+import dev.ipf.whitenoise.android.core.MarmotClient
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.conversation.media.resolveCameraMediaQuality
 import dev.ipf.whitenoise.android.updates.automaticUpdateNetworkAllowed
@@ -17,6 +18,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
+import java.io.File
 
 /**
  * Regression invariants for host Low-data mode: off by default, non-destructively pauses automatic
@@ -38,6 +40,27 @@ class BandwidthSaverModeInvariantsTest {
     @After
     fun tearDown() {
         hostPrefs().edit().clear().commit()
+    }
+
+    /** Sticker and GIF loads obey Android's saver on a paid mobile connection without changing preferences. */
+    @Test
+    fun automaticImagesResumeWhenDataSaverLifts() {
+        val appState =
+            WhiteNoiseAppState(
+                context = context,
+                draftStore = DraftStore(UiOtherFixtures.NoDrafts),
+                accountIdHexResolver = { null },
+                accounts = listOf(UiOtherFixtures.account("account-a", "ab".repeat(32))),
+                activeAccountRef = "account-a",
+                preferences = hostPrefs(),
+            )
+        appState.network.activeNetworkTypesSnapshot =
+            setOf(MediaAutoDownloadNetwork.Mobile, MediaAutoDownloadNetwork.Metered)
+        assertEquals(MediaAutoDownloadMatrix.DEFAULT, appState.mediaAutoDownloadMatrix)
+        appState.network.systemSaverRestrictedSnapshot = true
+        assertFalse(appState.shouldAutoDownloadMedia(MediaAutoDownloadType.Image))
+        appState.network.systemSaverRestrictedSnapshot = false
+        assertTrue(appState.shouldAutoDownloadMedia(MediaAutoDownloadType.Image))
     }
 
     /** Verifies Low-data mode defaults off and overlays caps non-destructively when enabled. */
@@ -84,11 +107,20 @@ class BandwidthSaverModeInvariantsTest {
     fun persistedLowDataModeGatesPreWarmAutomaticUpdatesAndCameraQuality() {
         val connectivity = context.getSystemService(ConnectivityManager::class.java)
         Shadows.shadowOf(connectivity).setDefaultNetworkActive(true)
+        val marmotRoot = File(context.filesDir, MarmotClient.ROOT_DIRECTORY)
+        marmotRoot.deleteRecursively()
+        marmotRoot.mkdirs()
         hostPrefs()
             .edit()
             .putString("media_quality", MediaQuality.High.preferenceValue)
             .putBoolean(BandwidthSaverPolicy.LOW_DATA_MODE_KEY, false)
             .commit()
+
+        assertFalse(
+            "Fresh install without saved proxy or account must defer automatic update fetches",
+            automaticUpdateNetworkAllowed(context),
+        )
+        File(marmotRoot, "accounts/test-account").mkdirs()
 
         assertFalse(BandwidthSaverPolicy.isLowDataModeEnabled(context))
         assertTrue(AvatarPreWarmPolicy.allowed())

@@ -31,7 +31,7 @@ internal class MessageBubbleOverlayInputs(
     val collapsible: Boolean,
     val collapseOverride: MutableState<Boolean?>,
     val onBeforeBodyCollapse: () -> Unit,
-    val translationSource: TranslationSource?,
+    val translationSources: List<TranslationSource>,
     val translationSession: ConversationTranslationSession?,
     val translationPreferences: TranslationPreferences?,
     val translationNoticeOpen: MutableState<Boolean>,

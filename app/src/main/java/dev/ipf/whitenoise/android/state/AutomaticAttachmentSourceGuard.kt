@@ -157,6 +157,7 @@ internal suspend fun WhiteNoiseAppState.scheduleReceivedMessageAttachments(
             type = it.type,
             onAutomaticNotQueued = releaseClaim,
         )
+        startReceiptDownload(it)
     }
     // The claim only stands for a lookup that settled every slot. A held type, a transient sender block-state read
     // failure, or a read the budget cut short leaves work a later receipt may still schedule, so it must look again.

@@ -309,6 +309,7 @@ internal fun GroupDetailsMembersPage(
         val visibleMembers = lists?.visible
         val memberKeys = remember(visibleMembers) { visibleMembers?.let(::groupMemberRowKeys).orEmpty() }
         val pending = rememberGroupPendingInvites(lists?.withInvites == true, controller, sections.inviteDeliveries)
+        if (rosterReady) RosterProfileEffect(controller, controller.presentedMembers, pending)
         val (localInvites, waitingInvites) = remember(pending) { pending.partition { !it.queued } }
         val localInviteCount = localInvites.size
         val roster = rememberMembersPageRoster(detailsMorph, membersExpanded, listState, memberCount, localInviteCount)

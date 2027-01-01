@@ -30,6 +30,8 @@ internal data class ConversationOpenContext(
     val notificationOpenRequestId: Long = 0L,
     // A chat-list or search-result tap. Its transcript stays blank until anchored, with no loading screen (#4688).
     val chatListOpen: Boolean = false,
+    // The agent whose Settings page listed the chat. Back beside that page closes the chat before the page.
+    val openedFromAgent: String? = null,
     val notificationRouteTraceRequestId: Long? = null,
     // Message notification taps advance this cursor only after the destination
     // freezes its pre-read unread projection. Back commits it immediately when
@@ -187,7 +189,7 @@ internal class ProfileGroupForegroundState {
     var launchOrigin by mutableStateOf<androidx.compose.ui.geometry.Rect?>(null)
         private set
 
-    /** The unanswered invitation the page was started from, which keeps holding that member's picture (#6279). */
+    /** The chat the page was started from, which holds that member's picture while the user is not in it (#6279). */
     var invite by mutableStateOf<ProfileInviteContext?>(null)
         private set
 

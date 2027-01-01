@@ -95,8 +95,10 @@ credentials and public build inputs. Existing detekt findings remain frozen in
 With the queue precheck switch unset, ready PRs into `master` run the complete Zapstore unit,
 Roborazzi, coverage and Android lint checks. Play compilation and flavor-sensitive
 unit tests run separately. Both distributions retain Android-test Kotlin
-compilation. Tooling runs ktlint, detekt, signing/security contracts and Baseline
-Profile verification. Legacy drafts defer the heavier ready lanes. Pushes to
+compilation. Build contracts runs ktlint, detekt and dependency submission
+qualification in `tooling`, signing/label/detekt-probe/dependency-resolution
+fixtures in `contracts`, and Baseline Profile verification in `baseline`. Legacy
+drafts defer the heavier ready lanes. Pushes to
 `develop` and `master` and scheduled and manual core runs execute both
 distributions. Separate runners shorten the serial path while repeating setup.
 Compare wall time and summed runner minutes. Local contributors can use
@@ -135,7 +137,7 @@ risk-selected supplemental campaign, including on merge groups. Separate release
 conservative qualification policy;
 release qualification remains tied to the exact release candidate.
 
-Each full unit suite runs as four parallel shards per distribution, using measured
+Each full unit suite runs as six parallel shards per distribution, using measured
 class weights where available and a class-name hash for unmeasured classes
 (`-PciTestShard`/`-PciTestShardCount`). A
 separate `coverage` job merges the Zapstore shards' Kover binary reports
@@ -154,11 +156,16 @@ build-cache entries `compile-tests` wrote or read (`FROM-CACHE`) from a one-day
 `unit-compile-cache-<flavor>` artifact and compile any source set that is missing
 from it or from their restored cache; compare both wall time and summed job
 durations when measuring CI performance.
-Only `develop` and `master` pushes save Gradle caches; PR runs restore them
-read-only. Assertions execute on every fresh runner. The separate MarmotKit
-cache retains one writer: Zapstore shard 0 when it runs. Only Zapstore shard 0
-writes the unit lane's Gradle cache; Play shard 0, the other shards,
-`compile-tests`, `compose-compiler`, and `secondary-variant` restore it
+Only non-schedule runs on `develop` and `master` (pushes and `workflow_dispatch`;
+scheduled runs, PRs, and merge groups stay read-only) save Gradle caches.
+Assertions execute on every fresh runner. The separate MarmotKit cache retains
+one writer: Zapstore shard 0 when it runs. Each `compile-tests` flavor writes
+its own Gradle cache with `cache-cleanup: always` when it runs (verified `master`
+push reuse skips `compile-tests`), allowing unchanged main, unit-test, and
+`androidTest` tasks—including Play and Zapstore `androidTest`—to reuse `FROM-CACHE`
+outputs when inputs match and the shared entry has not been evicted. In the unit
+lane, only Zapstore shard 0 writes the unit Gradle cache; Play shard 0, the other
+shards, `coverage`, `compose-compiler`, and `secondary-variant` restore caches
 read-only.
 Prechecks and docs-only runs do not write it. GitHub's ephemeral runner
 bounds read-only daemon lifetime;
@@ -327,8 +334,12 @@ owns committed baselines lists its golden-producing methods there.
 class has no registered owner, and the `coverage` job fails if any committed PNG was
 not compared by the union of that distribution's unit shards. A mismatch fails the
 test; diff/compare images are uploaded in `android-ci-reports-<flavor>-<shard>`. All goldens remain
-protected. PR descriptions show up to four inline comparisons and preserve links
-to the complete visual diff.
+protected. PR descriptions show up to four baseline comparisons. Before images
+come from the merge base and After images from the PR head. For more than four
+changes, the description lists every changed filename and its status, including
+removals. If the list is too long, the description links to the Actions run
+summary and includes a local Git command to reproduce the list. If the report
+also exceeds GitHub’s summary limit, use the command in the description.
 
 Before pushing a change to a shared control, trace its callers through to each
 screen that renders it. Run the control’s screenshot tests and all affected
@@ -356,6 +367,26 @@ git add app/src/test/snapshots/        # review the image diff, then commit
 Always eyeball the regenerated PNGs before committing — that review is the point
 of the check. If `verifyRoborazziDevZapstoreDebug` or `verifyRoborazziDevPlayDebug` fails on a change you did *not* intend,
 that is a caught regression: fix the UI, don't re-record.
+
+## People search
+
+In New message, New group, Add members and Share user, typing a name,
+NIP-05 address or bare domain searches profiles already on your device.
+Pressing Search on the keyboard keeps those searches local too. Entering a
+complete public key (npub or hex) or profile link can automatically fetch
+that profile from relays.
+
+- **Search public directory (Vertex)** sends your search to Vertex.
+- **Look up on example.com** asks that domain to verify a Nostr address
+  such as `alice@example.com`. For a bare domain like `example.com`, the
+  lookup uses `_@example.com`. The domain can redirect the HTTPS request to
+  another host. If the lookup succeeds, White Noise may ask relays for the
+  profile using the returned public key. If it fails, you can retry. White
+  Noise won't send the address to Vertex automatically.
+
+Each tap applies to the current search. If you edit the text, leave the
+screen or tap Cancel, the picker stops waiting and ignores late results.
+An HTTPS request that has already started can still finish.
 
 ## GIF search
 

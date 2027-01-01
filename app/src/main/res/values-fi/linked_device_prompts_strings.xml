@@ -1,8 +1,8 @@
-<?xml version="1.0" encoding="utf-8"?>
+<?xml version='1.0' encoding='utf-8'?>
 <resources>
     <string name="linked_chat_sync_title">Miksi kaikki keskustelut eivät näy täällä?</string>
     <string name="linked_chat_sync_title_not_syncing">Keskustelut eivät synkronoidu</string>
-    <string name="linked_chat_sync_how">Miten keskustelut toimivat usealla laitteella</string>
+    <string name="linked_chat_sync_how">Näin linkitetyt laitteet saavat keskustelusi</string>
     <string name="linked_chat_sync_update_title">Kaikkien on päivitettävä sovellus</string>
     <string name="linked_chat_sync_update_detail">Vanhemmissa keskusteluissa voi olla linkitettyjä laitteita, kun kaikki niiden jäsenet ovat päivittäneet White Noisen.</string>
     <string name="linked_chat_sync_admin_title">Sitten se tulee käyttöön itsestään</string>
@@ -11,9 +11,9 @@
     <string name="linked_chat_sync_new_title">Uudet keskustelut sallivat linkitetyt laitteet</string>
     <string name="linked_chat_sync_new_detail">Uusissa keskusteluissa White Noisen päivittäneiden yhteystietojen kanssa ovat mukana linkitetyt laitteesi, kun Lisää kaikkiin keskusteluihini on päällä.</string>
     <string name="linked_chats_adding_keep_open">Pidä White Noise auki, kun keskustelusi synkronoituvat.</string>
-    <string name="linked_chats_missing_title">Puuttuuko vanhempia keskusteluja?</string>
-    <string name="linked_chats_missing_detail">Jonkun vanhemmissa keskusteluissasi on ehkä vielä päivitettävä White Noise. Myös ylläpitäjä voi sallia linkitetyt laitteet.</string>
-    <string name="linked_chats_why">Miksi?</string>
+    <string name="linked_chats_missing_title">Jotkin vanhemmat keskustelut eivät ehkä ole täällä</string>
+    <string name="linked_chats_missing_detail">Jonkun näissä keskusteluissa olevan on ehkä ensin päivitettävä White Noise.</string>
+    <string name="linked_chats_why">Lue lisää</string>
     <plurals name="linked_chat_sync_closed_count">
         <item quantity="one">%1$d keskusteluun tällä laitteella ei voi vielä lisätä linkitettyjä laitteita.</item>
         <item quantity="other">%1$d keskusteluun tällä laitteella ei voi vielä lisätä linkitettyjä laitteita.</item>

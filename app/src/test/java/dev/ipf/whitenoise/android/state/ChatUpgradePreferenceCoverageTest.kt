@@ -106,6 +106,7 @@ class ChatUpgradePreferenceCoverageTest {
                     "memberMutePreferences.moveMemberMutes(account, previousId, target)",
                     "memberMutePreferences.groupIdsForAccount(owner)",
                 ),
+            "whitenoise.my_agents" to Decision.NotPerChat("per-account marks keyed by agent pubkey"),
             "whitenoise.notification_action_retries" to
                 Decision.NotPerChat("transient notification action retry state"),
             "whitenoise.notification_profile_repeats" to

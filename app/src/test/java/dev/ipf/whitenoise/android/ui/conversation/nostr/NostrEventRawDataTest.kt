@@ -7,19 +7,29 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.nostr.NostrEvent
+import dev.ipf.whitenoise.android.ui.conversation.media.MEDIA_VIEWER_PAGE_GESTURE_TAG
+import dev.ipf.whitenoise.android.ui.mdDoc
+import dev.ipf.whitenoise.android.ui.mdImage
+import dev.ipf.whitenoise.android.ui.mdParagraph
 import dev.ipf.whitenoise.android.ui.mdParagraphDoc
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
@@ -29,6 +39,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.util.Base64
+import java.util.concurrent.CopyOnWriteArrayList
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en")
@@ -100,6 +112,70 @@ class NostrEventRawDataTest {
         composeRule.onNodeWithContentDescription(string(R.string.back)).performClick()
         composeRule.onNodeWithContentDescription(string(R.string.nostr_event_copy)).performClick()
         assertEquals(2, referenceCopies)
+    }
+
+    /** Returning to the same article preserves the user's request for later images. */
+    @Test
+    @Config(qualifiers = "en-w400dp-h650dp-mdpi")
+    fun eventDataRoundTripRetainsArticleImageRequest() {
+        val event =
+            NostrEvent(
+                NOTE_ID,
+                AUTHOR_KEY,
+                1_765_000_000L,
+                30_023,
+                listOf(listOf("d", "article")),
+                "Article",
+                NOTE_SIG,
+            )
+        val firstUrl = "https://images.example/before-data.png"
+        val laterUrl = "https://images.example/after-data.png"
+        val first = mdParagraph(mdImage(firstUrl, alt = "First photo"))
+        val last = mdParagraph(mdImage(laterUrl, alt = "Later photo"))
+        val filler = List(12) { mdParagraph("Context in between the photos. ".repeat(9)) }
+        val document = mdDoc(listOf(first) + filler + last)
+        val png =
+            Base64.getDecoder().decode(
+                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+            )
+        val requests = CopyOnWriteArrayList<String>()
+        AvatarImageLoader.attachProfileImageFetcher { url, _ ->
+            requests += url
+            png
+        }
+        try {
+            composeRule.setContent {
+                WhiteNoiseTheme {
+                    NostrEventReaderScreen(
+                        card = event.toCardModel(),
+                        document = document,
+                        parsing = false,
+                        authorDisplayName = { "Alex" },
+                        mentionDisplayName = { null },
+                        onNostrProfileTap = {},
+                        onDismiss = {},
+                    )
+                }
+            }
+            composeRule.onNodeWithText(string(R.string.nostr_event_view_image)).performClick()
+            val firstPhoto = hasContentDescription("First photo") and hasClickAction()
+            composeRule.waitUntil(10_000) { composeRule.onAllNodes(firstPhoto).fetchSemanticsNodes().isNotEmpty() }
+            composeRule.onNodeWithTag(NOSTR_EVENT_VIEW_DATA_TAG).performClick()
+            composeRule.onNodeWithText(string(R.string.nostr_event_data_title)).assertIsDisplayed()
+            composeRule.onNodeWithContentDescription(string(R.string.back)).performClick()
+            assertEquals(listOf(firstUrl), requests.toList())
+            composeRule.onNodeWithTag(NOSTR_EVENT_READER_BODY_TAG).performScrollToIndex(filler.size + 2)
+            val laterPhoto = hasContentDescription("Later photo") and hasClickAction()
+            composeRule.waitUntil(10_000) {
+                laterUrl in requests && composeRule.onAllNodes(laterPhoto).fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNode(laterPhoto).assertIsDisplayed().performTouchInput { click() }
+            composeRule.onNodeWithTag(MEDIA_VIEWER_PAGE_GESTURE_TAG).assertIsDisplayed()
+            assertEquals(listOf(firstUrl, laterUrl), requests.toList())
+        } finally {
+            AvatarImageLoader.clear()
+            AvatarImageLoader.resetProfileImageFetcherForTests()
+        }
     }
 
     @Test

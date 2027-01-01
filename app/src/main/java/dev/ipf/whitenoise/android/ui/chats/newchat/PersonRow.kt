@@ -38,7 +38,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.OfficialAccounts
 import dev.ipf.whitenoise.android.media.MediaTrustDomain
 import dev.ipf.whitenoise.android.ui.EmojiLabel
-import dev.ipf.whitenoise.android.ui.common.AgentAccountBadge
+import dev.ipf.whitenoise.android.ui.common.AgentIdentityBadge
 import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.FollowedPersonBadge
 import dev.ipf.whitenoise.android.ui.common.GroupAvatarAnimation
@@ -51,7 +51,7 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseListItemDefaults.segmented
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSelectionCheckbox
 import dev.ipf.whitenoise.android.ui.common.abbreviatesPublicKey
 import dev.ipf.whitenoise.android.ui.common.isFollowedPerson
-import dev.ipf.whitenoise.android.ui.common.isKnownAgentAccount
+import dev.ipf.whitenoise.android.ui.common.showsAgentBadge
 import dev.ipf.whitenoise.android.ui.settings.rememberSettingsNativeSurface
 import dev.ipf.whitenoise.android.ui.theme.Dimens
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSizes
@@ -255,7 +255,7 @@ private fun PersonRowHeadline(
 ) {
     val ready = LocalReadyPeople.current.contains(readyAccount)
     val official = OfficialAccounts.isOfficialAccount(officialAccount)
-    val isAgent = isKnownAgentAccount(agentAccount)
+    val isAgent = showsAgentBadge(agentAccount)
     val titleStyle = MaterialTheme.typography.bodyLarge
     val nameSlot: @Composable (Modifier) -> Unit = { nameModifier ->
         NameWithReadyToChat(ready, titleStyle, modifier = nameModifier) { textModifier ->
@@ -281,7 +281,7 @@ private fun PersonRowHeadline(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             nameSlot(Modifier.weight(1f, fill = false))
-            AgentAccountBadge(compact = compactBadge)
+            AgentIdentityBadge(agentAccount, compact = compactBadge)
         }
     }
 }

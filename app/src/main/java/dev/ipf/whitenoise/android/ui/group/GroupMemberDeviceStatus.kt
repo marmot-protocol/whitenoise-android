@@ -21,6 +21,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.linkedDevicesAvailable
 import dev.ipf.whitenoise.android.state.AccountDevicesAnswer
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.ownsAccountDevicesStatus
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
 import dev.ipf.whitenoise.android.ui.theme.statusColors
 
@@ -93,7 +94,12 @@ internal fun rememberGroupMemberDeviceStatus(
     isDm: Boolean,
 ): GroupMemberDeviceStatus {
     val devices = controller.accountDevices
-    val isAdmin = !isDm && linkedDevicesAvailable() && devices.revision?.owner?.isAdmin == true
+    val isAdmin =
+        !isDm &&
+            linkedDevicesAvailable() &&
+            controller.isSelfMember &&
+            controller.isSelfAdmin &&
+            controller.ownsAccountDevicesStatus()
     val answer = devices.lastAnswer
     return remember(answer, isAdmin) { GroupMemberDeviceStatus.of(answer, isAdmin) }
 }

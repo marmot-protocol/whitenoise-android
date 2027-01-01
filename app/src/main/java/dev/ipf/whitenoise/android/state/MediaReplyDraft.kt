@@ -47,7 +47,7 @@ internal data class MediaReplyDraft(
     val previous: SelectedMessageDraftContentFfi?,
     val stagedAttachmentIds: List<String>,
     val rewrittenOriginals: Map<String, MessageDraftAttachmentFfi> = emptyMap(),
-    val stagedContent: String = previous?.content?.trim().orEmpty(),
+    val stagedContent: String = previous?.content.orEmpty(),
     val stagedReplyTarget: String? = previous?.replyToMessageIdHex,
     val groupIdHex: String = previous?.groupIdHex.orEmpty(),
     val stagedAttachmentFingerprints: Map<String, StagedAttachmentFingerprint> = emptyMap(),
@@ -63,7 +63,7 @@ internal data class MediaReplyDraft(
                     rewrittenOriginals.isNotEmpty() ||
                         stagedAttachmentIds.size != previous.mediaAttachments.size ||
                         stagedAttachmentIds.toSet() != previous.mediaAttachments.mapTo(HashSet()) { it.id } ||
-                        stagedContent != previous.content.trim() ||
+                        stagedContent != previous.content ||
                         stagedReplyTarget != previous.replyToMessageIdHex
                 )
 }
@@ -90,7 +90,7 @@ internal fun MarmotInterface.stageMediaReply(
     val emptySlot = draft == null || (draft.content.isBlank() && draft.mediaAttachments.isEmpty())
     val savedContent = draft?.content?.trim().orEmpty()
     val expectedDraftCaption = draftCaption.orEmpty().trim()
-    val outgoingCaption = caption.orEmpty().trim()
+    val outgoingCaption = caption.orEmpty()
     val matchingCaption = savedContent == expectedDraftCaption
     val conflictingContent = !emptySlot && (matched == null || !matchingCaption)
     val conflictingReply = draft?.replyToMessageIdHex != null && draft.replyToMessageIdHex != target
@@ -322,18 +322,60 @@ internal suspend fun ConversationController.consumeAcceptedReplyDraft(
     appState.consumeAcceptedReplyDraftForConversation(account, group.groupIdHex, staged)
 }
 
+/**
+ * A closed composer already owns the saved rows. Snapshot their original fingerprints for accepted-send cleanup
+ * without writing a translated caption or reply target that MDK could migrate before admission. The detached
+ * destination supplies its own group-bound revision, independent of draft consumption.
+ */
+@Suppress("ReturnCount", "LongParameterList") // Check ownership, saved caption, target and rows before queueing.
+private fun MarmotInterface.captureDetachedReply(
+    account: String,
+    group: String,
+    target: String,
+    attachments: List<PendingAttachment>,
+    draftCaption: String?,
+    destination: DetachedAlbumDestination,
+): MediaReplyDraft? {
+    val selected = selectedMessageDraft(account, group)
+    val draft = selected.draft ?: return null
+    if (!destination.ownsDraft(draft.groupIdHex)) return null
+    val sameTarget = draft.replyToMessageIdHex == null || draft.replyToMessageIdHex == target
+    if (!sameTarget || draft.content.trim() != draftCaption.orEmpty().trim()) return null
+    val matched = matchReplyDraftAttachments(account, selected, attachments) ?: return null
+    val originals = stagedReplyFingerprints(matched.rewrittenOriginals.values.toList())
+    val fingerprints = buildFileBackedReplyInputs(attachments, matched).fingerprints(matched) + originals
+    val ids = draft.mediaAttachments.map { it.id }
+    if (ids.isEmpty() || fingerprints.keys != ids.toSet()) return null
+    return MediaReplyDraft(
+        revision = selected.revision,
+        previous = draft,
+        stagedAttachmentIds = ids,
+        stagedAttachmentFingerprints = fingerprints,
+        consumingRevision = null,
+        stagedSave = draft.saveStamp,
+    )
+}
+
 /** Gets the staged revision even when the caller cancels, so the admission guard can roll it back. */
+@Suppress("LongParameterList") // Captured account, target, captions, picks and optional detached owner.
 internal suspend fun ConversationController.prepareQueuedMediaReply(
     account: String,
     target: String,
     caption: String?,
     attachments: List<PendingAttachment>,
     draftCaption: String? = caption,
+    detachedReply: DetachedAlbumDestination? = null,
 ): MediaReplyDraft? {
     currentCoroutineContext().ensureActive()
     return withContext(NonCancellable) {
         runCatchingCancellable {
-            appState.marmotIo { stageMediaReply(account, group.groupIdHex, target, caption, attachments, draftCaption) }
+            appState.marmotIo {
+                if (detachedReply != null) {
+                    captureDetachedReply(account, group.groupIdHex, target, attachments, draftCaption, detachedReply)
+                } else {
+                    stageMediaReply(account, group.groupIdHex, target, caption, attachments, draftCaption)
+                }
+            }
         }.getOrNull()
     }
 }
@@ -341,6 +383,7 @@ internal suspend fun ConversationController.prepareQueuedMediaReply(
 /** What a queued send admits through: its reply staged in the composer draft, or none for a send that is no reply. */
 internal class QueuedMediaSource(
     val reply: MediaReplyDraft?,
+    val detachedReply: DetachedAlbumDestination?,
 )
 
 /** Builds the retained upload for this admitted source, keeping staging metadata through acceptance or rollback. */
@@ -357,7 +400,10 @@ internal fun QueuedMediaSource.retainedUpload(
         replyRevision = reply?.consumingRevision,
         replyVersion = replyVersion,
         stagedReplyDraft = reply,
-    )
+    ).also { retained ->
+        retained.detachedAlbum = detachedReply
+        if (detachedReply != null) retained.retainStagedReplyForAcceptanceOnly()
+    }
 
 /**
  * Stages [target]'s reply into the composer draft when [stageReplyInDraft] is true and the send is a reply, then
@@ -375,17 +421,21 @@ internal suspend fun ConversationController.admitMediaSource(
     beforeQueue: () -> Boolean,
     stageReplyInDraft: Boolean,
     draftCaption: String? = caption,
+    detachedReply: DetachedAlbumDestination? = null,
 ): QueuedMediaSource? {
     val reply =
         if (stageReplyInDraft) {
-            target?.let { prepareQueuedMediaReply(account, it, caption, attachments, draftCaption) }
+            target?.let { prepareQueuedMediaReply(account, it, caption, attachments, draftCaption, detachedReply) }
         } else {
             null
         }
     val replyStagingFailed = stageReplyInDraft && target != null && reply == null
-    if (replyStagingFailed) appState.present(R.string.media_reply_draft_conflict)
-    val committed = !replyStagingFailed && commitQueuedMediaSource(account, reply, canQueue, beforeQueue)
-    return QueuedMediaSource(reply).takeIf { committed }
+    if (replyStagingFailed && detachedReply?.redirectedBeforeClaim == null) {
+        appState.present(R.string.media_reply_draft_conflict)
+    }
+    val rollback = reply.takeIf { detachedReply == null }
+    val committed = !replyStagingFailed && commitQueuedMediaSource(account, rollback, canQueue, beforeQueue)
+    return QueuedMediaSource(reply, detachedReply).takeIf { committed }
 }
 
 /** Rechecks the owner before retiring the source and rolls back this attempt's revision on any refusal. */

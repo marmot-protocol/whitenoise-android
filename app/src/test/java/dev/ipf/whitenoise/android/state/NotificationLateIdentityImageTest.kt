@@ -244,6 +244,8 @@ class NotificationLateIdentityImageTest {
             isDm = true,
             senderPictureUrl = AVATAR_URL,
             messageIdHex = messageIdHex,
+            chatListRows = listOf(directNotificationRow()),
+            onChatListRow = { _, _ -> directNotificationRow() },
             profileImageDownload = { _, _ ->
                 fetchStarted.countDown()
                 release.await(FIXTURE_WAIT_SECONDS, TimeUnit.SECONDS)

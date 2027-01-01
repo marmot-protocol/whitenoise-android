@@ -441,10 +441,18 @@ class SettingsPerformanceHotPathCoverageTest {
         val chatFoldersSource =
             appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatFoldersScreen.kt")
         val chatFolderCountsSource =
-            appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatFolderCounts.kt")
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/LoadedFolderCount.kt")
         assertTrue(
-            "ChatFolderCounts must use precomputed mutedIds set",
-            "groupIdHex in mutedIds" in chatFolderCountsSource,
+            "folder counts must cache a hash set of muted IDs for each match window",
+            "val mutedActive by lazy { active.mutedFolderIds() }" in chatFolderCountsSource &&
+                "val mutedArchived by lazy { archived.mutedFolderIds() }" in chatFolderCountsSource &&
+                "mapNotNullTo(HashSet())" in chatFolderCountsSource,
+        )
+        assertTrue(
+            "folder counts must check mute membership in the rule's cached match window",
+            "rows.isMuted(rule, groupIdHex)" in chatFolderCountsSource &&
+                "groupIdHex in if (rule?.archivedOnly == true) mutedArchived else mutedActive" in
+                chatFolderCountsSource,
         )
         assertFalse(
             "ChatFoldersScreen must not linearly scan source.any for muted chats",

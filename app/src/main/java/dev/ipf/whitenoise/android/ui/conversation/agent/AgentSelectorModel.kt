@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.conversation.agent
 
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.ImageBitmap
+import dev.ipf.whitenoise.android.core.agent.AGENT_MODEL_SETTING_ID
 import dev.ipf.whitenoise.android.core.agent.AgentSessionSetting
 
 /**
@@ -33,32 +34,60 @@ internal data class AgentSelectorEntry(
     val picture: ImageBitmap? = null,
     /** The model the session named before, for when [settings] name none: not read yet, or left out of a refresh. */
     val knownModel: String? = null,
+    /** The exact id behind [knownModel] when that is shown by a shorter name. */
+    val knownModelId: String? = null,
+    /** Stop for the turn this agent is working on; null while it has none or the viewer cannot send controls. */
+    val stop: AgentItemActions? = null,
 ) {
-    /** The exact model name the agent's session reported, if any. */
-    val modelValue: String?
+    private val reportedModel: AgentSessionSetting?
         get() =
             settings
                 .firstOrNull { it.setting.id == AGENT_MODEL_SETTING_ID }
                 ?.setting
-                ?.value
-                ?.takeIf { it.isNotBlank() } ?: knownModel
+                ?.takeUnless { it.displayValue.isNullOrBlank() }
+
+    /** The display label for the model the agent's session reported, if any. */
+    val modelValue: String? get() = reportedModel?.displayValue ?: knownModel
+
+    /** The exact id behind [modelValue] for TalkBack, or null when [modelValue] already shows it. */
+    val modelId: String?
+        get() {
+            val shown = reportedModel ?: return knownModelId
+            return shown.value?.let(shown::exactModelId)
+        }
 
     /**
      * The composer popup's quick settings: Model and Reasoning effort when the viewer may change them, in the session's
-     * order. Every other setting, and a read-only Model or effort, stays in the agent's overview under More settings.
+     * order. One that only [waits][AgentSelectorSetting.waits] keeps its row, so no button moves when a request ends.
+     * Every other setting, and a read-only Model or effort, stays in Agent details.
      */
     val quickSettings: List<AgentSelectorSetting>
-        get() = settings.filter { it.opensOptions && it.setting.id in AGENT_QUICK_SETTING_IDS }
+        get() = settings.filter { (it.opensOptions || it.waits) && it.setting.id in AGENT_QUICK_SETTING_IDS }
+
+    /**
+     * The quick settings of [opening], the same agent's entry when its page of the menu opened, as they are now. A row
+     * that joins or goes would move the header, Stop and the mention row above it, so a new setting waits for the next
+     * opening. One that can no longer be changed keeps its row, disabled, and one that is gone shows no value.
+     */
+    fun quickSettingsSince(opening: AgentSelectorEntry): List<AgentSelectorSetting> =
+        opening.quickSettings.map { row ->
+            val now = settings.firstOrNull { it.setting.id == row.setting.id }
+            now?.copy(enabled = now.opensOptions) ?: row.copy(setting = row.setting.copy(value = null), enabled = false)
+        }
 }
 
 /** The settings the composer's agent menu offers directly: the model and its reasoning effort. */
 private val AGENT_QUICK_SETTING_IDS = setOf(AGENT_MODEL_SETTING_ID, "effort")
 
-/** A session setting in the menu; [enabled] says whether the viewer may change it now. */
+/**
+ * A session setting in the menu; [enabled] says whether the viewer may change it now, and [waits] that the viewer may
+ * once the agent has settled the request in flight.
+ */
 @Immutable
 internal data class AgentSelectorSetting(
     val setting: AgentSessionSetting,
     val enabled: Boolean,
+    val waits: Boolean = false,
 ) {
     /** Keep choice controls reachable while the agent is still publishing its list. */
     val opensOptions: Boolean get() = enabled && !setting.needsPath
@@ -71,12 +100,16 @@ internal data class AgentSelectorAgent(
     val lastActivityAt: ULong,
 )
 
-/** The mark and exact model an agent last showed, and the session it showed them for. */
+/** The mark, wire model, and display label an agent last showed, and the session it showed them for. */
 internal data class SeenAgentMark(
     val session: String?,
     val lab: AgentLab?,
     val model: String?,
-)
+    val modelLabel: String? = model,
+) {
+    /** The exact [model] id when [modelLabel] shows another name for it. */
+    val modelId: String? get() = model?.takeIf { it != modelLabel }
+}
 
 /** A known agent of the chat, with its read overview once a read has found its session. */
 @Immutable
@@ -123,10 +156,13 @@ internal fun List<AgentSelectorEntry>.resolveSetting(
         entry.settings.firstOrNull { it.setting.id == setting && it.opensOptions }?.let { entry to it.setting }
     }
 
-/** The entries in the menu's [order] of agent keys, taken when it opened; agents that joined since come last. */
+/**
+ * The entries in the menu's [order] of agent keys, taken when it opened. An agent that joined since waits for the next
+ * opening, because a new row would move the others.
+ */
 internal fun List<AgentSelectorEntry>.inMenuOrder(order: List<String>): List<AgentSelectorEntry> {
-    val rank = order.withIndex().associate { (index, key) -> key.lowercase() to index }
-    return sortedBy { rank[it.pubkeyHex.lowercase()] ?: Int.MAX_VALUE }
+    val live = associateBy { it.pubkeyHex.lowercase() }
+    return order.mapNotNull { live[it.lowercase()] }
 }
 
 /**
@@ -146,21 +182,24 @@ private val AgentStatus.urgency: Int
         }
 
 /**
- * The overview's settings, gated as the agent overview gates them: nothing changes while [readOnly], while the session
- * cannot take requests or while a request is in flight ([requestIdle] false), and each setting needs the right the
- * agent states for it.
+ * The overview's settings, gated as the agent overview gates them: nothing changes while [readOnly] or while a
+ * request is in flight ([requestIdle] false), and each setting needs the right the agent states for it. Settings act
+ * on the current session item whatever its state (D-175, D-190).
  */
 internal fun agentSelectorSettings(
     overview: AgentOverview,
     viewerPubkeyHex: String?,
     readOnly: Boolean,
     requestIdle: Boolean,
-): List<AgentSelectorSetting> {
-    val canSend = !readOnly && overview.sessionCanSend && requestIdle
-    return overview.body.settings.map { setting ->
-        AgentSelectorSetting(setting, canSend && overview.body.rights.allowsChange(setting, viewerPubkeyHex))
+): List<AgentSelectorSetting> =
+    overview.body.settings.map { setting ->
+        val allowed = !readOnly && overview.body.rights.allowsChange(setting, viewerPubkeyHex)
+        AgentSelectorSetting(
+            setting = setting,
+            enabled = allowed && requestIdle,
+            waits = allowed && !requestIdle && !setting.needsPath,
+        )
     }
-}
 
 /** Navigation depth inside the composer's agent popup: Root (single agent or agent list) -> Agent -> Options. */
 internal sealed interface AgentSelectorPage {

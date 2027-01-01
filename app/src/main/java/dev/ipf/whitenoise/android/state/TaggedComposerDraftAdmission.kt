@@ -210,7 +210,15 @@ internal data class ComposerTextDraftAdmission(
     val draft: DraftSendClearToken?,
     /** Asked once, with nothing left to wait for before the pending message appears; false sends nothing. */
     val claimHandover: () -> Boolean = { true },
+    /** The person edited this text to go out as it is, so its ends are not trimmed. */
+    val exactText: Boolean = false,
 )
+
+/** What a send publishes for [text]. Only text the person edited for sending keeps the white space at its ends. */
+internal fun ComposerTextDraftAdmission?.publishedText(text: String): String {
+    val exact = this?.exactText == true
+    return if (exact) text else text.trim()
+}
 
 /**
  * The reply this text send publishes, resolved together with the owner's handover so both still hold in the

@@ -6,6 +6,7 @@ import org.json.JSONObject
 import java.io.File
 import java.io.IOException
 import java.nio.charset.StandardCharsets
+import java.nio.file.Files
 import java.security.MessageDigest
 
 /** The largest serialized journal record one operation may write. */
@@ -84,6 +85,8 @@ internal class AttachmentCollectionJournal(
     private val clock: () -> Long = System::currentTimeMillis,
     private val ttlMs: Long = ATTACHMENT_COLLECTION_JOURNAL_TTL_MS,
     private val draftSources: CollectionDraftSourceFiles? = null,
+    private val unlinkMetadata: (File) -> Unit = { Files.deleteIfExists(it.toPath()) },
+    private val removeDirectory: (File) -> Boolean = File::deleteRecursively,
     private val readFileBytes: (File) -> ByteArray = File::readBytes,
 ) {
     private val root = File(noBackupDirectory, JOURNAL_DIRECTORY)
@@ -157,18 +160,19 @@ internal class AttachmentCollectionJournal(
             }.sortedBy { it.createdAtMs }
     }
 
-    /** Deletes one operation's record and unshared originals, after success, discard or destination invalidation. */
+    /** Reports whether one operation's record is gone after terminal success, discard or invalidation. */
     @Synchronized
     fun delete(
         accountRef: String,
         groupIdHex: String,
         operationId: String,
         keepOriginals: Boolean = false,
-    ) {
+    ): Boolean {
         val file = fileFor(accountRef, groupIdHex, operationId)
         val released = if (keepOriginals) emptySet() else journaledOriginalNames(file).orEmpty()
-        deleteRecord(file)
+        if (!deleteRecord(file)) return false
         releaseOriginals(released)
+        return true
     }
 
     /** Retires the conversation's sends before retrying any originals shared with other journals. */
@@ -269,24 +273,24 @@ internal class AttachmentCollectionJournal(
         return when {
             operation.outlivesExpiry || now - operation.updatedAtMs <= ttlMs -> RecordReadOutcome.Valid(operation)
             !operation.mayNeedStoredDraftCleanup -> RecordReadOutcome.Removable
-            else -> {
-                val metadata = operation.copy(items = operation.items.map { it.copy(uri = "") })
-                val retained =
-                    if (metadata == operation || write(metadata)) {
-                        draftSources?.deleteKey(file.nameWithoutExtension)
-                        metadata
-                    } else {
-                        operation
-                    }
-                RecordReadOutcome.Valid(retained)
-            }
+            else -> RecordReadOutcome.Valid(retainSettlementMetadata(operation))
         }
     }
 
+    /** Keep the token and original draft IDs durable before releasing private sources. */
+    @Synchronized
+    fun retainSettlementMetadata(operation: AttachmentCollectionOperation): AttachmentCollectionOperation {
+        val metadata = operation.copy(items = operation.items.map { it.copy(uri = "") })
+        if (metadata != operation && !write(metadata)) return operation
+        draftSources?.deleteKey(journalHash(operation.id))
+        return metadata
+    }
+
     /** Removes a metadata record and the corresponding operation's private plaintext sources. */
-    private fun deleteRecord(file: File) {
+    private fun deleteRecord(file: File): Boolean {
+        // A failed metadata unlink must not leave a discarded upload readable after restart.
         if (file.extension == "json") draftSources?.deleteKey(file.nameWithoutExtension)
-        file.delete()
+        return runCatching { unlinkMetadata(file) }.isSuccess
     }
 
     /**
@@ -309,7 +313,7 @@ internal class AttachmentCollectionJournal(
             .filter { it.isFile && (!keepMarker || it.name != INVALIDATED_CONVERSATION) }
             .forEach(::deleteRecord)
         if (keepMarker && directory.list()?.all { it == INVALIDATED_CONVERSATION } != true) return false
-        return directory.deleteRecursively() && !directory.exists()
+        return removeDirectory(directory) && !directory.exists()
     }
 
     /** Removes the conversation's unshared copies even when its original names must wait for another record. */
@@ -430,7 +434,11 @@ internal fun encodeCollectionOperation(
         .put("cleanupOnly", operation.cleanupOnly)
         .put("sentEarly", operation.sentEarly)
         .put("sentCaption", operation.sentCaption?.let(::encodeSentCaption))
-        .put("chunks", chunks)
+        .apply {
+            if (operation.followUpAgentMentions.isNotEmpty()) {
+                put("followUpMentions", JSONArray(operation.followUpAgentMentions))
+            }
+        }.put("chunks", chunks)
         .toString()
         .toByteArray(StandardCharsets.UTF_8)
 }
@@ -523,6 +531,12 @@ internal fun decodeCollectionOperation(bytes: ByteArray): AttachmentCollectionOp
         cleanupOnly = json.optBoolean("cleanupOnly"),
         sentEarly = json.optBoolean("sentEarly"),
         sentCaption = decodeSentCaption(json.optJSONObject("sentCaption")),
+        followUpAgentMentions =
+            json
+                .optJSONArray("followUpMentions")
+                ?.let { array ->
+                    List(array.length()) { array.optString(it) }.filter(String::isNotBlank)
+                }.orEmpty(),
     )
 }
 

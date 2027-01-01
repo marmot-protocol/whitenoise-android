@@ -4,8 +4,10 @@ import androidx.compose.ui.text.AnnotatedString
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.whitenoise.android.audio.tts.TtsSpeakableEntry
 import dev.ipf.whitenoise.android.media.AttachmentTooLargeToPresentException
+import dev.ipf.whitenoise.android.ui.conversation.messages.readerTextLeaves
 import dev.ipf.whitenoise.android.ui.legacyTextToSpeakableProjection
 import dev.ipf.whitenoise.android.ui.markdownDocumentToSpeakableText
+import dev.ipf.whitenoise.android.ui.plainLeavesToSpeakableProjection
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -110,7 +112,7 @@ internal fun textAttachmentTtsEntry(
                 dev.ipf.whitenoise.android.ui
                     .markdownDocumentToSpeakableProjection(it)
             }
-            ?: legacyTextToSpeakableProjection(preview.text)
+            ?: plainLeavesToSpeakableProjection(readerTextLeaves(preview.text))
     return TtsSpeakableEntry(
         senderKey = senderKey,
         senderDisplayName = senderDisplayName,

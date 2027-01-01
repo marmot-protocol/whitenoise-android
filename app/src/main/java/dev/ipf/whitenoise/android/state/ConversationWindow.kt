@@ -14,6 +14,7 @@ import dev.ipf.marmotkit.ConversationOpenReadStateFfi
 import dev.ipf.marmotkit.ConversationPageDirectionFfi
 import dev.ipf.marmotkit.ConversationPageDirectionFfi.NEWER
 import dev.ipf.marmotkit.ConversationPageDirectionFfi.OLDER
+import dev.ipf.marmotkit.ConversationParticipationFfi.LEAVING
 import dev.ipf.marmotkit.ConversationReactionsFfi
 import dev.ipf.marmotkit.ConversationWindowRevisionFfi
 import dev.ipf.marmotkit.ConversationWindowSnapshotFfi
@@ -84,14 +85,27 @@ internal class ConversationWindowState {
     /** The saved group name this window was opened after, until its first frame. */
     var savedNameAtOpen: SavedGroupName? = null
 
+    /** Messages known to be deleted or removed whose rows are no longer held. Main thread only. */
+    val goneMessageIds = HashSet<String>()
+
+    /** The event ID that a send took for a chosen reply, by the ID it was chosen under. Main thread only. */
+    val sentReplyIds = HashMap<String, String>()
+
+    val endedLeave = EndedLeaveWindow()
     val pagePosition = ConversationPagePosition()
     val pageMessageIds: List<String> get() = pagePosition.messageIds
 
-    /** Prepared header of the newest frame. */
-    val header: ConversationHeaderFfi? get() = frame?.header
+    /** Prepared header of the newest frame. Unlike [frame], it notifies readers only when the header itself changes. */
+    var header by mutableStateOf<ConversationHeaderFfi?>(null)
+        private set
+
+    /** Prepared identities of the newest frame, which also notify readers only when they change. */
+    var identities by mutableStateOf<Map<String, ConversationIdentityFfi>>(emptyMap())
+        private set
 
     /** Action availability MDK computed for the viewer; null keeps the app's own gating alone. */
-    val capabilities: ConversationCapabilitiesFfi? get() = frame?.header?.capabilities
+    val capabilities: ConversationCapabilitiesFfi? get() =
+        header?.capabilities?.takeUnless { it.participation == LEAVING && frame?.let(endedLeave::outdates) == true }
 
     /** Whether MDK lets the viewer send here; true while no window frame exists. */
     val allowsSend: Boolean get() = capabilities?.canSend != false
@@ -101,8 +115,7 @@ internal class ConversationWindowState {
      * unread message or moved by paging holds new rows back, reporting more after, until it returns to the latest
      * (#4805). True before any frame, and on seams without a window, so nothing asks them to return.
      */
-    val followsLatest: Boolean
-        get() = frame?.anchor?.kind in FOLLOWING_ANCHOR_KINDS
+    val followsLatest: Boolean get() = frame?.anchor?.kind in FOLLOWING_ANCHOR_KINDS
 
     /** The revision-safe selected draft that opened with, or last replaced in, this window. */
     val selectedDraft: SelectedMessageDraftFfi? get() = frame?.draft
@@ -144,7 +157,7 @@ internal class ConversationWindowState {
                 if (id !in frame.references) retainedMentionsViewer.remove(id)
             }
         }
-        this.frame = frame
+        show(frame)
     }
 
     /** Installs a newer frame and retains mention classifications for rows still held in the timeline. */
@@ -160,7 +173,7 @@ internal class ConversationWindowState {
         } else {
             retainedMentionsViewer.keys.retainAll(frame.references.keys)
         }
-        this.frame = frame
+        show(frame)
     }
 
     /**
@@ -179,32 +192,19 @@ internal class ConversationWindowState {
 
     /** Forgets the frame when the window is retired. */
     fun clear() {
-        frame = null
+        show(null)
         pagePosition.clearMessageIds()
         readySubscription = null
         retainedMentionsViewer.clear()
     }
+
+    /** Publishes [next] together with the parts of it that have their own readers. */
+    private fun show(next: ConversationWindowFrame?) {
+        frame = next
+        header = next?.header
+        identities = next?.identities.orEmpty()
+    }
 }
-
-/** The compatibility timeline page inside a window replacement. */
-internal fun ConversationWindowSnapshotFfi.toTimelinePage(): TimelinePageFfi =
-    TimelinePageFfi(
-        messages = messages.map { it.timeline },
-        hasMoreBefore = hasMoreBefore,
-        hasMoreAfter = hasMoreAfter,
-    )
-
-/** The sidecar of a window replacement, keyed for the controller's per-message lookups. */
-internal fun ConversationWindowSnapshotFfi.toFrame(): ConversationWindowFrame =
-    ConversationWindowFrame(
-        revision = revision,
-        header = header,
-        identities = identities.associateBy { it.accountIdHex },
-        readState = readState,
-        draft = draft,
-        anchor = anchor,
-        references = messages.associate { it.timeline.messageIdHex to it.references },
-    )
 
 /**
  * Orders replacements from one native conversation window by revision. An equal or older sequence

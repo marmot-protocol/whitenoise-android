@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_pane_handle">聊天列表与聊天之间的分隔条</string>
+    <string name="chat_pane_show_list">仅显示聊天列表</string>
+    <string name="chat_pane_show_both">显示聊天列表和聊天</string>
+    <string name="chat_pane_show_chat">仅显示聊天</string>
+</resources>

@@ -2,15 +2,20 @@ package dev.ipf.whitenoise.android.state
 
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
+import dev.ipf.marmotkit.EventsSubscription
 import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.GroupMemberDetailsFfi
 import dev.ipf.marmotkit.GroupRosterFfi
+import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.marmotkit.MarmotInterface
+import dev.ipf.marmotkit.NoPointer
 import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.marmotkit.SendAcceptDispositionFfi
 import dev.ipf.marmotkit.SendMaintenanceDispositionFfi
 import dev.ipf.marmotkit.SendSummaryFfi
+import dev.ipf.whitenoise.android.media.editor.nativeHandleStub
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.awaitCancellation
 import org.junit.Assert.assertTrue
 import java.lang.reflect.Proxy
 
@@ -71,6 +76,17 @@ internal object ConversationActionFixtures {
             }
         } as MarmotInterface
 
+    /** Keeps profile projection live when a test drives changes through the attached conversation. */
+    fun quietEvents(): EventsSubscription = nativeHandleStub(QuietEvents::class.java)
+
+    private class QuietEvents : EventsSubscription(NoPointer) {
+        override suspend fun next(): MarmotEventFfi? = awaitCancellation()
+
+        override fun destroy() = Unit
+
+        override fun close() = Unit
+    }
+
     /** A one-event send summary with the given acceptance outcome. */
     fun summary(disposition: SendAcceptDispositionFfi = SendAcceptDispositionFfi.PUBLISHED) =
         SendSummaryFfi(1u, listOf(MESSAGE_ID), disposition, SendMaintenanceDispositionFfi.READY)
@@ -80,6 +96,7 @@ internal object ConversationActionFixtures {
         native: MarmotInterface,
         activeAccountRef: String = PREVIOUS_REF,
         marmotIoDispatcher: CoroutineDispatcher = MarmotDispatchers.marmotIo,
+        marmotTransferDispatcher: CoroutineDispatcher = MarmotDispatchers.marmotTransfer,
     ) = WhiteNoiseAppState(
         context = ApplicationProvider.getApplicationContext(),
         draftStore = DraftStore(NoOpDraftPersistence),
@@ -92,6 +109,7 @@ internal object ConversationActionFixtures {
         activeAccountRef = activeAccountRef,
         initialMarmotRuntime = AppMarmotRuntime("test", native),
         marmotIoDispatcher = marmotIoDispatcher,
+        marmotTransferDispatcher = marmotTransferDispatcher,
     )
 
     /** The bound account as the group's only local member. */

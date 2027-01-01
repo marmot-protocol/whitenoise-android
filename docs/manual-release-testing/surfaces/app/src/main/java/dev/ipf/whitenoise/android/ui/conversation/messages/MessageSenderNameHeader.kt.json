@@ -4,6 +4,14 @@
   "categories": {
     "composable_surfaces": [
       {
+        "surface": "SenderHeaderAboveTextBubble",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageSenderNameHeader.kt",
+        "anchor": "fun SenderHeaderAboveTextBubble(",
+        "test_ids": [
+          "SET-100"
+        ]
+      },
+      {
         "surface": "MessageSenderNameHeader",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageSenderNameHeader.kt",
         "anchor": "fun MessageSenderNameHeader(",
@@ -42,16 +50,6 @@
         "anchor": "fun senderNameWithInlinePhotoMeasurePolicy(",
         "test_ids": [
           "SET-100"
-        ]
-      }
-    ],
-    "settings_controls": [
-      {
-        "surface": "string:agent_account_badge_description",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageSenderNameHeader.kt",
-        "anchor": "R.string.agent_account_badge_description",
-        "test_ids": [
-          "PRO-015"
         ]
       }
     ]

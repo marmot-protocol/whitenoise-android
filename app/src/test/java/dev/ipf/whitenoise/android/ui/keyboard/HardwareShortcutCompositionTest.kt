@@ -44,6 +44,8 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseModalBottomSheet
 import dev.ipf.whitenoise.android.ui.common.WindowLayout
 import dev.ipf.whitenoise.android.ui.conversation.ChatsReturnShortcut
 import dev.ipf.whitenoise.android.ui.design.KeyboardPreservingBottomSheet
+import dev.ipf.whitenoise.android.ui.navigation.ChatPaneStop
+import dev.ipf.whitenoise.android.ui.navigation.ChatPanes
 import dev.ipf.whitenoise.android.ui.navigation.TwoPaneChatFrame
 import dev.ipf.whitenoise.android.ui.share.emptyAppState
 import org.junit.Assert.assertEquals
@@ -329,6 +331,41 @@ class HardwareShortcutCompositionTest {
         assertTrue(press(KeyEvent.KEYCODE_F, CTRL))
         assertEquals(1, exits)
         assertEquals(2, runs.getValue(HardwareShortcutCommand.GlobalSearch).intValue)
+    }
+
+    /**
+     * The divider can hide either pane of a wide window (#6449). Behind the list the chat's search is off, even right
+     * after the chat was pressed, while Chats commands run. Behind the chat the list is reached the way it is on a
+     * phone, by leaving the chat first.
+     */
+    @Test fun aPaneHiddenByTheDividerDoesNotTakeItsShortcuts() {
+        var visible by mutableStateOf(ChatPaneStop.Both)
+        var exits = 0
+        setRoutedContent {
+            val panes = ChatPanes(room = true, visible = visible)
+            TwoPaneChatFrame(true, { Pane("list", "listField", HardwareShortcutCommand.GlobalSearch) }, panes) {
+                ChatsReturnShortcut(available = true) { exits++ }
+                Pane("conversation", "conversationField", HardwareShortcutCommand.ConversationSearch)
+            }
+        }
+        composeRule.onNodeWithTag("conversation").performTouchInput {
+            down(center)
+            up()
+        }
+        assertTrue(press(KeyEvent.KEYCODE_F, CTRL or SHIFT))
+        visible = ChatPaneStop.ListOnly
+        composeRule.waitForIdle()
+        press(KeyEvent.KEYCODE_F, CTRL or SHIFT)
+        assertEquals(1, runs.getValue(HardwareShortcutCommand.ConversationSearch).intValue)
+        assertTrue(press(KeyEvent.KEYCODE_F, CTRL))
+        assertEquals(1, runs.getValue(HardwareShortcutCommand.GlobalSearch).intValue)
+        assertEquals(0, exits)
+        visible = ChatPaneStop.ConversationOnly
+        composeRule.waitForIdle()
+        assertTrue(press(KeyEvent.KEYCODE_F, CTRL or SHIFT))
+        assertEquals(2, runs.getValue(HardwareShortcutCommand.ConversationSearch).intValue)
+        assertTrue(press(KeyEvent.KEYCODE_F, CTRL))
+        assertEquals(1, exits)
     }
 
     /** Sets [content] under this test's router. */

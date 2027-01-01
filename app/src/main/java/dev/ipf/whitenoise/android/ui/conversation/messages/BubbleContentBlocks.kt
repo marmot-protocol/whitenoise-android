@@ -299,12 +299,7 @@ internal fun ColumnScope.BubbleMediaBlocks(
     }
     if (!deleted && bubbleMedia.files.isNotEmpty()) {
         val visibleFiles = bubbleMedia.files.filterNot { it.index == contactAttachment?.index }
-        val fileOwnsFooter =
-            fileCardOwnsFooter(
-                deleted = deleted,
-                fileCount = visibleFiles.size,
-                hasCaption = hasCaption,
-            )
+        val fileOwnsFooter = fileCardOwnsFooter(deleted, visibleFiles.size, hasCaption)
         val fileTimestamp = if (fileOwnsFooter) rememberedMessageBubbleTime(record.recordedAt) else null
         visibleFiles.forEachIndexed { filePosition, entry ->
             val isFooterOwner = fileOwnsFooter && filePosition == visibleFiles.lastIndex
@@ -323,6 +318,7 @@ internal fun ColumnScope.BubbleMediaBlocks(
                 status = item.status,
                 footerWarningText = fileFooterWarning.takeIf { isFooterOwner },
                 awaitingDelivery = mine && controller.awaitingDelivery(item),
+                place = bubbleMedia.fileCardPlace(inMenu = focusedPreview),
             )
         }
     }
@@ -421,7 +417,7 @@ internal fun ColumnScope.BubbleBodyFooterAndRetry(
     onExpand: () -> Unit,
     onExpandAt: ((Rect?) -> Unit)? = null,
     statusContainerColor: Color? = null,
-    completedTranscript: String? = null,
+    completedTranscript: dev.ipf.whitenoise.android.ui.conversation.media.AudioTranscriptUi? = null,
     // Drawn at the start of a body-less footer row with the time at its end, or under a completed transcript.
     footerLeading: (@Composable () -> Unit)? = null,
 ) {

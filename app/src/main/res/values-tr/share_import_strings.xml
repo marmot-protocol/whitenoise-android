@@ -4,7 +4,7 @@
     <string name="share_import_error_title">Bazı dosyalar içe aktarılamadı</string>
     <string name="share_import_recovery">İptal edip kaynak uygulamadan yeniden paylaşın veya kullanılabilir öğelerle devam edin.</string>
     <string name="share_import_unreadable">Bir dosya okunamıyor veya erişim süresi doldu.</string>
-    <string name="share_import_scheme">Yalnızca içerik sağlayıcısı dosyaları desteklenir.</string>
+    <string name="share_import_scheme">Diğer uygulamanın paylaşma biçimi nedeniyle White Noise bir dosyayı okuyamıyor. Bunun yerine dosyayı cihazınıza kaydedin ve sohbete ekleyin.</string>
     <string name="share_import_empty">Paylaşılan bir dosya boş.</string>
     <string name="share_import_file_limit">Bir dosya içe aktarma sınırını aşıyor (görüntüler için %1$s, diğer dosyalar için %2$s).</string>
     <string name="share_import_batch_limit">Dosyaların toplamı %1$s sınırını aşıyor.</string>

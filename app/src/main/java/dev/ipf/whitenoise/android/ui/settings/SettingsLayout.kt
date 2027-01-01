@@ -134,6 +134,7 @@ internal fun SettingsList(
     contentPadding: PaddingValues = PaddingValues(top = WhiteNoiseSpacing.Related, bottom = WhiteNoiseSpacing.Section),
     verticalArrangement: Arrangement.Vertical = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
     listTag: String = "settings.list",
+    revealReady: Boolean = true,
     itemModifier: @Composable LazyItemScope.(Any?) -> Modifier = { Modifier },
     backdrop: (() -> Color)? = rememberSurfaceContainerLowBackdrop(),
     content: LazyListScope.() -> Unit,
@@ -142,8 +143,9 @@ internal fun SettingsList(
     val searchTarget = LocalSettingsSearchTarget.current
     val itemIndices = remember { MutableStateFlow<Map<Any, Int>?>(null) }
     val revealConsumed = LocalSettingsSearchRevealConsumed.current
-    LaunchedEffect(searchTarget?.id, revealConsumed) {
-        if (!revealConsumed) {
+    LaunchedEffect(searchTarget?.id, revealConsumed, revealReady) {
+        if (!revealConsumed && revealReady) {
+            androidx.compose.runtime.withFrameNanos { }
             searchTarget?.itemKey?.let { key ->
                 val indices = itemIndices.first { it != null }.orEmpty()
                 indices[key]?.let { state.scrollToItem(it) }
@@ -154,7 +156,11 @@ internal fun SettingsList(
     val viewport = remember(page) { Any() }
     val view = LocalView.current
     DisposableEffect(page, viewport) { onDispose { page?.removeViewport(viewport) } }
-    CompositionLocalProvider(LocalSettingsList provides true, LocalSettingsNativeViewport provides viewport) {
+    CompositionLocalProvider(
+        LocalSettingsList provides true,
+        LocalSettingsNativeViewport provides viewport,
+        LocalSettingsSearchRevealReady provides revealReady,
+    ) {
         WhiteNoiseLazyColumn(
             modifier =
                 modifier.fillMaxSize().testTag(listTag).onGloballyPositioned {

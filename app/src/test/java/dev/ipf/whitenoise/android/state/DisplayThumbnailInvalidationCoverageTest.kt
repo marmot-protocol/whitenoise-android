@@ -39,7 +39,7 @@ class DisplayThumbnailInvalidationCoverageTest {
                 .contains("deleteMessageForEveryone("),
         )
         val localDelete = retention.substringAfter("fun ConversationController.deleteMessageForEveryone(")
-        val commitLocked = localDelete.substringAfter("withGroupCommitLock(").substringBefore("\n    }\n")
+        val commitLocked = localDelete.substringAfter("withGroupCommitLock(").substringBefore("\n        }\n")
         assertTrue(
             "Local delete must run the native delete and fence derivatives inside the commit lock",
             "deleteNative()" in commitLocked && "fenceMessageDisplayThumbnails(" in commitLocked,
@@ -50,11 +50,14 @@ class DisplayThumbnailInvalidationCoverageTest {
             "removeDeletedMessageMedia(" !in commitLocked &&
                 "removeDeletedMessageMedia(" in localDelete.substringBefore("\n}\n"),
         )
+        val nativeDelete = commitLocked.substringAfter("deleteNative()")
         assertTrue(
-            notificationContent
-                .substringAfter("private fun WhiteNoiseAppState.handleNotificationContentEvent(")
-                .substringBefore("private suspend fun WhiteNoiseAppState.reconcileConversationNotificationCards(")
-                .contains("removeDeletedMessageMedia("),
+            "A committed delete must stop share backs before anything else, until its cleanup ends",
+            nativeDelete.trimStart().startsWith("deletion.oweCleanup()") &&
+                "DeletedMessageCleanups.end()" in localDelete.substringBefore("\n}\n"),
+        )
+        assertTrue(
+            "removeDeletedMessageMedia(" in notificationContent.functionBody("handleNotificationContentEvent"),
         )
         assertTrue(
             appModuleSource(root + "AppStateRetentionSweep.kt")
@@ -82,7 +85,7 @@ class DisplayThumbnailInvalidationCoverageTest {
         boundaries.forEach { (function, operation) ->
             val body = source.substringAfter("fun WhiteNoiseAppState.$function(").substringBefore("\n}")
             val original = Regex.escape("diskMediaCache.$operation")
-            val derivative = Regex.escape("displayThumbnails.$operation")
+            val derivative = Regex.escape("displayThumbnails.$operation".removeSuffix(")")) + "[,)]"
             assertTrue(
                 "$function must remove originals before its final derivative invalidation",
                 Regex("try\\s*\\{\\s*$original\\s*}\\s*finally\\s*\\{\\s*$derivative").containsMatchIn(body),

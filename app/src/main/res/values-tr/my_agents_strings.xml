@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="my_agent_badge_label">Ajanın</string>
+    <string name="my_agent_badge_description">Yapay zekâ ajanın</string>
+    <string name="my_agent_private">Bu işareti yalnızca sen görürsün</string>
+    <string name="my_agent_confirm_title">Bu senin ajanın mı?</string>
+    <string name="my_agent_confirm_message">Bu anahtarı bilgisayarındaki ajanının anahtarıyla karşılaştır.</string>
+    <string name="my_agent_confirm_action">Anahtarlar eşleşiyor</string>
+    <string name="agent_list_title">Sohbetlerindeki ajanlar</string>
+    <string name="agent_can_reply">Mesaj gönderebilirsin</string>
+    <string name="agent_view_only">Yalnızca görüntüleme</string>
+    <string name="agent_offline">Çevrimdışı</string>
+    <string name="agent_standing_ask_and_approve">Talimat verebilir ve onaylayabilirsin</string>
+    <string name="agent_standing_ask">Talimat verebilirsin</string>
+    <string name="agent_standing_approve">Onaylayabilirsin</string>
+    <string name="agent_standing_not_reported">Bildirilmedi</string>
+</resources>

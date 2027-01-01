@@ -23,6 +23,7 @@ internal class ChatUpgradeResources(
             context.applicationContext,
             "chat_upgrade_resources.keystore",
             keys.current,
+            cacheReads = true,
             rollbackOnFailedCommit = true,
         )
 
@@ -67,10 +68,14 @@ internal class ChatUpgradeResources(
         }
     }
 
-    /** Unverified candidates and interrupted migrations both require a fresh native read on startup. */
+    /**
+     * Unverified candidates and interrupted migrations both require a fresh native read on startup.
+     * This always reads with the key: discovery is retried when that fails, which a copy in memory hides.
+     */
     fun pending(account: String): Set<String> =
         synchronized(lock) {
-            store.accountEntries(account).filter { (id, value) -> value == id || value.startsWith(PENDING) }.keys
+            val entries = store.accountEntries(account, fresh = true)
+            entries.filter { (id, value) -> value == id || value.startsWith(PENDING) }.keys
         }
 
     /** Capture known source ids before a local snapshot can hide the old rows. */
@@ -170,11 +175,14 @@ internal class ChatUpgradeResources(
         /** Robolectric supplies an in-memory key in place of Android Keystore. */
         internal fun installKeyProvider(provider: SecureStoreKeyProvider?) = keys.install(provider)
 
-        /** Reads non-unmatched upgrade entries belonging to [account]. */
-        private fun KeystoreSecureStore.accountEntries(account: String): Map<String, String> {
+        /** Reads non-unmatched upgrade entries belonging to [account], with the key itself when [fresh]. */
+        private fun KeystoreSecureStore.accountEntries(
+            account: String,
+            fresh: Boolean = false,
+        ): Map<String, String> {
             val prefix = sha256Hex(account) + ":"
             val unmatchedPrefix = prefix + UNMATCHED
-            return readAll()
+            return readAll(fresh)
                 .filterKeys { it.startsWith(prefix) && !it.startsWith(unmatchedPrefix) }
                 .mapKeys { it.key.removePrefix(prefix) }
         }

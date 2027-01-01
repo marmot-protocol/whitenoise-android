@@ -1,11 +1,13 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.whitenoise.android.appModuleSource
+import dev.ipf.whitenoise.android.bracedBlockAfter
 import dev.ipf.whitenoise.android.conversationControllerSource
 import dev.ipf.whitenoise.android.core.TimelineProjector
 import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.motionOwnerSource
 import dev.ipf.whitenoise.android.notificationDeliveryControllerSource
+import dev.ipf.whitenoise.android.requiredSection
 import dev.ipf.whitenoise.android.ui.conversation.timelineAnchorKeys
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -101,10 +103,6 @@ class AppStateSendLockCoverageTest {
         assertTrue("if (!canPublishReaction())" in reactions.functionBody("reactionTarget"))
         assertTrue("dmPeerBlocked || group.pendingConfirmation" in reactions.functionBody("canPublishReaction"))
 
-        val chats = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/ChatsController.kt")
-        assertTrue("isForwardTargetDmPeerBlocked(item, blocks)" in chats.functionBody("forwardTargets"))
-        val accountWide = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/AccountWideForwardTargets.kt")
-        assertTrue("controller.isForwardTargetDmPeerBlocked(it, blocks)" in accountWide.functionBody("items"))
         val pickerSource =
             appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/share/ShareChatPickerDataSource.kt")
         assertTrue("missingMemberGroupIds()" in pickerSource)
@@ -131,6 +129,19 @@ class AppStateSendLockCoverageTest {
         listOf("pollCreateOpen", "stickerSheetOpen", "shareUserPickerOpen", "locationPickerOpen").forEach { flag ->
             assertTrue("if (composerGate == ComposerGate.COMPOSER && $flag)" in screen)
         }
+    }
+
+    /** The forward picker and the launcher shortcuts share the one rule that leaves out blocked people. */
+    @Test
+    fun everyForwardTargetListLeavesOutBlockedPeople() {
+        val chats = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/ChatsController.kt")
+        val picker = chats.requiredSection("fun forwardTargets(", "\n\n")
+        assertTrue("eligibleForwardTargets(currentProjectedItems(), blocks)" in picker)
+        val shared = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/ChatsControllerProjection.kt")
+        assertTrue("isForwardTargetDmPeerBlocked(item, blocks)" in shared.functionBody("eligibleForwardTargets"))
+        val launcher = shared.requiredSection("fun ChatsController.launcherTargets(", "\n\n")
+        assertTrue("eligibleForwardTargets(published, appState.runtimeMirrors.blocks)" in launcher)
+        assertTrue("forwardTargets()" in launcher.bracedBlockAfter("} else {"))
     }
 
     /** Verifies ambiguous recovery propagates cancellation and never catches generic Exception/Throwable. */
@@ -362,7 +373,8 @@ class AppStateSendLockCoverageTest {
         assertTrue(
             "the retention sweep core must be the engine's atomic gate+prune call",
             Regex(
-                """marmotIo\s*\{\s*sweepExpiredRetention\s*\(\s*accountRef\s*,\s*nowMillis\.toULong\(\)\s*\)\s*\}""",
+                """marmotIo\s*\{[^{}]*try\s*\{\s*""" +
+                    """sweepExpiredRetention\s*\(\s*accountRef\s*,\s*nowMillis\.toULong\(\)\s*\)\s*\}""",
             ).containsMatchIn(body),
         )
         assertFalse(

@@ -1,7 +1,5 @@
 package dev.ipf.whitenoise.android.ui.devices
 
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -24,7 +22,6 @@ import dev.ipf.whitenoise.android.state.peerKeyOwner
 internal fun KeyRefreshChatNotice(
     appState: WhiteNoiseAppState,
     account: String,
-    onDevices: () -> Unit,
 ) {
     val owner = appState.peerKeyOwner(account) ?: return
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -40,7 +37,7 @@ internal fun KeyRefreshChatNotice(
         }
     }
     if (overdue) {
-        KeyRefreshBanner { if (appState.peerKeyOwner(account) == owner) onDevices() }
+        KeyRefreshBanner()
     }
 }
 
@@ -58,16 +55,14 @@ internal suspend fun observeKeyRefresh(
     } while (next?.invoke() != null)
 }
 
-/** Opens the same Devices window as the other linked-device notices, even on an empty chat list. */
+/** Informational notice asking to keep the app open so key-package refresh can complete. */
 @Suppress("FunctionNaming")
 @Composable
-internal fun KeyRefreshBanner(onDevices: () -> Unit) {
+internal fun KeyRefreshBanner() {
     DeviceLinkNoticeBanner(
-        text = stringResource(R.string.key_refresh_overdue_title),
-        detail = stringResource(R.string.key_refresh_overdue_detail),
+        text = stringResource(R.string.devices_key_refresh_notice_title),
+        detail = stringResource(R.string.devices_key_refresh_notice_detail),
         announce = true,
         modifier = Modifier.testTag("devices.key_refresh_notice"),
-    ) {
-        TextButton(onClick = onDevices) { Text(stringResource(R.string.key_refresh_open_devices)) }
-    }
+    )
 }

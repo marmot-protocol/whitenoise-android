@@ -4,7 +4,6 @@ package dev.ipf.whitenoise.android.ui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
 import dev.ipf.whitenoise.android.core.linkedDevicesAvailable
 import dev.ipf.whitenoise.android.state.AppPhase
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -31,12 +30,10 @@ internal fun AppQuestionHosts(
     // Not a question, but the same app-wide lifetime: per-chat sync status for the chat list and conversations.
     GroupSyncStatusHost(appState)
     // A refused group change waits for the user's answer wherever it was started, even after its screen closed, but
-    // only while its account and runtime are current: after a switch it is withdrawn as Wait, never shown to another.
+    // only while its account and runtime are current. After a switch the change withdraws it. Nothing here may answer
+    // it: an answer is the user's own choice, and choosing Wait ends a change without a notice.
     val groupChangeQuestion = appState.groupChangeConfirmations.pending
     val groupChangeQuestionOwned = groupChangeQuestion?.let { appState.ownsGroupChange(it.target) } == true
-    LaunchedEffect(groupChangeQuestion, groupChangeQuestionOwned) {
-        if (!groupChangeQuestionOwned) groupChangeQuestion?.answer(proceed = false)
-    }
     if (!appState.appLock.screenVisible && groupChangeQuestion != null && groupChangeQuestionOwned) {
         GroupChangeConfirmationDialog(groupChangeQuestion, appState)
     }
