@@ -52,19 +52,26 @@ internal class MountedDictatedCaption(
         }
     }
 
-    /** Bind cleanup to the returned write even if an attachment save advances the general revision. */
-    internal fun restoreDraft(state: WhiteNoiseAppState): DraftSendClearToken? {
-        val empty = state.captureDraftForSend(account, group) ?: return null
-        if (empty.recoveryDraft != null) return null
-        if (!state.messageDraftRepository.coordinated.isTextCurrent(account, group, reservation)) return null
+    /** Recapture after an attachment-only change, but never cross a newer text edit or clear. */
+    internal fun restoreDraft(
+        state: WhiteNoiseAppState,
+        captured: DraftSendClearToken? = state.captureDraftForSend(account, group),
+    ): DraftSendClearToken? {
+        val drafts = state.messageDraftRepository.coordinated
         val value = TextFieldValue(words, TextRange(words.length))
-        val written =
-            state.composerDraftExpansionBridge
-                .writeDraftIfCurrent(account, group, empty.generation.value, value, refreshEditor = true)
-                ?: return null
-        restoredWords = words
-        val snapshot = ComposerDraftSnapshot(value, focusOnRestore = false)
-        return empty.copy(generation = MessageDraftGeneration(written), recoveryDraft = snapshot)
+        var empty = captured?.takeIf { it.accountRef == account && it.groupIdHex == group }
+        while (empty != null && empty.recoveryDraft == null && drafts.isTextCurrent(account, group, reservation)) {
+            val written =
+                state.composerDraftExpansionBridge
+                    .writeDraftIfCurrent(account, group, empty.generation.value, value, refreshEditor = true)
+            if (written != null) {
+                restoredWords = words
+                val snapshot = ComposerDraftSnapshot(value, focusOnRestore = false)
+                return empty.copy(generation = MessageDraftGeneration(written), recoveryDraft = snapshot)
+            }
+            empty = state.captureDraftForSend(account, group)
+        }
+        return null
     }
 }
 

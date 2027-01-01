@@ -79,6 +79,23 @@ class MountedCaptionAdmissionTest {
             awaitUntil("confirmed miss") { fixture.draftText == ORIGINAL }
         }
 
+    /** An attachment removal between capture and write must not consume the one restoration. */
+    @Test
+    fun attachmentRemovalBeforeWriteRecapturesDraft() =
+        earlyPhotoConversation { fixture ->
+            fixture.preparedComposer(this, 1)
+            val row = fixture.installRow()
+            val captured = requireNotNull(fixture.controller.tappedDraft())
+            val file = fixture.draftRows.single()
+            fixture.state.messageDraftRepository.removeAttachment(fixture.account, fixture.group, file.id)
+            val afterRemoval = fixture.state.composerDraftGeneration(fixture.account, fixture.group)
+            assertTrue(afterRemoval > captured.generation.value)
+            val token = requireNotNull(row.dictatedCaption?.restoreDraft(fixture.state, captured))
+            assertTrue(token.generation.value > afterRemoval)
+            assertEquals(ORIGINAL, fixture.draftText)
+            assertTrue(fixture.draftRows.isEmpty())
+        }
+
     /** A later file save advances the general revision without taking the returned text from Retry. */
     @Test
     fun attachmentOnlySaveKeepsTextOwnership() =
