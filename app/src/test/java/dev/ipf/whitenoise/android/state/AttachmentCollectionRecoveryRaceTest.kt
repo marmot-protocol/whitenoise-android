@@ -328,6 +328,37 @@ class AttachmentCollectionRecoveryRaceTest {
         }
     }
 
+    /** The batch owner can retire during a native probe without withdrawing the failed row or its file. */
+    @Test
+    fun rejectedWithdrawalAfterLookupKeepsTheChunkRetryable() {
+        var probed = false
+        val native =
+            nativeBoundary { method, _ ->
+                check(method == "localSendStatus")
+                probed = true
+                null
+            }
+        withRaceServer(native) { fixture ->
+            val held = pauseTwoFailedAdmissions(fixture)
+            val failed = requireNotNull(fixture.failedMessage(0))
+            val controller = fixture.controller
+            val target = fixture.registry.discards.capture(fixture.account, fixture.group, failed.record.messageIdHex)
+            assertTrue(held.chunks.first().admissionUnresolved)
+            val refused =
+                controller.cancelOptimisticSendResult(failed.record, capturedTarget = requireNotNull(target)) {
+                    assertTrue(probed)
+                    false
+                }
+            assertTrue(refused.isFailure)
+            assertTrue(probed)
+            assertEquals(held.chunks.first(), requireNotNull(fixture.operation).chunks.first())
+            assertTrue(controller.optimisticMessages[failed.id] === failed)
+            assertTrue(controller.cancelOptimisticSendResult(failed.record, capturedTarget = target).isSuccess)
+            assertEquals(CollectionChunkState.SKIPPED, requireNotNull(fixture.operation).chunks.first().state)
+            assertFalse(failed.id in controller.optimisticMessages)
+        }
+    }
+
     /** One retry step must retire a cancelled, rejected token before the main-thread loop can see it again. */
     @Test
     fun cancelledRetryAdvancesAfterNativeRejection() {

@@ -14,7 +14,7 @@ import dev.ipf.whitenoise.android.diagnostics.PerformancePhase
 import dev.ipf.whitenoise.android.diagnostics.PerformanceResult
 import dev.ipf.whitenoise.android.diagnostics.PerformanceSendStage
 import dev.ipf.whitenoise.android.diagnostics.PerformanceTrace
-import dev.ipf.whitenoise.android.ui.conversation.canWithdrawCollectionMessage
+import dev.ipf.whitenoise.android.ui.conversation.prepareCollectionWithdrawal
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -175,10 +175,14 @@ internal suspend fun ConversationController.cancelOptimisticSendResult(
                 phase == OptimisticSendPhase.CANCELLED -> {
                     settleCancelledDelete(token, target, stopTransferAtOnce, beforeWithdrawal)
                 }
-                stopTransferAtOnce && !canWithdrawCollectionMessage(target, optimisticKey) ->
-                    Result.failure(IllegalStateException("Cannot withdraw an unconfirmed collection send"))
-                optimisticMessages[optimisticKey]?.status == MessageStatus.Failed || phase?.cancellable == true ->
-                    withdrawUnadmittedSend(optimisticKey, message.messageIdHex, beforeWithdrawal)
+                optimisticMessages[optimisticKey]?.status == MessageStatus.Failed || phase?.cancellable == true -> {
+                    val settle = prepareCollectionWithdrawal(target.takeIf { stopTransferAtOnce }, optimisticKey)
+                    if (settle == null) {
+                        Result.failure(IllegalStateException("Cannot withdraw an unconfirmed collection send"))
+                    } else {
+                        withdrawUnadmittedSend(optimisticKey, token) { beforeWithdrawal() && settle() }
+                    }
+                }
                 else -> Result.failure(IllegalStateException("Message is already owned by MarmotKit"))
             }
         }

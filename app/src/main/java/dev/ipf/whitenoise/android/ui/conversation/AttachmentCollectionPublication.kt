@@ -90,21 +90,30 @@ internal suspend fun ConversationController.resolvePublication(
     return status
 }
 
-/** A failed send must be confirmed unsent before Delete can release its draft or hand over its caption. */
-internal suspend fun ConversationController.canWithdrawCollectionMessage(
+/**
+ * Probe under the commit lock, but defer withdrawal until Delete rechecks its owner after the suspension.
+ * Null refuses the withdrawal. A failed batch check leaves the original row and chunk retryable together.
+ */
+internal suspend fun ConversationController.prepareCollectionWithdrawal(
     target: CollectionDiscardTarget?,
     key: String,
-): Boolean {
+): (() -> Boolean)? {
+    val noChange = { true }
     val row = optimisticMessages[key]
-    if (target == null || row?.status != MessageStatus.Failed) return true
-    val operation = appState.attachmentCollections.operations.value[target.operationId] ?: return true
+    if (target == null || row?.status != MessageStatus.Failed) return noChange
+    val operation = appState.attachmentCollections.operations.value[target.operationId] ?: return noChange
     val chunk = operation.unsentChunk(target.token)
     val liveCaption = operation.liveCaption?.text?.isNotBlank() == true && chunk?.carriesCaption == true
     return when {
-        chunk?.admissionUnresolved == true ->
-            confirmNonAcceptance(operation, row) && withdrawConfirmedCollectionToken(operation.id, target.token)
-        liveCaption -> canHandOverCaption(operation.id, row)
-        else -> true
+        chunk?.admissionUnresolved == true -> {
+            if (confirmNonAcceptance(operation, row)) {
+                { withdrawConfirmedCollectionToken(operation.id, target.token) }
+            } else {
+                null
+            }
+        }
+        liveCaption && !canHandOverCaption(operation.id, row) -> null
+        else -> noChange
     }
 }
 
