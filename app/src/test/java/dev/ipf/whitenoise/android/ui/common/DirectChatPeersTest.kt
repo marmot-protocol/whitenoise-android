@@ -369,6 +369,20 @@ class DirectChatPeersTest {
         awaitWarned(KNOWN, STRANGER)
     }
 
+    /** A newly pending request overrides an accepted chat still present in the complete list. */
+    @Test
+    fun aLoadedRequestCannotInheritTrustFromAnOlderAcceptedRow() {
+        fixture.complete = { listOf(directRow(OLDER, KNOWN)) }
+        showRows()
+        awaitWarned(STRANGER)
+        composeRule.runOnIdle {
+            fixture.chats.applyChatListRow(directRow(OLDER, KNOWN) { copy(pendingConfirmation = true) }.row)
+        }
+        awaitWarned(KNOWN, STRANGER)
+        settle()
+        assertEquals(setOf(KNOWN, STRANGER), warned())
+    }
+
     /** A chat that gets loaded behind a conversation is in neither the visible chat list nor the rest of the list. */
     @Test
     fun aChatLoadedBehindAConversationStillCounts() {
