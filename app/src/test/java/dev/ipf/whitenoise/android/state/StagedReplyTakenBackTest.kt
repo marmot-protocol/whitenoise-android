@@ -83,7 +83,7 @@ class StagedReplyTakenBackTest {
             val state = controller.appState
             controller.replyingTo = replyRecord(token)
             boundary.onReplyStaged = {
-                // The fake save runs on test Main. Apply deletion before returning the staged revision.
+                // The fixture uses the test dispatcher. Remove the target before the fake save returns.
                 val removed = TimelineMessageChangeFfi.Remove(TARGET, TimelineRemoveReasonFfi.PRUNED)
                 controller.applyTimelineChanges(listOf(removed))
             }

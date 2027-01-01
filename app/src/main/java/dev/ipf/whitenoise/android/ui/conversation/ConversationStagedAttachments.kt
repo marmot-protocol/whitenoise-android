@@ -22,7 +22,6 @@ import dev.ipf.whitenoise.android.share.PrivateShareFiles
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ComposerAgentPrompt
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.DraftSendClearToken
 import dev.ipf.whitenoise.android.state.StagedAttachmentSendClaim
 import dev.ipf.whitenoise.android.state.StagedAttachmentSender
 import dev.ipf.whitenoise.android.state.StagedSendHandover
@@ -46,21 +45,6 @@ import java.util.concurrent.atomic.AtomicReference
 // A reply is still one message, so ConversationMediaSender keeps it to ATTACHMENT_CHUNK_MAX_ITEMS.
 internal const val MEDIA_PICKER_MAX_ITEMS = dev.ipf.whitenoise.android.state.ATTACHMENT_COLLECTION_MAX_ITEMS
 
-/** Carries the pre-transform composer caption, captured route guard, late-draft cleanup ownership and handover. */
-internal data class StagedSendAdmission(
-    val draftCaption: String? = null,
-    val canQueue: () -> Boolean = { true },
-    val canClearLateDraft: () -> Boolean = { true },
-    val handover: StagedSendHandover = StagedSendHandover(),
-    /** The person edited this caption to go out as it is, so its ends are not trimmed. */
-    val exactCaption: Boolean = false,
-    /** The draft as Send was tapped, or null for a send that starts without waiting. */
-    val tappedDraft: DraftSendClearToken? = null,
-) {
-    /** What this send publishes for [caption]. */
-    fun publishedCaption(caption: String): String = if (exactCaption) caption else caption.trim()
-}
-
 /** What a conversation's staged attachments need from the screen that hosts them. */
 internal data class StagedAttachmentOwner(
     val appState: WhiteNoiseAppState,
@@ -68,6 +52,7 @@ internal data class StagedAttachmentOwner(
     val chat: ChatListItem,
     val mediaSender: ConversationMediaSender,
     val context: Context,
+    val detached: Boolean = false,
 )
 
 /** The saveable and remembered state behind one conversation's staged attachments. */
@@ -154,6 +139,7 @@ internal class ConversationStagedAttachments(
             states.importedShareAccount,
             states.activeMediaDraft.get(),
             states.sendClaim.isHeld,
+            owner.mediaSender.pdfChoices::keepsOriginal,
         )
     }
 
@@ -301,6 +287,7 @@ internal class ConversationStagedAttachments(
                             handover = handover,
                             exactCaption = caption.exactText,
                             tappedDraft = tappedDraft,
+                            detached = owner.detached,
                         )
                     val shown = attempt::markShown
                     sendWithCaption(addressed, attempt::settle, onCaptionSettled, consent, admission, shown)
@@ -589,6 +576,10 @@ private fun StagedAttachmentSenderRegistration(
     DisposableEffect(controller) {
         val sender = staged.registeredSender(imageDropImport) { currentStaged }
         controller.stagedAttachmentSender = sender
-        onDispose { if (controller.stagedAttachmentSender === sender) controller.stagedAttachmentSender = null }
+        val closed = staged.shownToDetachedSends(imageDropImport) { currentStaged }
+        onDispose {
+            closed()
+            if (controller.stagedAttachmentSender === sender) controller.stagedAttachmentSender = null
+        }
     }
 }

@@ -103,6 +103,15 @@
         "test_ids": [
           "GRP-021"
         ]
+      },
+      {
+        "surface": "GroupRejoinInvitations",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/GroupRecoveryCard.kt",
+        "anchor": "fun GroupRejoinInvitations(",
+        "test_ids": [
+          "GRP-021",
+          "GRP-078"
+        ]
       }
     ],
     "settings_controls": [

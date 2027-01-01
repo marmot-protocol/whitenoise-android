@@ -34,6 +34,8 @@
     <string name="dictation_audio_state_unavailable">无法检查保留的音频。请保留并重试。</string>
     <string name="dictation_original_conversation">请在原会话中完成听写。</string>
     <string name="dictation_unsaved_title">听写内容未保存</string>
+    <string name="dictation_unsaved_upgraded">原聊天已结束。如果仍需要这段文字，请复制它。</string>
+    <string name="dictation_unsaved_changed">附件已更改。如果仍需要这段文字，请复制它。</string>
     <string name="dictation_unsaved_text">你无法再在该聊天中发言。如果仍需要这段文字，请复制它。</string>
     <string name="dictation_unsaved_show">显示文字</string>
     <string name="dictation_provider_missing">安装 Offline Speech to Text，即可在此设备上听写。</string>

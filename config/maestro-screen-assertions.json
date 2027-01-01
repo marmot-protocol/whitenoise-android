@@ -2603,6 +2603,13 @@
       "second_device": ["SET-061"]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatRepairSection.kt",
+      "symbol": "ChatRepairCard",
+      "bindings": [],
+      "remaining": "The repair row appears only while the account has another linked device, which the single-emulator runner cannot provide. GRP-078 covers the confirmation, progress, results and restore; ChatRepairSectionTest covers when the row is offered and the failed status check.",
+      "second_device": ["GRP-078"]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ConversationNotificationSettingsScreen.kt",
       "symbol": "ConversationNotificationSettingsScreen",
       "bindings": [

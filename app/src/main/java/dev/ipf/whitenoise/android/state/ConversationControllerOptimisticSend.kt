@@ -34,6 +34,7 @@ internal fun ConversationController.removeCancelledOptimisticSend(
     optimisticKey: String,
     tempId: String,
 ) {
+    if (optimisticSendPhases[optimisticKey] == OptimisticSendPhase.CANCELLED) skipPausedPhotos(tempId)
     discardOptimisticSend(optimisticKey, tempId, OptimisticSendDiscard.CANCELLED)
     noteMessagesGone(setOf(tempId))
 }
@@ -58,6 +59,7 @@ internal fun ConversationController.discardOptimisticSend(
     messageById.remove(tempId)
     readAnchoredAtSeconds.remove(tempId)
     retentionAtSendByMessageId.remove(tempId)
+    withdrawRefusedReply(tempId)
     val discarded = retainedMediaUploads.get(optimisticKey)
     val ownedDraftAttachments = discarded != null && discarded.draftAttachmentIds.isNotEmpty()
     retainedMediaUploads.remove(optimisticKey)

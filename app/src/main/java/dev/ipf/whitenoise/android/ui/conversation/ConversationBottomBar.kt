@@ -47,6 +47,7 @@ import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerSecretWarning
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerTextState
 import dev.ipf.whitenoise.android.ui.conversation.composer.FrozenGroupComposerNotice
 import dev.ipf.whitenoise.android.ui.conversation.composer.RemovedMemberComposerNotice
+import dev.ipf.whitenoise.android.ui.conversation.composer.SuccessorDictationNotice
 import dev.ipf.whitenoise.android.ui.conversation.composer.TerminalGroupComposerNotice
 import dev.ipf.whitenoise.android.ui.conversation.composer.VoiceRecordingReview
 import dev.ipf.whitenoise.android.ui.conversation.composer.composerDraftOwnerKey
@@ -230,8 +231,7 @@ internal fun ConversationBottomBar(
                                     composerAttachments,
                                     onReviewAgentItem,
                                 )
-                            val draftKey =
-                                composerDraftOwnerKey(controller.boundAccountRef, controller.group.groupIdHex)
+                            val draftKey = composerDraftOwnerKey(controller.boundAccountRef, renderedInviteGroupIdHex)
                             val secretGuard =
                                 rememberComposerSecretGuard(
                                     ownerKey = draftKey,
@@ -240,6 +240,7 @@ internal fun ConversationBottomBar(
                                     onDraftChange = onDraftChange,
                                 )
                             Column(modifier = Modifier.fillMaxWidth()) {
+                                SuccessorDictationNotice(controller)
                                 agentChrome.status()
                                 ComposerSecretWarningHost(secretGuard, composerTextState)
                                 ComposerWithAgentFiles(
