@@ -4,21 +4,14 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.content.ServiceConnection
-import android.content.pm.ApplicationInfo
-import android.content.pm.PackageInfo
-import android.content.pm.ResolveInfo
-import android.content.pm.ServiceInfo
 import android.content.pm.Signature
-import android.content.pm.SigningInfo
 import androidx.test.core.app.ApplicationProvider
 import app.offlinetranslator.aidl.ITranslationCallback
-import dev.ipf.whitenoise.android.appModuleFile
 import dev.ipf.whitenoise.android.audio.ConversationDictationControllerHarness.Companion.REPLY_MESSAGE_ID
 import dev.ipf.whitenoise.android.translation.BoundTranslatorRequestTest.FakeTranslator
 import dev.ipf.whitenoise.android.translation.ProviderDictation.ComposerTransition
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
@@ -39,9 +32,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import java.security.cert.CertificateFactory
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -70,7 +61,7 @@ class TranslationEngineDiscoveryTest {
                 "1.0.0" to 402L,
             )
         for ((version, code) in releases) {
-            installEngine(version, code)
+            context.installTranslationEngine(version, code)
             val service = discoverOfflineTranslator(context)
             assertEquals(OFFLINE_TRANSLATOR_PACKAGE, service.component.packageName)
             assertEquals(code, service.identity.version)
@@ -83,27 +74,27 @@ class TranslationEngineDiscoveryTest {
     fun reviewedZapstoreReleaseIsAccepted() {
         val release = offlineTranslatorZapstoreRelease
         assertEquals(OFFLINE_TRANSLATOR_SIGNER, release.signer)
-        installEngine(release.versionName, 322L)
+        context.installTranslationEngine(release.versionName, 322L)
         assertEquals(release.versionName, discoverOfflineTranslator(context).engineVersion)
     }
 
     @Test
     fun futureVersionWithAnotherSignerIsRejected() {
-        installEngine("0.8.10", 352L, Signature(byteArrayOf(1, 2, 3)))
+        context.installTranslationEngine("0.8.10", 352L, Signature(byteArrayOf(1, 2, 3)))
         assertFailure(TranslationFailure.UNVERIFIED_ENGINE)
     }
 
     @Test
     fun missingOrUnusableReleaseNameIsRejectedDespiteThePublisherSigner() {
         for (version in listOf(null, "dev", "0.8.2", "0.8.3-rc.1")) {
-            installEngine(version, 332L)
+            context.installTranslationEngine(version, 332L)
             assertFailure(TranslationFailure.INCOMPATIBLE_ENGINE)
         }
     }
 
     @Test
     fun aNonExportedServiceCannotReceiveText() {
-        installEngine("0.8.10", 352L, exported = false)
+        context.installTranslationEngine("0.8.10", 352L, exported = false)
         assertFailure(TranslationFailure.INCOMPATIBLE_ENGINE)
     }
 
@@ -111,9 +102,9 @@ class TranslationEngineDiscoveryTest {
     fun perfectUsesItsOwnSignerComponentAndReleaseFloor() {
         val provider = TranslationProvider.PERFECT_OFFLINE_TRANSLATOR
         val signature = publisherSignature("perfect-translator-public.crt")
-        installEngine("1.5.7", 15L, signature, provider = provider)
+        context.installTranslationEngine("1.5.7", 15L, signature, provider = provider)
         assertFailure(TranslationFailure.INCOMPATIBLE_ENGINE, provider)
-        installEngine("1.5.8", 16L, signature, provider = provider)
+        context.installTranslationEngine("1.5.8", 16L, signature, provider = provider)
         val service = discoverOfflineTranslator(context, provider)
         assertEquals("app.offlinetranslator.service.OfflineTranslationService", service.component.className)
         assertEquals(
@@ -126,9 +117,9 @@ class TranslationEngineDiscoveryTest {
     @Test
     fun davidSignerAndAnotherServiceInThePerfectPackageAreRejected() {
         val provider = TranslationProvider.PERFECT_OFFLINE_TRANSLATOR
-        installEngine("1.7.1", 23L, provider = provider)
+        context.installTranslationEngine("1.7.1", 23L, provider = provider)
         assertFailure(TranslationFailure.UNVERIFIED_ENGINE, provider)
-        installEngine(
+        context.installTranslationEngine(
             "1.7.1",
             23L,
             publisherSignature("perfect-translator-public.crt"),
@@ -138,88 +129,6 @@ class TranslationEngineDiscoveryTest {
         assertFailure(TranslationFailure.INCOMPATIBLE_ENGINE, provider)
     }
 
-    @OptIn(ExperimentalCoroutinesApi::class)
-    @Test
-    @Config(sdk = [36])
-    fun lastBinderCheckBlocksReselectedProviderAndRecalledDictation() =
-        runBlocking {
-            val provider = TranslationProvider.PERFECT_OFFLINE_TRANSLATOR
-            installEngine("1.7.1", 23L, publisherSignature("perfect-translator-public.crt"), provider = provider)
-            val preferences = TranslationPreferences(context)
-            preferences.selectProvider(provider)
-            val service = BoundPerfectTranslatorRequestTest.TestService()
-            val boundContext = TranslationSubmissionContext(context, service, provider)
-
-            Dispatchers.setMain(Dispatchers.Unconfined)
-            try {
-                withTimeout(5_000L) {
-                    val engine = selectedTranslationEngine(boundContext)
-                    assertEquals("你好", engine.translate("First", "en", "es"))
-                    boundContext.beforeWorkerRead.set {
-                        preferences.selectProvider(TranslationProvider.OFFLINE_TRANSLATOR)
-                        preferences.selectProvider(provider)
-                    }
-                    val failure = runCatching { engine.translate("Second", "en", "es") }.exceptionOrNull()
-                    assertEquals(TranslationFailure.UNVERIFIED_ENGINE, (failure as? TranslationException)?.failure)
-                    assertEquals(listOf("First", "en", "es"), service.submission)
-
-                    val reselected = selectedTranslationEngine(boundContext)
-                    val dictated =
-                        async(start = CoroutineStart.LAZY) {
-                            translateWhileDictationOriginCurrent({ true }, { true }) {
-                                reselected.translate("Recalled", "en", "es")
-                            }
-                        }
-                    boundContext.beforeWorkerRead.set { dictated.cancel() }
-                    dictated.join()
-                    assertTrue(dictated.isCancelled)
-                    awaitTranslatorBinderWorkers()
-                    assertEquals(listOf("First", "en", "es"), service.submission)
-                }
-            } finally {
-                Dispatchers.resetMain()
-            }
-        }
-
-    /** App Lock can revoke a dictated Send while the Binder worker reads the provider choice. */
-    @OptIn(ExperimentalCoroutinesApi::class)
-    @Test
-    @Config(sdk = [36])
-    fun lockingDuringTheFinalProviderReadKeepsDictationOffBinder() =
-        runBlocking {
-            val perfect = TranslationProvider.PERFECT_OFFLINE_TRANSLATOR
-            val legacy = TranslationProvider.OFFLINE_TRANSLATOR
-            installEngine("1.7.1", 23L, publisherSignature("perfect-translator-public.crt"), provider = perfect)
-            installEngine("0.8.10", 352L, provider = legacy)
-            val perfectService = BoundPerfectTranslatorRequestTest.TestService()
-            val legacyService = FakeTranslator { _, reply -> reply.onTranslationResult("Hola") }
-
-            Dispatchers.setMain(Dispatchers.Unconfined)
-            try {
-                for ((provider, service) in listOf(perfect to perfectService, legacy to legacyService)) {
-                    withTimeout(5_000L) {
-                        TranslationPreferences(context).selectProvider(provider)
-                        val boundContext = TranslationSubmissionContext(context, service, provider)
-                        val engine = selectedTranslationEngine(boundContext)
-                        val unlocked = AtomicBoolean(true)
-                        boundContext.beforeWorkerRead.set { unlocked.set(false) }
-
-                        val result =
-                            translateWhileDictationOriginCurrent(unlocked::get, unlocked::get) {
-                                engine.translate("Private words", "en", "es")
-                            }
-
-                        assertFalse(unlocked.get())
-                        assertNull(result)
-                    }
-                }
-                assertNull(perfectService.submission)
-                assertTrue(legacyService.submissions.isEmpty())
-            } finally {
-                Dispatchers.resetMain()
-            }
-        }
-
     /** Time spent connecting or queuing cannot pause a session before Perfect has had a full inference budget. */
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
@@ -227,7 +136,7 @@ class TranslationEngineDiscoveryTest {
     fun perfectConnectionAndQueueDeadlinesRetryWhenTheRowsReturn() =
         withScheduledMain { clock, requests ->
             val provider = TranslationProvider.PERFECT_OFFLINE_TRANSLATOR
-            installEngine("1.7.1", 23L, publisherSignature("perfect-translator-public.crt"), provider = provider)
+            context.installTranslationEngine("1.7.1", 23L, publisherSignature("perfect-translator-public.crt"), provider = provider)
             TranslationPreferences(context).selectProvider(provider)
             val binds = AtomicInteger()
             val unbinds = AtomicInteger()
@@ -345,7 +254,7 @@ class TranslationEngineDiscoveryTest {
     fun thirdMessageUsesOneDeadlineAcrossBothPerfectQueues() =
         withScheduledMain { clock, requests ->
             val provider = TranslationProvider.PERFECT_OFFLINE_TRANSLATOR
-            installEngine("1.7.1", 23L, publisherSignature("perfect-translator-public.crt"), provider = provider)
+            context.installTranslationEngine("1.7.1", 23L, publisherSignature("perfect-translator-public.crt"), provider = provider)
             TranslationPreferences(context).selectProvider(provider)
             val callbacks = List(3) { CompletableDeferred<ITranslationCallback>() }
             val services =
@@ -484,7 +393,7 @@ class TranslationEngineDiscoveryTest {
     @Config(sdk = [36])
     fun detachedDictationDoesNotSubmitToLegacyProviderAfterOriginChangesDuringBind() =
         withScheduledMain { clock, requests ->
-            installEngine("0.8.10", 352L)
+            context.installTranslationEngine("0.8.10", 352L)
             TranslationPreferences(context).selectProvider(TranslationProvider.OFFLINE_TRANSLATOR)
             val connection = CompletableDeferred<(FakeTranslator) -> Unit>()
             val client = OfflineTranslatorClient(delayLegacyConnection(connection))
@@ -596,7 +505,7 @@ class TranslationEngineDiscoveryTest {
         binds: AtomicInteger,
     ): OfflineTranslatorClient {
         val provider = TranslationProvider.PERFECT_OFFLINE_TRANSLATOR
-        installEngine("1.7.1", 23L, publisherSignature("perfect-translator-public.crt"), provider = provider)
+        context.installTranslationEngine("1.7.1", 23L, publisherSignature("perfect-translator-public.crt"), provider = provider)
         TranslationPreferences(context).selectProvider(provider)
         return OfflineTranslatorClient(bindTestServices(services, binds))
     }
@@ -665,55 +574,4 @@ class TranslationEngineDiscoveryTest {
         val failure = assertThrows(TranslationException::class.java) { discoverOfflineTranslator(context, provider) }
         assertEquals(expected, failure.failure)
     }
-
-    private fun installEngine(
-        version: String?,
-        code: Long,
-        signature: Signature = publisherSignature(),
-        exported: Boolean = true,
-        provider: TranslationProvider = TranslationProvider.OFFLINE_TRANSLATOR,
-        serviceName: String =
-            when (provider) {
-                TranslationProvider.OFFLINE_TRANSLATOR -> "$OFFLINE_TRANSLATOR_PACKAGE.AidlTranslationService"
-                TranslationProvider.PERFECT_OFFLINE_TRANSLATOR ->
-                    "$PERFECT_TRANSLATOR_PACKAGE.service.OfflineTranslationService"
-            },
-    ) {
-        val application =
-            ApplicationInfo().apply {
-                packageName = provider.packageName
-                enabled = true
-            }
-        val packages = shadowOf(context.packageManager)
-        val intent = Intent(provider.action).setPackage(provider.packageName)
-        packages.installPackage(
-            PackageInfo().apply {
-                packageName = provider.packageName
-                versionName = version
-                setLongVersionCode(code)
-                applicationInfo = application
-                signingInfo = SigningInfo().also { shadowOf(it).setSignatures(arrayOf(signature)) }
-            },
-        )
-        packages.removeResolveInfosForIntent(intent, provider.packageName)
-        packages.addResolveInfoForIntent(
-            intent,
-            ResolveInfo().apply {
-                serviceInfo =
-                    ServiceInfo().apply {
-                        packageName = provider.packageName
-                        name = serviceName
-                        enabled = true
-                        this.exported = exported
-                        applicationInfo = application
-                    }
-            },
-        )
-    }
 }
-
-/** Use the actual public release certificate from the checked-in fixture. */
-internal fun publisherSignature(file: String = "offline-translator-public.crt"): Signature =
-    appModuleFile("src/test/resources/translation/$file").inputStream().use {
-        Signature(CertificateFactory.getInstance("X.509").generateCertificate(it).encoded)
-    }
