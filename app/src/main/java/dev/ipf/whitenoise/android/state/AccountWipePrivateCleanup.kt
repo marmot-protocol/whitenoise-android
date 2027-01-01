@@ -276,8 +276,9 @@ internal suspend fun WhiteNoiseAppState.prepareAccountWipeCleanup(
                 val journal = accountWipeCleanupJournal()
                 val existing = journal.pendingFor(accountRef)
                 val owed = journal.owesConfirmedCleanup(accountRef)
+                // An inactive wipe cannot acquire the current session's originals, even on a later retry.
                 val originals =
-                    if (owed) {
+                    if (owed || !retireSession) {
                         existing?.outgoingOriginalsAtDeparture.orEmpty()
                     } else {
                         runCatching { outgoingOriginalsAtDeparture() }.getOrNull() ?: return@withLock false

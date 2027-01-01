@@ -15,7 +15,7 @@ import java.nio.file.Files
 internal fun WhiteNoiseAppState.clearLastAccountDeviceResidueForInventory(accountListToken: Long?): Boolean =
     accountListToken != null &&
         accountListLifetime.isCurrent(accountListToken) &&
-        clearLastAccountDeviceResidue(appContext, includeOutgoingMedia = false) &&
+        clearLastAccountDeviceResidue(appContext) &&
         accountListLifetime.isCurrent(accountListToken)
 
 /**

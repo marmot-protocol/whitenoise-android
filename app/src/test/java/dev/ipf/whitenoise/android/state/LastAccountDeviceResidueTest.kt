@@ -371,6 +371,41 @@ class LastAccountDeviceResidueTest {
         assertFalse(perfDir.exists())
     }
 
+    /** The cached and refreshed inventories may omit a survivor even though its recoverable files exist. */
+    @Test
+    fun apparentLastAccountDoesNotDeleteAnOmittedAccountsPhotoQueue() =
+        runMainLooperTest {
+            val state = appStateWithEmptyPostWipeRuntime(listOf(account("leaving")))
+            val leaving = seedOutgoingMedia(context, "leaving")
+            val survivor = seedOutgoingMedia(context, "omitted")
+            val completion = checkNotNull(state.signOutAndWipeActiveAccount())
+
+            assertTrue(completion.native.localCleanup.completed)
+            assertTrue(leaving.journaled.none(File::exists))
+            assertTrue(survivor.journaled.all(File::isFile))
+        }
+
+    /** A malformed survivor record must prevent broad deletion through both direct cleanup and startup replay. */
+    @Test
+    fun apparentLastAccountKeepsUnknownPhotosUntilItsSurvivorJournalCanBeRead() =
+        runMainLooperTest {
+            val state = appStateWithEmptyPostWipeRuntime(listOf(account("leaving")))
+            val survivor = seedOutgoingMedia(context, "omitted")
+            val root = attachmentCollectionJournalDirectory(context.noBackupFilesDir)
+            val record = root.walkTopDown().single(File::isFile)
+            val saved = record.readBytes()
+            record.writeText("{truncated")
+            val completion = checkNotNull(state.signOutAndWipeActiveAccount())
+
+            assertTrue(completion.native.localCleanup.completed)
+            assertFalse(completion.report.clean)
+            assertTrue((survivor.journaled + survivor.loose).all(File::isFile))
+            record.writeBytes(saved)
+            val token = state.accountListLifetime.capture()
+            withTimeout(5_000) { state.retryAccountWipeCleanup(emptyList(), token).join() }
+            assertTrue(survivor.journaled.all(File::isFile))
+        }
+
     /** Populates every device-wide diagnostic store and notification-emoji cache for wipe assertions. */
     private fun seedAllDeviceDiagnostics(): Dirs {
         DictationDiagnostics.attach(context)

@@ -174,8 +174,8 @@ class OutgoingMediaAccountCleanupTest {
             assertTrue(restarted.prepareAccountWipeCleanup(LEAVING, shareAccount, retireSession = false))
             restarted.wipeDecryptedMediaFromDisk(LEAVING, retireSession = false)
 
-            assertGone(leaving.journaled + leaving.loose)
-            assertPresent(legacy.journaled + legacy.loose)
+            assertGone(leaving.journaled)
+            assertPresent(leaving.loose + legacy.journaled + legacy.loose)
         }
 
     @Test
@@ -203,8 +203,8 @@ class OutgoingMediaAccountCleanupTest {
         assertTrue(restarted.prepareAccountWipeCleanup(LEAVING, shareAccount, retireSession = false))
         restarted.wipeDecryptedMediaFromDisk(LEAVING, retireSession = false)
 
-        assertGone(leaving.journaled + leaving.loose)
-        assertPresent(legacy.journaled + legacy.loose)
+        assertGone(leaving.journaled)
+        assertPresent(leaving.loose + legacy.journaled + legacy.loose)
     }
 
     @Test
@@ -290,13 +290,13 @@ class OutgoingMediaAccountCleanupTest {
     @Test
     fun inactiveWipeDoesNotReportPhotosItDeletes() =
         runBlocking {
-            val state = appState(listOf(account(SURVIVING), account(LEAVING)))
+            val state = appState(listOf(account(SURVIVING), account(LEAVING)), activeAccountRef = SURVIVING)
             val leaving = seed(LEAVING)
             val surviving = seed(SURVIVING)
-
+            assertTrue((leaving.loose + surviving.loose).all(File::delete))
             assertNull(state.wipeDecryptedMediaFromDisk(LEAVING, retireSession = false))
 
-            assertGone(leaving.journaled + leaving.loose)
+            assertGone(leaving.journaled)
             assertPresent(surviving.journaled)
         }
 

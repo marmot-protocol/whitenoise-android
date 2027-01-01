@@ -10,7 +10,6 @@ import dev.ipf.whitenoise.android.diagnostics.DmCreationDiagnostics
 import dev.ipf.whitenoise.android.diagnostics.PerformanceDiagnostics
 import dev.ipf.whitenoise.android.diagnostics.StartupDiagnostics
 import dev.ipf.whitenoise.android.media.ImageSearchCache
-import dev.ipf.whitenoise.android.media.OutgoingMediaDirs
 import dev.ipf.whitenoise.android.notifications.NotificationTapTokens
 import dev.ipf.whitenoise.android.notifications.cancelAccountNotificationActions
 import dev.ipf.whitenoise.android.notifications.clearNotificationEmojiArtwork
@@ -108,6 +107,7 @@ internal suspend fun WhiteNoiseAppState.clearWipedAccountResidue(
         }
         attemptResidueCleanup("diagnostic export") { clearPreparedAuditLogShares(appContext.cacheDir) }
         if (wipingLastAccount) {
+            // An empty cached list can omit another account. Its queued originals still belong to its journal.
             if (clearLastAccountDeviceResidue(appContext)) {
                 settleDeviceResidueInWipeJournal(wipedRef)
             } else {
@@ -212,13 +212,10 @@ internal suspend fun WhiteNoiseAppState.retainPostWipeAccountState(
 
 /**
  * Clears diagnostic stores and cached notification emoji once the last account is wiped.
- * A direct last-account wipe also deletes the outgoing-media root.
+ * Only explicit whole-app erasure can authorize deleting the outgoing-media root.
  * Returns `true` only when every store cleared without error so failures remain retryable.
  */
-internal fun clearLastAccountDeviceResidue(
-    context: Context,
-    includeOutgoingMedia: Boolean = true,
-): Boolean {
+internal fun clearLastAccountDeviceResidue(context: Context): Boolean {
     val steps =
         listOf(
             "diagnostic export" to { clearAuditAndDictationLogShares(context.cacheDir) },
@@ -227,11 +224,6 @@ internal fun clearLastAccountDeviceResidue(
             "performance diagnostics" to { PerformanceDiagnostics.clearStoredLog(context.filesDir) },
             "startup diagnostics" to { StartupDiagnostics.clear(context) },
             "notification emoji" to { clearNotificationEmojiArtwork(context) },
-            "outgoing media" to {
-                if (includeOutgoingMedia) {
-                    check(OutgoingMediaDirs.root(context.noBackupFilesDir).deleteRecursively())
-                }
-            },
         )
     var allSucceeded = true
     steps.forEach { (area, cleanup) ->

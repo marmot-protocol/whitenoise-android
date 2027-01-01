@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.state
 import android.content.Context
 import android.net.Uri
 import dev.ipf.marmotkit.AccountSummaryFfi
+import dev.ipf.whitenoise.android.media.OutgoingMediaDirs
 import dev.ipf.whitenoise.android.notifications.PushTokenKeyRule
 import dev.ipf.whitenoise.android.ui.conversation.media.createImageCaptureFile
 import dev.ipf.whitenoise.android.ui.conversation.media.fileProviderUri
@@ -94,6 +95,56 @@ class OutgoingMediaInventoryRecoveryTest {
             assertPresent(surviving.journaled)
             assertNull(restarted.readAccountWipeCleanup { pendingFor(LEAVING) })
         }
+
+    /** Deleting an inactive identity can identify its queued photos, but cannot own the active composer's files. */
+    @Test
+    fun inactiveWipeKeepsUnattributedPhotosAndReportsThem() =
+        runBlocking {
+            val state = appState(listOf(account(SURVIVING), account(LEAVING)))
+            val leaving = seedOutgoingMedia(context, LEAVING)
+            val surviving = seedOutgoingMedia(context, SURVIVING)
+            val paste = unjournaledPaste()
+            assertTrue(state.prepareAccountWipeCleanup(LEAVING, account(LEAVING).accountIdHex, retireSession = false))
+
+            val report = state.wipeDecryptedMediaFromDisk(LEAVING, retireSession = false)
+
+            assertTrue(report != null)
+            assertGone(leaving.journaled)
+            assertPresent(leaving.loose + surviving.journaled + surviving.loose + paste)
+        }
+
+    /** Older records can list another account's loose originals even though no session was retired. */
+    @Test
+    fun inactiveWipeReplayIgnoresLegacyUnattributedPhotoInventory() =
+        runBlocking {
+            val state = appState(listOf(account(SURVIVING), account(LEAVING)))
+            val leaving = seedOutgoingMedia(context, LEAVING)
+            val surviving = seedOutgoingMedia(context, SURVIVING)
+            val paste = unjournaledPaste()
+            val cleanup =
+                AccountWipeCleanup(
+                    account = LEAVING,
+                    shareAccount = account(LEAVING).accountIdHex,
+                    removed = true,
+                    deviceResiduePending = true,
+                    outgoingOriginalsAtDeparture = state.outgoingOriginalsAtDeparture(),
+                )
+            assertTrue(state.accountWipeCleanupJournal().record(cleanup))
+
+            val restarted = appState(listOf(account(SURVIVING)))
+            val token = restarted.accountListLifetime.capture()
+            withTimeout(TIMEOUT_MS) { restarted.retryAccountWipeCleanup(restarted.accounts, token).join() }
+            assertNull(restarted.readAccountWipeCleanup { pendingFor(LEAVING) })
+
+            assertGone(leaving.journaled)
+            assertPresent(leaving.loose + surviving.journaled + surviving.loose + paste)
+        }
+
+    /** A paste still visible in the composer before the account's first send. */
+    private fun unjournaledPaste(): File {
+        val directory = OutgoingMediaDirs.composerPaste(context.noBackupFilesDir)
+        return File(directory.apply { mkdirs() }, "paste_123.jpg").apply { writeText("active paste") }
+    }
 
     private fun assertGone(files: List<File>) = assertEquals(emptyList<File>(), files.filter(File::exists))
 

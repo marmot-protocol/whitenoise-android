@@ -65,8 +65,11 @@ internal suspend fun WhiteNoiseAppState.wipeDecryptedMediaFromDisk(
             failed = true
             appStateDebug { "$area cleanup failed: ${failure.javaClass.simpleName}" }
         }
-        // The leaving account's records go first, so what is still named afterwards belongs to a surviving account.
-        if (wipedAccountRef != null && !deleteDepartingOutgoingMedia(wipedAccountRef)) failed = true
+        // An inactive wipe owns the departing records and keyed copies, never an unclaimed camera or paste.
+        val scope = if (retireSession) null else emptySet<String>()
+        if (wipedAccountRef != null && !deleteDepartingOutgoingMedia(wipedAccountRef, originalsAtDeparture = scope)) {
+            failed = true
+        }
         if (retireSession) {
             dev.ipf.whitenoise.android.core.Nip05Resolver
                 .clearCache()

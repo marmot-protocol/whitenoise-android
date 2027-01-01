@@ -94,23 +94,18 @@ class OutgoingMediaDurabilityTest {
         assertTrue(kept.exists())
     }
 
-    /** Wiping the last account, as Erase all app data does for each, leaves no outgoing file at all. */
+    /** An empty account list is not permission to delete unclaimed media. Only explicit app erasure is. */
     @Test
-    fun lastAccountCleanupDeletesTheWholeFolder() {
-        requireNotNull(createImageCaptureFile(context)).writeBytes(bytes)
-        paste()
-        collectionCopy("removed")
+    fun lastAccountDiagnosticsCleanupLeavesUnattributedOriginalsAlone() {
+        val camera = requireNotNull(createImageCaptureFile(context)).apply { writeBytes(bytes) }
+        val pasted = paste()
+        val copy = collectionCopy("omitted")
 
         assertTrue(clearLastAccountDeviceResidue(context))
 
-        assertEquals(
-            emptyList<File>(),
-            OutgoingMediaDirs
-                .root(noBackup)
-                .walkTopDown()
-                .filter(File::isFile)
-                .toList(),
-        )
+        assertTrue(camera.isFile)
+        assertTrue(copy.isFile)
+        assertTrue(context.contentResolver.openInputStream(pasted)?.use { it.readBytes().contentEquals(bytes) } == true)
     }
 
     /** Removing an account's journaled sends releases the originals they point to, and no one else's. */
