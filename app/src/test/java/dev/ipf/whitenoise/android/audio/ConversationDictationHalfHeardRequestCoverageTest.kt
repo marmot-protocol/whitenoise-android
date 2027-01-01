@@ -370,13 +370,13 @@ class ConversationDictationHalfHeardRequestCoverageTest : ConversationDictationR
         assertEquals(dictationWords(20), assertKeptForRetry(f).retainedTranscript)
     }
 
-    /** An 80 ms word straddles two level frames and neither whole frame is 1.5 times as loud as the fan. */
+    /** A 40 ms word crosses two frames and only the short windows exceed the room-noise threshold. */
     @Test
     fun aShortWordAcrossTwoFramesIsNotTakenForTheFan() {
         val fan = dictationPcm(List(440) { FAN })
-        val word = dictationPcm(listOf(FAN * 2))
+        val word = dictationPcm(listOf(2_700))
         val frame = DICTATION_LEVEL_FRAME_BYTES
-        word.copyInto(fan, 200 * frame - frame * 2 / 5, endIndex = frame * 4 / 5)
+        word.copyInto(fan, 200 * frame - frame / 5, endIndex = frame * 2 / 5)
         val f = recording(dictationSpeech(16, voice = 6_000, room = FAN) + fan)
         f.controller.paste()
 
@@ -402,7 +402,7 @@ class ConversationDictationHalfHeardRequestCoverageTest : ConversationDictationR
     @Test
     fun anAudiblePartialFrameAtTheEndOfAPieceSurvivesItsFirstBlank() {
         val fan = dictationPcm(List(240) { FAN })
-        val tail = dictationPcm(listOf(6_000)).copyOf(DICTATION_LEVEL_FRAME_BYTES / 2)
+        val tail = dictationPcm(listOf(2_700)).copyOf(DICTATION_LEVEL_FRAME_BYTES / 5)
         val f = recording(dictationSpeech(16, voice = 8_000, room = FAN) + fan + tail)
         f.controller.paste()
         f.platform.listener.onResult(dictationWords(5))

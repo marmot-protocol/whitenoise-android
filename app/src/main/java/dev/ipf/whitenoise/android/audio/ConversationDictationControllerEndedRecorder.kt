@@ -20,7 +20,7 @@ internal fun ConversationDictationController.stopForSilencedCapture(
     followUp.blockedSendSessionId = sessionId
     val reason = failure.recognitionFailure
     if (callerAudioHasPendingOr(false)) {
-        failWithRetainedCallerAudio(sessionId, target, reason)
+        failWithRetainedCallerAudio(sessionId, target, reason, draftOnly = true)
     } else {
         fail(
             sessionId,

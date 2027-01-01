@@ -324,6 +324,12 @@ class ConversationDictationSecondHearingLimitsTest : ConversationDictationRecord
         assertMountedRemovalKeepsAudio(editing = false, refuseFirstWrite = true)
     }
 
+    /** The chat draft can take the rest of the audio while the deleted editor is still on screen. */
+    @Test
+    fun retryAfterADeletedEditAndARefusedDraftWriteKeepsTheWholeRecording() {
+        assertMountedRemovalKeepsAudio(editing = true, refuseFirstWrite = true)
+    }
+
     /** The open reply still belongs to the recording when its message disappears, even before recording begins. */
     @Test
     fun aDeletedMountedReplyDoesNotStopOrdinaryRecording() {
@@ -415,6 +421,8 @@ class ConversationDictationSecondHearingLimitsTest : ConversationDictationRecord
             assertFalse(f.controller.recoveryHandedToComposer)
             assertTrue(f.controller.canRetryRetainedAudio)
             f.controller.retry()
+            f.scheduler.advanceBy(RESTART_MILLIS)
+            assertEquals(asked + 1, f.platform.sessions.size)
         } else {
             assertTrue(f.controller.recoveryHandedToComposer)
             f.controller.retryComposerAudio(f.controller.composerAccess(ACCOUNT, GROUP))

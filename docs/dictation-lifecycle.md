@@ -458,8 +458,9 @@ memory to measure the voice, or to plan or cut the pieces, the first text is acc
 When the open chat knows a reply or edit target was removed, active dictation and
 ordinary recognition can continue. During a second hearing of finished audio, White
 Noise stops before the next request, even after an answer without words. The known
-transcript stays with the chat and Retry takes the remaining audio into its draft,
-including after a refused first write. Send still checks the original reply target.
+transcript stays with the chat. Retry recognizes the remaining audio and writes the
+full transcript to its draft even if the deleted editor is still open and the first
+recovery write was refused. Send still checks the original reply target.
 If the chat itself was removed,
 White Noise discards the recording, and only words that are not in any draft stay
 readable. The second hearing applies only to speech apps that receive live audio in
@@ -473,10 +474,10 @@ for Retry. When capture finishes normally, White Noise checks for a microphone m
 once more before releasing the recorder. This can catch an interruption shorter than
 two seconds. When a queued recording silenced by Android starts its turn, it shows the
 same message and keeps its audio for Retry. Paste or Send during the wait for
-another recognition attempt still reports a silenced microphone. If the microphone
-is silenced before Send has completed, Retry can recover the draft even after a failed
-draft write. The recovered text stays in the draft for review. Other queued
-capture endings still drain normally.
+another recognition attempt still reports a silenced microphone. When Android silences
+the microphone after Send and the first draft write is refused, White Noise shows the
+microphone-in-use message and offers Retry for the retained audio. The recovered text
+stays in the draft for review. Other queued capture endings still drain normally.
 
 Android hides notifications of silent channels on the lock screen by default. The
 card's channel therefore has default importance, so that Cancel stays in reach while

@@ -110,7 +110,7 @@ internal fun ConversationDictationFailure.forRecoveryTarget(changed: Boolean): C
 /** The unsent draft of the chat in which the message of [edit] was being edited. */
 private fun ConversationDictationController.draftOf(edit: ConversationDictationTarget): ConversationDictationTarget {
     val draft = runCatching { readDraft(edit.accountRef, edit.groupIdHex) }.getOrNull()
-    return edit.copy(
+    return edit.withoutReply().copy(
         capturedDraft = draft?.value?.copy(composition = null) ?: TextFieldValue(),
         capturedDraftRevision = draft?.revision ?: 0L,
         editingMessageId = null,

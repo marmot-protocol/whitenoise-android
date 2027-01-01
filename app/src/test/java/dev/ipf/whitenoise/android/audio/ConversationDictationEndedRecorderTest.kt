@@ -1,6 +1,8 @@
 package dev.ipf.whitenoise.android.audio
 
 import android.os.Looper
+import dev.ipf.whitenoise.android.ui.conversation.composer.dictationFailureAction
+import dev.ipf.whitenoise.android.ui.conversation.composer.dictationFailureRecovery
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -9,6 +11,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
@@ -239,12 +242,19 @@ internal class ConversationDictationEndedRecorderTest : ConversationDictationEnd
         assertEquals(ConversationDictationFailure.MicrophoneInUse, failed.cause ?: failed.reason)
         assertTrue(owner.hasPending())
         assertNull(drafts["second"])
-        retry()
+        val captureCount = captures.size
+        val action = dictationFailureRecovery(failed.cause ?: failed.reason)
+        timers.clear()
+        heard.reset()
+        session = null
+        dictationFailureAction(failed, controller, action, RuntimeEnvironment.getApplication())()
+        openRequest()
         draftsRefused = false
         answer("last")
 
         assertTrue("$sent", sent.isEmpty())
         assertEquals("first last", drafts["second"]?.text)
+        assertEquals(captureCount, captures.size)
     }
 
     /** Losing audio focus can publish failure before a silenced recorder reports why it closed. */

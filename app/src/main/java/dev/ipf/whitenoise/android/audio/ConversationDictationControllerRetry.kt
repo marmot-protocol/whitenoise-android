@@ -201,15 +201,20 @@ internal fun ConversationDictationController.scheduleRetainedCallerAudioRetry(
     )
 }
 
-/** Keeps sealed PCM for Retry under bounded recovery protection after microphone closure. */
+/** Keeps sealed PCM for Retry after microphone closure. A silenced recorder leaves any recovered words for review. */
 internal fun ConversationDictationController.failWithRetainedCallerAudio(
     sessionId: Long,
     target: ConversationDictationTarget,
     failure: ConversationDictationFailure,
     recognizedTranscript: String? = null,
+    draftOnly: Boolean = false,
 ) {
     if (state.sessionId != sessionId) return
     val wasExplicitSend = explicitSendRequested
+    if (draftOnly) {
+        completion.intent.reset()
+        completion.intent.choose(ConversationDictationDeliveryMode.PasteIntoDraft)
+    }
     val reachable = reachableTarget(sessionId, target)
     conversationDictationDiagnostic(
         "event=session_failed failure=${failure.name} retained_audio=true " +
