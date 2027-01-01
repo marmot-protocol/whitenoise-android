@@ -139,6 +139,31 @@ class ChatRepairSectionTest {
         composeRule.onNodeWithTag("confirmation.confirm").assertIsNotEnabled()
     }
 
+    /** RC4 can heal a chat without confirming delivery of earlier sends or identifying individual messages. */
+    @Test
+    fun healedRepairWarnsWhenDeliveryIsUnverifiedWithoutMissingIds() {
+        val healed = siblingRepair(SiblingChatRecoveryStateFfi.HEALED).copy(deliveryUnverified = true)
+        status = status.copy(siblingRecovery = healed)
+        render()
+        composeRule
+            .onNodeWithText(app.getString(R.string.chat_repair_done))
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithText(app.getString(R.string.chat_repair_messages_missing)).assertExists()
+    }
+
+    /** A successful repair with no delivery concern keeps the ordinary success message. */
+    @Test
+    fun healedRepairWithoutDeliveryRiskHasNoWarning() {
+        status = status.copy(siblingRecovery = siblingRepair(SiblingChatRecoveryStateFfi.HEALED))
+        render()
+        composeRule
+            .onNodeWithText(app.getString(R.string.chat_repair_done))
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithText(app.getString(R.string.chat_repair_messages_missing)).assertDoesNotExist()
+    }
+
     /** A failed repair stays retryable and also says that some of the user's messages may be missing elsewhere. */
     @Test
     fun aFailedRepairMentionsMissingMessagesAndCanBeTriedAgain() {

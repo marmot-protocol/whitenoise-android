@@ -10,6 +10,43 @@ For current procedures, see [manual RC sync](#manual-rc-sync-for-develop),
 [consumer validation](#3-validate-the-consumer). The adoption records below
 preserve the evidence for individual pins.
 
+### Staging candidate 0.26.0-rc.4
+
+[MDK publishing run 53063596176](https://github.com/marmot-protocol/mdk/actions/runs/53063596176)
+built source `ebf4b7f82a86a304f9963437c0f524f1788073a4` with
+[builder `069be815`](https://github.com/marmot-protocol/mdk/blob/069be8150ad8796a40c745e40a0caca65d985950/.github/workflows/bindings.yaml).
+The [Android ZIP](https://github.com/marmot-protocol/mdk/actions/runs/53063596176/job/164351525253)
+has SHA-256 `615cc20d6aa1d5014c157c02ca510f4f125af6e5fb7b23a028d2e5ecf673c61c`.
+All five input jobs report the same source, builder and enabled features.
+The three Kotlin files and four native libraries match the published ZIP
+byte for byte. The manifest omits the feature field, so the manifest
+feature check remains unverified.
+
+| Android input | OTLP | Product analytics | Performance |
+| --- | --- | --- | --- |
+| [Kotlin](https://github.com/marmot-protocol/mdk/actions/runs/53063596176/job/164347530612) | `OTLP_EXPORT: 1` | `PRODUCT_ANALYTICS_EXPORT: 1` | `APP_PERFORMANCE_TELEMETRY: 1` |
+| [arm64-v8a](https://github.com/marmot-protocol/mdk/actions/runs/53063596176/job/164347530641) | `OTLP_EXPORT: 1` | `PRODUCT_ANALYTICS_EXPORT: 1` | `APP_PERFORMANCE_TELEMETRY: 1` |
+| [armeabi-v7a](https://github.com/marmot-protocol/mdk/actions/runs/53063596176/job/164347530622) | `OTLP_EXPORT: 1` | `PRODUCT_ANALYTICS_EXPORT: 1` | `APP_PERFORMANCE_TELEMETRY: 1` |
+| [x86](https://github.com/marmot-protocol/mdk/actions/runs/53063596176/job/164347530590) | `OTLP_EXPORT: 1` | `PRODUCT_ANALYTICS_EXPORT: 1` | `APP_PERFORMANCE_TELEMETRY: 1` |
+| [x86_64](https://github.com/marmot-protocol/mdk/actions/runs/53063596176/job/164347530607) | `OTLP_EXPORT: 1` | `PRODUCT_ANALYTICS_EXPORT: 1` | `APP_PERFORMANCE_TELEMETRY: 1` |
+
+The [feature script](https://github.com/marmot-protocol/mdk/blob/069be8150ad8796a40c745e40a0caca65d985950/crates/marmot-uniffi/binding-features.sh#L1-L10)
+maps the flags to `otlp-export`, `product-analytics-export` and
+`app-performance-telemetry` for [Kotlin and native builds](https://github.com/marmot-protocol/mdk/blob/069be8150ad8796a40c745e40a0caca65d985950/crates/marmot-uniffi/kotlin-bindings.sh#L242-L281).
+
+[RC3 to RC4](https://github.com/marmot-protocol/mdk/compare/019889c2795b8a66b5365591c5188362134eb956...ebf4b7f82a86a304f9963437c0f524f1788073a4)
+adds `MediaFileTransferControlFfi.progress()`, `MediaFileTransferProgressFfi`
+and `MediaFileTransferPhaseFfi`. Chat repair now reports uncertain delivery
+through `deliveryUnverified` even when it lists no missing message IDs.
+Android shows the existing warning in either case. Both devices need RC4
+for the new repair protocol. See [GRP-078](manual-release-testing/cases/GRP-078.md).
+
+Account migration 0276 indexes attachment age and 0277 clears incompatible
+repair sessions. SQLCipher switches from OpenSSL to a Rust provider with the
+same file format. Packaged builds use `panic = "abort"`, so a Rust panic
+ends the process. See [INT-010](manual-release-testing/cases/INT-010.md) for
+the in-place upgrade checks.
+
 ### Staging candidate 0.26.0-rc.3
 
 [MDK publishing run 52871529138](https://github.com/marmot-protocol/mdk/actions/runs/52871529138)
@@ -628,6 +665,8 @@ Review `app/build/reports/marmotkit/marmotkit-api-signature.txt`. It records the
 three generated Kotlin hashes, public proxy/record/error types, helper APIs, and
 UniFFI API checksums. Compare it with the signature artifact from the previous
 Android CI run so additions, removals, and signature changes are explicit.
+Check the meaning of fields Android reads against the previous pin, too.
+A field can stop carrying a result even when its signature stays the same.
 
 ## 3. Validate the consumer
 

@@ -127,7 +127,7 @@ internal fun ChatRepairCard(
         }
     }
     if (notice != null) {
-        ChatRepairResult(notice, ownMessagesMissing = !needsCheck && status.ownMessagesMissing) {
+        ChatRepairResult(notice, ownDeliveryAtRisk = !needsCheck && status.ownDeliveryAtRisk) {
             if (needsCheck) ChatRepairCheckButton(checking = inProgress, busy, onCheckAgain)
             if (notice.needsConfirmation) {
                 GroupRejoinInvitations(status, busy, inviterName, inviterIdentity, onConfirmRejoin, onDeclineRejoin)
@@ -170,20 +170,18 @@ private fun ChatRepairCheckButton(
     }
 }
 
-/** MDK found messages of this user that the other device never received. It keeps them here and resends none. */
-private val GroupRecoveryStatusFfi?.ownMessagesMissing: Boolean
+/** A repair can leave delivery uncertain even when MDK cannot identify individual missing sends. */
+private val GroupRecoveryStatusFfi?.ownDeliveryAtRisk: Boolean
     get() =
-        this
-            ?.siblingRecovery
-            ?.confirmedMissingOwnMessageIds
-            .orEmpty()
-            .isNotEmpty()
+        this?.siblingRecovery?.let {
+            it.deliveryUnverified || it.confirmedMissingOwnMessageIds.isNotEmpty()
+        } == true
 
 /** Announces [notice] politely, since it changes while the user waits without moving focus. */
 @Composable
 private fun ChatRepairResult(
     notice: ChatRepairNotice,
-    ownMessagesMissing: Boolean,
+    ownDeliveryAtRisk: Boolean,
     review: @Composable () -> Unit,
 ) {
     WhiteNoiseCallout(
@@ -196,7 +194,7 @@ private fun ChatRepairResult(
     ) {
         Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
             Text(stringResource(notice.message), style = MaterialTheme.typography.bodyMedium)
-            if (ownMessagesMissing) {
+            if (ownDeliveryAtRisk) {
                 Text(
                     stringResource(R.string.chat_repair_messages_missing),
                     modifier = Modifier.padding(top = WhiteNoiseSpacing.Related),
