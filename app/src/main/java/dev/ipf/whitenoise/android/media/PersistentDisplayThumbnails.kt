@@ -3,7 +3,6 @@
 package dev.ipf.whitenoise.android.media
 
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import dev.ipf.whitenoise.android.media.DiskByteCacheInternals.tagWithNote
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -554,9 +553,7 @@ internal class PersistentDisplayThumbnails(
             if (!boundsValid || durationMs < 0L) return null
             val offset = bytes.size - input.available()
             val length = input.available()
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeByteArray(bytes, offset, length, bounds)
-            if (bounds.outWidth != width || bounds.outHeight != height) return null
+            if (!persistentDisplayThumbnailMatchesBounds(bytes, offset, length, width, height)) return null
             Header(source, edge, offset, length, durationMs)
         }
     }
@@ -572,39 +569,4 @@ internal class PersistentDisplayThumbnails(
         private const val QUALITY = 85
         private const val SHAPE = 'x'
     }
-}
-
-/**
- * Decodes only this cache's own encrypted derivative payload directly into [Bitmap.Config.HARDWARE] when enabled,
- * falling back to immutable software `ARGB_8888` when hardware bitmaps are disabled or hardware decode fails.
- */
-internal fun decodePersistentDisplayThumbnail(
-    bytes: ByteArray,
-    offset: Int,
-    length: Int,
-): Bitmap? {
-    var hardwareAllocationFailure: OutOfMemoryError? = null
-    if (DisplayBitmaps.hardwareEnabled()) {
-        val hardwareOpts =
-            BitmapFactory.Options().apply {
-                inPreferredConfig = Bitmap.Config.HARDWARE
-                inMutable = false
-            }
-        val hardware =
-            runCatching { BitmapFactory.decodeByteArray(bytes, offset, length, hardwareOpts) }
-                .onFailure { if (it is OutOfMemoryError) hardwareAllocationFailure = it }
-                .getOrNull()
-        if (hardware != null) return hardware
-    }
-    val softwareOpts =
-        BitmapFactory.Options().apply {
-            inPreferredConfig = Bitmap.Config.ARGB_8888
-            inMutable = false
-        }
-    val software =
-        runCatching { BitmapFactory.decodeByteArray(bytes, offset, length, softwareOpts) }
-            .onFailure { if (it is OutOfMemoryError) throw it }
-            .getOrNull()
-    if (software == null) hardwareAllocationFailure?.let { throw it }
-    return software
 }

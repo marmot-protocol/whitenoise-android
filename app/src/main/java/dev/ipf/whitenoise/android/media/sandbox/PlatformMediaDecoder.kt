@@ -46,7 +46,7 @@ internal object PlatformMediaDecoder {
             onRejected()
             return null
         }
-        val bitmap = MediaPipeline.decodeSampledBitmapInDecoder(bytes, edge, oriented, onRejected) ?: return null
+        val bitmap = MediaPipeline.decodeSampledBitmapInDecoder(bytes, info, edge, oriented, onRejected) ?: return null
         return DecodedImage(bitmap, info)
     }
 
