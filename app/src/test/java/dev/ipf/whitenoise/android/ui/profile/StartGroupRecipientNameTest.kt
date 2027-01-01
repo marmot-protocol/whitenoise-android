@@ -10,6 +10,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import dev.ipf.whitenoise.android.core.RecipientSearch
+import dev.ipf.whitenoise.android.state.AccountSelectionName
 import dev.ipf.whitenoise.android.state.AccountSwitchProfileSeed
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
@@ -29,6 +30,7 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -71,6 +73,18 @@ class StartGroupRecipientNameTest {
         composeRule.onNodeWithTag("person_profile.groups_hub").performScrollTo().performClick()
         composeRule.onNodeWithTag("person_profile.start_group").performScrollTo().performClick()
         assertSavedNameIsFallback()
+    }
+
+    /** A refresh while the sheet is open supersedes the original search result for group creation too. */
+    @Test
+    fun startingAfterARefreshDropsTheOldDirectoryClaims() {
+        val state = fixture.state
+        state.presentDiscoveredProfile(KNOWN, profile("White Noise"), origin = null)
+        val fresh = profile("Alice", name = "Alice")
+        state.profiles.applyAccountSwitchProfileSeed(AccountSwitchProfileSeed(KNOWN, fresh, "Alice", null))
+        val picked = state.profileGroupRecipient(KNOWN, "Alice", KNOWN, AccountSelectionName("Alice"), null)
+        assertNull(picked.searchProfile)
+        assertEquals("Alice", picked.displayName)
     }
 
     /** Start group keeps the profile's directory name and warning while its unnamed local profile is unchanged. */

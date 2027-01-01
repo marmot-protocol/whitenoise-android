@@ -35,7 +35,12 @@ internal fun WhiteNoiseAppState.profileGroupRecipient(
     name: AccountSelectionName,
     nickname: String?,
 ): RecipientSearch.Candidate {
-    val discovered = pendingProfileMetadata
+    val cached = profiles.cachedUserProfile(accountIdHex)
+    // A locally published identity supersedes a discovery result while the profile is open.
+    val discovered =
+        pendingProfileMetadata?.takeIf {
+            cached?.name.isNullOrBlank() && cached?.displayName.isNullOrBlank() && cached?.nip05.isNullOrBlank()
+        }
     return RecipientSearch.Candidate(
         accountIdHex,
         title,
@@ -43,7 +48,7 @@ internal fun WhiteNoiseAppState.profileGroupRecipient(
         searchProfile = discovered,
         displayNameIsRealName = nickname != null || name.text != null,
         hasNickname = nickname != null,
-        cachedProfileAtSelection = discovered?.let { profiles.cachedUserProfile(accountIdHex) },
+        cachedProfileAtSelection = discovered?.let { cached },
         displayNameIsNotificationHint = nickname == null && name.fromNotification,
     )
 }

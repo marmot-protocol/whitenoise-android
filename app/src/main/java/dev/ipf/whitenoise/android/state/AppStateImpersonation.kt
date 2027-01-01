@@ -209,7 +209,7 @@ internal fun activeDirectMessagePeers(
 }
 
 /** Reads a chat's current peer, using the display projection only until a roster is available. */
-private fun ChatListItem.directMessagePeer(): String? {
+internal fun ChatListItem.directMessagePeer(): String? {
     val roster = memberSnapshot ?: return otherMemberAccount ?: presentationOtherMemberAccount
     return otherMemberAccount?.takeIf { roster.memberCount == DIRECT_MEMBER_COUNT }
 }
@@ -301,10 +301,7 @@ private val terminalLifecycleStates =
 /** True when this chat row is an accepted, active direct message rather than a group, invite, or ended chat. */
 internal fun ChatListItem.isAcceptedDirectMessage(): Boolean {
     val row = projection
-    val direct =
-        memberSnapshot?.let { GroupProjector.isDm(row?.conversationKind, it.memberCount, group.name) }
-            ?: isDm()
-    val usableRow = direct && !removed && !inviteConfirmationUnresolved
+    val usableRow = isDirectByCurrentRoster() && !removed && !inviteConfirmationUnresolved
     val activeMembership =
         !group.pendingConfirmation &&
             row?.pendingConfirmation != true &&
@@ -315,3 +312,7 @@ internal fun ChatListItem.isAcceptedDirectMessage(): Boolean {
             row?.lifecycleState !in terminalLifecycleStates
     return usableRow && activeMembership && activeLifecycle
 }
+
+/** Use the same membership evidence for accepting direct chats and excluding blocked agents. */
+internal fun ChatListItem.isDirectByCurrentRoster(): Boolean =
+    memberSnapshot?.let { GroupProjector.isDm(projection?.conversationKind, it.memberCount, group.name) } ?: isDm()

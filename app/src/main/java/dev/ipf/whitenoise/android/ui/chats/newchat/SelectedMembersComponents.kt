@@ -94,6 +94,8 @@ internal fun selectedMemberDisplayName(
     appState.requestProfile(id)
     val profile = appState.profiles.cachedUserProfile(id) ?: publishedProfile
     return when {
+        !member.displayNameIsRealName && IdentityFormatter.isNostrIdentityFallback(member.displayName) ->
+            appState.defaultPseudonymOrNull(id) ?: selectedMemberDisplayName(member, null)
         !member.hasNickname && member.keepsCapturedName(profile) -> selectedMemberDisplayName(member, null)
         !member.hasNickname && !member.displayNameIsRealName ->
             selectedMemberDisplayName(member.copy(searchProfile = null), null)

@@ -18,6 +18,6 @@ internal fun WhiteNoiseAppState.isDmPeerKnownBlocked(
     accountRef: String?,
 ): Boolean {
     val blocks = runtimeMirrors.blocks
-    val peer = item.otherMemberAccount?.takeIf { item.isDm() && blocks.accountRef == accountRef }
-    return peer != null && blocks.isBlocked(peer)
+    if (blocks.accountRef != accountRef || !item.isDirectByCurrentRoster()) return false
+    return item.directMessagePeer()?.let { blocks.isBlocked(it) } == true
 }

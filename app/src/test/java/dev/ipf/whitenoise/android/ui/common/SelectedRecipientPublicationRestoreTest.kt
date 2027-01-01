@@ -23,9 +23,12 @@ import dev.ipf.whitenoise.android.state.AccountSwitchProfileSeed
 import dev.ipf.whitenoise.android.ui.chats.newchat.ContactPickerScreen
 import dev.ipf.whitenoise.android.ui.chats.newchat.MemberReviewGroup
 import dev.ipf.whitenoise.android.ui.chats.newchat.NewGroupCreationFlow
+import dev.ipf.whitenoise.android.ui.chats.newchat.NewGroupRecipientPickerScreen
 import dev.ipf.whitenoise.android.ui.chats.newchat.forSelection
 import dev.ipf.whitenoise.android.ui.chats.newchat.recipientSelectionSaver
 import dev.ipf.whitenoise.android.ui.chats.newchat.resolvedRecipient
+import dev.ipf.whitenoise.android.ui.chats.newchat.selectedMemberDisplayName
+import dev.ipf.whitenoise.android.ui.chats.newchat.withObservedClaims
 import dev.ipf.whitenoise.android.ui.common.DirectChatPeersFixture.Companion.STRANGER
 import dev.ipf.whitenoise.android.ui.share.profile
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
@@ -109,6 +112,32 @@ class SelectedRecipientPublicationRestoreTest {
         restoration.emulateSavedInstanceStateRestore()
         awaitCount("White Noise", 1)
         awaitCount("Unofficial account", 1)
+    }
+
+    /** Removing a public name should reveal the generated label instead of a public key. */
+    @Test
+    fun clearingTheSelectedNameUsesTheGeneratedPseudonym() {
+        publish("Alice")
+        val original = directorySelection("Alice")
+        val updated = original.withObservedClaims(unnamedProfile())
+        profiles.defaultPseudonyms.putIfCurrent(STRANGER, "Gentle Heron") { true }
+        assertEquals("Gentle Heron", selectedMemberDisplayName(updated, fixture.state, live = null))
+    }
+
+    /** A name alone cannot disprove the directory address that prompts a brand warning. */
+    @Test
+    fun aNameOnlyReadPreservesTheSelectedDirectoryAddress() {
+        val picked = mutableStateListOf(directorySelection("Alice", "support@whitenoise.chat"))
+        fixture.show(composeRule) {
+            WhiteNoiseTheme { NewGroupRecipientPickerScreen(fixture.state, picked, {}, {}) }
+        }
+        awaitCount("Unofficial account", 1)
+        composeRule.runOnIdle {
+            profiles.applyAccountSwitchProfileSeed(AccountSwitchProfileSeed(STRANGER, null, "Ally", null))
+        }
+        awaitCount("Ally", 1)
+        awaitCount("Unofficial account", 1)
+        composeRule.runOnIdle { assertEquals("support@whitenoise.chat", picked.single().searchProfile?.nip05) }
     }
 
     private fun unnamedProfile(): UserProfileMetadataFfi {

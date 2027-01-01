@@ -20,6 +20,8 @@ import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.PresentationTextFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.core.LookalikeCandidate
+import dev.ipf.whitenoise.android.state.currentProjectedItems
+import dev.ipf.whitenoise.android.state.isDmPeerKnownBlocked
 import dev.ipf.whitenoise.android.ui.common.DirectChatPeersFixture.Companion.KNOWN
 import dev.ipf.whitenoise.android.ui.common.DirectChatPeersFixture.Companion.NAME
 import dev.ipf.whitenoise.android.ui.common.DirectChatPeersFixture.Companion.OLDER
@@ -367,6 +369,16 @@ class DirectChatPeersTest {
         awaitWarned(STRANGER)
         composeRule.runOnIdle { fixture.block(KNOWN) }
         awaitWarned(KNOWN, STRANGER)
+    }
+
+    /** A stale title count must not put a blocked direct peer in the agent directory. */
+    @Test
+    fun agentDirectoryChecksTheSameRosterAsDirectChatTrust() {
+        fixture.block(KNOWN)
+        fixture.load(OLDER, KNOWN) { copy(conversationKind = ChatConversationKindFfi.UNKNOWN) }
+        val row = fixture.chats.currentProjectedItems().single { it.group.groupIdHex == OLDER }
+        val staleTitle = row.copy(presentationMemberCount = 3)
+        assertTrue(fixture.state.isDmPeerKnownBlocked(staleTitle, ACCOUNT_REF))
     }
 
     /** A newly pending request overrides an accepted chat still present in the complete list. */

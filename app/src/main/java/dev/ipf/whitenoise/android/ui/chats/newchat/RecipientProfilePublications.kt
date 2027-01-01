@@ -78,7 +78,10 @@ private fun WhiteNoiseAppState.recordSelectedProfile(
 ) {
     val profile =
         profiles.cachedUserProfile(id)
-            ?: presentation?.displayName?.let { name -> published[id].withPublishedName(name) }
+            ?: presentation?.displayName?.let { name ->
+                val previous = published[id] ?: selection?.firstOrNull { it.accountIdHex == id }?.searchProfile
+                previous.withPublishedName(name)
+            }
             ?: return
     published[id] = profile
     selection?.recordSelectionProfile(id, profile)
