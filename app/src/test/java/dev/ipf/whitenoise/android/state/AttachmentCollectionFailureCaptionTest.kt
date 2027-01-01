@@ -10,6 +10,7 @@ import dev.ipf.whitenoise.android.ui.conversation.withTokenStatuses
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -108,7 +109,7 @@ class AttachmentCollectionFailureCaptionTest {
         }
     }
 
-    /** After a restart an absent original must return the whole send to the caption-bearing draft. */
+    /** After a restart only a composer that still owns all the files can take back a rejected send. */
     @Test
     fun unansweredProbeKeepsTheOriginalTokenAndCaption() =
         lostPublish({ error("status unavailable") }) { fixture, original ->
@@ -119,7 +120,17 @@ class AttachmentCollectionFailureCaptionTest {
             assertTrue(paused.paused)
             val restored = decodeCollectionOperation(encodeCollectionOperation(paused, withUris = true))
             val absent = mapOf(original.record.messageIdHex to CollectionTokenStatus.NOT_ACCEPTED)
-            assertTrue(restored.withTokenStatuses(absent, fixture.registry.now()).ownedByComposerDraft)
+            val rejected = restored.withTokenStatuses(absent, fixture.registry.now())
+            assertTrue(rejected.chunks.all { it.clientToken == null })
+            assertEquals(listOf(true, false), rejected.chunks.map { it.carriesCaption })
+            // The fixture staged private copies without native draft IDs. Discarding them here loses the files.
+            assertTrue(rejected.outlivesExpiry)
+            assertFalse(rejected.ownedByComposerDraft)
+            val saved =
+                rejected.items.map { item ->
+                    item.copy(storedDraft = CollectionStoredDraft(item.id, 6L, "text/plain"))
+                }
+            assertTrue(rejected.copy(items = saved).ownedByComposerDraft)
         }
 
     /** A refused Delete must not turn another publication failure after Resume into a successful Cancel. */

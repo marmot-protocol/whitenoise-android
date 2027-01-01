@@ -65,6 +65,8 @@ internal suspend fun WhiteNoiseAppState.wipeDecryptedMediaFromDisk(
             failed = true
             appStateDebug { "$area cleanup failed: ${failure.javaClass.simpleName}" }
         }
+        // Revoke provider links before waiting on any plaintext writer or retiring the wipe record.
+        if (wipedAccountRef != null) attachmentHandoffs.retireAccount(wipedAccountRef)
         // An inactive wipe owns the departing records and keyed copies, never an unclaimed camera or paste.
         val scope = if (retireSession) null else emptySet<String>()
         if (wipedAccountRef != null && !deleteDepartingOutgoingMedia(wipedAccountRef, originalsAtDeparture = scope)) {
@@ -105,8 +107,6 @@ internal suspend fun WhiteNoiseAppState.wipeDecryptedMediaFromDisk(
                 .onFailure { onFailure("display avatar cache", it) }
             runCatching { forwardRequestPersistence.removeForAccount(wipedAccountRef) }
                 .onFailure { onFailure("pending forward request", it) }
-            // Ends the links first: the wipe record that refuses them until now is cleared by the next step.
-            attachmentHandoffs.retireAccount(wipedAccountRef)
             wipeSharedPlaintext(appContext, wipedAccountRef, retireSession, onFailure)
             attachmentHandoffs.retireAccountAndAwait(wipedAccountRef, onFailure)
             val cleanup = AccountWipeCleanup(wipedAccountRef, wipedShareAccount, removed = true)
