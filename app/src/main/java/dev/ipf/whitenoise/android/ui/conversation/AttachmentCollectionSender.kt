@@ -2,7 +2,6 @@ package dev.ipf.whitenoise.android.ui.conversation
 
 import android.content.Context
 import android.net.Uri
-import androidx.compose.runtime.snapshotFlow
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.share.PrivateShareSendLease
 import dev.ipf.whitenoise.android.state.AppText
@@ -14,11 +13,16 @@ import dev.ipf.whitenoise.android.state.CollectionItemKind
 import dev.ipf.whitenoise.android.state.CollectionItemState
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.DraftSendClearToken
+import dev.ipf.whitenoise.android.state.LiveCollectionCaption
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.PendingAttachment
 import dev.ipf.whitenoise.android.state.RetainedDraftHandling
+import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.attachmentCollections
+import dev.ipf.whitenoise.android.state.cancelOptimisticSendResult
 import dev.ipf.whitenoise.android.state.clearDraftAfterSuccessfulSend
+import dev.ipf.whitenoise.android.state.replanned
+import dev.ipf.whitenoise.android.state.retractPausedSeed
 import dev.ipf.whitenoise.android.state.shouldAcceptMediaUploadForAccount
 import dev.ipf.whitenoise.android.state.skipItems
 import dev.ipf.whitenoise.android.state.withChunkState
@@ -28,9 +32,6 @@ import dev.ipf.whitenoise.android.ui.conversation.media.StagedUploadSource
 import dev.ipf.whitenoise.android.ui.conversation.media.releaseUnadoptedStagedSources
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentLinkedQueue
 
@@ -81,17 +82,18 @@ internal class CollectionRun(
 }
 
 /**
- * Marks a queued send as a collection chunk. The caption chunk also carries [captionOwner], the composer text
- * captured at Send, so its admission can record which draft save a restart may clear the caption from.
+ * The caption chunk keeps only the original text and draft ownership from [captionRun] for a live Resume.
+ * A formatted file caption belongs to that file alone, even if its upload fails.
  */
 private fun markCollectionChunk(
     controller: ConversationController,
     queued: ConversationController.QueuedAttachmentSend,
-    captionOwner: DraftSendClearToken?,
+    captionRun: CollectionRun?,
 ) {
     val retained = controller.retainedMediaUploads.get(queued.key) ?: return
     retained.draftHandling = RetainedDraftHandling.COLLECTION_CHUNK
-    if (captionOwner != null) retained.draftSendClearToken = captionOwner
+    retained.collectionCaption = captionRun?.caption
+    captionRun?.draftClear?.let { retained.draftSendClearToken = it }
 }
 
 /** One chunk's attachments in send order, and the items that could not be prepared or did not fit. */
@@ -112,8 +114,8 @@ internal class PreparedChunk(
 /**
  * Sends a collection operation chunk by chunk through the composer's ordinary media path. Each chunk is
  * prepared only when its turn comes, so retained bytes never exceed one chunk, queued as one message, its MDK
- * token journaled, and only then uploaded. A failed chunk holds the rest until it is retried, skipped or the
- * operation is cancelled; acceptance by MDK, even after a late cancel, settles the chunk as sent.
+ * token journaled, and only then uploaded. A failed chunk is set aside and the next one goes on, see
+ * [CollectionSetAside]; acceptance by MDK, even after a late cancel, settles the chunk as sent.
  */
 internal class AttachmentCollectionSender(
     private val owner: () -> ConversationMediaSender,
@@ -124,6 +126,7 @@ internal class AttachmentCollectionSender(
         get() = sender.appState
     private val registry
         get() = appState.attachmentCollections
+    private val setAside by lazy { CollectionSetAside(appState) }
 
     /** Drives [run] until it finishes, is paused or disappears, and releases [lease] however it ends. */
     suspend fun drive(
@@ -131,8 +134,10 @@ internal class AttachmentCollectionSender(
         lease: PrivateShareSendLease?,
     ) {
         try {
-            while (step(run)) {
-                // Each step waits or sends; the loop ends once the operation finishes, pauses or disappears.
+            registry.runners.withLock(run.operationId) {
+                while (step(run)) {
+                    // Keep this runner exclusive through any suspended seed or upload.
+                }
             }
         } finally {
             lease?.let { withContext(NonCancellable + Dispatchers.IO) { it.release() } }
@@ -140,52 +145,102 @@ internal class AttachmentCollectionSender(
     }
 
     /**
-     * Takes the one action the next chunk needs now: wait on its queued send, wait for the user, or send it.
-     * Returns false once the operation finished, paused or disappeared, or its account session ended.
+     * Takes the one action the send needs now: wait on the next chunk's queued message, retry it, send the chunk,
+     * hold it while the device has no route, or wait for the user once only failed chunks are left. Returns false
+     * once the operation finished, paused or disappeared, or its account session ended.
      */
     private suspend fun step(run: CollectionRun): Boolean {
-        val operation = registry.operations.value[run.operationId]?.takeUnless { it.paused }
+        setAside.settleAbandoned(run)
+        val operation = registry.operations.value[run.operationId]?.takeUnless { it.paused || it.isFinished }
         val chunk = operation?.nextChunk
-        if (operation == null || chunk == null) return false
-        val key = chunk.clientToken?.let(::collectionChunkKey)
-        val queued = key != null && appState.optimisticMessages(run.accountRef, run.groupIdHex)[key] != null
-        // A queued chunk settles for its own account even after a switch, as sent or as a Failed Retry (#5666).
-        val holds = queued || sessionHolds(run)
-        if (!holds) {
-            // Another account or session now owns the app. Once MDK holds the caption chunk the record
-            // stays for a later Resume, before that the composer's native draft still owns everything.
-            if (operation.ownedByComposerDraft) {
-                registry.discard(run.operationId)
-            } else {
-                registry.update(run.operationId) { it.copy(paused = true, updatedAtMs = registry.now()) }
-            }
+        // With only failed chunks left, the session that started the run waits for the person and another one leaves.
+        val waits = operation != null && chunk == null && sessionHolds(run)
+        when {
+            operation == null -> Unit
+            chunk != null -> return advance(run, operation, chunk)
+            waits -> setAside.awaitDecision(run)
+            else -> leaveToAnotherSession(run, operation)
         }
+        return waits
+    }
+
+    /** Moves [chunk] one step on. Returns false once another account or session owns the app. */
+    private suspend fun advance(
+        run: CollectionRun,
+        operation: AttachmentCollectionOperation,
+        chunk: CollectionChunk,
+    ): Boolean {
+        val key = chunk.clientToken?.let(::collectionChunkKey).orEmpty()
+        val message = appState.optimisticMessages(run.accountRef, run.groupIdHex)[key]
+        // A chunk in flight settles for its own account even after a switch, as sent or as a Failed Retry (#5666).
+        // One that only waits to be retried starts nothing new once the session is gone.
+        val inFlight = message != null && chunk.state != CollectionChunkState.PLANNED
+        val holds = inFlight || sessionHolds(run)
+        if (!holds) leaveToAnotherSession(run, operation)
         when {
             !holds -> Unit
-            queued -> awaitQueuedOutcome(run, chunk.id, requireNotNull(key))
+            message != null -> followQueued(run, chunk, key, message)
             operation.cancelRequested ->
                 persist(run) { op, now ->
                     op.withChunkState(chunk.id, CollectionChunkState.CANCELLED, CollectionItemState.CANCELLED, now)
                 }
-            chunk.state == CollectionChunkState.FAILED -> awaitDecision(run, chunk.id)
-            chunk.state == CollectionChunkState.UPLOADING && chunk.clientToken != null ->
+            chunk.clientToken != null ->
                 // Its queued send left without acceptance, so the user discarded it or the session dropped it.
                 registry.update(run.operationId) { it.skipItems(chunk.itemIds.toSet(), registry.now()) }
-            else -> sendChunk(run, operation, chunk)
+            setAside.routeLost -> setAside.awaitConnection(run, chunk.id)
+            // A caption whose own chunk failed goes with this one first. The chunk is then sent from the plan as it
+            // stands now, not as this step read it, so a Retry, discard, Pause or Cancel that landed meanwhile counts.
+            else -> {
+                val claim = setAside.claimPreparation(run, sender.controller, chunk.id)
+                if (claim != null) sendChunk(run, claim.first, claim.second)
+            }
         }
         return holds
     }
 
-    /** Prepares, queues and uploads one chunk, recording its MDK token in the journal before the upload. */
+    /**
+     * Follows the message [chunk] already queued. One waiting to be retried, after Retry or a lost connection, is
+     * retried now that its turn has come and the device has a route. Any other is watched until it settles.
+     */
+    private suspend fun followQueued(
+        run: CollectionRun,
+        chunk: CollectionChunk,
+        key: String,
+        message: TimelineMessage,
+    ) {
+        val retryDue = chunk.state == CollectionChunkState.PLANNED
+        when {
+            !retryDue -> setAside.awaitQueuedOutcome(run, chunk.id, key)
+            setAside.routeLost && message.status == MessageStatus.Failed -> setAside.awaitConnection(run, chunk.id)
+            else -> setAside.retryQueued(run, chunk, message, sender.controller)
+        }
+    }
+
+    /**
+     * Another account or session now owns the app. Once MDK holds a chunk, or a failed message still offers its
+     * Retry, the record stays for a later Resume. Before that the composer's native draft still owns everything.
+     */
+    private fun leaveToAnotherSession(
+        run: CollectionRun,
+        operation: AttachmentCollectionOperation,
+    ) {
+        if (operation.ownedByComposerDraft) {
+            registry.discard(run.operationId)
+        } else {
+            registry.update(run.operationId) { it.copy(paused = true, updatedAtMs = registry.now()) }
+        }
+    }
+
+    /**
+     * Prepares, queues and uploads one chunk, recording its MDK token in the journal before the upload. [operation]
+     * and [chunk] are the plan the chunk was claimed from, see [CollectionSetAside.claimPreparation].
+     */
     @Suppress("ReturnCount") // Withdrawal, a held or empty chunk, a failed seed and an unrecorded token stop here.
     private suspend fun sendChunk(
         run: CollectionRun,
         operation: AttachmentCollectionOperation,
         chunk: CollectionChunk,
     ) {
-        persist(run) { op, now ->
-            op.withChunkState(chunk.id, CollectionChunkState.PREPARING, CollectionItemState.PREPARING, now)
-        }
         val prepared = prepareChunk(run, operation, chunk) ?: return
         if (!sessionHolds(run) || !registry.stillPreparing(run.operationId, chunk.id)) {
             releaseUnadoptedStagedSources(prepared.staged, emptySet())
@@ -208,21 +263,20 @@ internal class AttachmentCollectionSender(
         val queued =
             seedPreparedChunk(current, run, operation, chunk, prepared, R.string.toast_couldnt_decode_image)
         if (queued == null) {
-            persist(run) { op, now ->
-                op.withChunkState(chunk.id, CollectionChunkState.FAILED, CollectionItemState.FAILED, now)
-            }
+            persist(run) { op, now -> op.afterRejectedSeed(chunk.id, now) }
             return
         }
-        markCollectionChunk(current.controller, queued, run.draftClear.takeIf { chunk.carriesCaption })
-        val recorded = registry.recordChunkToken(run.operationId, chunk.id, queued.tempId)
+        markCollectionChunk(current.controller, queued, run.takeIf { chunk.carriesCaption })
+        val recorded = registry.recordChunkToken(run, chunk, queued.tempId)
         // A cancel, pause or discard that landed while the send was being seeded leaves the chunk without this
         // token, so the send is withdrawn before any upload, as is one whose token the journal could not hold.
         // The live operation, not the recorded snapshot: a discard may have landed while the write was awaited.
-        val live = recorded?.let { registry.operations.value[run.operationId] }
+        val live = recorded?.let { registry.operations.value[run.operationId] }?.takeUnless { it.paused }
         val owned = live?.chunks?.firstOrNull { it.id == chunk.id }
         val claimed = owned?.state == CollectionChunkState.UPLOADING && owned.clientToken == queued.tempId
         if (!claimed || live.cancelRequested) {
             val storageFailed = recorded == null && registry.operations.value[run.operationId] != null
+            registry.retractPausedSeed(run.operationId, chunk.id, queued.tempId)
             return appState.withdrawUnrecorded(current.controller, queued, run.operationId, chunk.id, storageFailed)
         }
         run.release(owned.itemIds, operation.items.filter { it.id in owned.itemIds }.map { Uri.parse(it.uri) })
@@ -311,105 +365,13 @@ internal class AttachmentCollectionSender(
             }
             val withThumbhashes = addMissingThumbhashes(documents)
             completed = true
-            return PreparedChunk(images, withThumbhashes, skipped, reason, staged.toList(), overflow, saturated)
+            // A detached dictation publishes every file with its words, or nothing (#6524).
+            val result = PreparedChunk(images, withThumbhashes, skipped, reason, staged.toList(), overflow, saturated)
+            return result.takeUnless { appState.dropsDetachedCollection(operation, it) }
         } finally {
             // Copies made before a failure or cancellation have no owner yet, so they are released here.
             if (!completed) withContext(NonCancellable) { releaseUnadoptedStagedSources(staged.toList(), emptySet()) }
         }
-    }
-
-    /**
-     * Mirrors one queued chunk's bubble into the operation until MDK accepts it, the bubble is discarded, or
-     * the operation is cancelled while the bubble shows a failure. A failed bubble keeps blocking later chunks.
-     */
-    private suspend fun awaitQueuedOutcome(
-        run: CollectionRun,
-        chunkId: String,
-        key: String,
-    ) {
-        val optimistic = appState.optimisticMessages(run.accountRef, run.groupIdHex)
-        val outcome =
-            combine(
-                snapshotFlow { optimistic[key]?.status },
-                registry.operations.map { it[run.operationId] },
-            ) { status, operation -> status to operation }.first { (status, operation) ->
-                val chunk = operation?.nextChunk
-                if (chunk?.id != chunkId || chunk.clientToken?.let(::collectionChunkKey) != key || operation.paused) {
-                    true
-                } else {
-                    mirrorBubble(run, chunk, status)
-                    status == null || (operation.cancelRequested && status == MessageStatus.Failed)
-                }
-            }
-        if (outcome.first == null || outcome.second?.cancelRequested == true) {
-            reconcileQueuedOutcome(run, chunkId, key)
-        }
-    }
-
-    /** A removed row can reach the watcher before the replacement token. Settle only the live owner. */
-    private fun reconcileQueuedOutcome(
-        run: CollectionRun,
-        chunkId: String,
-        key: String,
-    ) {
-        val optimistic = appState.optimisticMessages(run.accountRef, run.groupIdHex)
-        registry.update(run.operationId) { current ->
-            val live = current.nextChunk
-            val status = optimistic[key]?.status
-            when {
-                live?.id != chunkId || live.clientToken?.let(::collectionChunkKey) != key || current.paused -> current
-                status == null -> current.skipItems(live.itemIds.toSet(), registry.now())
-                current.cancelRequested && status == MessageStatus.Failed ->
-                    current.withChunkState(
-                        chunkId,
-                        CollectionChunkState.CANCELLED,
-                        CollectionItemState.CANCELLED,
-                        registry.now(),
-                    )
-                else -> current
-            }
-        }
-    }
-
-    /** Copies a queued bubble's Pending or Failed state onto its chunk, writing only real changes. */
-    private fun mirrorBubble(
-        run: CollectionRun,
-        chunk: CollectionChunk,
-        status: MessageStatus?,
-    ) {
-        val target =
-            when (status) {
-                MessageStatus.Failed -> CollectionChunkState.FAILED
-                MessageStatus.Pending -> CollectionChunkState.UPLOADING
-                else -> null
-            }
-        if (target == null || target == chunk.state) return
-        val itemState =
-            if (target == CollectionChunkState.FAILED) CollectionItemState.FAILED else CollectionItemState.UPLOADING
-        registry.update(run.operationId) { current ->
-            val live = current.nextChunk
-            if (live?.id == chunk.id && live.clientToken == chunk.clientToken && !current.paused) {
-                current.withChunkState(chunk.id, target, itemState, registry.now())
-            } else {
-                current
-            }
-        }
-    }
-
-    /** Waits for the user to retry, skip or cancel a failed chunk that has no queued send to retry. */
-    private suspend fun awaitDecision(
-        run: CollectionRun,
-        chunkId: String,
-    ) {
-        registry.operations
-            .map { it[run.operationId] }
-            .first { operation ->
-                val chunk = operation?.chunks?.firstOrNull { it.id == chunkId }
-                operation == null ||
-                    operation.paused ||
-                    operation.cancelRequested ||
-                    chunk?.state != CollectionChunkState.FAILED
-            }
     }
 
     /** Whether the account session that started [run] still owns the app. */
@@ -433,6 +395,8 @@ internal class AttachmentCollectionSender(
 /**
  * Withdraws a queued chunk that must not upload, before any upload. When [storageFailed], the journal could not
  * record its token. The withdrawn chunk has no send to reconcile, so the panel can retry once storage is writable.
+ * It gives the token up in the same step as the withdrawal, which is therefore not taken for a discard by the person,
+ * and it is set aside as failed, or cancelled when Cancel was asked for meanwhile.
  * Otherwise the chunk was cancelled or its operation ended, and nothing is shown.
  */
 private suspend fun dev.ipf.whitenoise.android.state.WhiteNoiseAppState.withdrawUnrecorded(
@@ -442,41 +406,55 @@ private suspend fun dev.ipf.whitenoise.android.state.WhiteNoiseAppState.withdraw
     chunkId: String,
     storageFailed: Boolean,
 ) {
-    val withdrawn =
-        controller.deleteMessage(
-            queued.optimistic,
-            presentFailure = false,
-            optimisticKeyOverride = queued.key,
-        )
-    if (!storageFailed || !withdrawn) return
     val registry = attachmentCollections
-    withContext(Dispatchers.IO) {
+    val setAside = {
         registry.update(operationId) { current ->
             val chunk = current.nextChunk
             if (chunk?.id != chunkId || chunk.clientToken != queued.tempId) {
                 current
             } else {
                 val now = registry.now()
-                current
-                    .withChunkToken(chunkId, null, now)
-                    .withChunkState(chunkId, CollectionChunkState.FAILED, CollectionItemState.FAILED, now)
+                // A Cancel that landed meanwhile left this chunk to its runner, and a failed chunk nobody can retry
+                // would keep the runner turning, so it ends cancelled like a failed upload does after Cancel.
+                val failed = CollectionChunkState.FAILED to CollectionItemState.FAILED
+                val cancelled = CollectionChunkState.CANCELLED to CollectionItemState.CANCELLED
+                val (chunkState, itemState) = if (current.cancelRequested) cancelled else failed
+                current.withChunkToken(chunkId, null, now).withChunkState(chunkId, chunkState, itemState, now)
             }
         }
+        true
     }
-    present(R.string.share_import_storage)
+    val withdrawal =
+        controller.cancelOptimisticSendResult(queued.optimistic, optimisticKeyOverride = queued.key) {
+            !storageFailed || setAside()
+        }
+    if (storageFailed && withdrawal.isSuccess) present(R.string.share_import_storage)
 }
 
 /** Records [token] on [chunkId] and moves it to uploading, waiting until the journal holds both. */
 private suspend fun AttachmentCollectionRegistry.recordChunkToken(
-    operationId: String,
-    chunkId: String,
+    run: CollectionRun,
+    chunk: CollectionChunk,
     token: String,
 ): AttachmentCollectionOperation? =
-    updateDurably(operationId) { op ->
+    updateDurably(run.operationId) { op ->
         val now = now()
+        val caption = if (chunk.carriesCaption) LiveCollectionCaption(run.caption, run.draftClear) else op.liveCaption
         op
-            .withChunkToken(chunkId, token, now)
-            .withChunkState(chunkId, CollectionChunkState.UPLOADING, CollectionItemState.UPLOADING, now)
+            .copy(liveCaption = caption)
+            .withChunkToken(chunk.id, token, now)
+            .withChunkState(chunk.id, CollectionChunkState.UPLOADING, CollectionItemState.UPLOADING, now)
+    }
+
+/** A freeze that rejected the seed should require only Resume, not another Retry. */
+private fun AttachmentCollectionOperation.afterRejectedSeed(
+    chunkId: String,
+    now: Long,
+): AttachmentCollectionOperation =
+    if (paused) {
+        replanned(chunkId, now)
+    } else {
+        withChunkState(chunkId, CollectionChunkState.FAILED, CollectionItemState.FAILED, now)
     }
 
 /** Whether [chunkId] may still be queued: its operation is live, not cancelled or paused, and still on it. */
@@ -512,13 +490,16 @@ internal suspend fun ConversationMediaSender.driveResumedCollection(
     original: ConversationMediaSender,
     keepPdfMetadata: Set<Uri>,
 ) {
+    // Recover only the live send's caption and draft ownership. The journal never stores caption text.
+    val caption = operation.liveCaption?.takeIf { operation.chunks.any { it.carriesCaption && !it.state.isSettled } }
     val run =
         CollectionRun(
             operation.id,
             operation.accountRef,
             operation.groupIdHex,
             sessionEpoch,
-            caption = null,
+            caption = caption?.text,
+            draftClear = caption?.draftClear,
             pickScope = operation.id,
             keepPdfMetadata = keepPdfMetadata,
         )

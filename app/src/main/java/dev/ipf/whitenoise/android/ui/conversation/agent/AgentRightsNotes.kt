@@ -68,7 +68,7 @@ internal fun rememberApprovalHolderKeys(
     sessions.See(listOf(agent))
     val since = remember(requestKey) { sessions.nextSerial }
     LaunchedEffect(requestKey) { sessions.refresh() }
-    val read = sessions.read(agent)?.takeIf { it.serial >= since }
+    val read = sessions.read(agent)?.takeIf { it.began >= since }
     return read?.let { approvalHolderKeys((it.session?.body as? AgentItemBody.Session)?.rights, viewer) }
 }
 

@@ -55,7 +55,7 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.decliningInvite
 import dev.ipf.whitenoise.android.state.signedInSigningAccountIds
 import dev.ipf.whitenoise.android.ui.EmojiLabel
-import dev.ipf.whitenoise.android.ui.common.AgentAccountBadge
+import dev.ipf.whitenoise.android.ui.common.AgentIdentityBadge
 import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.LookalikeWarningBanner
 import dev.ipf.whitenoise.android.ui.common.OfficialAccountTrustStatus
@@ -64,9 +64,9 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseOutlinedButton
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
-import dev.ipf.whitenoise.android.ui.common.isKnownAgentAccount
 import dev.ipf.whitenoise.android.ui.common.isOfficialOrBrandImpersonator
 import dev.ipf.whitenoise.android.ui.common.rememberLookalikeMatch
+import dev.ipf.whitenoise.android.ui.common.showsAgentBadge
 import dev.ipf.whitenoise.android.ui.conversation.messages.LocalConversationTopBarHeightPx
 import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
 import dev.ipf.whitenoise.android.ui.testing.performanceTestTag
@@ -89,7 +89,7 @@ internal fun InvitePreviewPlaceholder(
         )
         return
     }
-    val inviterIsAgent = isKnownAgentAccount(inviterAccountId)
+    val inviterIsAgent = showsAgentBadge(inviterAccountId)
     Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Icon(
@@ -111,7 +111,7 @@ internal fun InvitePreviewPlaceholder(
                 OfficialVerifiedBadge()
             }
             if (inviterIsAgent) {
-                AgentAccountBadge()
+                AgentIdentityBadge(inviterAccountId)
             }
         }
     }
@@ -411,8 +411,8 @@ private fun InvitationInviterHeader(
         displayName = inviterPublishedName ?: inviterName,
         nip05 = inviterNip05,
     )
-    if (isKnownAgentAccount(inviterAccountId)) {
-        AgentAccountBadge()
+    if (showsAgentBadge(inviterAccountId)) {
+        AgentIdentityBadge(inviterAccountId)
     }
 }
 

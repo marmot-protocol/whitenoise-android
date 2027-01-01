@@ -23,7 +23,7 @@
     <string name="explanation_privacy_blocked_users">開啟你已封鎖的人員清單。數字表示人數，你可以在該清單中解除封鎖某人。</string>
     <string name="explanation_privacy_default_disappearing">為此個人檔案新建的聊天和群組設定自動銷毀訊息計時器。你仍可在每個對話中變更。</string>
     <string name="explanation_privacy_diagnostics_link">開啟分享使用資料和診斷日誌的選項，以及管理此裝置上所存日誌的選項。該值顯示目前設定。</string>
-    <string name="explanation_privacy_data_media_type">開啟自動下載此類媒體的網路選項。每條相符的網路規則都必須允許下載，手動下載一律可用。</string>
+    <string name="explanation_privacy_data_media_type">選擇自動下載使用的網路。漫遊時會套用獨立的漫遊設定。隨時都可以手動下載。</string>
     <string name="explanation_privacy_data_reset">將所有媒體類型的自動下載規則還原為預設值。僅在你變更過規則後可用。</string>
     <string name="explanation_privacy_data_queue_stop">先請你確認，然後清空此個人檔案中排隊的自動下載。已在進行的下載和手動下載會繼續。</string>
     <string name="explanation_privacy_data_queue_restart">重新開啟自動下載，使其再次遵循你的網路規則。</string>

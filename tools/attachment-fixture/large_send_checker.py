@@ -10,7 +10,7 @@ JAVA_GROWTH_LIMIT = 32 * MIB
 NATIVE_GROWTH_LIMIT = 64 * MIB
 REQUIRED_PHASES = ("PREPARING", "ENCRYPTING", "UPLOADING")
 # The order a send moves through its steps, which the shown progress must follow.
-PHASE_ORDER = REQUIRED_PHASES + ("SENDING",)
+PHASE_ORDER = REQUIRED_PHASES + ("FINISHING",)
 # The per-file ceiling: 512 MiB of ciphertext less its 16-byte tag.
 CEILING_BYTES = 512 * MIB - TAG_BYTES
 # Every scenario must say its file was picked from a `content://` source, so a stale test APK that staged its
@@ -43,7 +43,7 @@ def _received_upload_bytes(events, size):
 
 
 def _check_large_send(row, violations):
-    """Heap growth through preparation and send stays bounded; progress reaches sending."""
+    """Heap growth through preparation and send stays bounded; progress reaches finishing."""
     if row.get("heap_scope") != "pick-and-send":
         violations.append("large-send: heap measurement did not cover document preparation")
     preparation_ms = row.get("preparation_ms")
@@ -63,8 +63,8 @@ def _check_large_send(row, violations):
         (phase for phase in phases if phase in PHASE_ORDER), key=PHASE_ORDER.index
     ):
         violations.append("large-send: progress showed its steps out of order")
-    if row.get("final_phase") != "SENDING":
-        violations.append("large-send: progress did not reach sending")
+    if row.get("final_phase") != "FINISHING":
+        violations.append("large-send: progress did not reach finishing")
 
 
 def check_large_send(metrics, events):

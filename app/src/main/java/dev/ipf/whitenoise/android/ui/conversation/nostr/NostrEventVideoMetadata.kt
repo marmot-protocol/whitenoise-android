@@ -88,6 +88,23 @@ internal fun safeNostrMediaUrl(raw: String?): String? {
     return candidate.takeIf { usesSafeEndpoint }
 }
 
+/** Compares validated media URLs without changing the address used for fetching or copying. */
+internal fun nostrMediaComparisonUri(url: String): URI {
+    val uri = URI(url)
+    if (uri.port != HTTPS_PORT) return uri
+    val authority = uri.rawAuthority
+    val start = uri.scheme.length + 3
+    return URI(url.replaceRange(start, start + authority.length, authority.substringBeforeLast(':')))
+}
+
+/** Compares raster requests by treating an empty path as the root and ignoring fragments. */
+internal fun nostrImageComparisonUri(url: String): URI {
+    val uri = nostrMediaComparisonUri(url.substringBefore('#'))
+    if (uri.rawPath.isNotEmpty()) return uri
+    val root = uri.scheme.length + 3 + uri.rawAuthority.length
+    return URI(uri.toString().replaceRange(root, root, "/"))
+}
+
 private const val HTTPS_PORT = 443
 private val PLAYLIST_VIDEO_MIME_TYPES =
     setOf(

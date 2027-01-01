@@ -77,6 +77,8 @@ internal fun ConversationController.confirmedReplyTarget(selected: String): Stri
  */
 internal fun ConversationController.replyTargetForSend(selected: String?): Result<String?> {
     val target = selected?.takeIf(String::isNotBlank)?.let { confirmedReplyTarget(it) }
+    // The row that maps a send token to this event ID can leave before the send is published.
+    if (selected != null && target != null && isPublishableReplyTarget(target)) window.sentReplyIds[selected] = target
     if (target == null || isPublishableReplyTarget(target)) return Result.success(target)
     appState.present(R.string.reply_target_not_sent)
     return Result.failure(IllegalStateException("reply target has no event id yet"))
@@ -84,6 +86,22 @@ internal fun ConversationController.replyTargetForSend(selected: String?): Resul
 
 /** True when the composer's reply, if any, can be carried by a poll or sticker. */
 internal fun ConversationController.replyAllowsTaggedSend(): Boolean = !snapshotReply().unpublishable
+
+/** Roll back only the clear performed by this send. Deletion and any subsequent selection win. */
+internal fun ConversationController.captureReplyRollback(reply: ReplySnapshot = snapshotReply()): (Boolean) -> Unit {
+    val selected = replyingTo?.takeIf { reply.selectionVersion == replySelectionVersion } ?: return {}
+    val clearedVersion = replySelectionVersion + 1
+    unsavedEdits.pendingReply = reply
+    return finish@{ restore ->
+        if (unsavedEdits.pendingReply !== reply) return@finish
+        unsavedEdits.pendingReply = null
+        val ownsClear = replySelectionVersion == clearedVersion && replyingTo == null && editingMessageId == null
+        val available = !lostReplyTarget(reply.targetMessageIdHex) && !lostReplyTarget(selected.messageIdHex)
+        if (restore && ownsClear && available) {
+            replyingTo = selected
+        }
+    }
+}
 
 /** Clears the reply a send carried once MDK accepted it, unless the user picked another one since. */
 internal fun ConversationController.clearSentReply(reply: ReplySnapshot) {

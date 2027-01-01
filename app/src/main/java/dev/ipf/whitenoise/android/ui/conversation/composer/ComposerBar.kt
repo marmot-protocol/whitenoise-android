@@ -245,8 +245,6 @@ internal fun ComposerBar(
     attachmentSheetState: ComposerAttachmentSheetState = rememberAttachmentState(),
     attachmentContent: (@Composable () -> Unit)? = null,
     hasPendingAttachments: Boolean = false,
-    // Stop for the chat's working agent, shown in Send's place while there is nothing to send.
-    agentStop: ComposerStopAction? = null,
     // The chat's agent selector, shown in the Agent toolbar slot when the chat has an agent.
     agentSelector: ComposerAgentSlot? = null,
     attachmentsPreparing: Boolean = false,
@@ -646,8 +644,8 @@ internal fun ComposerBar(
     var attachmentSendInFlight by remember(draftKey) { mutableStateOf(false) }
     val attachmentSendEnabled = { !attachmentsPreparing && !attachmentSendInFlight && onSendAttachments != null }
 
-    /** Rechecks dictation ownership and pending completion before ordinary Send. */
-    fun dictationMustFinish() = dictationController.requiresComposerCompletion(dictationAccountRef, dictationGroupIdHex)
+    // Rechecks dictation ownership and pending completion each time an action runs.
+    val dictationGate = ComposerDictationHold(dictationController, dictationAccountRef, dictationGroupIdHex)
 
     // Translate mode belongs to one draft; edits keep the original text, so the mode closes for them.
     LaunchedEffect(composerTranslation, editingMessageId) { if (editingMessageId != null) composerTranslation?.close() }
@@ -658,7 +656,7 @@ internal fun ComposerBar(
     val finishControlMorph = LocalFinishControlMorph.current
     val modelCheck = remember { ComposerModelSendHolder() }
     val submitMessage: () -> Unit = submit@{
-        if (textState.agentAnswerPending || dictationMustFinish()) return@submit
+        if (textState.agentAnswerPending || dictationGate.send()) return@submit
         finishControlMorph()
         // An IME can commit text and request Send before the next composition.
         // Eligibility and submission must use the same live editor content.
@@ -1182,19 +1180,11 @@ internal fun ComposerBar(
                 val configuredVoiceVisible = voiceSelected && voiceSlotBounds != null
                 // Send placement shares Send's slot while empty, matching the unconfigured composer.
                 val voiceOnSend = !configuredToolbar || renderedToolbar.first.voiceOnSend
-                val agentStopShown =
-                    agentStop?.takeIf {
-                        composerShowsStop(draftBlank, hasPendingAttachments, editingMessageId, voicePhase)
-                    }
-                if (showPrimaryTrailingAction && agentStopShown?.noResponse == true) ComposerStopRetryNote()
                 val showConfiguredMic =
                     showMicButton &&
                         (voiceOnSend || isRecordingVoice || configuredVoiceVisible)
                 val configuredVoiceUsesSlot =
                     configuredToolbar && showMicButton && voiceSelected && voiceRecordingController?.locked != true
-                // Stop sits beside a voice launcher that shares Send's spot, so voice notes stay reachable.
-                val stopBesideVoice =
-                    composerStopBesideVoice(agentStopShown != null, showConfiguredMic, configuredVoiceUsesSlot)
                 val lockedVoiceAtStart =
                     composerLockedVoiceAtStart(
                         showMicButton,
@@ -1276,9 +1266,9 @@ internal fun ComposerBar(
                     composerPrimaryActionWidth(
                         actionTargetWidth,
                         hidden = dictationActiveInComposer,
-                        twoSlots = (showMicButton && voiceRecordingController.locked) || stopBesideVoice,
+                        twoSlots = showMicButton && voiceRecordingController.locked,
                     )
-                val sendPaused = textState.agentAnswerPending || dictationMustFinish()
+                val sendPaused = textState.agentAnswerPending || dictationGate.send()
                 // Translate mode shows Send only once the translation of this draft is ready; the gate in
                 // submitMessage stays as the safety net for Enter and the keyboard's Send action.
                 val translationReady by remember(textState, translation) {
@@ -1296,7 +1286,6 @@ internal fun ComposerBar(
                 // Send renders in the action row, or in its own row when the mic overlays a toolbar slot.
                 val sendAction: @Composable () -> Unit = {
                     ComposerSendSlot(
-                        stop = agentStopShown,
                         translationPending = translation?.pending?.takeIf { translationSendHidden },
                         waiting = rememberSendWaiting(attachmentSendInFlight || modelCheck.waitingTap != null),
                         enabled = primaryActionEnabled,
@@ -1315,7 +1304,7 @@ internal fun ComposerBar(
                 val startHeldDictation =
                     dictationLauncher?.let { start ->
                         {
-                            if (!configuredToolbar || guards.canActivate()) start()
+                            if (!configuredToolbar || guards.canActivate()) controllerForDictation.startHeld(start)
                             controllerForDictation?.takeIf {
                                 it.heldCaptureOpenFor(accountForDictation, groupForDictation)
                             }
@@ -1687,7 +1676,6 @@ internal fun ComposerBar(
                                         ),
                                 )
                             }
-                            if (stopBesideVoice) sendAction()
                         } else if (showPrimaryTrailingAction && !configuredVoiceUsesSlot) {
                             sendAction()
                         }
@@ -1723,8 +1711,8 @@ internal fun ComposerBar(
                         onSearchContentHeightChange = { measured ->
                             if (measured > 0.dp) composerEmojiSearchRowHeight = measured
                         },
-                        onBrowseSets = onBrowseEmojiSets?.unlessDictationOwnsDraft(::dictationMustFinish),
-                        onOpenSettings = onOpenEmojiSettings?.unlessDictationOwnsDraft(::dictationMustFinish),
+                        onBrowseSets = onBrowseEmojiSets?.unlessDictationOwnsDraft(dictationGate::owned),
+                        onOpenSettings = onOpenEmojiSettings?.unlessDictationOwnsDraft(dictationGate::owned),
                     )
                 }
             }

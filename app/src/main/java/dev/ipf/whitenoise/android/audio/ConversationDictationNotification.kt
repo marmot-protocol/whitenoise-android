@@ -106,7 +106,7 @@ private fun Notification.Builder.addActiveActions(
     controller: ConversationDictationController,
     actionIntent: (String, String) -> PendingIntent,
 ) {
-    if (controller.deliveryInProgress) return
+    if (controller.closingRecorder || controller.deliveryInProgress) return
     val token = requireNotNull(controller.notificationSessionToken)
     addAction(
         0,

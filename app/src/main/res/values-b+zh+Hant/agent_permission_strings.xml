@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="agent_permission_ask_first">每類操作首次詢問</string>
+    <string name="agent_permission_plan">先閱讀並規劃</string>
+    <string name="agent_permission_accept_edits">自動允許變更檔案，其他操作詢問</string>
+    <string name="agent_permission_auto">由自動安全檢查決定</string>
+    <string name="agent_permission_dont_ask">從不詢問，未核准一律拒絕</string>
+    <string name="agent_permission_bypass">跳過所有檢查，全部執行</string>
+    <string name="agent_approval_policy_untrusted">除已知安全指令外皆詢問</string>
+    <string name="agent_approval_policy_on_request">由代理決定何時詢問</string>
+    <string name="agent_approval_policy_on_failure">僅指令失敗時詢問</string>
+    <string name="agent_approval_policy_never">從不請求核准</string>
+    <string name="agent_sandbox_read_only">僅讀取檔案</string>
+    <string name="agent_sandbox_workspace_write">在工作資料夾中寫入</string>
+    <string name="agent_sandbox_full_access">無沙盒，完全存取</string>
+</resources>

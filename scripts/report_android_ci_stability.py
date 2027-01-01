@@ -6,10 +6,21 @@ from datetime import datetime
 from itertools import takewhile
 from urllib.parse import urlencode
 
-from scripts.require_green_android_ci import FULL_UNIT_SHARDS, REQUIRED_JOB, api, attempt_jobs, full_run_for_source
+from scripts.require_green_android_ci import (
+    FULL_UNIT_SHARDS,
+    HISTORICAL_UNIT_SHARD_COUNTS,
+    REQUIRED_JOB,
+    UNIT_SHARD_NAME_RE,
+    api,
+    attempt_jobs,
+    full_run_for_source,
+    unit_shards_for_count,
+)
 
 
-FULL_TEST_JOBS = FULL_UNIT_SHARDS | {REQUIRED_JOB, 'Compile test sources (Play)', 'Compile test sources (Zapstore)'}
+CORE_TEST_JOBS = {REQUIRED_JOB, 'Compile test sources (Play)', 'Compile test sources (Zapstore)'}
+FULL_TEST_JOBS = FULL_UNIT_SHARDS | CORE_TEST_JOBS
+FULL_SUCCESS_OUTCOMES = {'success', *(f'success ({count} shards)' for count in HISTORICAL_UNIT_SHARD_COUNTS)}
 
 
 def scheduled_attempt(run_id):
@@ -27,8 +38,18 @@ def outcome(run):
         return run['status']
     if run['conclusion'] != 'success':
         return run['conclusion']
-    passed = {job['name'] for job in attempt_jobs(run['id'], 1) if job['conclusion'] == 'success'}
-    return 'success' if FULL_TEST_JOBS <= passed else 'incomplete matrix'
+    jobs = attempt_jobs(run['id'], 1)
+    observed = {job['name'] for job in jobs}
+    passed = {job['name'] for job in jobs if job['conclusion'] == 'success'}
+    if FULL_TEST_JOBS <= passed:
+        return 'success'
+    if CORE_TEST_JOBS <= passed:
+        observed_shards = {name for name in observed if UNIT_SHARD_NAME_RE.match(name)}
+        for shard_count in HISTORICAL_UNIT_SHARD_COUNTS:
+            historical_shards = unit_shards_for_count(shard_count)
+            if observed_shards == historical_shards and historical_shards <= passed:
+                return f'success ({shard_count} shards)'
+    return 'incomplete matrix'
 
 
 def wall_minutes(run):
@@ -56,10 +77,14 @@ def report(recent, baseline, out=print):
         results.append(result)
         minutes = wall_minutes(first)
         elapsed = f'{minutes:.1f} min' if minutes is not None else '—'
-        delta = f'{minutes - reference:+.1f} min' if result == baseline_result == 'success' else '—'
+        delta = (
+            f'{minutes - reference:+.1f} min'
+            if result in FULL_SUCCESS_OUTCOMES and baseline_result in FULL_SUCCESS_OUTCOMES
+            else '—'
+        )
         first_link = first['html_url'] + '/attempts/1'
         out(f"| [{first['head_sha'][:10]}]({first_link}) | {result} | {elapsed} | {delta} | {latest['run_attempt'] - 1} |")
-    streak = len(list(takewhile(lambda result: result == 'success', results)))
+    streak = len(list(takewhile(lambda result: result in FULL_SUCCESS_OUTCOMES, results)))
     out(f'\nConsecutive first-attempt full passes: {streak}.')
 
 

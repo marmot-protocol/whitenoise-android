@@ -42,10 +42,18 @@ class IncomingAttachmentSchedulingCoverageTest {
         val postEligibility = body.indexOf("shouldPostNotification(update")
         assertTrue("scheduling must not wait for mute resolution", schedule < muteResolution)
         assertTrue("scheduling must not wait for post eligibility", schedule < postEligibility)
+        val maintenance = source.functionBody("scheduleIncomingAttachmentDownloadMaintenance")
         assertTrue(
-            "scheduling must run off the posting path",
-            "notificationScope.launch" in source.functionBody("scheduleIncomingAttachmentDownloadMaintenance"),
+            "receipt lookup must use the notification scope and dispatcher",
+            "receiptDownloads.scheduleLookup(notificationScope, notificationDispatcher)" in maintenance,
         )
+        val lookup = source("state/ReceiptAttachmentDownloads.kt").functionBody("scheduleLookup")
+        assertTrue(
+            "dispatch must wait for registration",
+            "owner.launch(dispatcher, start = CoroutineStart.LAZY)" in lookup,
+        )
+        val register = lookup.indexOf("lookups.add(job)")
+        assertTrue("register before starting the lookup", register >= 0 && register < lookup.indexOf("job.start()"))
     }
 
     /** A permission refresh widens waiting work even before the native runtime exists. */

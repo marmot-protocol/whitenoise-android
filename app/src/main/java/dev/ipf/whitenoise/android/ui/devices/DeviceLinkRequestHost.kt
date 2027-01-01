@@ -23,6 +23,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.DeviceLinkSnapshotFfi
+import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.DeviceLinkCommandFailure
 import dev.ipf.whitenoise.android.state.DeviceLinkController
@@ -31,10 +32,12 @@ import dev.ipf.whitenoise.android.state.DeviceLinkRequestWatcher
 import dev.ipf.whitenoise.android.state.DeviceRepairConfirmationRequired
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.decline
+import dev.ipf.whitenoise.android.state.deviceLinkRequestEventAccount
 import dev.ipf.whitenoise.android.state.isSignedInSigningAccount
 import dev.ipf.whitenoise.android.state.link
 import dev.ipf.whitenoise.android.state.onEvent
 import dev.ipf.whitenoise.android.state.presentFailure
+import dev.ipf.whitenoise.android.state.reportMismatch
 import dev.ipf.whitenoise.android.state.signInAlerts
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
 import kotlinx.coroutines.delay
@@ -79,11 +82,11 @@ internal fun DeviceLinkRequestHost(
     val watcher = appState.deviceLinkRequests
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(watcher, lifecycle, accounts) {
-        appState.followEventsWhileStarted(lifecycle) { nextEvent ->
+        val watched = accounts.toSet()
+        val match: (MarmotEventFfi) -> Boolean = { deviceLinkRequestEventAccount(it, watched) != null }
+        appState.followEventsWhileStarted(lifecycle, matches = match) { nextEvent ->
             watcher.refresh(currentAccounts.value)
-            while (nextEvent != null) {
-                watcher.onEvent(nextEvent() ?: break, currentAccounts.value)
-            }
+            while (nextEvent != null) watcher.onEvent(nextEvent() ?: break, currentAccounts.value)
         }
     }
     SideEffect { watcher.blocked = blocked }
@@ -214,11 +217,11 @@ internal fun WhiteNoiseAppState.profileName(accountRef: String): String {
 }
 
 /**
- * The active profile's request over the whole window. Link device and Don't link go to MDK through a controller bound
- * to this profile and runtime; closing the window only returns the request to the chat list's notice. A failed
- * command is shown once and leaves the request, and the choices entered, in place. Touches that began before the
- * window appeared are ignored, and a repeated request's Review devices runs [onReviewDevices]. The consent step
- * explains its last unlock through the host's [notes], which outlast App Lock hiding the window.
+ * The active profile's request over the whole window. Link device, They don't match and Don't link go to MDK through
+ * a controller bound to this profile and runtime; closing the window only returns the request to the chat list's
+ * notice. A failed command is shown once and leaves the request, and the choices entered, in place. Touches that
+ * began before the window appeared are ignored, and a repeated request's Review devices runs [onReviewDevices]. The
+ * consent step explains its last unlock through the host's [notes], which outlast App Lock hiding the window.
  */
 @Suppress("LongParameterList")
 @Composable
@@ -261,6 +264,19 @@ private fun ActiveProfileLinkRequest(
             watcher.queue.presented?.id == request.id &&
             appState.activeAccountRef == request.accountRef &&
             appState.runtimeGeneration == runtimeGeneration
+
+    /**
+     * Turns the request down with [answer], a decline or a mismatch report. MDK can take the request off the screen
+     * before it answers, so the refusal is counted first, once per request.
+     */
+    fun refuse(answer: suspend DeviceLinkController.(promptId: String) -> Unit) {
+        beforeCommand = watcher.snapshots[request.accountRef]
+        scope.launch {
+            if (!canRespond()) return@launch
+            watcher.refuse(request)
+            controller.answer(request.promptId)
+        }
+    }
     val reportCurrent: () -> Unit = {
         if (canRespond() && controller.running == null) onReport()
     }
@@ -275,14 +291,8 @@ private fun ActiveProfileLinkRequest(
                     controller.link(request.promptId, choices)
                 }
             },
-            onDecline = {
-                beforeCommand = watcher.snapshots[request.accountRef]
-                scope.launch {
-                    if (!canRespond()) return@launch
-                    watcher.refuse(request)
-                    controller.decline(request.promptId)
-                }
-            },
+            onMismatch = { refuse { reportMismatch(it) } },
+            onDecline = { refuse { decline(it) } },
             onClose = watcher::close,
             failureMessage = failureMessage,
             draft = draft,

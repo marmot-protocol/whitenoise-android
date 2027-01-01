@@ -327,6 +327,8 @@ internal data class VideoTileBinding(
     val cacheAvailability: VideoCacheAvailability,
     val videoFileResolver: VideoViewerFileResolver,
     val gridTile: Boolean = false,
+    val materializeAutomatically: Boolean = true,
+    val batchDownloading: Boolean = false,
 ) {
     val pillKey: String get() = "$messageIdHex#$attachmentIndex"
     val epoch: ULong get() = reference.sourceEpoch
@@ -433,10 +435,14 @@ internal class VideoTileLoadState(
         state.failed ||
             (!isLocalReady(localFile) && transfer.needsDeliberateRetry)
 
-    /** True when the tile is ready to play (staged send or locally ready after cache probe). */
-    fun readyToPlay(localFile: File?): Boolean =
-        sendingFromStagedFile ||
-            (!state.failed && cacheProbeReady && isLocalReady(localFile))
+    /** True when Play can open the clip. Shared media includes retained bytes the viewer can prepare on tap. */
+    fun readyToPlay(
+        localFile: File?,
+        includeRetained: Boolean = false,
+    ): Boolean {
+        val retained = includeRetained && (cachedPlaintextOnEntry || retainedPlaintextOnEntry)
+        return sendingFromStagedFile || (!state.failed && cacheProbeReady && (isLocalReady(localFile) || retained))
+    }
 
     /** Promotes this tile to an interactive download, clearing prior failure and restarting when retrying. */
     fun promoteInteractiveDownload(retry: Boolean) {
@@ -538,7 +544,8 @@ private fun rememberVideoIntentAndTransfer(
     val cancelledByReader = controller.automaticAttachmentDownloadSuppressed(messageIdHex, attachmentIndex)
     val autoDownload = binding.appState.shouldAutoDownloadMedia(MediaAutoDownloadType.Video) && !cancelledByReader
     val policyAllowsMaterialization =
-        availability.cacheProbeReady &&
+        binding.materializeAutomatically &&
+            availability.cacheProbeReady &&
             shouldStartVideoAttachmentDownload(
                 mine = binding.mine,
                 videoAutoDownload = autoDownload,

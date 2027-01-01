@@ -7,7 +7,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
@@ -27,7 +26,6 @@ import dev.ipf.whitenoise.android.state.AgentRequestTarget
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.TransientNoticeKind
 import dev.ipf.whitenoise.android.state.agentModelSettlements
-import dev.ipf.whitenoise.android.state.agentNativeRequestHistory
 import dev.ipf.whitenoise.android.state.agentSettlementIds
 import dev.ipf.whitenoise.android.state.ownAgentRequests
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
@@ -45,7 +43,6 @@ internal fun ObserveAgentSettlements(
     threadTask: AgentItem? = null,
 ) {
     val account = controller.conversationAccountRef ?: return
-    val group = controller.group.groupIdHex
     ReconcileQuestionDrafts(controller, account, rows)
     val taskInputs =
         remember(rows) {
@@ -63,24 +60,8 @@ internal fun ObserveAgentSettlements(
         remember(rows, threadTask, subagentIds) {
             agentRequestTargets(rows, threadTask) { it.messageIdHex in subagentIds }
         }
-    val replay = progress.requestReplay()
-    val ids = replay.admittedIds
-    val revision = progress.historyRevision
-    if (ids.isNotEmpty()) SideEffect { progress.reconcile(rows.asSequence()) }
-    LaunchedEffect(controller, progress, targets, controller.groupRecoveryStatus, replay, revision) {
-        if (targets.isEmpty() && ids.isEmpty()) return@LaunchedEffect
-        // Collect serially so a burst of reconnects cannot keep cancelling a slow recovery read.
-        snapshotFlow { progress.recoveryRevision }.collect {
-            if (progress.historyRevision != revision || progress.requestReplay() != replay) return@collect
-            val native =
-                runCatchingCancellable {
-                    controller.appState.marmotIo {
-                        agentNativeRequestHistory(account, group, targets, replay)
-                    }
-                }.getOrNull() ?: return@collect
-            if (progress.reconcileHistory(native, targets, revision)) controller.presentAgentDeliveryFailure()
-        }
-    }
+    if (progress.requestReplay().admittedIds.isNotEmpty()) SideEffect { progress.reconcile(rows.asSequence()) }
+    RecoverAgentRequests(controller, progress, targets)
 }
 
 /** A later edit can replace a settlement in the timeline before Compose observes it. */
@@ -244,7 +225,7 @@ private fun requestTarget(
 }
 
 /** Shows a transient notice that an agent request was not delivered. */
-private fun ConversationController.presentAgentDeliveryFailure() {
+internal fun ConversationController.presentAgentDeliveryFailure() {
     presentConversationTransient(R.string.agent_request_failed, TransientNoticeKind.Information)
 }
 

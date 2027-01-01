@@ -466,24 +466,24 @@ class ConversationDictationCallerAudioTest {
         capture.discard {}
     }
 
-    /** Room noise that no longer fits is left out, so the microphone is still open for the next words. */
+    /** Digital silence that no longer fits is left out, so the microphone is still open for the next words. */
     @Test
-    fun roomNoiseDoesNotEndARecordingWhoseBufferIsFull() {
+    fun digitalSilenceDoesNotEndARecordingWhoseBufferIsFull() {
         val buffer = ConversationDictationAudioChunkBuffer(sessionId = 5L, chunkBytes = 4, maxBufferedBytes = 4)
         assertTrue(buffer.append(byteArrayOf(1, 2, 3, 4), 4, hasSpeech = true))
-        val noiseHandled = CountDownLatch(1)
+        val silenceHandled = CountDownLatch(1)
         val roomFreed = CountDownLatch(1)
         val closed = CountDownLatch(1)
-        val levels = ArrayDeque(listOf<Short>(80, 3_000))
+        val levels = ArrayDeque(listOf<Short>(0, 3_000))
         val device =
             object : ConversationDictationAudioCaptureDevice by FakeCaptureDevice() {
-                /** Reads one noise sample, then one spoken sample once the provider freed the buffer. */
+                /** Reads one silent sample, then one spoken sample once the provider freed the buffer. */
                 override fun read(
                     target: ShortArray,
                     waitForSamples: Boolean,
                 ): Int {
                     if (levels.size == 1) {
-                        noiseHandled.countDown()
+                        silenceHandled.countDown()
                         roomFreed.awaitSignal()
                     }
                     val level = levels.removeFirstOrNull()
@@ -495,7 +495,7 @@ class ConversationDictationCallerAudioTest {
         val capture = callerAudio(device, buffer)
         try {
             assertTrue(capture.start())
-            assertTrue("the noise ended the recording", noiseHandled.await(5L, TimeUnit.SECONDS))
+            assertTrue("the silence ended the recording", silenceHandled.await(5L, TimeUnit.SECONDS))
             buffer.acknowledge(checkNotNull(buffer.poll()).chunkId)
             roomFreed.countDown()
 

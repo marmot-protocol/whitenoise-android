@@ -316,8 +316,10 @@ class ConversationDictationRemovedChatCoverageTest : ConversationDictationContro
             dictationControllerEvents.mapValues { (name, happens) ->
                 when (name) {
                     // The person's own decision, or an account that takes everything with it.
-                    "cancel", "dismissFailure", "onAccountUnavailable" ->
+                    "cancel", "onAccountUnavailable" ->
                         Action(Effect.Discards, gone = Effect.Discards, happens = happens)
+                    // Words that the draft refused before get one more try, unless their chat is gone.
+                    "dismissFailure" -> Action(Effect.Writes, gone = Effect.Discards, happens = happens)
                     // The unlock and every other return try the draft again.
                     "onAppForegrounded" -> Action(Effect.Writes, happens = happens)
                     else -> Action(Effect.Nothing, happens = happens)

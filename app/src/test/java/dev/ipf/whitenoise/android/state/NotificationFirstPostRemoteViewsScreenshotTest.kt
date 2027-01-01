@@ -16,7 +16,6 @@ import android.widget.TextView
 import androidx.core.app.NotificationCompat
 import androidx.core.graphics.drawable.toBitmap
 import com.github.takahirom.roborazzi.captureRoboImage
-import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.notifications.ConversationCardBarrier
 import dev.ipf.whitenoise.android.notifications.ConversationCardOp
@@ -151,13 +150,7 @@ class NotificationFirstPostRemoteViewsScreenshotTest {
                 context = context,
                 previewText = preview,
                 isDm = isDm && !reportedAsGroup,
-                chatListRows =
-                    if (reportedAsGroup) {
-                        val row = notificationChatListRow()
-                        listOf(row.copy(groupIdHex = "group-a", conversationKind = ChatConversationKindFfi.DIRECT))
-                    } else {
-                        emptyList()
-                    },
+                chatListRows = if (isDm) listOf(directNotificationRow()) else emptyList(),
                 accounts = listOf(StateRecords.accountSummary("account-a", "self")),
                 notificationUsersHaveDisplayNames = false,
                 localDisplayName = null,

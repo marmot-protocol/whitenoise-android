@@ -22,14 +22,6 @@
         ]
       },
       {
-        "surface": "CopySetupPromptButton",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AiAgentsScreen.kt",
-        "anchor": "fun CopySetupPromptButton(",
-        "test_ids": [
-          "SET-016"
-        ]
-      },
-      {
         "surface": "OutcomeCallout",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AiAgentsScreen.kt",
         "anchor": "fun OutcomeCallout(",
@@ -75,9 +67,9 @@
         ]
       },
       {
-        "surface": "string:copy_public_key",
+        "surface": "string:ai_agents_copy_my_public_key",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AiAgentsScreen.kt",
-        "anchor": "R.string.copy_public_key",
+        "anchor": "R.string.ai_agents_copy_my_public_key",
         "test_ids": [
           "SET-016",
           "SET-017"
@@ -105,24 +97,6 @@
         "surface": "string:public_key_copied",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AiAgentsScreen.kt",
         "anchor": "R.string.public_key_copied",
-        "test_ids": [
-          "SET-016",
-          "SET-017"
-        ]
-      },
-      {
-        "surface": "string:ai_agents_setup_intro",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AiAgentsScreen.kt",
-        "anchor": "R.string.ai_agents_setup_intro",
-        "test_ids": [
-          "SET-016",
-          "SET-017"
-        ]
-      },
-      {
-        "surface": "string:ai_agents_copy_setup_prompt",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AiAgentsScreen.kt",
-        "anchor": "R.string.ai_agents_copy_setup_prompt",
         "test_ids": [
           "SET-016",
           "SET-017"
@@ -199,14 +173,6 @@
         ]
       },
       {
-        "surface": "R.string.explanation_organize_ai_setup_prompt",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AiAgentsScreen.kt",
-        "anchor": "R.string.explanation_organize_ai_setup_prompt",
-        "test_ids": [
-          "SET-057"
-        ]
-      },
-      {
         "surface": "R.string.explanation_organize_ai_setup_guide",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AiAgentsScreen.kt",
         "anchor": "R.string.explanation_organize_ai_setup_guide",
@@ -228,6 +194,22 @@
         "anchor": "stringResource(R.string.ai_agents_setup_prompt, it, WhiteNoiseUrls.AGENT_SETUP_GUIDE_RAW)",
         "test_ids": [
           "SET-016"
+        ]
+      },
+      {
+        "surface": "R.string.explanation_organize_ai_setup_prompt",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AiAgentsScreen.kt",
+        "anchor": "R.string.explanation_organize_ai_setup_prompt",
+        "test_ids": [
+          "SET-057"
+        ]
+      },
+      {
+        "surface": "R.string.explanation_organize_ai_setup_share",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AiAgentsScreen.kt",
+        "anchor": "R.string.explanation_organize_ai_setup_share",
+        "test_ids": [
+          "SET-057"
         ]
       }
     ]

@@ -151,7 +151,7 @@ class AgentSelectorPopupExitTest {
             rule.onNodeWithText("Model").performClick()
             rule.mainClock.advanceTimeBy(48)
             rule.onNodeWithTag(AGENT_SELECTOR_MENU_TAG).assertDoesNotExist()
-            rule.onNodeWithText("More settings").assertDoesNotExist()
+            rule.onNodeWithText("Agent details").assertDoesNotExist()
             val popupBounds = menuPopup.fetchSemanticsNode().boundsInRoot
             val enteringBounds =
                 rule.onNodeWithTag(AGENT_SELECTOR_OPTIONS_TAG, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot

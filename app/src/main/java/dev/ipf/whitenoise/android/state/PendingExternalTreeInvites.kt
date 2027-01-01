@@ -271,12 +271,13 @@ private const val EXTERNAL_TREE_INVITE_READ_ATTEMPTS = 3
 internal fun WhiteNoiseAppState.externalTreeInviteOwners() = runtimeMirrors.externalTreeInviteOwners
 
 /**
- * Forgets an ended account's group-sync mirror, unfinished agent answers and waiting member changes, and closes its
- * pending invite holders.
+ * Forgets an ended account's group-sync mirror, unfinished agent answers, look for agents and waiting member
+ * changes, and closes its pending invite holders.
  */
 internal fun WhiteNoiseAppState.forgetAccountRuntimeMirrors(accountRef: String) {
     runtimeMirrors.groupSync.forgetAccount(accountRef)
     retainedConversationStates.questionDrafts.forgetAccount(accountRef)
+    runtimeMirrors.agentHistoryScans.removeAccounts { it == accountRef }
     externalTreeInviteOwners().forgetAccount(accountRef)
     endAccountMemberChanges(accountRef)
 }

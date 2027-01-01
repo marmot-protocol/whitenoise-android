@@ -14,7 +14,7 @@ class NewMessageDirectChatResolutionTest {
         runTest {
             val stages = mutableListOf<String>()
             val preparation =
-                NewMessageRecipientPreparationCoordinator().prepare(
+                NewMessageRecipientPreparationCoordinator(backgroundScope).prepare(
                     backgroundScope,
                     NewMessageRecipientPreparationKey("account", 1, "query", "target", 0),
                     prewarm = { error("relay unavailable") },

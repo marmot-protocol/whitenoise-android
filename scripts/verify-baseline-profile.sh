@@ -39,6 +39,8 @@ done
 # Android reads its own copy while installing, and ignores one that does not match the DEX files.
 require_command python3
 python3 "$script_dir/verify_install_profile.py" "$apk_path"
+# The app loads the classes of the same profile in the background, and ignores names that it cannot find.
+python3 "$script_dir/verify_screen_classes.py" "$apk_path"
 
 # The compiled assets exist even when only library rules were merged, so a
 # variant that silently drops the app's own profile passes the check above.

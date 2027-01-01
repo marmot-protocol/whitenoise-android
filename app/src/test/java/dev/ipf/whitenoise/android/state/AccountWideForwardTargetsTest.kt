@@ -1,6 +1,8 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
+import dev.ipf.marmotkit.BlockListSnapshotFfi
+import dev.ipf.marmotkit.BlockedUserFfi
 import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.marmotkit.ChatListSubscriptionUpdateFfi
 import dev.ipf.marmotkit.ChatListUpdateTriggerFfi
@@ -45,6 +47,32 @@ class AccountWideForwardTargetsTest {
             val beyond = controller.loadAccountWideForwardTargets()
             assertEquals(listOf(ACCOUNT_REF to true), reads)
             assertEquals(listOf(BEYOND), beyond?.items()?.map { it.group.groupIdHex })
+        }
+
+    /** A direct chat with a blocked person is not offered, and no direct chat is while the block list is unknown. */
+    @Test
+    fun directChatsWithBlockedPeopleAreNotOffered() =
+        runTest {
+            val people = mapOf(BEYOND to PEER_A, OTHER to PEER_B)
+            val controller =
+                rosterController(people.keys.map(::directRow)) { _, id ->
+                    listOf(member(ACCOUNT_HEX, true), member(people.getValue(id), false))
+                }
+            try {
+                val blocks = controller.appState.runtimeMirrors.blocks
+                val snapshot = requireNotNull(controller.loadAccountWideForwardTargets())
+                snapshot.resolveMembers(people.keys)
+
+                blocks.install(BlockListSnapshotFfi(1uL, emptyList()), ACCOUNT_REF)
+                assertEquals(people.keys, snapshot.offered())
+                val blocked = BlockedUserFfi(PEER_A, isPrivate = false, createdAtMs = 1L)
+                blocks.install(BlockListSnapshotFfi(2uL, listOf(blocked)), ACCOUNT_REF)
+                assertEquals(setOf(OTHER), snapshot.offered())
+                blocks.markUnavailable()
+                assertEquals(emptySet<String>(), snapshot.offered())
+            } finally {
+                controller.onCleared()
+            }
         }
 
     @Test
@@ -340,13 +368,19 @@ class AccountWideForwardTargetsTest {
     private fun rosterController(
         row: PresentedChatRowFfi = presentedRow(BEYOND),
         roster: suspend (String, String) -> List<AppGroupMemberRecordFfi>,
+    ): ChatsController = rosterController(listOf(row), roster)
+
+    /** The same with several off-window rows. */
+    private fun rosterController(
+        rows: List<PresentedChatRowFfi>,
+        roster: suspend (String, String) -> List<AppGroupMemberRecordFfi>,
     ): ChatsController {
         val state = emptyAppState()
         state.liveSubscriptionOverrides.chatList =
             ChatListLiveSubscriptions(
                 openChatListWindow = { _, _ -> error("no live window") },
                 openChats = { _, _ -> error("no live feed") },
-                presentedChatList = { _, _ -> listOf(row) },
+                presentedChatList = { _, _ -> rows },
             )
         return ChatsController(state, ACCOUNT_REF, memberSnapshotLoader = roster)
     }
@@ -369,9 +403,19 @@ class AccountWideForwardTargetsTest {
         return presented.copy(row = presented.row.copy(pendingConfirmation = true))
     }
 
+    /** The row of a direct chat. */
+    private fun directRow(groupIdHex: String): PresentedChatRowFfi {
+        val presented = presentedRow(groupIdHex)
+        return presented.copy(row = presented.row.copy(conversationKind = ChatConversationKindFfi.DIRECT))
+    }
+
+    /** The chats that a picker offers without saying anything about blocks. */
+    private fun AccountWideForwardTargets.offered() = items().map { it.group.groupIdHex }.toSet()
+
     private companion object {
         val RETAINED = "d1".repeat(32)
         val BEYOND = "d2".repeat(32)
         val INVITE = "d3".repeat(32)
+        val OTHER = "d4".repeat(32)
     }
 }

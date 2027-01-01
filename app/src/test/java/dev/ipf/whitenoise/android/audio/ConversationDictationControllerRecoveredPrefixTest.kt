@@ -1077,7 +1077,7 @@ class ConversationDictationControllerRecoveredPrefixTest : ConversationDictation
             )
         }
 
-    /** A provider feed failure never acknowledges incomplete PCM merely because Send uses accepted text. */
+    /** The recorder fails after Send. The open request still gets the rest, and its text waits in the draft. */
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun explicitSendAfterCallerAudioFailurePreservesUnacknowledgedInput() =
@@ -1104,7 +1104,15 @@ class ConversationDictationControllerRecoveredPrefixTest : ConversationDictation
             assertTrue(sent.isEmpty())
             assertEquals(0, failedGeneration.acknowledgedCallerAudio)
             assertTrue(f.platform.pendingCallerAudio)
-            assertTrue(f.controller.canRetryRetainedAudio)
+
+            failedGeneration.callerAudioFeedComplete = true
+            f.platform.pendingCallerAudio = false
+            f.platform.listener.onResult("last")
+            advanceUntilIdle()
+
+            assertEquals(2, f.platform.sessions.size)
+            assertEquals("first last", f.drafts.getValue(key()).text)
+            assertTrue(sent.isEmpty())
         }
 
     @Test

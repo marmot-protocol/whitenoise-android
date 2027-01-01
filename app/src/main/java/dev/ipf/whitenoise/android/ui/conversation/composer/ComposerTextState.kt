@@ -59,15 +59,16 @@ internal class ComposerTextState(
     ) {
         if (editOwnerId == id) return
         if (preEditState.value == null) preEditState.value = valueState.value
-        updateValue(unsavedEdits.continueMessageRevision(id, this) ?: TextFieldValue(text, TextRange(text.length)))
+        val revision = unsavedEdits.continueMessageRevision(id, this, text)
+        updateValue(revision ?: TextFieldValue(text, TextRange(text.length)))
         editOwnerId = id
         focusRequestedForEdit = false
     }
 
-    /** Restore the original selection even after switching directly between two edits. */
-    fun finishEdit() {
+    /** Keep a removed target's typed revision through the exit effect. Normal cancellation restores the old draft. */
+    override fun finishEdit(keepRevision: Boolean) {
         editOwnerId = null
-        preEditState.value?.let(::updateValue)
+        if (!keepRevision) preEditState.value?.let(::updateValue)
         preEditState.value = null
         focusRequestedForEdit = false
     }

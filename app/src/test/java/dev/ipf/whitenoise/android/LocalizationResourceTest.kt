@@ -824,6 +824,8 @@ class LocalizationResourceTest {
                         // "Agent" is the German word for the composer's agent shortcut and agent badge.
                         "agent_composer_shortcut",
                         "agent_account_badge_label",
+                        // "Offline" is the usual German word for a service that is not running.
+                        "agent_offline",
                         // "Downloads" is the standard German folder name on Android.
                         "storage_document_destination_downloads",
                         // "Minute" is the German word for the time-picker minute field label.

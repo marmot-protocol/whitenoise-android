@@ -43,6 +43,17 @@ class AccountSetupRecoveryTest {
             assertEquals(listOf(true), engine.recoveries.map(RecoveryCall::selectedRelaysOnly))
         }
 
+    /** Returning to sign-in after a failed attempt takes a fresh choice for each submitted identity. */
+    @Test
+    fun anotherAttemptUsesItsOwnDirectoryChoice() =
+        runBlocking {
+            val engine = RecordingIdentityLoginCalls(loginFails = { MarmotKitException.AccountSetupRetryRequired() })
+            val entry = signInTestAppState(ApplicationProvider.getApplicationContext(), engine).identityImport
+            entry.importIdentity(NSEC, selectedRelaysOnly = true)
+            entry.importIdentity(NSEC, selectedRelaysOnly = false)
+            assertEquals(listOf(true, false), engine.logins.map(LoginCall::selectedRelaysOnly))
+        }
+
     /** A sign-in without the choice keeps ordinary setup, which MDK lets use public indexers. */
     @Test
     fun ordinarySignInLeavesTheChoiceOff() =

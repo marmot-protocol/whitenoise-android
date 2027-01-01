@@ -35,6 +35,8 @@
     <string name="dictation_audio_state_unavailable">Não foi possível verificar o áudio guardado. Guarde-o e tente novamente.</string>
     <string name="dictation_original_conversation">Termine o ditado na conversa original.</string>
     <string name="dictation_unsaved_title">Ditado não guardado</string>
+    <string name="dictation_unsaved_upgraded">O chat original terminou. Copie o texto se ainda precisar dele.</string>
+    <string name="dictation_unsaved_changed">Os anexos mudaram. Copie o texto se ainda precisar dele.</string>
     <string name="dictation_unsaved_text">Já não pode escrever nesse chat. Copie o texto se ainda precisar dele.</string>
     <string name="dictation_unsaved_show">Mostrar texto</string>
     <string name="dictation_provider_missing">Instala o Offline Speech to Text para ditar neste dispositivo.</string>

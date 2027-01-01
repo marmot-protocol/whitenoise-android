@@ -80,13 +80,12 @@ class AgentSelectorModelTest {
         assertEquals(null, emptyList<AgentSelectorEntry>().resolveSetting("ab", "s1", "model"))
     }
 
-    /** The open menu keeps the order it opened with; an agent that joined since comes last. */
+    /** The open menu keeps the agents and the order it opened with; an agent that joined since waits. */
     @Test
     fun menuOrderFollowsTheSnapshot() {
         fun entry(key: String) = AgentSelectorEntry(key, key, null, null, null, emptyList())
         val live = listOf(entry("new"), entry("B"), entry("a"))
-        assertEquals(listOf("a", "B", "new"), live.inMenuOrder(listOf("a", "b")).map { it.pubkeyHex })
-        assertEquals(live, live.inMenuOrder(emptyList()))
+        assertEquals(listOf("a", "B"), live.inMenuOrder(listOf("a", "b", "gone")).map { it.pubkeyHex })
     }
 
     /** With every gate open, each setting the viewer has the right for is enabled; paths stay in details. */
@@ -107,7 +106,12 @@ class AgentSelectorModelTest {
         fun disabled(settings: List<AgentSelectorSetting>) = settings.none { it.enabled || it.opensOptions }
 
         assertTrue(disabled(agentSelectorSettings(overview(), VIEWER, readOnly = true, requestIdle = true)))
-        assertTrue(disabled(agentSelectorSettings(overview(), VIEWER, readOnly = false, requestIdle = false)))
+        val pending = agentSelectorSettings(overview(), VIEWER, readOnly = false, requestIdle = false)
+        assertTrue(disabled(pending))
+        // A request in flight keeps the rows; a chat that is read-only has none.
+        assertEquals(listOf(true, true, false), pending.map { it.waits })
+        val closedSettings = agentSelectorSettings(overview(), VIEWER, readOnly = true, requestIdle = false)
+        assertTrue(closedSettings.none { it.waits })
         val closed = overview(state = AgentItemState.Done)
         assertFalse(closed.sessionCanSend)
         assertEquals(
@@ -187,7 +191,7 @@ class AgentSelectorModelTest {
                     ),
             )
         assertEquals(listOf("effort", "model"), entry.quickSettings.map { it.setting.id })
-        assertEquals("gpt-5.1", entry.modelValue)
+        assertEquals("GPT-5.1", entry.modelValue)
     }
 
     /** A read-only Model leaves the quick rows and is still the entry's model value, which the menu summary shows. */
@@ -210,7 +214,7 @@ class AgentSelectorModelTest {
                     ),
             )
         assertEquals(listOf("effort"), entry.quickSettings.map { it.setting.id })
-        assertEquals("gpt-5.1", entry.modelValue)
+        assertEquals("GPT-5.1", entry.modelValue)
     }
 
     /**

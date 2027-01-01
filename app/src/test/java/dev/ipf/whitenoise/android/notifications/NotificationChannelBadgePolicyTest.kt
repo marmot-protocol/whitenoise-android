@@ -155,15 +155,17 @@ class NotificationChannelBadgePolicyTest {
         assertFalse(messages.shouldVibrate())
     }
 
+    /** Building the persistent notification recreates its badge-disabled channel when missing. */
     @Test
     fun persistentBackgroundConnectionChannelNeverAllowsLauncherBadges() {
         BackgroundConnectionNotification.build(context)
+        manager.deleteNotificationChannel(BackgroundConnectionNotification.CHANNEL_ID)
 
-        assertFalse(
-            manager
-                .getNotificationChannel(BackgroundConnectionNotification.CHANNEL_ID)
-                .canShowBadge(),
-        )
+        BackgroundConnectionNotification.build(context)
+
+        val channel = manager.getNotificationChannel(BackgroundConnectionNotification.CHANNEL_ID)
+        assertNotNull(channel)
+        assertFalse(channel.canShowBadge())
     }
 
     private fun deleteOrdinaryChannels() {

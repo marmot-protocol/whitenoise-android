@@ -11,13 +11,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.unit.dp
+import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.AppGroupRecordFfi
+import dev.ipf.marmotkit.AvatarAcquisitionStateFfi
 import dev.ipf.marmotkit.AvatarAssetFfi
 import dev.ipf.marmotkit.ConversationIdentityFfi
 import dev.ipf.marmotkit.PresentationSourceFfi
 import dev.ipf.marmotkit.SelectedAvatarFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
+import dev.ipf.whitenoise.android.core.MentionComposer
 import dev.ipf.whitenoise.android.core.PrivateContactAvatarLoader
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ChatsController
@@ -30,6 +33,7 @@ import dev.ipf.whitenoise.android.state.contactPicturePng
 import dev.ipf.whitenoise.android.state.declineInviteWithConsent
 import dev.ipf.whitenoise.android.ui.chats.ChatPictureStage.Companion.PICTURE_COLOR
 import dev.ipf.whitenoise.android.ui.chats.ChatPictureStage.Companion.solidPicture
+import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.ACCOUNT
 import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.ACCOUNT_REF
 import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.GROUP
 import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.GROUP_PICTURE_URL
@@ -37,8 +41,11 @@ import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.INVIT
 import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.PICTURE_URL
 import dev.ipf.whitenoise.android.ui.chats.PictureRequestRuntime.Companion.GROUP_IMAGE_REQUEST
 import dev.ipf.whitenoise.android.ui.chats.PictureRequestRuntime.Companion.STORED_PICTURE_REQUEST
+import dev.ipf.whitenoise.android.ui.conversation.composer.MentionPicker
 import dev.ipf.whitenoise.android.ui.conversation.messages.wideBubbleSenderPhoto
 import dev.ipf.whitenoise.android.ui.conversation.saveWideDevice
+import dev.ipf.whitenoise.android.ui.group.RemovalPeople
+import dev.ipf.whitenoise.android.ui.group.TransferAdminSheet
 import dev.ipf.whitenoise.android.ui.share.chatRow
 import kotlinx.coroutines.launch
 import org.junit.After
@@ -327,6 +334,52 @@ class LeftChatPicturesTest {
             chat.appState.attachChatsController(null)
             chats.onCleared()
         }
+    }
+
+    /** Every participant surface with a projected identity asks MDK, even after the profile URL is known. */
+    @Test
+    fun heldParticipantUsesOnlyNativeDemandOnEveryMemberRow() {
+        val chat = stage.open(direct = false) { accepted().copy(admins = listOf(ACCOUNT)) }
+        val held = inviterPicture(stored = false).copy(acquisition = AvatarAcquisitionStateFfi.HELD_FOR_POLICY)
+        chat.window.install(frameWith(held))
+        val places = memberPlaces()
+        val requests = stage.requestsOf(places, chat)
+        assertEquals(places.associate { it.name to setOf(STORED_PICTURE_REQUEST) }, requests)
+    }
+
+    /** A silent member with no projected target retains the existing preview, including on the poll sheet. */
+    @Test
+    fun memberWithoutWindowIdentityKeepsThePublicPreview() {
+        val chat = stage.open(direct = false) { accepted().copy(admins = listOf(ACCOUNT)) }
+        stage.assertAllRequested(memberPlaces(), chat)
+    }
+
+    /** A native selection with readable bytes is drawn on the actual member row. */
+    @Test
+    fun rosterShowsStoredMemberPixelsWithoutFetchingTheUrl() {
+        val chat = stage.open(direct = false) { accepted() }
+        val stored = inviterPicture(stored = true)
+        chat.window.install(frameWith(stored))
+        AvatarImageLoader.putCached(checkNotNull(stored.cacheKey(ACCOUNT_REF)), solidPicture())
+        val roster = groupPicturePlaces.single { it.name == "member list" }
+        stage.show(chat, roster.draw)
+        stage.awaitShown(roster)
+        assertTrue(stage.pixels(PICTURE_COLOR) > 0)
+        checks.assertNone()
+    }
+
+    private fun memberPlaces(): List<ChatPicturePlace> {
+        val candidate = MentionComposer.Candidate(INVITER, "npub1alice", "Alice", avatarUrl = PICTURE_URL)
+        val member = AppGroupMemberRecordFfi(INVITER, null, false)
+        val existing = setOf("member list", "shared voice message", "poll votes")
+        return groupPicturePlaces.filter { it.name in existing } +
+            listOf(
+                ChatPicturePlace("transfer", PICTURE_URL, alice) {
+                    TransferAdminSheet(it, it.appState, busy = false, onPick = {}, onDismiss = {})
+                },
+                ChatPicturePlace("remove", PICTURE_URL, alice) { RemovalPeople(it, listOf(member)) },
+                ChatPicturePlace("mention", PICTURE_URL, alice) { MentionPicker(listOf(candidate), onPick = {}) },
+            )
     }
 
     /** A conversation window whose sender is the inviter with the picture [stored]. */

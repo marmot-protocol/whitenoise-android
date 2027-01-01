@@ -59,6 +59,7 @@ import dev.ipf.whitenoise.android.ui.common.amoledSecondaryOutlinedButtonColors
 import dev.ipf.whitenoise.android.ui.common.nativePageBody
 import dev.ipf.whitenoise.android.ui.common.whiteNoiseVerticalScroll
 import dev.ipf.whitenoise.android.ui.onboarding.remotesigner.RemoteSignerEntry
+import dev.ipf.whitenoise.android.ui.onboarding.setup.DirectoryDraft
 import dev.ipf.whitenoise.android.ui.settings.SettingsNativeViewport
 import dev.ipf.whitenoise.android.ui.settings.rememberSettingsNativeSurface
 import dev.ipf.whitenoise.android.ui.theme.Dimens
@@ -98,6 +99,7 @@ internal fun OnboardingContent(
     onUseRemoteSigner: ((RemoteSignerEntry) -> Unit)? = null,
     signingInState: MutableState<Boolean> = remember { mutableStateOf(signingInBusy || loggingInWithAmber) },
     onSignInCancelled: () -> Unit = {},
+    directory: DirectoryDraft? = null,
     onOpenNetworkProxy: (() -> Unit)? = null,
     @StringRes networkProxyLabelRes: Int? = null,
 ) {
@@ -105,6 +107,7 @@ internal fun OnboardingContent(
     val busy = creatingIdentity || signingInBusy || loggingInWithAmber || reactivatingAccountLabel != null
     if (signingIn) {
         SignInContent(
+            directory = directory,
             identity = identity,
             busy = busy,
             errorRes = importErrorRes,
@@ -130,17 +133,12 @@ internal fun OnboardingContent(
             onUseRemoteSigner = onUseRemoteSigner,
             groupSignerOptions = true,
             topBarActions = {
-                OnboardingNetworkProxyAction(
-                    enabled = !busy,
-                    labelRes = networkProxyLabelRes ?: R.string.network_proxy_title,
-                    onClick = onOpenNetworkProxy,
-                    tag = "onboarding.sign_in.network_proxy",
-                    iconOnly = true,
-                )
+                SignInProxyAction(busy, networkProxyLabelRes, onOpenNetworkProxy)
             },
         )
     } else {
         WelcomeScreen(
+            directory = directory,
             busy = busy,
             creatingIdentity = creatingIdentity,
             onSignIn = {
@@ -175,6 +173,7 @@ internal fun WelcomeScreen(
     offlineErrorVisible: Boolean,
     onOfflineRetry: () -> Unit,
     onBack: (() -> Unit)? = null,
+    directory: DirectoryDraft? = null,
     onOpenNetworkProxy: (() -> Unit)? = null,
     @StringRes networkProxyLabelRes: Int? = null,
     contentWindowInsets: WindowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout),
@@ -242,9 +241,8 @@ internal fun WelcomeScreen(
                         onRecoverSavedAccount,
                     )
                     if (offlineErrorVisible) OnboardingOfflineNotice(onOfflineRetry)
-                    if (hasSavedAccounts) {
-                        Spacer(Modifier.height(WhiteNoiseSpacing.Section - WhiteNoiseSpacing.Related))
-                    }
+                    if (hasSavedAccounts) Spacer(Modifier.height(WhiteNoiseSpacing.Section - WhiteNoiseSpacing.Related))
+                    directory?.Action(enabled = !busy)
                     WelcomeAuthActions(
                         hasContinuableSavedAccount = hasContinuableSavedAccount,
                         busy = busy,
@@ -504,3 +502,20 @@ private const val BASE_LABEL_LARGE_SP = 14f
 private const val SIDE_BY_SIDE_MAX_FONT_SCALE = 1.5f
 private val SIDE_BY_SIDE_MIN_WIDTH = 300.dp
 private val SIDE_BY_SIDE_BUTTON_HORIZONTAL_PADDING = 48.dp
+
+/** Keep the proxy control available before any sign-in request. */
+@Composable
+@Suppress("FunctionNaming")
+private fun SignInProxyAction(
+    busy: Boolean,
+    @StringRes networkProxyLabelRes: Int?,
+    onOpenNetworkProxy: (() -> Unit)?,
+) {
+    OnboardingNetworkProxyAction(
+        enabled = !busy,
+        labelRes = networkProxyLabelRes ?: R.string.network_proxy_title,
+        onClick = onOpenNetworkProxy,
+        tag = "onboarding.sign_in.network_proxy",
+        iconOnly = true,
+    )
+}

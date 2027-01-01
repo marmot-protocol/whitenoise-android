@@ -20,12 +20,16 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.LayoutBoundsHolder
+import androidx.compose.ui.layout.layoutBounds
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -37,6 +41,8 @@ import androidx.compose.ui.window.DialogProperties
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.EmojiLabel
+import dev.ipf.whitenoise.android.ui.LocalMarkdownInlineMedia
+import dev.ipf.whitenoise.android.ui.MarkdownInlineMedia
 import dev.ipf.whitenoise.android.ui.WebLinkConfirmation
 import dev.ipf.whitenoise.android.ui.common.AppDivider
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
@@ -132,6 +138,7 @@ internal fun NostrEventReaderScreen(
     val rawEventData = card.rawEventData
     val clipboard = rememberClipboardCopier()
     val readerListState = remember(card.eventIdHex) { LazyListState() }
+    val imageRequested = rememberNostrReaderImageRequest(card.eventIdHex)
     var showingEventData by remember(card.eventIdHex, rawEventData) { mutableStateOf(false) }
     BackHandler(enabled = showingEventData) { showingEventData = false }
     Surface(
@@ -160,6 +167,7 @@ internal fun NostrEventReaderScreen(
                     card = card,
                     document = document,
                     listState = readerListState,
+                    imageRequested = imageRequested,
                     parsing = parsing,
                     authorDisplayName = authorDisplayName,
                     mentionDisplayName = mentionDisplayName,
@@ -225,6 +233,7 @@ private fun NostrEventReaderBody(
     card: NostrEventCardModel,
     document: MarkdownDocumentFfi?,
     listState: LazyListState,
+    imageRequested: MutableState<Boolean>,
     parsing: Boolean,
     authorDisplayName: (String) -> String,
     mentionDisplayName: (String) -> String?,
@@ -234,28 +243,32 @@ private fun NostrEventReaderBody(
     preparation: NostrReaderPreparation?,
     onViewImage: ((String) -> Unit)?,
 ) {
-    val blocks =
-        preparation?.blocks ?: remember(document) {
-            document
-                ?.takeUnless { card.literalReaderBody }
-                ?.takeIf(::nostrReaderCanFormat)
-                ?.let(::nostrReaderBlockItems)
-                .orEmpty()
+    val body =
+        preparation?.formattedBody ?: remember(card, document) {
+            nostrReaderFormattedBody(card, document)
         }
     val textChunks =
         preparation?.textChunks ?: remember(card.readerBody, card.summary) {
             nostrReaderTextChunks(card.readerBody ?: card.summary.orEmpty())
         }
     val media =
-        preparation?.media ?: remember(card.imageUrls, card.mediaUrl, document) {
-            nostrEventMediaCandidates(card.imageUrls, listOfNotNull(card.mediaUrl), document)
+        preparation?.media ?: remember(card, document, body.blocks.isNotEmpty()) {
+            nostrReaderMediaCandidates(card, document, body.blocks.isNotEmpty())
+        }
+    val images = rememberNostrReaderImagePlacement(card, body, media, parsing)
+    val viewport = remember { LayoutBoundsHolder() }
+    val inlineMedia =
+        if (card.kind == NostrEventCardKind.Article) {
+            rememberNostrReaderImages(imageRequested, images.inline, viewport)
+        } else {
+            null
         }
     val onMediaLink: (String) -> Boolean =
         remember(media, onViewImage, onPlayVideo) {
             { raw -> activateNostrMediaLink(raw, media, onViewImage, onPlayVideo) }
         }
     WhiteNoiseLazyColumn(
-        modifier = Modifier.fillMaxSize().testTag(NOSTR_EVENT_READER_BODY_TAG),
+        modifier = Modifier.fillMaxSize().layoutBounds(viewport).testTag(NOSTR_EVENT_READER_BODY_TAG),
         state = listState,
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 18.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -270,9 +283,10 @@ private fun NostrEventReaderBody(
             nostrEventReaderStandardItems(
                 card = card,
                 parsing = parsing,
-                blocks = blocks,
+                blocks = body.blocks,
                 textChunks = textChunks,
-                imageUrls = media.imageUrls,
+                images = images,
+                inlineMedia = inlineMedia,
                 onMediaLink = onMediaLink,
                 mentionDisplayName = mentionDisplayName,
                 onNostrProfileTap = onNostrProfileTap,
@@ -281,31 +295,36 @@ private fun NostrEventReaderBody(
     }
 }
 
+/** Places event-tagged covers before the article and delegates body image placement to Markdown. */
 @Suppress("LongParameterList")
 private fun LazyListScope.nostrEventReaderStandardItems(
     card: NostrEventCardModel,
     parsing: Boolean,
     blocks: List<NostrReaderBlockItem>,
     textChunks: List<String>,
-    imageUrls: List<String>,
+    images: NostrReaderImagePlacement,
+    inlineMedia: MarkdownInlineMedia?,
     onMediaLink: (String) -> Boolean,
     mentionDisplayName: (String) -> String?,
     onNostrProfileTap: (String) -> Unit,
 ) {
-    itemsIndexed(imageUrls, key = { _, url -> "image:$url" }) { _, url ->
-        NostrEventImagePane(url = url)
+    itemsIndexed(images.covers, key = { _, url -> "image:$url" }) { _, url ->
+        if (inlineMedia == null) NostrEventImagePane(url = url) else inlineMedia.render(url, null)
     }
     if (parsing) {
         item("parsing") { CircularProgressIndicator(Modifier.testTag(NOSTR_EVENT_READER_LOADING_TAG)) }
     } else if (blocks.isNotEmpty()) {
         itemsIndexed(blocks, key = { index, _ -> "body:$index" }) { _, item ->
-            NostrEventReaderBlock(
-                block = item.block,
-                onWebLinkActivated = onMediaLink,
-                mentionDisplayName = mentionDisplayName,
-                onNostrProfileTap = onNostrProfileTap,
-                allowDisplayMathTypesetting = item.allowDisplayMathTypesetting,
-            )
+            val bodyMedia = inlineMedia?.takeIf { images.inline.isNotEmpty() }
+            CompositionLocalProvider(LocalMarkdownInlineMedia provides bodyMedia) {
+                NostrEventReaderBlock(
+                    block = item.block,
+                    onWebLinkActivated = onMediaLink,
+                    mentionDisplayName = mentionDisplayName,
+                    onNostrProfileTap = onNostrProfileTap,
+                    allowDisplayMathTypesetting = item.allowDisplayMathTypesetting,
+                )
+            }
         }
     } else {
         itemsIndexed(textChunks) { _, chunk ->
@@ -315,6 +334,9 @@ private fun LazyListScope.nostrEventReaderStandardItems(
                 style = if (card.literalReaderBody) style.copy(fontFamily = FontFamily.Monospace) else style,
             )
         }
+    }
+    itemsIndexed(images.attachments, key = { _, url -> "image:$url" }) { _, url ->
+        if (inlineMedia == null) NostrEventImagePane(url = url) else inlineMedia.render(url, null)
     }
 }
 

@@ -27,8 +27,12 @@ import dev.ipf.marmotkit.NotificationUpdateFfi
 import dev.ipf.marmotkit.NotificationUserFfi
 import dev.ipf.marmotkit.ReceivedMessageFfi
 import dev.ipf.marmotkit.RuntimeMessageReceivedFfi
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -43,6 +47,8 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLog
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 /** #3308: incoming messages queue durable automatic downloads per allowed slot, without opening the chat. */
@@ -75,10 +81,10 @@ class IncomingAttachmentAutoDownloadTest {
     @Test
     fun widerPolicyWidensWaitingWorkWithoutANewReceipt() =
         runBlocking {
-            persistMatrix(ACCOUNT_A, MediaAutoDownloadMatrix.DEFAULT)
+            persistMatrix(ACCOUNT_A, everyTypeOn(MediaAutoDownloadNetwork.WiFi))
             fixture(history = mixedHistory()).use { fixture ->
                 fixture.bootstrap()
-                val metered = setOf(MediaAutoDownloadNetwork.Mobile, MediaAutoDownloadNetwork.Metered)
+                val metered = setOf(MediaAutoDownloadNetwork.WiFi, MediaAutoDownloadNetwork.Metered)
                 setNetwork(fixture.appState, metered)
                 fixture.appState.scheduleIncomingAttachmentDownloadsForTest(fixture.update)
                 val image = request(IMAGE_INDEX)
@@ -328,6 +334,41 @@ class IncomingAttachmentAutoDownloadTest {
             }
         }
 
+    /** When the runtime wins the claim, draining the duplicate notification still waits for its lookup. */
+    @Test
+    fun pushDrainWaitsForRuntimeReceiptThatClaimedTheMessageFirst() =
+        runBlocking {
+            persistMatrix(ACCOUNT_A, everyTypeOn(MediaAutoDownloadNetwork.WiFi))
+            val entered = CompletableDeferred<Unit>()
+            val release = CountDownLatch(1)
+            val holdSource = {
+                entered.complete(Unit)
+                check(release.await(10L, TimeUnit.SECONDS))
+            }
+            fixture(history = mixedHistory(), onSourceRead = holdSource).use { fixture ->
+                val state = fixture.appState
+                try {
+                    fixture.bootstrap()
+                    setNetwork(state, setOf(MediaAutoDownloadNetwork.WiFi))
+                    fixture.ensureNotificationRuntimeStarted()
+                    fixture.emitRuntimeEvent(receivedChatMessage(fixture.update.messageIdHex!!))
+                    withTimeout(5_000L) { entered.await() }
+                    state.scheduleIncomingAttachmentDownloadsForTest(fixture.update)
+                    val drain =
+                        async(start = CoroutineStart.UNDISPATCHED) {
+                            state.downloads.receiptDownloads.awaitPushShare()
+                        }
+                    assertFalse("wake lease ended during runtime lookup", drain.isCompleted)
+                    release.countDown()
+                    fixture.runWithMainLooperPumping { drain.await() }
+                    assertEquals(1, fixture.attachmentHistoryPageCalls.get())
+                    targetSlots().forEach { assertEquals(1, workInfos(request(it.index)).size) }
+                } finally {
+                    release.countDown()
+                }
+            }
+        }
+
     /** A held type is queued by a later receipt for the same message once the policy allows it. */
     @Test
     fun aHeldTypeIsQueuedByALaterReceiptOnceThePolicyAllowsIt() =
@@ -385,13 +426,14 @@ class IncomingAttachmentAutoDownloadTest {
             persistMatrix(ACCOUNT_A, MediaAutoDownloadMatrix.DEFAULT)
             fixture(history = mixedHistory() + mixedHistory(message = SECOND_MESSAGE)).use { fixture ->
                 fixture.bootstrap()
-                // The defaults allow nothing on metered mobile data, and enable documents on no network at all.
+                // Only video waits for Wi-Fi. Documents remain disabled.
                 setNetwork(fixture.appState, setOf(MediaAutoDownloadNetwork.Mobile, MediaAutoDownloadNetwork.Metered))
                 fixture.appState.scheduleIncomingAttachmentDownloadsForTest(fixture.update)
                 val waiting = listOf(IMAGE_INDEX, VIDEO_INDEX, AUDIO_INDEX).map { request(it) }
                 waiting.forEach {
                     assertEquals(1, queued(it))
-                    assertEquals(NetworkType.UNMETERED, constraints(it).requiredNetworkType)
+                    val expected = if (it == request(VIDEO_INDEX)) NetworkType.UNMETERED else NetworkType.NOT_ROAMING
+                    assertEquals(expected, constraints(it).requiredNetworkType)
                 }
                 assertEquals(0, queued(request(FILE_INDEX)))
 
@@ -785,6 +827,7 @@ class IncomingAttachmentAutoDownloadTest {
         signedOutB: Boolean = false,
         historyRestarts: Int = 0,
         onMuteRead: () -> Unit = {},
+        onSourceRead: () -> Unit = {},
         failSuppressionReads: () -> Boolean = { false },
         failNotificationSettingsReads: () -> Boolean = { false },
         pendingConfirmation: Boolean = false,
@@ -802,6 +845,7 @@ class IncomingAttachmentAutoDownloadTest {
             attachmentHistory = history,
             attachmentHistoryRestarts = historyRestarts,
             onGroupDetails = { _, groupIdHex ->
+                onSourceRead()
                 check(!groupDetailsFails) { "fixture groupDetails read failed" }
                 val details = testGroupMutationResult(listOf("self"), emptyList()).details
                 val group = details.group.copy(groupIdHex = groupIdHex, pendingConfirmation = pendingConfirmation)

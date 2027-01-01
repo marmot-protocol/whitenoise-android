@@ -79,7 +79,7 @@ class AgentRunningBarTest {
         fun waiting(
             sessions: List<AgentItem>,
             viewer: String = "me",
-        ) = agentWaitingForViewer(items, sessions, viewer) { true }.map { it.rowId }
+        ) = agentWaitingForViewer(items, emptyList(), sessions, viewer) { true }.map { it.rowId }
 
         assertEquals(listOf("a1", "q1"), waiting(listOf(session(null))))
         assertEquals(listOf("a1"), waiting(listOf(session(approveOnly))))
@@ -104,7 +104,10 @@ class AgentRunningBarTest {
             return item(id, AgentItemState.Running, body).copy(version = version, timelineAt = timelineAt)
         }
 
-        fun waiting(sessions: List<AgentItem>) = agentWaitingForViewer(items, sessions, "me") { true }.map { it.rowId }
+        fun waiting(sessions: List<AgentItem>): List<String> {
+            val loaded = sessions.dropLast(1)
+            return agentWaitingForViewer(items, loaded, sessions.takeLast(1), "me") { true }.map { it.rowId }
+        }
 
         // The loaded row is version 2 and revokes the viewer; the read still returns version 1.
         assertEquals(emptyList<String>(), waiting(listOf(session("s1", 2, nobody), session("s1", 1, null))))
@@ -115,6 +118,12 @@ class AgentRunningBarTest {
         assertEquals(emptyList<String>(), waiting(listOf(session("s1", 1, nobody, 2uL), session("s2", 5, null))))
         // For sessions at the same time, MDK orders by row ID.
         assertEquals(emptyList<String>(), waiting(listOf(session("s2", 1, nobody), session("s1", 5, null))))
+        // A later epoch wins although its clock ran behind.
+        val before = session("s2", 1, nobody, 9uL).copy(sourceEpoch = 1uL)
+        assertEquals(listOf("a1"), waiting(listOf(before, session("s1", 1, null, 4uL).copy(sourceEpoch = 2uL))))
+        // Loaded rows keep their places: a session from before the chat's upgrade stays earlier despite its epoch.
+        val upgraded = session("s1", 1, null, 10uL).copy(sourceEpoch = 0uL)
+        assertEquals(listOf("a1"), waiting(listOf(before, upgraded, upgraded)))
     }
 
     /** Review skips questions the card would refuse: secret ones and ones answered by message. */
@@ -132,13 +141,13 @@ class AgentRunningBarTest {
         val session = item("s1", AgentItemState.Running, AgentItemBody.Session(settings = emptyList(), rights = null))
         val asked = mutableListOf<String>()
         val refused =
-            agentWaitingForViewer(items, listOf(session), "me") { agent ->
+            agentWaitingForViewer(items, emptyList(), listOf(session), "me") { agent ->
                 asked += agent
                 false
             }
         assertEquals("the oldest answerable request is first", listOf("q-plain"), refused.map { it.rowId })
         assertEquals("the asking agent is the one checked", listOf("c0de"), asked)
-        val allowed = agentWaitingForViewer(items, listOf(session), "me") { true }
+        val allowed = agentWaitingForViewer(items, emptyList(), listOf(session), "me") { true }
         assertEquals(listOf("q-secret", "q-plain"), allowed.map { it.rowId })
     }
 

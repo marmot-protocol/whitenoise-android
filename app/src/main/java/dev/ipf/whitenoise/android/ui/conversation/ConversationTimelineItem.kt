@@ -58,7 +58,6 @@ internal fun ConversationTimelineItem(
     val messageDragSelection = rows.messageDragSelection
     val currentMessageDragSelection by rows.currentMessageDragSelectionState
     val quickReactionEmojis by rows.quickReactionEmojisState
-    val recentEmojiRecentsOwner = rows.recentEmojis
     val focus = rows.focus
     val scrollCoordinator = focus.scrollCoordinator
     val menuIme = focus.menuIme
@@ -189,7 +188,8 @@ internal fun ConversationTimelineItem(
             },
             quickReactionEmojis = quickReactionEmojis,
             recentEmojis = emptyList(),
-            onEmojiUsed = { recentEmojiRecentsOwner.onEmojiUsed(it) },
+            onEmojiUsed = rows.recentEmojis::onEmojiUsed,
+            acceptsSecondaryClick = { textSelectionMessageId == null },
             isActionMenuOpen = ownsMenu,
             onActionMenuOpenChange = { open ->
                 if (open) actions.clearSelectedText()

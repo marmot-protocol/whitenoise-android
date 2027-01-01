@@ -15,7 +15,10 @@ import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.HostDefaultKey
+import androidx.compose.runtime.HostDefaultProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.LocalHostDefaultProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -29,7 +32,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
+import androidx.navigationevent.NavigationEventDispatcherOwner
+import androidx.navigationevent.compose.NavigationEventDispatcherOwnerHostDefaultKey
 import androidx.navigationevent.compose.rememberNavigationEventDispatcherOwner
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.common.LocalWindowFolds
@@ -148,16 +152,33 @@ private fun ChatPaneSettleEffect(
     }
 }
 
-/** Delivers system Back to [content] only while its pane is [shown]. A hidden screen must not consume it. */
+/**
+ * Delivers system Back to [content] only while its pane is [shown]. A hidden screen must not consume it.
+ *
+ * The pane's dispatcher replaces the window's default instead of being provided as
+ * `LocalNavigationEventDispatcherOwner`. A provided owner also reaches the sheets and dialogs the pane opens, whose
+ * own windows receive Back, so they would never see it. Each window sets its own defaults, so those keep theirs.
+ */
 @Composable
-private fun ChatPaneBackScope(
+internal fun ChatPaneBackScope(
     shown: Boolean,
     content: @Composable () -> Unit,
 ) {
-    CompositionLocalProvider(
-        LocalNavigationEventDispatcherOwner provides rememberNavigationEventDispatcherOwner(enabled = shown),
-        content = content,
-    )
+    val window = LocalHostDefaultProvider.current
+    val owner = rememberNavigationEventDispatcherOwner(enabled = shown)
+    val pane = remember(window, owner) { ChatPaneHostDefaults(window, owner) }
+    CompositionLocalProvider(LocalHostDefaultProvider provides pane, content = content)
+}
+
+/** The [window]'s own defaults, with Back going through the pane's [owner]. */
+private class ChatPaneHostDefaults(
+    private val window: HostDefaultProvider,
+    private val owner: NavigationEventDispatcherOwner,
+) : HostDefaultProvider {
+    /** Returns the pane's owner for Back and the window's default for everything else. */
+    @Suppress("UNCHECKED_CAST")
+    override fun <T> getHostDefault(key: HostDefaultKey<T>): T =
+        if (key === NavigationEventDispatcherOwnerHostDefaultKey) owner as T else window.getHostDefault(key)
 }
 
 /** Remembers the frame's layout, which alone reads the divider's position while it moves. */

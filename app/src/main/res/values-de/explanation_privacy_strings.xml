@@ -23,7 +23,7 @@
     <string name="explanation_privacy_blocked_users">Öffnet die Liste der Personen, die du blockiert hast. Die Zahl zeigt, wie viele es sind, und in der Liste kannst du die Blockierung aufheben.</string>
     <string name="explanation_privacy_default_disappearing">Legt den Timer für verschwindende Nachrichten in neuen Chats und Gruppen fest, die dieses Profil beginnt. In jeder Unterhaltung kannst du ihn weiterhin ändern.</string>
     <string name="explanation_privacy_diagnostics_link">Öffnet die Optionen zum Teilen von Nutzungsdaten und Diagnoseprotokollen sowie zur Verwaltung der auf diesem Gerät gespeicherten Protokolle. Der Wert zeigt die aktuelle Einstellung.</string>
-    <string name="explanation_privacy_data_media_type">Öffnet die Netzwerkoptionen für das automatische Herunterladen dieser Medienart. Jede passende Netzwerkregel muss einen Download erlauben, und manuelle Downloads funktionieren immer.</string>
+    <string name="explanation_privacy_data_media_type">Wähle die Netze für automatische Downloads. Bei Roaming gilt die Roaming-Einstellung. Manuelle Downloads sind immer möglich.</string>
     <string name="explanation_privacy_data_reset">Stellt die Standardregeln für automatische Downloads aller Medienarten wieder her. Verfügbar ist das erst, nachdem du sie geändert hast.</string>
     <string name="explanation_privacy_data_queue_stop">Fragt nach deiner Bestätigung und leert dann die wartenden automatischen Downloads dieses Profils. Bereits laufende und manuelle Downloads werden fortgesetzt.</string>
     <string name="explanation_privacy_data_queue_restart">Schaltet automatische Downloads wieder ein, sodass sie erneut deinen Netzwerkregeln folgen.</string>

@@ -17,7 +17,7 @@ internal class TaggedPendingSend(
     val tags: List<List<String>>,
     val record: AppMessageRecordFfi,
     val timelineOrder: ULong,
-    val restoreReply: () -> Unit,
+    val finishReply: (restore: Boolean) -> Unit,
 ) {
     val key: String get() = "msg:$token"
 }
@@ -39,9 +39,8 @@ internal fun ConversationController.showTaggedSend(
     val record = describe(optimisticTextRecord(token, "", replyTarget, nowSeconds()))
     val order = insertPendingRow(record, localPoll = localPoll)
     optimisticSendPhases["msg:$token"] = OptimisticSendPhase.WAITING
-    val selected = replyingTo
+    val finishReply = captureReplyRollback(reply)
     clearSentReply(reply)
-    val clearedVersion = replySelectionVersion
     publishTimelineFromIndexes()
     return TaggedPendingSend(
         account = account,
@@ -49,7 +48,7 @@ internal fun ConversationController.showTaggedSend(
         tags = replyTarget?.let(::replyMessageTags).orEmpty(),
         record = record,
         timelineOrder = order,
-        restoreReply = { if (replySelectionVersion == clearedVersion) replyingTo = selected },
+        finishReply = finishReply,
     )
 }
 
@@ -69,8 +68,9 @@ internal suspend fun ConversationController.submitTaggedSend(
     maySend: () -> Boolean = { canSendWithSeededMembership },
     onNotSent: (Throwable) -> Unit,
     submit: suspend MarmotInterface.(TaggedPendingSend) -> LocalSendAcceptanceFfi,
-): Boolean =
-    try {
+): Boolean {
+    var restore = false
+    return try {
         val summary = admitTaggedSend(send, maySend, submit)
         val settled = settleAcceptedTextSend(summary, send.key, send.token, send.record, send.timelineOrder)
         if (!settled.acceptedPending) optimisticSendPhases.remove(send.key)
@@ -86,12 +86,15 @@ internal suspend fun ConversationController.submitTaggedSend(
         } else {
             discardOptimisticSend(send.key, send.token, OptimisticSendDiscard.ABANDONED)
             republishReopenedChat(send)
-            send.restoreReply()
+            restore = true
             onNotSent(failure)
         }
         if (failure is CancellationException) throw failure
         mayBeDelivered
+    } finally {
+        send.finishReply(restore)
     }
+}
 
 /** The pending rows are shared, but a chat reopened while [send] waited publishes its own list of them. */
 private fun ConversationController.republishReopenedChat(send: TaggedPendingSend) {

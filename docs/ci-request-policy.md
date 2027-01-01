@@ -30,6 +30,11 @@ It checks diff whitespace, source and function size, and the manual release guid
 If `python3` on your path is older, `uv run --no-project --python 3.12 just precommit`
 selects a supported version.
 
+If the candidate changes `AppDestinations.kt` or `config/maestro-screen-coverage.json`,
+the command also checks that every route has named test cases. That check needs PyYAML.
+Without it, run
+`uv run --no-project --python 3.12 --with pyyaml==6.0.3 just precommit`.
+
 Before pushing a change to a call listed in
 `config/detekt/detekt-type-resolved-baseline.xml`, or one that adds or edits a
 `CancellationException` catch in a suspend function, run
@@ -238,7 +243,7 @@ compiles and runs the Play flavor-sensitive path
 tests). `compile-tests` passes the build-cache entries written or read
 (`FROM-CACHE`) during compilation to that flavor's unit shards, which reuse them
 instead of recompiling; prechecks pass only Zapstore's. In addition to targeted tests in the `develop` compile
-jobs, PR prechecks, including drafts, run the four Zapstore unit shards with the golden-owning tests from
+jobs, PR prechecks, including drafts, run the six Zapstore unit shards with the golden-owning tests from
 `config/screenshot-baseline-owners.txt`, along with
 `InvariantGateRegistryTest` and `SourceFileSizeRatchetTest`.
 `-Proborazzi.test.verify=true` makes screenshot mismatches fail the PR. The
@@ -252,16 +257,22 @@ the distinct draft aggregate context. The `master` queue requires ready PRs.
 
 For saved-state bugs after Android stops the process, exercise restoration through the production route container with changed ancestor keys, or record a background process stop and same-task return.
 
-Only `develop` and `master` write Gradle home cache entries. The writers are
-Zapstore unit shard 0 (a single writer across both flavors' shards), the tooling
-and baseline `build-contracts` phases (with `cache-cleanup: always` so
-intentional negative Gradle fixture checks still prune unused entries; the
-shipping phases never run on `develop` or `master`), each `static-analysis`
-flavor, the Zapstore attachment fixture, connected shard 0 and the Maestro
-runtime build. `compile-tests`, the other unit shards (including Play shard 0),
-`compose-compiler`, `secondary-variant`, `coverage`, CodeQL, dependency
-submission, release verification, staging APK, fuzz and release preparation jobs
-restore the newest shared entry without saving.
+Only non-schedule runs on `develop` and `master` (pushes and `workflow_dispatch`;
+scheduled runs, PRs, and merge groups remain read-only) write Gradle home cache
+entries. The writers are each `compile-tests` flavor (with `cache-cleanup: always`,
+so unchanged Play main/test and both flavors' `androidTest` compile tasks can reuse
+`FROM-CACHE` outputs when inputs match and the shared entry has not been evicted;
+verified `master` push reuse skips `compile-tests` entirely), Zapstore unit shard 0
+(a single writer across both flavors' shards), the `tooling` `build-contracts` phase
+(with `cache-cleanup: always` so setup-gradle always prunes unused entries; the
+read-only `contracts` phase runs the intentional negative Gradle fixtures,
+`baseline` stays read-only, and the shipping phases never run on `develop` or
+`master`), each `static-analysis` flavor, the Zapstore attachment fixture,
+connected shard 0 and the Maestro runtime build. The other unit shards (including
+Play shard 0), `build-contracts` `contracts`/`baseline`, `compose-compiler`,
+`secondary-variant`, `coverage`, CodeQL, dependency submission, release
+verification, staging APK, fuzz and release preparation jobs restore the newest
+shared entry without saving.
 Each writer adds a few hundred MB per push; fewer writers and guaranteed cleanup
 keep shared generations within the repository's 10 GB cache limit so PR runs
 still find them without eviction thrashing.
@@ -297,7 +308,7 @@ after the slowest job, and it also stops when the queue drops its group. The
 `merge-group-fail-fast` job holds `actions: write` for that, runs no repository
 code and is not one of the aggregate's needs; the aggregate still runs, sees the
 cancelled jobs and fails.
-Unit execution has a 30-minute step budget within the 40-minute job budget,
+Unit execution has a 30-minute step budget (clamped to a 43-minute pre-checkout job deadline) within the 48-minute job budget,
 leaving time to retain failure reports and timing evidence. A timeout fails the gate; every retry requires a retained diagnosis.
 
 The aggregate validates the explicit `compile-pr`, `precheck`, `full` or `legacy-pr` mode and
@@ -397,7 +408,7 @@ and running the unit tests that read `BuildConfig.SELF_UPDATE_ENABLED`. Play's
 complete unit suite and lint run in the full core matrix. Every complete unit suite
 also verifies every committed
 screenshot golden in the same execution; there are no separate screenshot test
-runners. Each suite runs as four parallel shards packed by measured class duration
+runners. Each suite runs as six parallel shards packed by measured class duration
 (`config/unit-test-shard-weights.tsv`; unlisted classes fall back to a name hash),
 and the `coverage` job merges the Zapstore shards' Kover reports and checks that the shards together
 compared every golden. PR, merge-group and branch-push lint checks main sources;

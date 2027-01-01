@@ -4,6 +4,8 @@
 
 ## Invariant
 
+The chat list may warm the group’s own icon, but never fetches a member’s picture just because they sent the last message. Incoming notifications still warm an eligible sender’s picture after the first post.
+
 Pending or unresolved invites, chats the user has left or was removed from, blocked DM peers, unavailable block state, and blocked latest senders never trigger speculative remote HTTP(S) or Blossom avatar pre-warming, deferred profile-arrival pre-warming, first-frame seeding, or Compose avatar fetches for inviter profile URLs, legacy group URLs, or embedded published fallbacks inside owned private-contact avatar handles, while accepted unblocked chats continue fetching avatars normally.
 
 `core/ChatPictureHold.kt` is the one rule for all of these chats: an unanswered invite, a chat the user has left or is leaving, which includes a declined invite, and a chat another member removed the user from. Below, a left chat means both of the last two. MDK's records are its only source, and every picture owner below asks it. A leave counts from the moment MDK has recorded the request, even if no relay is within reach, and one that MDK holds back for the last admin does not. A new invite to a left chat is unanswered again, and joining releases the pictures without a restart. Someone whose device was removed is still in the chat with another one, so nothing is withheld there. [LeftChatPicturesTest](../../app/src/test/java/dev/ipf/whitenoise/android/ui/chats/LeftChatPicturesTest.kt) draws every place that shows a picture of a chat or its people, for a left chat, one the user was removed from and a joined one, and ends the membership while the chat is open.

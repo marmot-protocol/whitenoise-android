@@ -7,6 +7,7 @@ import dev.ipf.whitenoise.android.core.DiagnosticFormatter
 import dev.ipf.whitenoise.android.core.ForwardBlockedReason
 import dev.ipf.whitenoise.android.core.ForwardMessagePayload
 import dev.ipf.whitenoise.android.core.MessageProjector
+import dev.ipf.whitenoise.android.state.CollectionDiscardTarget
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.matchesForwardMediaPayload
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerGate
@@ -76,6 +77,8 @@ internal enum class BatchDeleteOperationKind {
 internal data class BatchDeleteAttempt(
     val selection: BatchMessageSelection,
     val operation: BatchDeleteOperationKind,
+    /** Captured at submission and carried by the failed attempt through any batch retry. */
+    val collectionTarget: CollectionDiscardTarget? = null,
 )
 
 internal enum class BatchDeleteFailureCategory {

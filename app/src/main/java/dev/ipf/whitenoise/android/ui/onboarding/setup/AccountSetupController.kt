@@ -173,9 +173,14 @@ internal class AccountSetupController(
         lifetime.cancelAndJoin()
     }
 
-    /** Reloads the stream after draining its old reader and preserves native proposals. */
-    fun reconnect() =
-        operate {
+    /** Preview only the destinations belonging to this mount. */
+    val setupDestinations = client::setupDestinations
+
+    /** Accept the request before the dialog exits, or leave the draft open if another operation won. */
+    fun reconnect(change: Boolean? = null): Boolean {
+        if (change != null && state.value.selectedRelaysOnly != !change) return false
+        return operate {
+            if (change != null) client.changeDirectoryRestriction(change)
             automation.clearAcknowledged()
             reader?.cancelAndJoin()
             // Read MDK's saved choice on every mount, so a resumed or restarted setup shows the one MDK enforces.
@@ -202,12 +207,13 @@ internal class AccountSetupController(
                 }
             accept(client.run())
         }
+    }
 
     /**
      * Rechecks readiness even when the ready stream already terminated, and activates the account. Only
      * a successful activation suppresses later attempts.
      */
-    fun openChats() =
+    fun openChats() {
         operate {
             val latest = client.snapshot()
             if (latest != null) accept(latest)
@@ -223,6 +229,7 @@ internal class AccountSetupController(
                 readinessDelivered = onReady()
             }
         }
+    }
 
     /** Makes one automatic attempt for this wake, leaving Try again available on a transient failure. */
     fun retryFailedCheck() {
@@ -331,8 +338,8 @@ internal class AccountSetupController(
     }
 
     /** Owns one foreground operation at a time without logging keys or raw engine errors. */
-    private fun operate(block: suspend () -> Unit) {
-        if (!isCurrent() || !lifetime.isActive || mutableState.value.busy) return
+    private fun operate(block: suspend () -> Unit): Boolean {
+        if (!isCurrent() || !lifetime.isActive || mutableState.value.busy) return false
         mutableState.value = mutableState.value.copy(busy = true, error = false, staleDecision = false)
         scope.launch {
             try {
@@ -345,6 +352,7 @@ internal class AccountSetupController(
                 if (isCurrent()) mutableState.value = mutableState.value.copy(busy = false)
             }
         }
+        return true
     }
 
     /** Ignores callbacks from another account or an earlier persisted revision. */

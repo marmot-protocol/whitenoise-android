@@ -29,13 +29,14 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.MarkdownLinkLayoutRegistry
 import dev.ipf.whitenoise.android.ui.MarkdownLinkTextLayoutReporter
 import dev.ipf.whitenoise.android.ui.SelectableTextLayoutReporter
+import dev.ipf.whitenoise.android.ui.common.MousePrimaryHold
 import dev.ipf.whitenoise.android.ui.documentMentionsAccount
 import kotlinx.coroutines.Job
 import kotlin.math.roundToInt
 
 // MessageBubble groups its per-message state by reset key instead of remembering each value separately (#3150).
-// Every separately remembered value added about 100 bytecode units to the bubble, and at 16,383 units
-// (UINT16_MAX / 4) or more ART refuses to compile a method at all, so each row composed in the interpreter.
+// Every separately remembered value added about 100 bytecode units to the bubble, and above 10,000 units
+// (kDefaultHugeMethodThreshold) ART does not compile a method at all, so each row composed in the interpreter.
 
 /** Builds a derived state indicating whether [document] mentions [selfAccountIdHex] on an eligible received row. */
 internal fun createMentionedSelfState(
@@ -260,6 +261,7 @@ internal class MessageBubbleSurfaceState(
  */
 @Stable
 internal class MessageBubblePressState {
+    val mousePrimaryHold = MousePrimaryHold()
     var longPressWindowPosition by mutableStateOf<Offset?>(null)
     var longPressTtsStart by mutableStateOf<TtsLongPressStart?>(null)
     var selectionSeedVisibleOffset by mutableStateOf<Int?>(null)
@@ -285,11 +287,12 @@ internal class MessageBubblePressState {
         return lastMessageBounds
     }
 
-    /** Anchors a menu opened without a touch point to the bubble; text selection then seeds from the first word. */
-    fun anchorMenuToMessage() {
+    /** Opens the menu from the bubble itself so text selection seeds from the first word. */
+    fun openAnchoredMenu(onOpenChange: (Boolean) -> Unit) {
         longPressWindowPosition = null
         selectionSeedVisibleOffset = null
         actionMenuAnchorBounds = messageBoundsInWindow()
+        onOpenChange(true)
     }
 }
 

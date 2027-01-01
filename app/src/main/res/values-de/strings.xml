@@ -1211,6 +1211,9 @@
     <string name="media_upload_body_known">Wird hochgeladen: %1$s von %2$s</string>
     <string name="media_upload_preparing">Wird vorbereitet</string>
     <string name="media_upload_encrypting">Wird verschlüsselt</string>
+    <string name="media_upload_mirroring">Spiegeln</string>
+    <string name="media_upload_mirroring_body">%1$s von %2$s werden gespiegelt</string>
+    <string name="media_upload_finishing">Abschließen</string>
     <string name="media_upload_bytes">%1$s von %2$s</string>
     <string name="media_verifying_download">Download wird geprüft</string>
     <string name="media_decrypting_download">Download wird entschlüsselt</string>
@@ -1310,7 +1313,10 @@
     <string name="network_wifi">WLAN</string>
     <string name="network_mobile">Mobile Daten</string>
     <string name="network_roaming">Roaming</string>
-    <string name="network_metered">Getaktetes Netzwerk</string>
+    <string name="network_metered">Andere getaktete Netzwerke</string>
+    <string name="network_metered_excluding_wifi">Andere getaktete Netzwerke außer WLAN</string>
+    <string name="download_unmetered_only">%1$s (nur ungetaktet)</string>
+    <string name="download_mobile_notice">Fotos und Audio werden jetzt über mobile Daten geladen. Ändere dies unter Daten und Speicher.</string>
     <string name="data_usage_title">Daten &amp; Speicher</string>
     <string name="download_automatic">Automatische Downloads</string>
     <string name="download_photos">Fotos</string>
@@ -1320,7 +1326,7 @@
     <string name="download_never">Nie</string>
     <string name="download_reset">Download-Einstellungen zurücksetzen</string>
     <string name="download_reset_help">Stellt den Standard für jeden Medientyp wieder her.</string>
-    <string name="download_rules_help">Jede passende Netzwerkregel muss es erlauben. Manuelle Downloads gehen immer.</string>
+    <string name="download_rules_help">Wähle die Netze für automatische Downloads. Bei Roaming gilt die Roaming-Einstellung. Manuelle Downloads sind immer möglich.</string>
     <string name="download_queue">Download-Warteschlange</string>
     <string name="download_stop">Automatische Downloads stoppen</string>
     <string name="download_restart">Automatische Downloads fortsetzen</string>
@@ -1592,6 +1598,9 @@
     <string name="shared_media">Geteilte Medien</string>
     <string name="shared_media_tab_images">Bilder</string>
     <string name="shared_media_tab_videos">Videos</string>
+    <string name="shared_video_download_all">Alle herunterladen</string>
+    <string name="shared_video_download_unmetered">Ungetaktete Verbindung erforderlich</string>
+    <string name="shared_video_download_none">Keine Videos zum Herunterladen</string>
     <string name="shared_media_tab_voice">Sprache</string>
     <string name="shared_media_empty_voice">Noch keine Sprachnachrichten</string>
     <string name="shared_media_empty_files">Noch keine Dateien</string>
@@ -2279,7 +2288,7 @@
     <string name="setup_action_edit_discovery_relays">Anderes Such-Relay versuchen</string>
     <string name="setup_action_continue_anyway">Dieses Gerät verwenden</string>
     <string name="setup_action_cancel_onboarding">Einrichtung abbrechen</string>
-    <string name="setup_finding_missing">Es wurde kein veröffentlichter Eintrag gefunden.</string>
+    <string name="setup_finding_missing">Auf den geprüften Relays wurde kein Eintrag gefunden.</string>
     <string name="setup_finding_malformed">Der veröffentlichte Eintrag konnte nicht gelesen werden.</string>
     <string name="setup_finding_future_dated">Der Eintrag hat einen Zeitstempel in der Zukunft.</string>
     <string name="setup_finding_invalid_relay">Diese Relay-Adresse ist ungültig.</string>
@@ -2902,7 +2911,6 @@
     <string name="emoji_name_marmot_angry">Wütendes Murmeltier</string>
     <string name="document_rendered">Ansicht</string>
     <string name="document_source">Quelltext</string>
-    <string name="document_html_omitted">Bilder, Stile und eingebettete Inhalte werden ausgelassen.</string>
     <string name="document_html_unavailable">Diese HTML-Datei kann nicht angezeigt werden. Sie ist möglicherweise zu groß, zu komplex oder verwendet eine nicht unterstützte Kodierung.</string>
     <string name="document_pdf_unavailable">Diese PDF-Datei kann nicht angezeigt werden. Sie ist möglicherweise beschädigt, geschützt oder zu groß.</string>
     <string name="document_pdf_page">Seite %1$d von %2$d</string>
@@ -3227,5 +3235,11 @@
     <string name="explanation_privacy_network_custom">Leitet App-Verbindungen über einen SOCKS5-Proxy mit numerischer IP-Adresse und Port. Push nutzt weiterhin Google Play-Dienste, und authentifizierte Proxys blockieren Karten, Bildsuche, Adressabfragen, öffentliche Medien und Update-Prüfungen.</string>
     <string name="explanation_privacy_network_orbot">Öffnet Orbot, falls installiert, oder orbot.app im Browser zum Installieren.</string>
     <string name="explanation_privacy_network_tor_dns">Löst Hostnamen über Tor auf, damit DNS-Anfragen das Gerät nicht direkt verlassen.</string>
+    <string name="setup_directory">Relays für die Einrichtung</string>
+    <string name="setup_directory_limit">Nur ausgewählte Relays</string>
+    <string name="setup_directory_account">Konto-Relays</string>
+    <string name="setup_directory_extra">Zusätzliche öffentliche Verzeichnisse</string>
+    <string name="setup_directory_retry">Relays erneut laden</string>
+    <string name="setup_directory_explanation">Weitere Verzeichnisse helfen, öffentliche Einträge zu finden und zu veröffentlichen. Mit weniger Relays bleiben vorhandene Listen eventuell unentdeckt. Deine Listen können weitere Relays nennen. Beim Abbrechen bleiben Veröffentlichungen erhalten.</string>
 </resources>
 

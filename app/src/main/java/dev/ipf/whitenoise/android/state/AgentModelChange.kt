@@ -6,11 +6,12 @@ import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.MessageTagFfi
 import dev.ipf.marmotkit.ReceivedMessageFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
+import dev.ipf.whitenoise.android.core.agent.AGENT_MODEL_SETTING_ID
 import dev.ipf.whitenoise.android.core.agent.AgentItemBody
 import dev.ipf.whitenoise.android.core.agent.AgentItemBodyParser
 import dev.ipf.whitenoise.android.core.agent.AgentItemReader
 import dev.ipf.whitenoise.android.core.agent.AgentNoticeKind
-import dev.ipf.whitenoise.android.ui.conversation.agent.AGENT_MODEL_SETTING_ID
+import dev.ipf.whitenoise.android.core.agent.exactAgentModelIds
 import org.json.JSONObject
 
 internal enum class AgentModelChangeStatus {
@@ -76,6 +77,21 @@ internal data class AgentModelSession(
             session == change.session &&
             agentModelMatches(change.value, model) &&
             change.confirmedVersion?.let { it <= version } != false
+}
+
+/**
+ * How to name this choice beside the model of [current], as when the notice offers one in place of the other: by their
+ * labels, or by their exact ids when one label would stand for two different models.
+ */
+internal fun AgentModelChange.namesBeside(current: AgentModelSession?): Pair<String, String?> {
+    val model = current?.model
+    val label = current?.displayModel
+    val looksAlike = displayValue.trim().equals(label?.trim(), ignoreCase = true)
+    return if (model == null || agentModelMatches(value, model) || !looksAlike) {
+        displayValue to label
+    } else {
+        exactAgentModelIds(value, model)
+    }
 }
 
 /** A settlement must name the request and itself report the selected model in the targeted session. */

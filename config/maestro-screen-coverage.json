@@ -221,6 +221,12 @@
       "settings-chat-defaults"
     ]
   },
+  "settings_routes_without_case": {
+    "AgentDetails": {
+      "manual_case": "SET-140",
+      "remaining": "The generated fixtures contain no chat with an agent, so no automated flow opens an agent's page from the AI agents list."
+    }
+  },
   "main_routes": {
     "Chats": [
       "navigation-search-clear",

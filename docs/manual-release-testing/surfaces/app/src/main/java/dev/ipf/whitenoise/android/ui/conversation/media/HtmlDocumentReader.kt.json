@@ -1,0 +1,75 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/HtmlDocumentReader.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "rememberHtmlReaderSession",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/HtmlDocumentReader.kt",
+        "anchor": "fun rememberHtmlReaderSession(",
+        "test_ids": [
+          "MED-130"
+        ]
+      },
+      {
+        "surface": "HtmlDocumentReader",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/HtmlDocumentReader.kt",
+        "anchor": "fun HtmlDocumentReader(",
+        "test_ids": [
+          "MED-056",
+          "MED-130"
+        ]
+      },
+      {
+        "surface": "HtmlPictureDownloads",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/HtmlDocumentReader.kt",
+        "anchor": "fun HtmlPictureDownloads(",
+        "test_ids": [
+          "MED-130"
+        ]
+      },
+      {
+        "surface": "HtmlReaderDialogs",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/HtmlDocumentReader.kt",
+        "anchor": "fun HtmlReaderDialogs(",
+        "test_ids": [
+          "MED-130"
+        ]
+      },
+      {
+        "surface": "R.string.document_picture_download",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/HtmlDocumentReader.kt",
+        "anchor": "R.string.document_picture_download",
+        "test_ids": [
+          "MED-130"
+        ]
+      },
+      {
+        "surface": "R.string.document_source_picture",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/HtmlDocumentReader.kt",
+        "anchor": "R.string.document_source_picture",
+        "test_ids": [
+          "MED-130"
+        ]
+      },
+      {
+        "surface": "R.string.retry",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/HtmlDocumentReader.kt",
+        "anchor": "R.string.retry",
+        "test_ids": [
+          "MED-130"
+        ]
+      },
+      {
+        "surface": "RenderedHtml",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/HtmlDocumentReader.kt",
+        "anchor": "fun RenderedHtml(",
+        "test_ids": [
+          "MED-056",
+          "MED-130"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

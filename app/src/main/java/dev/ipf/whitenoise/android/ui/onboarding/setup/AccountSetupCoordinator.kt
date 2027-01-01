@@ -140,8 +140,7 @@ internal class AccountSetupCoordinator(
     /**
      * Imports only local identity material and then mounts the saved preflight route. [selectedRelaysOnly] keeps
      * the account's setup off public indexers, and MDK saves it with the account for every later retry. A restricted
-     * sign-in — or a fresh attempt opened for an account MDK already keeps restricted — replaces the saved discovery
-     * list on that mount's first run.
+     * sign-in no longer overwrites discovery relays the user explicitly selected.
      */
     suspend fun begin(
         nsec: String,
@@ -149,7 +148,7 @@ internal class AccountSetupCoordinator(
         selectedRelaysOnly: Boolean = false,
     ): OnboardingSnapshotFfi {
         val owner = app.setupRuntimeOwner()
-        val (snapshot, replaceSavedDiscovery) =
+        val snapshot =
             app.withAccountLifetime {
                 app.requireSetupOwner(owner)
                 if (!mayBegin()) throw CancellationException("Setup action was replaced")
@@ -157,19 +156,12 @@ internal class AccountSetupCoordinator(
                 // Once MDK may persist the checkpoint, cancellation must not skip publishing it as pending.
                 withContext(NonCancellable) {
                     val options = setupOptions(selectedRelaysOnly)
-                    val (created, savedRestricted) =
-                        withContext(Dispatchers.IO) {
-                            val started = owner.runtime.beginOnboarding(nsec, options)
-                            val restricted =
-                                selectedRelaysOnly || owner.runtime.savedSelectedRelaysOnly(started.accountIdHex)
-                            started to restricted
-                        }
+                    val created = withContext(Dispatchers.IO) { owner.runtime.beginOnboarding(nsec, options) }
                     markPendingForAccount(created.accountIdHex)
-                    val shouldReplace = selectedRelaysOnly || (savedRestricted && created.isFreshSetupAttempt())
-                    created to shouldReplace
+                    created
                 }
             }
-        commands.open(snapshot, owner, mayBegin, replaceSavedDiscovery = replaceSavedDiscovery)
+        commands.open(snapshot, owner, mayBegin)
         return snapshot
     }
 
@@ -218,22 +210,18 @@ internal class AccountSetupCoordinator(
     /** Mounts a controller tied to the current runtime and never changes the active account. */
     suspend fun open(snapshot: OnboardingSnapshotFfi) {
         val owner = app.setupRuntimeOwner()
-        val replaceSavedDiscovery = owner.runtime.shouldReplaceDiscoveryOnResume(snapshot)
-        commands.open(snapshot, owner, replaceSavedDiscovery = replaceSavedDiscovery)
+        commands.open(snapshot, owner)
     }
 
     /**
      * External signer setup keeps its producer receipt and original selection across controller draining.
-     * [replaceSavedDiscovery] marks a restricted sign-in or a fresh restricted mount whose first run narrows the saved
-     * discovery list.
      */
     internal suspend fun open(
         snapshot: OnboardingSnapshotFfi,
         runtime: MarmotInterface,
         epoch: Int,
-        replaceSavedDiscovery: Boolean = false,
         mayMount: () -> Boolean,
-    ) = commands.open(snapshot, SetupRuntimeOwner(runtime, epoch), mayMount, replaceSavedDiscovery)
+    ) = commands.open(snapshot, SetupRuntimeOwner(runtime, epoch), mayMount)
 
     /** Leaves publications intact and returns to the previous usable account or sign-in screen. */
     suspend fun later() {
@@ -253,13 +241,11 @@ internal class AccountSetupCoordinator(
 
         /**
          * Drains any prior setup controller and mounts one bound to [snapshot], [owner], and [mayMount].
-         * [replaceSavedDiscovery] is set for a restricted sign-in or a fresh attempt of an already restricted account.
          */
         suspend fun open(
             snapshot: OnboardingSnapshotFfi,
             owner: SetupRuntimeOwner,
             mayMount: () -> Boolean = { true },
-            replaceSavedDiscovery: Boolean = false,
         ) {
             app.requireSetupOwner(owner)
             requireSetupAction(mayMount(), "Setup action was replaced")
@@ -279,7 +265,7 @@ internal class AccountSetupCoordinator(
                         app.marmot() === runtime &&
                         mayMount()
                 }
-                val client = mountClient(owner, account, isMountCurrent, replaceSavedDiscovery)
+                val client = mountClient(owner, account, isMountCurrent)
                 controller =
                     AccountSetupController(
                         account,
@@ -314,14 +300,12 @@ internal class AccountSetupCoordinator(
         }
 
         /**
-         * The native setup boundary for one mount of [account]; [replaceSavedDiscovery] narrows the saved discovery
-         * list on the first run.
+         * The native setup boundary for one mount of [account].
          */
         private fun mountClient(
             owner: SetupRuntimeOwner,
             account: String,
             isMountCurrent: () -> Boolean,
-            replaceSavedDiscovery: Boolean,
         ): MarmotAccountSetupClient {
             val pendingAmberReconnect = PendingAmberReconnectSelection()
             return MarmotAccountSetupClient(
@@ -341,7 +325,6 @@ internal class AccountSetupCoordinator(
                     }
                 },
                 reconnectSigner = { reconnectSigner(owner.runtime, account, isMountCurrent, pendingAmberReconnect) },
-                replaceSavedDiscovery = replaceSavedDiscovery,
             )
         }
 
@@ -513,9 +496,8 @@ private suspend fun AccountSetupCoordinator.runLiveSetupRouteCheck(
 
                 snapshot?.requiresSetup() == true -> {
                     if (openPendingSetup) {
-                        val replaceSavedDiscovery = owner.runtime.shouldReplaceDiscoveryOnResume(snapshot)
                         if (!superseded()) {
-                            open(snapshot, owner.runtime, owner.epoch, replaceSavedDiscovery, mayMount = mayRoute)
+                            open(snapshot, owner.runtime, owner.epoch, mayMount = mayRoute)
                         }
                     } else {
                         markPendingForAccount(account)

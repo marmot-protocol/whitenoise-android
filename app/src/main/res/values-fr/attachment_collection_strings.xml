@@ -2,14 +2,15 @@
 <resources>
     <string name="attachment_collection_reselect">Sélectionnez-les ou partagez-les à nouveau pour les envoyer.</string>
     <string name="attachment_collection_progress">Envoi des pièces jointes : %1$d sur %2$d envoyées</string>
-    <string name="attachment_collection_blocked">Un message a échoué. Les pièces jointes suivantes attendent que vous le réessayiez ou l\'ignoriez.</string>
     <string name="attachment_collection_paused">L\'envoi a été interrompu : %1$d sur %2$d envoyées.</string>
     <string name="attachment_collection_skip_failed">Ignorer les échecs</string>
     <string name="attachment_collection_resume">Reprendre</string>
     <string name="attachment_collection_cancel">Annuler l\'envoi</string>
     <string name="attachment_collection_show_items">Afficher les éléments</string>
     <string name="attachment_collection_hide_items">Masquer les éléments</string>
-    <string name="attachment_collection_not_sent">%1$d sur %2$d non envoyés</string>
+    <string name="attachment_collection_sent_failed">%1$d sur %2$d envoyées, %3$d en échec</string>
+    <string name="attachment_collection_retry_failed">Réessayer les échecs</string>
+    <string name="attachment_collection_waiting_connection">En attente de connexion</string>
     <string name="attachment_collection_hide_details">Masquer les détails</string>
     <string name="attachment_collection_state_queued">En attente</string>
     <string name="attachment_collection_state_preparing">Préparation</string>

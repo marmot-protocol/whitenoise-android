@@ -1324,7 +1324,7 @@ class ConversationController(
      * [start]'s teardown (#279).
      */
     fun onCleared() {
-        cancelMessageEdit()
+        leaveMessageEdit()
         timelineSession.dispose {
             memberRosterRefreshGeneration.advance()
             timelineWindowGeneration.advance()
@@ -1667,7 +1667,7 @@ class ConversationController(
         "ReturnCount",
         "TooGenericExceptionCaught",
     ) // Admission guards precede the single optimistic publication and cancel timing on any preparation failure.
-    suspend fun queueAttachments(
+    internal suspend fun queueAttachments(
         attachments: List<PendingAttachment>,
         caption: String?,
         canQueue: () -> Boolean = { true },
@@ -1678,6 +1678,7 @@ class ConversationController(
         stageReplyInDraft: Boolean = true,
         presentationId: String? = null,
         draftCaption: String? = caption,
+        detachedReply: DetachedAlbumDestination? = null,
     ): QueuedAttachmentSend? {
         if (!canQueue()) return null
         val account = conversationAccountRef?.takeIf(::mediaUploadSessionStillCurrent) ?: return null
@@ -1693,7 +1694,6 @@ class ConversationController(
         val now = nowSeconds()
         val retentionSnapshot = group.disappearingMessageSecs
         val outgoingCaption = caption?.takeIf { it.isNotBlank() }
-        val trimmedDraftCaption = draftCaption?.trim()?.takeIf { it.isNotBlank() }
         val optimistic =
             try {
                 appState.measureHostPerformance(HostPerformanceOperationFfi.MEDIA_PREPARE) {
@@ -1723,14 +1723,13 @@ class ConversationController(
                 canQueue,
                 beforeQueue,
                 stageReplyInDraft,
-                trimmedDraftCaption,
+                draftCaption?.trim()?.takeIf { it.isNotBlank() },
+                detachedReply,
             ) ?: return null.also { outboundVisibleAttempt.cancel() }
         val retentionAtSendSeconds = rememberRetentionAtSend(tempId, retentionSnapshot)
         val optimisticOrder = nextOptimisticTimelineOrder()
         retainedMediaUploads.put(key, source.retainedUpload(attachments, outgoingCaption, target, replyVersion))
-        // Mark this slot as "still needed by a pending send" so the screen
-        // dispose hook's `clearRetainedUploads` won't wipe bytes for slots
-        // queued behind the one currently uploading.
+        // Protect queued upload bytes from the screen's dispose hook.
         activeUploadKeys.add(key)
         appState.trackInFlightMediaUpload(conversationAccountRef, group.groupIdHex, key)
         optimisticMessages[key] =
@@ -2094,10 +2093,13 @@ class ConversationController(
      * so the bubble doesn't visually jump) and transitions Failed -> Pending
      * while the FFI call is in flight. On success it follows the same
      * confirmed-id swap path as [send]; on failure it returns to Failed.
-     * Keep the established original-send retry transaction behind the failed-edit guard.
+     * Only the runner supplies [claimedCollectionId] after claiming a specific queued upload.
      */
     @Suppress("LongMethod", "ReturnCount") // Each guard exits before the retry changes the row.
-    suspend fun retryFailedSend(item: TimelineMessage) {
+    suspend fun retryFailedSend(
+        item: TimelineMessage,
+        claimedCollectionId: String? = null,
+    ) {
         // A send that failed before the leave was blocked, or before a disband, stays failed while that state holds.
         outboundRefusal()?.let {
             appState.presentTransient(it, kind = TransientNoticeKind.Information)
@@ -2120,19 +2122,9 @@ class ConversationController(
         // tap finds Pending (set by the first tap below) and exits.
         val current = optimisticMessages[key] ?: return
         if (current.status != MessageStatus.Failed) return
-        val account =
-            conversationAccountRef
-                ?.takeIf {
-                    shouldAcceptMediaUploadForAccount(
-                        it,
-                        mediaUploadSessionEpoch,
-                        appState.activeAccountRef,
-                        appState.mediaUploadSessionEpoch(),
-                    )
-                }
-                ?: return
+        val account = conversationAccountRef?.takeIf(::mediaUploadSessionStillCurrent) ?: return
         if (current.record.tags.any { it.values.firstOrNull() == "_media_pending" }) {
-            retryFailedMediaSend(account, key, current)
+            retryFailedMediaSend(account, key, current, claimedCollectionId)
             return
         }
         val tempId = current.record.messageIdHex
@@ -2648,7 +2640,7 @@ class ConversationController(
         val hadOptimisticMessages = optimisticMessages.isNotEmpty()
         val tailAppendBaseCount = captureTailAppendEligibility(prepared, commitPlan, fastExtend)
         val rowReplacementBase = captureRowReplacementBase(prepared, commitPlan, fastExtend)
-        commitPlan.departedIds.forEach(::removeProjectedRecord)
+        removeDepartedRows(commitPlan.departedIds, applied)
         if (prepared.mode == WindowApplyMode.REPLACE) trimStateForWindowReplacement()
         installAuthoritativeOrder(prepared, fastExtend = fastExtend)
         applyPreparedWindowRows(prepared, commitPlan, fastExtend, reconcileNewExtendedRecords)

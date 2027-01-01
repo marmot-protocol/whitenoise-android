@@ -1,0 +1,31 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentRequestRecovery.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "ObserveAgentTurnSettlements",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentRequestRecovery.kt",
+        "anchor": "fun ObserveAgentTurnSettlements(",
+        "test_ids": [
+          "CON-058",
+          "CON-059",
+          "CON-072",
+          "CON-090"
+        ]
+      },
+      {
+        "surface": "RecoverAgentRequests",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentRequestRecovery.kt",
+        "anchor": "fun RecoverAgentRequests(",
+        "test_ids": [
+          "CON-058",
+          "CON-059",
+          "CON-072",
+          "CON-090"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

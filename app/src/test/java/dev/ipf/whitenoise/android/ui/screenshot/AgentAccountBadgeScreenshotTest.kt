@@ -24,13 +24,18 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.state.KnownAgentAccounts
+import dev.ipf.whitenoise.android.state.MyAgents
 import dev.ipf.whitenoise.android.ui.chats.CHAT_ROW_AVATAR_SIZE
 import dev.ipf.whitenoise.android.ui.chats.ChatRowLayout
 import dev.ipf.whitenoise.android.ui.chats.newchat.PersonRow
 import dev.ipf.whitenoise.android.ui.common.AGENT_ACCOUNT_BADGE_TEST_TAG
-import dev.ipf.whitenoise.android.ui.common.AgentAccountBadge
+import dev.ipf.whitenoise.android.ui.common.AgentIdentityBadge
 import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.LocalKnownAgentAccounts
+import dev.ipf.whitenoise.android.ui.common.LocalMyAgentMarks
+import dev.ipf.whitenoise.android.ui.common.LocalMyAgents
+import dev.ipf.whitenoise.android.ui.common.MY_AGENT_BADGE_TEST_TAG
+import dev.ipf.whitenoise.android.ui.common.MyAgentMarks
 import dev.ipf.whitenoise.android.ui.conversation.InvitationActions
 import dev.ipf.whitenoise.android.ui.conversation.InviteKeyCheck
 import dev.ipf.whitenoise.android.ui.conversation.messages.MessageSenderNameHeader
@@ -85,24 +90,61 @@ class AgentAccountBadgeScreenshotTest : ShotsComposeV2Test() {
         composeRule.onRoot().captureRoboImage("src/test/snapshots/agent_account_badge_profile_amoled.png")
     }
 
-    private fun renderSurfaces(look: ShotsLook) {
+    /** The user's own agent beside another one, in every place that shows the neutral badge. */
+    @Test fun myAgentBadgesLight() {
+        renderSurfaces(ShotsLook.Light, mine = MyAgents(setOf(AGENT_ID)))
+        capture("my_agent_badges_light.png")
+    }
+
+    @Test fun myAgentBadgesAmoled() {
+        renderSurfaces(ShotsLook.Amoled, mine = MyAgents(setOf(AGENT_ID)))
+        capture("my_agent_badges_amoled.png")
+    }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "en-w360dp-h1600dp-mdpi")
+    fun myAgentBadgesLargeFontRtl() {
+        renderSurfaces(ShotsLook.LargeRtl, mine = MyAgents(setOf(AGENT_ID)))
+        capture("my_agent_badges_large_font_rtl.png")
+    }
+
+    @Test
+    @Config(qualifiers = "en-w360dp-h900dp-mdpi")
+    fun myAgentProfileAmoled() {
+        renderProfile(ShotsLook.Amoled, mine = MyAgents(setOf(AGENT_ID)), marks = NoMarks)
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/my_agent_profile_amoled.png")
+    }
+
+    private fun renderSurfaces(
+        look: ShotsLook,
+        mine: MyAgents = MyAgents.None,
+    ) {
         val knownAgents = KnownAgentAccounts.of(listOf(AGENT_ID, SECOND_AGENT_ID, OWN_ID), ownAccountIdHex = OWN_ID)
         composeRule.setScaledContent(look) {
-            CompositionLocalProvider(LocalKnownAgentAccounts provides knownAgents) {
+            CompositionLocalProvider(LocalKnownAgentAccounts provides knownAgents, LocalMyAgents provides mine) {
                 Surface(color = MaterialTheme.colorScheme.background) {
                     Column(Modifier.width(360.dp).testTag(ROOT_TAG)) { AgentBadgeSurfacesFixture() }
                 }
             }
         }
         // Pill + compact (2), DM chat (1), msg header (1), 2 agent members (2), invite banner (1) = 7.
-        composeRule.onAllNodesWithTag(AGENT_ACCOUNT_BADGE_TEST_TAG, useUnmergedTree = true).assertCountEquals(7)
-        composeRule.onAllNodesWithContentDescription("AI agent", useUnmergedTree = true).assertCountEquals(7)
+        // All but the second member are the same agent.
+        assertBadges(neutral = if (mine == MyAgents.None) 7 else 1, own = if (mine == MyAgents.None) 0 else 6)
     }
 
-    private fun renderProfile(look: ShotsLook) {
+    /** Captures a marked agent's profile. */
+    private fun renderProfile(
+        look: ShotsLook,
+        mine: MyAgents = MyAgents.None,
+        marks: MyAgentMarks? = null,
+    ) {
         val knownAgents = KnownAgentAccounts.of(listOf(AGENT_ID))
         composeRule.setThemedContent(look) {
-            CompositionLocalProvider(LocalKnownAgentAccounts provides knownAgents) {
+            CompositionLocalProvider(
+                LocalKnownAgentAccounts provides knownAgents,
+                LocalMyAgents provides mine,
+                LocalMyAgentMarks provides marks,
+            ) {
                 PersonProfileContent(
                     person =
                         PersonProfilePresentation(
@@ -141,8 +183,27 @@ class AgentAccountBadgeScreenshotTest : ShotsComposeV2Test() {
                 )
             }
         }
-        composeRule.onAllNodesWithTag(AGENT_ACCOUNT_BADGE_TEST_TAG, useUnmergedTree = true).assertCountEquals(1)
-        composeRule.onAllNodesWithContentDescription("AI agent", useUnmergedTree = true).assertCountEquals(1)
+        assertBadges(neutral = if (mine == MyAgents.None) 1 else 0, own = if (mine == MyAgents.None) 0 else 1)
+    }
+
+    /** Each badge has its own tag and its own words for a screen reader. */
+    private fun assertBadges(
+        neutral: Int,
+        own: Int,
+    ) {
+        composeRule.onAllNodesWithTag(AGENT_ACCOUNT_BADGE_TEST_TAG, useUnmergedTree = true).assertCountEquals(neutral)
+        composeRule.onAllNodesWithContentDescription("AI agent", useUnmergedTree = true).assertCountEquals(neutral)
+        composeRule.onAllNodesWithTag(MY_AGENT_BADGE_TEST_TAG, useUnmergedTree = true).assertCountEquals(own)
+        composeRule.onAllNodesWithContentDescription("Your AI agent", useUnmergedTree = true).assertCountEquals(own)
+    }
+
+    private object NoMarks : MyAgentMarks {
+        override suspend fun publicKey(accountIdHex: String): String? = null
+
+        override fun set(
+            accountIdHex: String,
+            mine: Boolean,
+        ) = Unit
     }
 
     private fun capture(fileName: String) {
@@ -159,8 +220,8 @@ class AgentAccountBadgeScreenshotTest : ShotsComposeV2Test() {
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            AgentAccountBadge()
-            AgentAccountBadge(compact = true)
+            AgentIdentityBadge(AGENT_ID)
+            AgentIdentityBadge(AGENT_ID, compact = true)
         }
         HorizontalDivider()
         ChatRowLayout(
@@ -169,7 +230,7 @@ class AgentAccountBadgeScreenshotTest : ShotsComposeV2Test() {
             rowHasUnread = false,
             selectionMode = false,
             selected = false,
-            titleMetadata = { AgentAccountBadge(compact = true) },
+            titleMetadata = { AgentIdentityBadge(AGENT_ID, compact = true) },
             leadingContent = { Avatar(title = "Codex Assistant", seed = AGENT_ID, size = CHAT_ROW_AVATAR_SIZE) },
             supportingContent = { Text("Finished running the preflight checks.", maxLines = 1) },
             supportingMetadata = null,

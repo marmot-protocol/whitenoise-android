@@ -13,8 +13,8 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.LayoutDirection
@@ -37,6 +37,7 @@ import dev.ipf.whitenoise.android.ui.mdParagraphDoc
 import dev.ipf.whitenoise.android.ui.mdText
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.robolectric.annotation.Config
 import java.io.File
@@ -103,14 +104,19 @@ class NostrEventEmojiScreenshotTest : ShotsComposeV2Test() {
         if (name != null) composeRule.onNodeWithTag("event-emoji").captureRoboImage("src/test/snapshots/$name.png")
     }
 
+    /** Checks individual artwork leaves inside the card's merged click target. */
     private fun assertArtwork(text: String) {
-        val node = composeRule.onNodeWithText(text)
-        node.assertTextEquals(text)
-        val layouts = mutableListOf<TextLayoutResult>()
-        node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
-        assertEquals(1, layouts.size)
-        // :party: and :wn: render; :remote: must ignore the parent, and code stays literal.
-        assertEquals(2, layouts.single().placeholderRects.count { it != null })
+        val nodes = composeRule.onAllNodesWithText(text, useUnmergedTree = true)
+        val count = nodes.fetchSemanticsNodes().size
+        assertTrue("Expected an artwork label for $text", count > 0)
+        repeat(count) { index ->
+            val node = nodes[index]
+            node.assertTextEquals(text)
+            val layouts = mutableListOf<TextLayoutResult>()
+            node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            // :party: and :wn: render; :remote: must ignore the parent, and code stays literal.
+            assertEquals(2, layouts.single().placeholderRects.count { it != null })
+        }
     }
 
     private fun card(title: String) =

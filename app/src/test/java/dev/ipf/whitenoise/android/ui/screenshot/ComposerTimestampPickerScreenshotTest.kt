@@ -35,11 +35,12 @@ class ComposerTimestampPickerScreenshotTest : ShotsComposeTest() {
 
     /** The native calendar uses the app's AMOLED selection tint. */
     @Test fun expandedCalendarAmoled() {
-        render(ShotsLook.Amoled)
+        // Material marks the current year from the system clock. Keep it outside the visible year grid.
+        render(ShotsLook.Amoled, year = 2000)
         // Invoke the accessible actions directly so the snapshots exclude transient touch ripples.
         composeRule.onNodeWithTag(COMPOSER_TIMESTAMP_DATE_BUTTON_TAG).performSemanticsAction(SemanticsActions.OnClick)
         capture("composer_timestamp_calendar_amoled")
-        composeRule.onNodeWithText("June 2026").performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.onNodeWithText("June 2000").performSemanticsAction(SemanticsActions.OnClick)
         capture("composer_timestamp_calendar_year_amoled")
     }
 
@@ -48,9 +49,13 @@ class ComposerTimestampPickerScreenshotTest : ShotsComposeTest() {
         capture("composer_timestamp_picker_large_font")
     }
 
-    private fun render(look: ShotsLook) {
+    /** Opens the timestamp picker with a fixed date in [year] for the requested theme. */
+    private fun render(
+        look: ShotsLook,
+        year: Int = 2026,
+    ) {
         val zone = ZoneId.of("America/New_York")
-        val initial = ZonedDateTime.of(2026, 6, 15, 14, 30, 0, 0, zone)
+        val initial = ZonedDateTime.of(year, 6, 15, 14, 30, 0, 0, zone)
         val now = initial.minusHours(2).toEpochSecond()
         composeRule.setScaledSurface(
             look = look,

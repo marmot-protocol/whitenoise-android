@@ -11,6 +11,14 @@
           "GRP-001",
           "GRP-055"
         ]
+      },
+      {
+        "surface": "RosterProfileEffect",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupManagementPendingInvites.kt",
+        "anchor": "fun RosterProfileEffect(",
+        "test_ids": [
+          "GRP-054"
+        ]
       }
     ],
     "source_coverage": [

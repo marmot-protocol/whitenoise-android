@@ -20,7 +20,8 @@
         "anchor": "fun BoxScope.SharedMediaGridTile(",
         "test_ids": [
           "GRP-018",
-          "MED-063"
+          "MED-063",
+          "MED-037"
         ]
       },
       {

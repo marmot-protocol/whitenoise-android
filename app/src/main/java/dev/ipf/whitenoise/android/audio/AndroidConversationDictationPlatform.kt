@@ -47,7 +47,9 @@ internal val ConversationDictationCallerAudioFailure.recognitionFailure: Convers
         when (this) {
             ConversationDictationCallerAudioFailure.BufferFull -> ConversationDictationFailure.AudioBufferFull
             ConversationDictationCallerAudioFailure.CaptureFailed -> ConversationDictationFailure.Unknown
-            ConversationDictationCallerAudioFailure.PipeFailed -> ConversationDictationFailure.ProviderDisconnected
+            ConversationDictationCallerAudioFailure.PipeFailed,
+            ConversationDictationCallerAudioFailure.PipeStalled,
+            -> ConversationDictationFailure.ProviderDisconnected
         }
 
 @Suppress("MaxLineLength")
@@ -71,6 +73,10 @@ internal class AndroidConversationDictationPlatform(
     private var sessionProviderCanRecord = false
     private var sessionProviderSupportsContinuous = false
     private val dictationPreferences by lazy { ConversationDictationPreferences(context) }
+    private val startCue by lazy { AndroidMicrophoneStartCue.shared(context) }
+
+    /** The microphone privacy check counts against the cue deadline from [listeningAtElapsedMillis]. */
+    override fun playListeningCue(listeningAtElapsedMillis: Long): (() -> Unit)? = startListeningCue(listeningAtElapsedMillis, ::microphoneAccess, startCue)
 
     /** Starts a new gesture, so a recognizer that an earlier one checked but never used is released. */
     override fun beginCaptureSession() {
@@ -360,8 +366,9 @@ internal class AndroidConversationDictationPlatform(
                 context = context,
                 preferredWords = { preferredSpeechWords(words(), context.packageManager.preferredWordsLimit(selected)) },
             )
+        val stream = openCallerAudioStream(selected, pinned.verifiedOffline, listener)
         return AndroidConversationDictationPlatformSession(
-            callerAudio = openCallerAudioStream(selected, pinned.verifiedOffline, listener),
+            callerAudio = stream,
             recognizer =
                 modelReadiness.take(selected) ?: SpeechRecognizer.createSpeechRecognizer(context, selected),
             listener = listener,
@@ -386,6 +393,7 @@ internal class AndroidConversationDictationPlatform(
     /**
      * Keeps capture continuous across provider decoding when caller audio is established.
      * Other selected/preinstalled providers retain their own microphone without a capability probe.
+     * A session that uses White Noise's recorder never gets a request without its stream.
      */
     @Suppress("MaxLineLength")
     private fun openCallerAudioStream(
@@ -397,10 +405,8 @@ internal class AndroidConversationDictationPlatform(
         val providerRecords = sessionProviderCanRecord
         val supported = conversationDictationAudioSourceSupported()
         val requirement = knownCallerAudioRequirement(pinnedCallerAudioProvider())
-        val capture =
-            callerAudio.acquire(
-                allowCreate = conversationDictationUsesCallerAudio(providerRecords, supported, requirement),
-            )
+        val usesCallerAudio = conversationDictationUsesCallerAudio(providerRecords, supported, requirement)
+        val capture = callerAudio.acquire(allowCreate = usesCallerAudio)
         val captureContinuous = capture?.continuousStreaming == true
         val providerContinuous = verifiedOffline && sessionProviderSupportsContinuous
         val continuousStreaming = captureContinuous && providerContinuous
@@ -426,6 +432,9 @@ internal class AndroidConversationDictationPlatform(
                 "context_edges=${source?.contextEdges != null} system_selected=$systemSelected " +
                 "provider_records=$providerRecords supported=$supported requirement=${requirement.name}",
         )
+        if (source == null && (usesCallerAudio || capture != null)) {
+            throw missingCallerAudioStream(capture, providerContinuous)
+        }
         return source
     }
 
@@ -458,7 +467,14 @@ internal class AndroidConversationDictationPlatform(
         }
     }
 
-    override fun acknowledgeRetainedCallerAudioFailure() = callerAudio.acknowledgeRetainedFailure()
+    /** Accepts the failure of a recorder that ended by itself, so that its audio can be recognized. */
+    override fun acknowledgeRetainedCallerAudioFailure(): Boolean = callerAudio.acknowledgeRetainedFailure()
+
+    /** Counts only the current recording. Parked and follow-up recordings wait for a turn of their own. */
+    override fun callerAudioPendingMillis(): Long = callerAudio.pendingMillis()
+
+    /** Lets a wait between two requests notice a dead recorder, since no provider session is open to report it. */
+    override fun callerAudioCaptureEnded(): Boolean = callerAudio.captureEnded()
 
     /** Uses capture activity rather than recognizer callbacks delayed by chunk buffering. */
     override fun callerAudioSilenceMillis(): Long? = callerAudio.silenceMillis()

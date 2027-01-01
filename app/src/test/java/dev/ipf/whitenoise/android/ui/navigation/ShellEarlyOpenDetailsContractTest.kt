@@ -1,11 +1,13 @@
 package dev.ipf.whitenoise.android.ui.navigation
 
 import android.content.Context
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -22,8 +24,12 @@ import dev.ipf.whitenoise.android.state.ScriptedConversationGroupStateSubscripti
 import dev.ipf.whitenoise.android.state.ScriptedConversationTimelineSubscription
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.state.mediaUploadSessionEpoch
+import dev.ipf.whitenoise.android.state.myAgentsStore
+import dev.ipf.whitenoise.android.state.settingOwner
 import dev.ipf.whitenoise.android.state.timelinePage
 import dev.ipf.whitenoise.android.state.timelineRecord
+import dev.ipf.whitenoise.android.ui.common.MY_AGENT_BADGE_TEST_TAG
+import dev.ipf.whitenoise.android.ui.common.peopleRelationshipsFor
 import dev.ipf.whitenoise.android.ui.conversation.ConversationSurfaceState
 import dev.ipf.whitenoise.android.ui.conversation.rememberConversationSurfaceState
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
@@ -144,6 +150,37 @@ class ShellEarlyOpenDetailsContractTest {
         assertEquals(0, composed(hasText(SOURCE_ACCOUNT_MESSAGE, substring = true)))
         assertEquals(NotificationRouteHarness.SOURCE_ACCOUNT, appState.activeAccountRef)
         assertSame(earlyController, appState.attachedConversationControllers().single())
+    }
+
+    /** The agent the account being left marked has no badge of the user in the arriving account's conversation. */
+    @Test fun whileTheSwitchIsHeldTheOtherAccountsAgentIsNotShownAsTheUsers() {
+        markPeer(NotificationRouteHarness.SOURCE_ACCOUNT)
+        mountShellWithTheTap()
+        awaitCondition("the conversation never opened ahead of the switch") { openedAheadOfTheSwitch() }
+        val badges =
+            List(HELD_PUMPS) {
+                pump()
+                composed(hasTestTag(MY_AGENT_BADGE_TEST_TAG))
+            }
+        assertEquals("badges at each held sample", List(HELD_PUMPS) { 0 }, badges)
+        assertEquals(NotificationRouteHarness.SOURCE_ACCOUNT, appState.activeAccountRef)
+    }
+
+    /** The agent the arriving account marked has its badge before the switch lands, and keeps it. */
+    @Test fun whileTheSwitchIsHeldTheArrivingAccountsAgentIsShownAsTheUsers() {
+        markPeer(TARGET_ACCOUNT)
+        mountShellWithTheTap()
+        awaitCondition("the conversation never opened ahead of the switch") { openedAheadOfTheSwitch() }
+        awaitCondition("the badge never showed") { composed(hasTestTag(MY_AGENT_BADGE_TEST_TAG)) > 0 }
+        assertEquals(NotificationRouteHarness.SOURCE_ACCOUNT, appState.activeAccountRef)
+        activationHold.releaseAll()
+        awaitCondition("the switch never landed") { appState.activeAccountRef == TARGET_ACCOUNT && transcriptShown() }
+        val badges =
+            List(SETTLE_PUMPS) {
+                pump()
+                composed(hasTestTag(MY_AGENT_BADGE_TEST_TAG)) > 0
+            }
+        assertEquals("a badge at each sample", List(SETTLE_PUMPS) { true }, badges)
     }
 
     /** A second tap for the same account and chat arrives while the first tap's switch is still held. */
@@ -293,14 +330,22 @@ class ShellEarlyOpenDetailsContractTest {
         appState.liveSubscriptionOverrides.conversation = conversations()
         appState.setAppInForeground(true)
         composeRule.setUiOtherContent {
-            MainShell(
-                appState = appState,
-                stateHolder = holder,
-                inboundNotificationTarget = inbound.value,
-                inboundNotificationRequestId = inboundRequestId.longValue,
-                onNotificationTargetHandled = { _, _ -> inbound.value = null },
-            )
+            CompositionLocalProvider(*peopleRelationshipsFor(appState)) {
+                MainShell(
+                    appState = appState,
+                    stateHolder = holder,
+                    inboundNotificationTarget = inbound.value,
+                    inboundNotificationRequestId = inboundRequestId.longValue,
+                    onNotificationTargetHandled = { _, _ -> inbound.value = null },
+                )
+            }
         }
+    }
+
+    /** Marks the peer of the shared group as the agent of [account]'s user. */
+    private fun markPeer(account: String) {
+        val owner = checkNotNull(appState.settingOwner(account))
+        assertTrue(appState.myAgentsStore.setMine(owner, NotificationRouteHarness.PEER_ID, mine = true))
     }
 
     /** True while the switch is held at its first engine read and the routed conversation is already revealed. */

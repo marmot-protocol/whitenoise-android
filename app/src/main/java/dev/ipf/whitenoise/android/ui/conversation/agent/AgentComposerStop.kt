@@ -4,17 +4,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.structuralEqualityPolicy
-import androidx.compose.ui.res.stringResource
-import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.agent.AgentItem
 import dev.ipf.whitenoise.android.core.agent.AgentItemBody
-import dev.ipf.whitenoise.android.core.agent.AgentRequest
-import dev.ipf.whitenoise.android.state.AgentRequestStatus
+import dev.ipf.whitenoise.android.core.agent.agentTimelineOrder
+import dev.ipf.whitenoise.android.core.agent.withRowsOf
+import dev.ipf.whitenoise.android.state.AGENT_TURN_ITEM
+import dev.ipf.whitenoise.android.state.AgentTimelineRow
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.canSendAgentControl
 import dev.ipf.whitenoise.android.ui.common.rememberEqualInstance
-import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerStopAction
+import dev.ipf.whitenoise.android.ui.conversation.rememberForwardEligibilityNowSeconds
 
 /**
  * Every turn Stop can interrupt, most recent first, or none when the viewer cannot send controls. Each agent counts
@@ -33,36 +33,51 @@ internal fun composerStopTurns(
         .orEmpty()
 
 /**
- * Each agent's turns for Stop. An agent's [latest] turn read from MDK, in timeline order, replaces its window turns,
- * since a turn's row stays where its first event landed and the window may show older history. The window's copy of
- * the same row wins when its version is higher. A read made against the current window, listed by agent in [current],
- * is MDK's answer and replaces the agent's window turns whatever their timestamps, since a clock can go backwards
- * across epochs. Any other read was kept while the next one fails or has not yet run, so it gives way to a window turn
- * of its agent on another row that is newer or as new. Agents not yet read keep their window turns, placed first.
+ * The turn Stop means for each agent that works on one, oldest first, from the [window]'s turns, those [met] anywhere
+ * in the chat and each agent's latest read in [reads], both by lowercase key. Of the open [latestTurns] it is the one
+ * of the session the agent's details name, so that Stop never means another session while that one works, else the
+ * last. One that disappeared by [nowSeconds] has none, unless the window still shows it.
  */
 internal fun mergeAgentTurns(
     window: List<AgentItem>,
-    latest: List<AgentItem>,
-    current: Set<String> = emptySet(),
+    reads: Map<String, AgentSelectorRead>,
+    met: Map<String, List<AgentItem>> = emptyMap(),
+    nowSeconds: ULong = 0uL,
 ): List<AgentItem> {
-    val fresh =
-        latest.filter { turn ->
-            turn.agentPubkeyHex.lowercase() in current ||
-                window.none {
-                    it.agentPubkeyHex.equals(turn.agentPubkeyHex, true) &&
-                        it.rowId != turn.rowId &&
-                        it.timelineAt >= turn.timelineAt
-                }
+    val loaded = window.mapTo(HashSet()) { it.rowId }
+    val known = met.values.fold(window) { rows, turns -> rows.withRowsOf(turns) }
+    val turns = known.groupBy { it.agentPubkeyHex.lowercase() }
+    val stops =
+        (turns.keys + reads.keys).mapNotNull { agent ->
+            val read = reads[agent]
+            val latest = turns[agent].orEmpty().latestTurns(read).filter { it.state.isOpen }
+            val open = latest.filter { it.rowId in loaded || !it.isExpired(nowSeconds) }
+            val shown = read?.shownSession?.let { name -> open.firstOrNull { it.session == name } }
+            shown ?: open.lastOrNull()
         }
-    val readAgents = fresh.mapTo(HashSet()) { it.agentPubkeyHex.lowercase() }
-    val windowRows = window.associateBy { it.rowId }
-    val unread = window.filterNot { it.agentPubkeyHex.lowercase() in readAgents }
-    return unread + fresh.map { turn -> windowRows[turn.rowId]?.takeIf { it.version > turn.version } ?: turn }
+    val byRow = stops.associateBy { it.rowId }
+    val here = known.mapNotNull { byRow[it.rowId] }
+    return here.withRowsOf(stops.filter { it !in here }.sortedWith(agentTimelineOrder))
+}
+
+/** The turns among these loaded rows that count, oldest first. */
+internal fun List<AgentTimelineRow>.usableTurns(): List<AgentItem> {
+    val turns = filter { it.source.isUsableItem(AGENT_TURN_ITEM) }
+    return turns.mapNotNull { it.item }
+}
+
+/** The loaded turn rows that do not count, such as deleted ones. */
+internal fun List<AgentTimelineRow>.unusableTurnIds(): Set<String> {
+    val turns = filter { it.source.item.itemType == AGENT_TURN_ITEM }
+    return turns.filterNot { it.source.isUsableItem(AGENT_TURN_ITEM) }.mapTo(HashSet()) { it.source.messageId }
 }
 
 /**
- * The turns of agents working now, most recent first, from the chat's loaded timeline and the latest turn of each of
- * the chat's agents, which can sit outside that window.
+ * The turns of agents working now, most recent first, from the chat's loaded timeline, the latest turn of each of the
+ * chat's agents, which can sit outside that window, and the turns met there or on the activity page before, since an
+ * agent may have no other known turn while its reads fail. All callers in a chat get the same ones. A blocked agent has
+ * none, nor has one outside the verified roster: it can leave before it reports the end of its turn, which then stays
+ * open in the loaded rows.
  */
 @Composable
 internal fun rememberWorkingAgentTurns(
@@ -72,53 +87,26 @@ internal fun rememberWorkingAgentTurns(
     val account = controller.conversationAccountRef
     val blocks = appState.runtimeMirrors.blocks
     val sessions = rememberConversationAgentSessions(controller)
+    val deadlines =
+        remember(sessions) {
+            derivedStateOf(structuralEqualityPolicy()) {
+                val turns = sessions.reads.values.flatMap { it.turns } + sessions.metTurns.values.flatten()
+                turns.mapNotNull { it.expiresAt }.distinct().sorted()
+            }
+        }.value
+    val now = rememberForwardEligibilityNowSeconds(deadlines)
     // Derived from the timeline so an ordinary message does not recompose the composer.
     val merged =
-        remember(controller, sessions) {
+        remember(controller, sessions, now) {
             derivedStateOf(structuralEqualityPolicy()) {
-                val windowTurns =
-                    controller.agentTimeline.rows
-                        .mapNotNull { row -> if (row.source.isUsableItem("turn")) row.item else null }
-                        .filterNot { blocks.isBlockedOrUnresolved(account, it.agentPubkeyHex) }
+                val windowTurns = controller.agentTimeline.rows.usableTurns()
+                val roster = controller.verifiedAgentRoster()
                 // Turns kept from an earlier read leave with their agent.
-                val reads = sessions.reads
-                val stamp = agentRowStamp(controller.agentTimeline.rows)
-                val current = reads.filterValues { it.stamp == stamp }.keys
-                mergeAgentTurns(windowTurns, reads.values.mapNotNull { it.turn }, current)
+                mergeAgentTurns(windowTurns, sessions.reads, sessions.metTurns, now)
+                    .filter { roster == null || it.agentPubkeyHex.lowercase() in roster }
+                    .filterNot { blocks.isBlockedOrUnresolved(account, it.agentPubkeyHex) }
             }
         }.value
     val canSendControls = controller.canSendAgentControl && !controller.group.pendingConfirmation
     return rememberEqualInstance(composerStopTurns(merged, canSendControls))
 }
-
-/**
- * Stop for the direct-chat composer while exactly one agent works. It uses the turn line's retained request
- * progress, so the turn line and the composer read Stopping together.
- */
-@Composable
-internal fun rememberComposerStopAction(
-    turns: List<AgentItem>,
-    controller: ConversationController,
-    appState: WhiteNoiseAppState,
-): ComposerStopAction? {
-    val turn = turns.singleOrNull() ?: return null
-    val progress = rememberAgentRequestProgress(controller)
-    val sender = rememberAgentRequestSender(turn, controller, appState, progress)
-    val stopWords = stringResource(R.string.agent_turn_stop)
-    return sender.composerStopAction(
-        appState.displayNameForAccount(controller.conversationAccountRef, turn.agentPubkeyHex),
-        stopWords,
-    )
-}
-
-/** The composer shares the turn row’s guard, including its retry after an unanswered interrupt. */
-internal fun AgentRequestSender.composerStopAction(
-    name: String,
-    stopWords: String,
-): ComposerStopAction =
-    ComposerStopAction(
-        agentName = name,
-        stopping = status != AgentRequestStatus.Idle,
-        noResponse = noResponse,
-        onStop = { send(AgentRequest.Interrupt(words = stopWords)) },
-    )

@@ -13,6 +13,7 @@ import dev.ipf.marmotkit.AttachmentHistoryVersion
 import dev.ipf.marmotkit.AttachmentKindFfi
 import dev.ipf.marmotkit.AttachmentLocalBytesFfi
 import dev.ipf.marmotkit.AttachmentLocalTargetFfi
+import dev.ipf.marmotkit.AttachmentOpenClassFfi
 import dev.ipf.marmotkit.AttachmentPageFfi
 import dev.ipf.marmotkit.AttachmentPageReadFfi
 import dev.ipf.marmotkit.AttachmentRoleFfi
@@ -75,6 +76,7 @@ internal class MediaDownloadIntegrationFixture(
     profileRefreshRequest: suspend (String) -> Unit = {},
     seedEmptyBlockList: Boolean = true,
     diskBodyFenceAccount: ((String) -> String)? = null,
+    diskNamespace: String = "",
 ) : AutoCloseable {
     private val root = Files.createTempDirectory("media-host-regression").toFile()
     private val keyProvider = DiskByteCacheKeyProvider { SecretKeySpec(ByteArray(32) { 7 }, "AES") }
@@ -86,12 +88,14 @@ internal class MediaDownloadIntegrationFixture(
             maxBytes = 4L * 1024 * 1024,
             keyProvider = keyProvider,
             bodyFenceAccount = diskBodyFenceAccount,
+            entryNamespace = diskNamespace,
         )
     val thumbnailRoot = java.io.File(root, "thumbnails")
-    val thumbnails =
+    var thumbnails =
         PersistentDisplayThumbnails(
             DiskByteCache(thumbnailRoot, maxBytes = 4L * 1024 * 1024, keyProvider = keyProvider),
         )
+        private set
 
     /** Bumped whenever a native job is admitted, so a fixture feed opened before admission can wait for it. */
     private val jobAdmissions = MutableStateFlow(0L)
@@ -164,6 +168,11 @@ internal class MediaDownloadIntegrationFixture(
                 declaredMediaType = "audio/ogg",
                 fileName = "note.ogg",
             )
+    }
+
+    /** Gives retained files the verdict of a received web page, which other apps could run. */
+    fun verifyHtml() {
+        nativeVerification = verifiedTestText("page.html").copy(openClass = AttachmentOpenClassFfi.RUNS_CODE)
     }
 
     /** Verify the offline materializer with a retained MPEG-4 audio clip. */
@@ -597,7 +606,10 @@ internal class MediaDownloadIntegrationFixture(
     ) {
         val existing = jobs[key]
         if (existing != null && !explicit) return
-        if (existing != null && !existing.result.isCancelled && existing.failure == null) return
+        if (existing != null && !existing.result.isCancelled && existing.failure == null) {
+            if (!existing.paused || existing.heldState != AttachmentTransferStateFfi.STORAGE_BLOCKED) return
+            existing.result.cancel()
+        }
         val target = args[2] as AttachmentLocalTargetFfi
         val index =
             target.messageIdHex
@@ -799,6 +811,29 @@ internal class MediaDownloadIntegrationFixture(
                 keyProvider.getOrCreate()
             }
         field("diskMediaCache").set(state, DiskByteCache(diskRoot, maxBytes = 4L * 1024 * 1024, keyProvider = provider))
+    }
+
+    /** Another view of the encrypted files that hold the display thumbnails. */
+    fun openThumbnailDisk(provider: DiskByteCacheKeyProvider = keyProvider): DiskByteCache {
+        val limit = 4L * 1024 * 1024
+        return DiskByteCache(thumbnailRoot, maxBytes = limit, keyProvider = provider)
+    }
+
+    /** As [reopenDisk] for display thumbnails. Skip [prepareIndex] to gate the first index read too. */
+    fun reopenThumbnails(
+        prepareIndex: Boolean = true,
+        onKeyRequest: (() -> Unit)? = null,
+    ) {
+        var started = false
+        val provider =
+            DiskByteCacheKeyProvider {
+                if (started) onKeyRequest?.invoke()
+                keyProvider.getOrCreate()
+            }
+        thumbnails = PersistentDisplayThumbnails(openThumbnailDisk(provider))
+        if (prepareIndex && onKeyRequest != null) thumbnails.prepare()
+        started = true
+        field("displayThumbnails").set(state, thumbnails)
     }
 
     /** Damages only the payload authentication tag of this fixture's single encrypted entry. */

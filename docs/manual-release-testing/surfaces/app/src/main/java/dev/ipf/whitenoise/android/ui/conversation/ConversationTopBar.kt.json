@@ -113,6 +113,14 @@
         "test_ids": [
           "CHL-017"
         ]
+      },
+      {
+        "surface": "DM conversation header reuses an opened peer profile picture when MDK has no local copy",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationTopBar.kt",
+        "anchor": "openedHeaderPeerPicture(",
+        "test_ids": [
+          "CHL-017"
+        ]
       }
     ]
   },
