@@ -7,11 +7,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.SnapshotStateList
 import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.core.ChatListIdentifierSearch
 import dev.ipf.whitenoise.android.core.Nip05Resolver
 import dev.ipf.whitenoise.android.core.ProfileFieldValidation
 import dev.ipf.whitenoise.android.core.RecipientReference
+import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.currentProjectedItems
 import dev.ipf.whitenoise.android.state.groupPresentationChatsController
@@ -137,6 +139,7 @@ internal fun rememberRecipientSuggestions(
     appState: WhiteNoiseAppState,
     activeAccountIdHex: String?,
     selectedIds: Set<String> = emptySet(),
+    selection: SnapshotStateList<RecipientSearch.Candidate>? = null,
     onSelectedProfiles: ((Map<String, UserProfileMetadataFfi>) -> Unit)? = null,
 ): RecipientSuggestions {
     val chats = rememberRecipientChats(appState)
@@ -144,7 +147,7 @@ internal fun rememberRecipientSuggestions(
         remember(chats.active, activeAccountIdHex) {
             deriveRecipientCandidates(chats.active, activeAccountIdHex, displayName = { "" }, npub = { "" })
         }
-    val published = rememberRecipientProfileUpdates(appState, candidates, selectedIds)
+    val published = rememberRecipientProfileUpdates(appState, candidates, selectedIds, selection)
     if (onSelectedProfiles != null) SideEffect { onSelectedProfiles(published.selectedProfiles) }
     val selectedProfiles =
         buildMap {

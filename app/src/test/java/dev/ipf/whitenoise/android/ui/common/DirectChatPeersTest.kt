@@ -13,6 +13,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
+import dev.ipf.marmotkit.BlockListSnapshotFfi
 import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
@@ -27,6 +28,7 @@ import dev.ipf.whitenoise.android.ui.common.DirectChatPeersFixture.Companion.WAR
 import dev.ipf.whitenoise.android.ui.common.DirectChatPeersFixture.Companion.directRow
 import dev.ipf.whitenoise.android.ui.common.DirectChatPeersFixture.Companion.roster
 import dev.ipf.whitenoise.android.ui.profile.rememberAccountWideChats
+import dev.ipf.whitenoise.android.ui.share.ACCOUNT_REF
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -295,6 +297,24 @@ class DirectChatPeersTest {
         fixture.block(KNOWN)
         fixture.load(OLDER, KNOWN)
         assertKnownStaysWarned()
+    }
+
+    /** Neither loaded nor older accepted chats suppress warnings without an available block list for this account. */
+    @Test
+    fun directChatsCountOnlyWhileTheBlockListIsAvailable() {
+        val blocks = fixture.state.runtimeMirrors.blocks
+        blocks.stop()
+        fixture.load(OLDER, KNOWN)
+        fixture.complete = { listOf(directRow("c3".repeat(32), STRANGER)) }
+        showRows()
+        awaitIdling("the complete chat list was read") { fixture.reads.get() == 1 }
+        settle()
+        awaitWarned(KNOWN, STRANGER)
+
+        composeRule.runOnIdle { blocks.install(BlockListSnapshotFfi(0uL, emptyList()), ACCOUNT_REF) }
+        awaitWarned()
+        composeRule.runOnIdle { blocks.markUnavailable() }
+        awaitWarned(KNOWN, STRANGER)
     }
 
     /** Blocking someone while the list is open brings the warning back. */

@@ -60,6 +60,7 @@ internal fun selectedGroupPickerPerson(
         candidate = appState.selectedRecipientPreview(person.candidate, profile),
         selectedRecipient = candidate,
         selectedPublishedProfile = profile,
+        selectedPictureRemoved = pictures?.published?.get(candidate.accountIdHex)?.avatarExplicitlyAbsent == true,
     )
 }
 

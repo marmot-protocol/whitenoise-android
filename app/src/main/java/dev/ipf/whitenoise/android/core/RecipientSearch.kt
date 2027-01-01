@@ -60,12 +60,24 @@ object RecipientSearch {
         internal val cachedProfileAtSelection: UserProfileMetadataFfi? = null,
         /** The saved fingerprint of that profile after selection is restored. */
         internal val savedSelectionProfile: String? = null,
+        /** This label came from a live notification and should not be saved as a profile name. */
+        internal val displayNameIsNotificationHint: Boolean = false,
     ) {
-        /** A later cached profile supersedes the name captured in the picker. */
+        /** A directory selection has not yet had a local profile to compare with later reads. */
+        internal val awaitsSelectionProfile: Boolean
+            get() = searchProfile != null && cachedProfileAtSelection == null && savedSelectionProfile == null
+
+        /** A first read with no public claims establishes what to compare before replacing the captured name. */
         internal fun keepsCapturedName(profile: UserProfileMetadataFfi?): Boolean =
             profile == null ||
                 profile == cachedProfileAtSelection ||
-                (savedSelectionProfile != null && savedSelectionProfile == profile.selectionFingerprint())
+                (savedSelectionProfile != null && savedSelectionProfile == profile.selectionFingerprint()) ||
+                (
+                    awaitsSelectionProfile &&
+                        profile.name.isNullOrBlank() &&
+                        profile.displayName.isNullOrBlank() &&
+                        profile.nip05.isNullOrBlank()
+                )
 
         /**
          * Someone the user has a chat or group with, follows or nicknamed. MDK keeps the profiles a directory
@@ -222,6 +234,12 @@ object RecipientSearch {
                     candidate.copy(
                         displayName = if (adoptRemoteName) remote.displayName else candidate.displayName,
                         displayNameIsRealName = candidate.displayNameIsRealName || adoptRemoteName,
+                        displayNameIsNotificationHint =
+                            if (adoptRemoteName) {
+                                remote.displayNameIsNotificationHint
+                            } else {
+                                candidate.displayNameIsNotificationHint
+                            },
                         searchProfile = remote.searchProfile,
                         searchRadius = remote.searchRadius,
                         searchMatchedField = remote.searchMatchedField,
@@ -395,7 +413,12 @@ fun withLocalRecipientDisplayNames(
         if (nickname == null) {
             candidate
         } else {
-            candidate.copy(displayName = nickname, displayNameIsRealName = true, hasNickname = true)
+            candidate.copy(
+                displayName = nickname,
+                displayNameIsRealName = true,
+                hasNickname = true,
+                displayNameIsNotificationHint = false,
+            )
         }
     }
 

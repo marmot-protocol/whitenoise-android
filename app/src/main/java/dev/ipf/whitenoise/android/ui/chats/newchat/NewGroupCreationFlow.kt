@@ -138,7 +138,7 @@ private fun rememberNewGroupPickerInputs(
     val selectedIds = remember(selected.toList()) { selected.mapTo(mutableSetOf()) { it.accountIdHex } }
     val pickerAccountHex = activeHex ?: appState.activeAccount?.accountIdHex
     val suggestions =
-        rememberRecipientSuggestions(appState, pickerAccountHex, selectedIds) { selectedProfiles.value = it }
+        rememberRecipientSuggestions(appState, pickerAccountHex, selectedIds, selected) { selectedProfiles.value = it }
     return selected to suggestions
 }
 

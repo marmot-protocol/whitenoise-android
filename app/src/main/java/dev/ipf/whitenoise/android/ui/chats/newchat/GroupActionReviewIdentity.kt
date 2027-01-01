@@ -88,10 +88,9 @@ internal fun rememberGroupReviewPerson(
         appState.contactNickname(member.accountIdHex)?.takeIf { it != publicName }?.let(::reviewMemberPublicName)
     val displayName =
         publicName ?: suggestionPictures?.let {
-            val capturedPublicName = member.displayNameIsRealName || member.searchProfile != null
             reviewMemberPublicName(appState.profiles.notificationDisplayNameHint(member.accountIdHex))
                 ?: reviewMemberPublicName(member.displayName)
-                    .takeIf { nickname == null && (!capturedPublicName || keepsCapturedName) }
+                    .takeIf { nickname == null && (!member.displayNameIsRealName || keepsCapturedName) }
         }
     val publicPicture = ProfileSanitizer.protocolImageUrl(profile?.picture ?: member.searchProfile?.picture)
     val picture =

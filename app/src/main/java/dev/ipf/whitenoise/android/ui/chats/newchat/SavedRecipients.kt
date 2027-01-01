@@ -17,9 +17,10 @@ import org.json.JSONException
  * and the fingerprint of the local profile seen at selection.
  */
 internal fun savedRecipient(person: RecipientSearch.Candidate): List<String> {
+    val name = person.displayName.takeUnless { person.displayNameIsNotificationHint }
     val identity =
         when {
-            person.displayNameIsRealName -> LOOKED_UP.takeIf { person.isLookedUp }.orEmpty()
+            name != null && person.displayNameIsRealName -> LOOKED_UP.takeIf { person.isLookedUp }.orEmpty()
             person.isLookedUp -> LOOKED_UP_FALLBACK
             else -> FALLBACK
         }
@@ -33,7 +34,7 @@ internal fun savedRecipient(person: RecipientSearch.Candidate): List<String> {
             val claims = JSONArray(listOf(fingerprint, profile.name, profile.displayName, profile.nip05))
             flags + CLAIM_SEPARATOR + claims
         }
-    return listOf(person.accountIdHex, person.displayName, person.npub, savedFlags)
+    return listOf(person.accountIdHex, name ?: person.npub, person.npub, savedFlags)
 }
 
 /** Saves the selected public names and addresses from the last profile the picker showed. */
@@ -46,16 +47,20 @@ internal fun recipientSelectionSaver(selectedProfiles: () -> Map<String, UserPro
         restore = { saved -> restoredRecipients(saved).toMutableStateList() },
     )
 
-/** A newer observed profile supplies the saved claims, including explicit removals. */
-private fun RecipientSearch.Candidate.withObservedClaims(profile: UserProfileMetadataFfi?): RecipientSearch.Candidate {
-    if (profile == null || keepsCapturedName(profile)) return this
+/** Records the first local comparison or replaces captured claims with a changed profile. */
+internal fun RecipientSearch.Candidate.withObservedClaims(profile: UserProfileMetadataFfi?): RecipientSearch.Candidate {
+    if (profile == null) return this
+    if (keepsCapturedName(profile)) {
+        return if (awaitsSelectionProfile) copy(cachedProfileAtSelection = profile) else this
+    }
     val name = ProfileSanitizer.displayName(profile.displayName) ?: ProfileSanitizer.displayName(profile.name)
-    val fallback = if (!displayNameIsRealName && searchProfile == null) displayName else npub
+    val fallback = if (!displayNameIsRealName) displayName else npub
     return copy(
         displayName = name ?: fallback,
         displayNameIsRealName = name != null,
         searchProfile = profile,
         cachedProfileAtSelection = profile,
+        displayNameIsNotificationHint = false,
     )
 }
 

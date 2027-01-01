@@ -82,6 +82,7 @@ internal fun selectedMemberLiveName(
     appState.contactDisplayNameCachedOrNull(accountIdHex)
         ?: published?.displayName?.takeUnless { appState.profiles.hasCachedPresentation(accountIdHex) }
 
+/** Uses the latest public name or a valid alternative for the selected row. */
 internal fun selectedMemberDisplayName(
     member: RecipientSearch.Candidate,
     appState: WhiteNoiseAppState,
@@ -92,15 +93,17 @@ internal fun selectedMemberDisplayName(
     val id = member.accountIdHex
     appState.requestProfile(id)
     val profile = appState.profiles.cachedUserProfile(id) ?: publishedProfile
-    val capturedPublicName = member.displayNameIsRealName || member.searchProfile != null
-    if (!member.hasNickname && (!capturedPublicName || member.keepsCapturedName(profile))) {
-        return selectedMemberDisplayName(member, null)
+    return when {
+        !member.hasNickname && member.keepsCapturedName(profile) -> selectedMemberDisplayName(member, null)
+        !member.hasNickname && !member.displayNameIsRealName ->
+            selectedMemberDisplayName(member.copy(searchProfile = null), null)
+        else ->
+            appState.defaultPseudonymOrNull(id) ?: appState
+                .npubForDisplay(id)
+                .ifBlank { member.npub }
+                .shortRecipientKey()
+                .orEmpty()
     }
-    return appState.defaultPseudonymOrNull(id) ?: appState
-        .npubForDisplay(id)
-        .ifBlank { member.npub }
-        .shortRecipientKey()
-        .orEmpty()
 }
 
 internal fun selectedMemberAvatarUrl(

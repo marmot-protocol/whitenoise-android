@@ -44,6 +44,7 @@ internal data class NewMessagePerson(
     val suggestionPictures: PicturePermission? = null,
     val selectedRecipient: RecipientSearch.Candidate? = null,
     val selectedPublishedProfile: UserProfileMetadataFfi? = null,
+    val selectedPictureRemoved: Boolean = false,
 )
 
 /** Screen callbacks stay with the existing flow owner, including QR and platform sharing. */

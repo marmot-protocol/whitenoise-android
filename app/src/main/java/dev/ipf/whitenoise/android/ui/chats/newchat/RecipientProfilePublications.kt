@@ -6,6 +6,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshots.SnapshotStateList
 import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.state.ProfilePresentation
@@ -22,6 +23,7 @@ internal fun rememberRecipientProfileUpdates(
     appState: WhiteNoiseAppState,
     candidates: List<RecipientSearch.Candidate>,
     selectedIds: Set<String>,
+    selection: SnapshotStateList<RecipientSearch.Candidate>?,
 ): RecipientProfilePublications {
     val account = appState.activeAccountRef
     val runtime = appState.runtimeGeneration
@@ -32,8 +34,16 @@ internal fun rememberRecipientProfileUpdates(
     val idSet = remember(candidates, selectedIds) { candidates.mapTo(selectedIds.toMutableSet()) { it.accountIdHex } }
     val currentIds = rememberUpdatedState(idSet)
     val currentSelectedIds = rememberUpdatedState(selectedIds)
+    val currentSelection = rememberUpdatedState(selection)
 
     fun stillOwnsVisit() = appState.ownsRecipientPicker(account, runtime) && appState.profiles.revisions.epoch == epoch
+
+    /** Retains the latest observed profile and attaches the first comparison to a cold selection. */
+    fun recordSelectedProfile(id: String) {
+        val profile = appState.profiles.cachedUserProfile(id) ?: return
+        selectedProfiles[id] = profile
+        currentSelection.value?.recordFirstSelectionProfile(id, profile)
+    }
 
     LaunchedEffect(updates, idSet, selectedIds) {
         updates.keys.retainAll(idSet)
@@ -41,7 +51,7 @@ internal fun rememberRecipientProfileUpdates(
         if (owns && stillOwnsVisit()) {
             appState.seedSelectedPresentations(selectedIds, updates)
             for (id in selectedIds) {
-                appState.profiles.cachedUserProfile(id)?.let { selectedProfiles[id] = it }
+                recordSelectedProfile(id)
             }
         }
     }
@@ -53,7 +63,7 @@ internal fun rememberRecipientProfileUpdates(
                     if (eligible && stillOwnsVisit()) {
                         updates[id] = profile.withRetainedAvatar(updates[id])
                         if (id in currentSelectedIds.value) {
-                            appState.profiles.cachedUserProfile(id)?.let { selectedProfiles[id] = it }
+                            recordSelectedProfile(id)
                         }
                     }
                 }
@@ -63,6 +73,15 @@ internal fun rememberRecipientProfileUpdates(
         onDispose { stop?.invoke() }
     }
     return RecipientProfilePublications(updates.toMap(), selectedProfiles.toMap())
+}
+
+/** Updates only an active selection that has no local profile comparator yet. */
+private fun SnapshotStateList<RecipientSearch.Candidate>.recordFirstSelectionProfile(
+    id: String,
+    profile: UserProfileMetadataFfi,
+) {
+    val index = indexOfFirst { it.accountIdHex == id && it.awaitsSelectionProfile }
+    if (index >= 0) this[index] = this[index].withObservedClaims(profile)
 }
 
 /** Retains a warm selection's current picture data without starting any profile reads. */

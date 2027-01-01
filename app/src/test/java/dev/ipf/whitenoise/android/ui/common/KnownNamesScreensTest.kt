@@ -423,6 +423,7 @@ class KnownNamesScreensTest {
                     name,
                     "",
                     searchProfile = searchProfile,
+                    cachedProfileAtSelection = brandedProfile,
                     displayNameIsRealName = true,
                 )
             }

@@ -250,10 +250,10 @@ private fun rememberNewGroupPickerMatches(
 private fun rememberNewGroupPickerSuggestions(
     appState: WhiteNoiseAppState,
     activeHex: String?,
-    selected: List<RecipientSearch.Candidate>,
+    selected: SnapshotStateList<RecipientSearch.Candidate>,
 ): RecipientSuggestions {
     val selectedIds = selected.mapTo(mutableSetOf()) { it.accountIdHex }
-    return rememberRecipientSuggestions(appState, activeHex, selectedIds)
+    return rememberRecipientSuggestions(appState, activeHex, selectedIds, selected)
 }
 
 /** Remaps the selected rows when the current profile or permission changes. */

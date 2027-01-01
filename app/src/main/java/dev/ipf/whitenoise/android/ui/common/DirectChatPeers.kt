@@ -24,7 +24,7 @@ import dev.ipf.whitenoise.android.ui.profile.rememberAccountWideChats
 private const val PAIR = 2
 
 /**
- * The people [accountRef] has an accepted direct chat with, except those it is known to block, in chat list order.
+ * The accepted direct-chat peers of [accountRef] in chat list order, once its block list confirms they aren't blocked.
  * The chat list only loads its newest chats, so the others come from the account's complete list; a loaded row is
  * live and counts instead of that list's copy. A surface that already reads the list passes its [accountWide];
  * without one it is read here. Until that read succeeds only the loaded chats count, and for an account that is not
@@ -59,10 +59,8 @@ internal fun rememberDirectChatPeers(
             activeDirectMessagePeers(sortChatListItems((loaded + older).filter { it.isPair() }), ownIds).toList()
         }
     val blocks = appState.runtimeMirrors.blocks
-    return remember(peers, accountRef, blocks.accountRef, blocks.revision) {
-        val blocked = { person: String -> blocks.accountRef == accountRef && blocks.isBlocked(person) }
-        peers.filterNot(blocked)
-    }
+    if (blocks.accountRef != accountRef || !blocks.available || blocks.revision == null) return emptyList()
+    return remember(peers, accountRef, blocks.revision) { peers.filterNot(blocks::isBlocked) }
 }
 
 /**

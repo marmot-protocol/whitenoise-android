@@ -93,6 +93,7 @@ internal fun RecipientPersonRow(
                     selectedTitle = title.takeIf { person.selectedRecipient != null },
                     selectedRecipient = person.selectedRecipient,
                     selectedPublishedProfile = person.selectedPublishedProfile,
+                    selectedPictureRemoved = person.selectedPictureRemoved,
                 ),
             trailing = trailing,
         )

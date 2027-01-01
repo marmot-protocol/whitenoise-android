@@ -1,5 +1,7 @@
 package dev.ipf.whitenoise.android.ui.common
 
+import android.graphics.Bitmap
+import android.graphics.Color
 import android.os.Looper
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateListOf
@@ -8,6 +10,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.snapshots.SnapshotStateList
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
@@ -22,7 +25,9 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import dev.ipf.marmotkit.UserProfileMetadataFfi
+import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.RecipientSearch
+import dev.ipf.whitenoise.android.core.cachedProfilePictureFingerprint
 import dev.ipf.whitenoise.android.core.canonicalNpubFromHex
 import dev.ipf.whitenoise.android.state.AccountSwitchProfileSeed
 import dev.ipf.whitenoise.android.ui.chats.newchat.CONTACT_PICKER_CONFIRM_TAG
@@ -33,6 +38,9 @@ import dev.ipf.whitenoise.android.ui.chats.newchat.NewGroupRecipientPickerScreen
 import dev.ipf.whitenoise.android.ui.chats.newchat.forSelection
 import dev.ipf.whitenoise.android.ui.chats.newchat.recipientSelectionSaver
 import dev.ipf.whitenoise.android.ui.chats.newchat.resolvedRecipient
+import dev.ipf.whitenoise.android.ui.chats.newchat.restoredRecipients
+import dev.ipf.whitenoise.android.ui.chats.newchat.savedRecipient
+import dev.ipf.whitenoise.android.ui.common.DirectChatPeersFixture.Companion.FRIEND
 import dev.ipf.whitenoise.android.ui.common.DirectChatPeersFixture.Companion.STRANGER
 import dev.ipf.whitenoise.android.ui.share.profile
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
@@ -102,6 +110,28 @@ class SelectedContactWarningTest {
         }
     }
 
+    /** A selected share recipient stops matching its old picture as soon as the profile clears it. */
+    @Test
+    fun shareClearsThePictureWarningWhenTheOldDirectoryPictureIsStillCached() {
+        checkPictureRemoval { selected ->
+            ContactPickerScreen(fixture.state, "Share user", selected, {}, {})
+        }
+    }
+
+    /** An invite candidate with a removed public picture loses the picture warning before selection is confirmed. */
+    @Test
+    fun addMembersClearsThePictureWarningWhenTheOldDirectoryPictureIsStillCached() {
+        checkPictureRemoval { selected -> AddMembers(selected) }
+    }
+
+    /** A chosen New group recipient loses the picture warning while both images remain in memory. */
+    @Test
+    fun newGroupClearsThePictureWarningWhenTheOldDirectoryPictureIsStillCached() {
+        checkPictureRemoval { selected ->
+            NewGroupRecipientPickerScreen(fixture.state, selected, {}, {})
+        }
+    }
+
     @Test
     fun identicalUnnamedRereadKeepsTheSelectedDirectoryNameAndWarning() {
         val unnamed = unnamedProfile()
@@ -138,6 +168,96 @@ class SelectedContactWarningTest {
             WhiteNoiseTheme { AddMembers(mutableStateListOf(recipient)) }
         }
         awaitCount(generatedName, 1)
+        awaitCount("Unofficial account", 0)
+    }
+
+    /** A directory result with no published names keeps its generated name in selection and confirmation. */
+    @Test
+    fun addMembersKeepsTheGeneratedNameWhenADirectoryMatchGainsALocalProfile() {
+        val generatedName = "Gentle Heron"
+        val unnamed = profile("").copy(displayName = null, name = null, about = "Garden club")
+        val known =
+            fixture.state.resolvedRecipient(STRANGER).copy(
+                displayName = generatedName,
+                displayNameIsRealName = false,
+            )
+        val directory = known.copy(searchProfile = unnamed)
+        val recipient =
+            RecipientSearch.merge(listOf(known), listOf(directory), null).single().forSelection(fixture.state)
+        assertNull(profiles.cachedUserProfile(STRANGER))
+        assertEquals(unnamed, recipient.searchProfile)
+        fixture.show(composeRule) {
+            WhiteNoiseTheme { AddMembers(mutableStateListOf(recipient)) }
+        }
+        awaitCount(generatedName, 1)
+
+        composeRule.runOnIdle {
+            profiles.applyAccountSwitchProfileSeed(AccountSwitchProfileSeed(STRANGER, unnamed, null, null))
+        }
+        awaitCount(generatedName, 1)
+        composeRule.onNodeWithTag(CONTACT_PICKER_CONFIRM_TAG).performClick()
+        composeRule.onNode(hasText(generatedName) and hasAnyAncestor(isDialog())).assertIsDisplayed()
+    }
+
+    /** Restored selections keep a generated name when a profile update still supplies no public name. */
+    @Test
+    fun addMembersKeepsTheRestoredGeneratedNameAfterAnUnnamedProfileChanges() {
+        val unnamed = unnamedProfile()
+        val generatedName = "Gentle Heron"
+        var initial: RecipientSearch.Candidate? =
+            fixture.state.resolvedRecipient(STRANGER).copy(
+                displayName = generatedName,
+                displayNameIsRealName = false,
+            )
+        val restoration = StateRestorationTester(composeRule)
+        fixture.show(restoration::setContent) {
+            WhiteNoiseTheme { SavedAddMembers(initial) }
+        }
+        awaitCount(generatedName, 1)
+        composeRule.runOnIdle { initial = null }
+        restoration.emulateSavedInstanceStateRestore()
+        awaitCount(generatedName, 1)
+
+        composeRule.runOnIdle {
+            val edited = unnamed.copy(about = "Updated description")
+            profiles.applyAccountSwitchProfileSeed(AccountSwitchProfileSeed(STRANGER, edited, null, null))
+        }
+        awaitCount(generatedName, 1)
+        composeRule.onNodeWithTag(CONTACT_PICKER_CONFIRM_TAG).performClick()
+        composeRule.onNode(hasText(generatedName) and hasAnyAncestor(isDialog())).assertIsDisplayed()
+    }
+
+    /** A cold profile read preserves the captured warning until a later publication changes its claims. */
+    @Test
+    fun addMembersKeepsAColdDirectoryWarningUntilTheFirstLocalProfileChanges() {
+        val name = "White Noise"
+        val npub = checkNotNull(canonicalNpubFromHex(STRANGER))
+        var initial: RecipientSearch.Candidate? = directorySelection(name).copy(npub = npub)
+        assertNull(profiles.cachedUserProfile(STRANGER))
+        val restoration = StateRestorationTester(composeRule)
+        fixture.show(restoration::setContent) {
+            WhiteNoiseTheme { SavedAddMembers(initial) }
+        }
+        awaitCount("Unofficial account", 1)
+
+        composeRule.runOnIdle { unnamedProfile() }
+        awaitCount(name, 1)
+        awaitCount("Unofficial account", 1)
+        val selectedRow = isSelected() and SemanticsMatcher.keyIsDefined(SemanticsActions.OnLongClick)
+        composeRule.onNode(selectedRow).performTouchInput { longClick() }
+        composeRule.runOnIdle {
+            assertEquals(npub, fixture.state.pendingProfileNpub)
+            assertEquals(name, fixture.state.pendingProfileMetadata?.name)
+            initial = null
+        }
+        restoration.emulateSavedInstanceStateRestore()
+        awaitCount("Unofficial account", 1)
+
+        composeRule.runOnIdle {
+            val edited = checkNotNull(profiles.cachedUserProfile(STRANGER)).copy(about = "Updated description")
+            profiles.applyAccountSwitchProfileSeed(AccountSwitchProfileSeed(STRANGER, edited, null, null))
+        }
+        awaitCount(name, 0)
         awaitCount("Unofficial account", 0)
     }
 
@@ -178,6 +298,20 @@ class SelectedContactWarningTest {
         awaitCount("Unofficial account", 0)
         composeRule.onNodeWithTag(CONTACT_PICKER_CONFIRM_TAG).performClick()
         composeRule.onNode(hasText("Another sender") and hasAnyAncestor(isDialog())).assertIsDisplayed()
+    }
+
+    @Test
+    fun addMembersDoesNotSaveANotificationHintAsAPublicName() {
+        assertNull(profiles.cachedUserProfile(STRANGER))
+        profiles.recordNotificationDisplayNameHint(STRANGER, "White Noise")
+        val selected = fixture.state.resolvedRecipient(STRANGER)
+        assertEquals("White Noise", selected.displayName)
+        assertEquals(true, selected.displayNameIsRealName)
+
+        val restored = restoredRecipients(savedRecipient(selected)).single()
+        assertEquals(selected.npub, restored.displayName)
+        assertEquals(false, restored.displayNameIsRealName)
+        assertEquals(true, restored.isLookedUp)
     }
 
     @Test
@@ -328,6 +462,37 @@ class SelectedContactWarningTest {
         )
     }
 
+    /** Uses two matching cached public images to test a picture-only warning. */
+    private fun checkPictureRemoval(content: @Composable (SnapshotStateList<RecipientSearch.Candidate>) -> Unit) {
+        val friendUrl = "https://example.test/selected-warning-friend"
+        val directoryUrl = "https://example.test/selected-warning-directory"
+        val pixels = IntArray(36 * 36) { if ((it / 36 / 4 + it % 36 / 4) % 2 == 0) Color.LTGRAY else Color.DKGRAY }
+        val avatar = Bitmap.createBitmap(pixels, 36, 36, Bitmap.Config.ARGB_8888).asImageBitmap()
+        AvatarImageLoader.putCached(friendUrl, avatar)
+        AvatarImageLoader.putCached(directoryUrl, avatar)
+        profiles.applyAccountSwitchProfileSeed(AccountSwitchProfileSeed(FRIEND, null, "Alice", friendUrl))
+        val directory = profile("Riley", name = "Riley").copy(picture = directoryUrl)
+        profiles.applyAccountSwitchProfileSeed(AccountSwitchProfileSeed(STRANGER, directory, "Riley", directoryUrl))
+        val selected = mutableStateListOf(directorySelection("Riley").copy(searchProfile = directory))
+        fixture.show(composeRule) {
+            WhiteNoiseTheme { content(selected) }
+        }
+        awaitCount("Similar profile picture", 1)
+        awaitCount("Riley", 1)
+
+        composeRule.runOnIdle {
+            val withoutPicture = directory.copy(picture = null)
+            profiles.applyAccountSwitchProfileSeed(AccountSwitchProfileSeed(STRANGER, withoutPicture, "Riley", null))
+            assertEquals(true, profiles.cachedPresentation(STRANGER)?.avatarExplicitlyAbsent)
+            assertEquals(
+                checkNotNull(cachedProfilePictureFingerprint(friendUrl)),
+                cachedProfilePictureFingerprint(directoryUrl),
+            )
+        }
+        awaitCount("Similar profile picture", 0)
+        awaitCount("Riley", 1)
+    }
+
     private fun unnamedProfile(): UserProfileMetadataFfi {
         val unnamed = profile("").copy(displayName = null, name = null)
         profiles.applyAccountSwitchProfileSeed(AccountSwitchProfileSeed(STRANGER, unnamed, null, null))
@@ -351,15 +516,17 @@ class SelectedContactWarningTest {
         content: @Composable (SnapshotStateList<RecipientSearch.Candidate>) -> Unit,
     ) {
         val directory = profile(name).copy(nip05 = address)
+        profiles.applyAccountSwitchProfileSeed(AccountSwitchProfileSeed(STRANGER, directory, name, null))
         val selected =
             mutableStateListOf(
-                RecipientSearch.Candidate(
-                    STRANGER,
-                    name,
-                    STRANGER,
-                    searchProfile = directory,
-                    displayNameIsRealName = true,
-                ),
+                RecipientSearch
+                    .Candidate(
+                        STRANGER,
+                        name,
+                        STRANGER,
+                        searchProfile = directory,
+                        displayNameIsRealName = true,
+                    ).forSelection(fixture.state),
             )
         fixture.show(composeRule) {
             WhiteNoiseTheme { content(selected) }

@@ -132,7 +132,7 @@ internal fun ContactPickerScreen(
     val activeHex = appState.activeAccount?.accountIdHex
     val addingMembers = reviewGroup != null
     val selectedIds = remember(selection) { selection.mapTo(mutableSetOf()) { it.accountIdHex } }
-    val suggestions = rememberRecipientSuggestions(appState, activeHex, selectedIds, onSelectedProfiles)
+    val suggestions = rememberRecipientSuggestions(appState, activeHex, selectedIds, selected, onSelectedProfiles)
     val (candidates, pictures, reviewPictures) = suggestions
     if (reviewingSelection && reviewGroup == null) {
         SelectedMembersReviewScreen(
@@ -440,7 +440,7 @@ internal fun shouldAutoSelectResolvedIdentifier(
 private fun RecipientSearch.Candidate.forGroupSelection(appState: WhiteNoiseAppState): RecipientSearch.Candidate {
     if (appState.contactNickname(accountIdHex) == null) return this
     val name = reviewMemberPublicName(searchProfile?.name) ?: reviewMemberPublicName(searchProfile?.displayName)
-    return copy(displayName = name.orEmpty())
+    return copy(displayName = name.orEmpty(), displayNameIsNotificationHint = false)
 }
 
 /** Returns the staged rows that the current picker can still confirm. */
@@ -531,6 +531,7 @@ private fun LazyListScope.pickedContactRows(
                     suggestionPictures = reviewPictures.permission,
                     selectedRecipient = member,
                     selectedPublishedProfile = publishedProfile,
+                    selectedPictureRemoved = reviewPictures.published[hex]?.avatarExplicitlyAbsent == true,
                 ),
             modifier = profileModifier,
             index = index,

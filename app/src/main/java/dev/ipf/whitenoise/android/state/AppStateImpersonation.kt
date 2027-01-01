@@ -44,6 +44,7 @@ internal data class LookalikeMatchRequest(
     val selectedTitle: String? = null,
     val selectedRecipient: RecipientSearch.Candidate? = null,
     val selectedPublishedProfile: UserProfileMetadataFfi? = null,
+    val selectedPictureRemoved: Boolean = false,
 )
 
 /** Local trusted references and canonical trusted account IDs used by [ImpersonationDetector]. */
@@ -64,16 +65,15 @@ internal data class CachedPeerProfile(
 /** Combines transient discovery metadata with cached profile fields and already-decoded public pixels. */
 internal fun WhiteNoiseAppState.withCachedLookalikeProfile(
     candidate: LookalikeCandidate,
-    pictureUrl: String?,
-    selectedTitle: String?,
-    selectedRecipient: RecipientSearch.Candidate?,
-    selectedPublishedProfile: UserProfileMetadataFfi?,
+    request: LookalikeMatchRequest,
 ): LookalikeCandidate {
-    val profile = profiles.cachedUserProfile(candidate.accountIdHex) ?: selectedPublishedProfile
+    val profile = profiles.cachedUserProfile(candidate.accountIdHex) ?: request.selectedPublishedProfile
+    val selectedRecipient = request.selectedRecipient
     val rawNames = listOfNotNull(profile?.displayName, profile?.name).filter(String::isNotBlank)
     // The local profile may already have been unnamed when a fresh directory result supplied the name.
     val useCandidate = selectedRecipient?.keepsCapturedName(profile) != false
-    val senderHint = selectedTitle?.takeIf { it == profiles.notificationDisplayNameHint(candidate.accountIdHex) }
+    val senderHint =
+        request.selectedTitle?.takeIf { it == profiles.notificationDisplayNameHint(candidate.accountIdHex) }
     val labels =
         buildList {
             if (useCandidate && (senderHint == null || selectedRecipient?.searchProfile != null)) {
@@ -86,7 +86,12 @@ internal fun WhiteNoiseAppState.withCachedLookalikeProfile(
     return candidate.copy(
         labels = labels,
         nip05 = candidate.nip05?.takeIf { useCandidate && it.isNotBlank() } ?: profile?.nip05,
-        pictureFingerprint = cachedPublishedPicture(candidate.accountIdHex, profile, pictureUrl),
+        pictureFingerprint =
+            if (request.selectedPictureRemoved) {
+                null
+            } else {
+                cachedPublishedPicture(candidate.accountIdHex, profile, request.candidatePictureUrl)
+            },
     )
 }
 

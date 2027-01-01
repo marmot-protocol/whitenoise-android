@@ -13,6 +13,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.core.PicturePermission
 import dev.ipf.whitenoise.android.core.PrivateContactAvatarLoader
+import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.core.canonicalNpubFromHex
 import dev.ipf.whitenoise.android.state.AccountWideForwardTargets
@@ -24,6 +25,7 @@ import dev.ipf.whitenoise.android.state.authoredDisplayNameOrNull
 import dev.ipf.whitenoise.android.state.cachedNpub
 import dev.ipf.whitenoise.android.state.groupPresentationChatsController
 import dev.ipf.whitenoise.android.state.networkDisplayNameFallback
+import dev.ipf.whitenoise.android.state.notificationDisplayNameHint
 import dev.ipf.whitenoise.android.state.readDefaultPseudonymOffMain
 import dev.ipf.whitenoise.android.state.readNpubPresentationOffMain
 import dev.ipf.whitenoise.android.state.retainedRecipientPictureEvidence
@@ -141,8 +143,9 @@ private fun WhiteNoiseAppState.presentLocalRecipient(
     val publishedAvatar = cached.avatarWithLocalFallback(local?.avatarUrl)
     val accountLabel = accounts.firstOrNull { it.accountIdHex == id }?.label
     val nickname = contactNickname(id)
+    val hint = profiles.notificationDisplayNameHint(id).takeIf { nickname == null && publishedName == null }
     val name =
-        nickname ?: publishedName ?: profiles.notificationDisplayNameHint(id)
+        nickname ?: publishedName ?: hint
             ?: networkDisplayNameFallback(accountLabel, id) { "" }.takeIf(String::isNotEmpty)
     val npub = profiles.cachedNpub(id) ?: local?.npub.orEmpty()
     return candidate.copy(
@@ -151,13 +154,21 @@ private fun WhiteNoiseAppState.presentLocalRecipient(
         hasNickname = nickname != null,
         npub = npub,
         localChatAvatarUrl = publishedAvatar,
+        displayNameIsNotificationHint = hint != null,
     )
 }
 
 /** A resolved key can display a generated label without claiming it as the person's name. */
 internal fun WhiteNoiseAppState.resolvedRecipient(accountIdHex: String): RecipientSearch.Candidate {
     val nickname = contactNickname(accountIdHex)
-    val name = authoredDisplayNameOrNull(accountIdHex, nickname)
+    val publishedName = ProfileSanitizer.displayName(profiles.profilePresentation(accountIdHex).displayName)
+    val hint =
+        if (nickname == null && publishedName == null) {
+            notificationDisplayNameHint(profiles.notificationDisplayNameHint(accountIdHex))
+        } else {
+            null
+        }
+    val name = nickname ?: publishedName ?: hint ?: authoredDisplayNameOrNull(accountIdHex, nickname)
     return RecipientSearch.Candidate(
         accountIdHex = accountIdHex,
         displayName = name ?: networkDisplayName(accountIdHex),
@@ -165,6 +176,7 @@ internal fun WhiteNoiseAppState.resolvedRecipient(accountIdHex: String): Recipie
         isLookedUp = true,
         displayNameIsRealName = name != null,
         hasNickname = nickname != null,
+        displayNameIsNotificationHint = hint != null,
     )
 }
 
