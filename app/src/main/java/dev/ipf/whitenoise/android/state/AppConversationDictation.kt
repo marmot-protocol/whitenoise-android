@@ -344,7 +344,10 @@ internal class AppConversationDictation(
                         !initialReply.controller.lostReplyTarget(request.replyToMessageIdHex)
             }
         val admitted = draftMatches && replyOriginAvailable && !current.editedTranslationWaits
-        return admitted && request.reserveDispatch()
+        val mounted = initialReply as? ConversationDictationReplyTargetResolution.Mounted
+        val textOnly = mounted != null && mounted.controller.stagedAttachmentSender?.hasStagedAttachments() != true
+        val reserve = request.reserveMountedText?.takeIf { textOnly } ?: request.reserveDispatch
+        return admitted && reserve()
     }
 
     private suspend fun sendDetachedDictationChecked(request: ConversationDictationSendRequest): Boolean =

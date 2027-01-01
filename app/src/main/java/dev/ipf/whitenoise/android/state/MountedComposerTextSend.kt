@@ -9,15 +9,30 @@ import dev.ipf.whitenoise.android.audio.ConversationDictationSendRequest
 internal suspend fun WhiteNoiseAppState.sendMountedDictationText(
     controller: ConversationController,
     request: ConversationDictationSendRequest,
-): Boolean =
-    sendConversationText(
+): Boolean {
+    val account = request.accountRef
+    val group = request.groupIdHex
+    val retained = request.reserveMountedText != null
+    val revision = composerDraftGeneration(account, group)
+    if (retained) {
+        composerDraftExpansionBridge.flushText(account, group)
+        val saved = messageDraftRepository.draft(account, group).getOrNull()
+        if (saved?.content != request.recoveryText || composerDraftGeneration(account, group) != revision) return false
+    }
+    return sendConversationText(
         controller,
         request.payload,
         onSendSettled = request.onTextSendSettled,
         allowEdit = false,
-        claimHandover = { controller.editingMessageId == null && request.beginDispatch() },
+        retainDictation = retained,
+        claimHandover = {
+            controller.editingMessageId == null &&
+                (!retained || composerDraftGeneration(account, group) == revision) &&
+                request.beginDispatch()
+        },
         onAccepted = request.onPendingShown,
     )
+}
 
 /**
  * Sends the mounted draft after revalidating its recipient and pending model choice.
@@ -33,6 +48,7 @@ internal suspend fun WhiteNoiseAppState.sendConversationText(
     allowAgentFollowUp: Boolean = false,
     composerPrompt: ComposerAgentPrompt? = null,
     allowEdit: Boolean = true,
+    retainDictation: Boolean = false,
     claimHandover: () -> Boolean = { true },
     onAccepted: () -> Unit = {},
 ): Boolean {
@@ -47,7 +63,7 @@ internal suspend fun WhiteNoiseAppState.sendConversationText(
     var durablyAccepted = false
     controller.send(
         text = prompt.text,
-        draft = ComposerTextDraftAdmission(pendingClear, claimHandover, composerPrompt?.exactText == true),
+        draft = ComposerTextDraftAdmission(pendingClear, claimHandover, composerPrompt?.exactText == true, retainDictation),
         allowEdit = allowEdit,
         onPresentationAccepted = onPresentationAccepted,
         onAccepted = {

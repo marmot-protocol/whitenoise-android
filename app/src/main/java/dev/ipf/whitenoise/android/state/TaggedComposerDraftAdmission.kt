@@ -212,6 +212,8 @@ internal data class ComposerTextDraftAdmission(
     val claimHandover: () -> Boolean = { true },
     /** The person edited this text to go out as it is, so its ends are not trimmed. */
     val exactText: Boolean = false,
+    /** Journal the exact native source save even if this dictation carries no custom artwork. */
+    val retainDictation: Boolean = false,
 )
 
 /** What a send publishes for [text]. Only text the person edited for sending keeps the white space at its ends. */
@@ -242,7 +244,7 @@ internal data class ComposerSendInput(
 /** An accepted draft does not need to look up, upload or resolve its artwork again. */
 internal suspend fun ConversationController.composerInput(
     optimisticKey: String,
-    capture: DraftSendClearToken?,
+    admissionDraft: ComposerTextDraftAdmission?,
     text: String,
     replyTarget: String?,
     token: String,
@@ -250,6 +252,7 @@ internal suspend fun ConversationController.composerInput(
 ): ComposerSendInput {
     requireOptimisticSendNotCancelled(optimisticKey)
     return untilSendCancelled(optimisticKey) {
+        val capture = admissionDraft?.draft
         val recovered = recoverTaggedComposerDraft(capture, text, replyTarget)
         if (recovered != null) return@untilSendCancelled ComposerSendInput(recovered, emptyList())
         val resolved = artwork.resolve()
@@ -259,11 +262,25 @@ internal suspend fun ConversationController.composerInput(
             optimisticMessages[optimisticKey] = pending.copy(mayHaveEmojiArtwork = hasArtwork)
         }
         val admission =
-            if (hasArtwork && customEmojiSender == null) {
+            if ((hasArtwork || admissionDraft?.retainDictation == true) && customEmojiSender == null) {
                 appState.recoverOrRecordTaggedComposerDraft(capture, text, token, replyTarget)
             } else {
                 null
             }
         ComposerSendInput(admission, resolved)
+    }
+}
+
+/** Commit the optimistic row before settling a retained dictation. Artwork sends settle their own receipt. */
+internal fun ConversationController.recordComposerAcceptance(
+    optimisticKey: String,
+    summary: SendSummaryFfi,
+    clientToken: String,
+    draft: ComposerTextDraftAdmission?,
+    input: ComposerSendInput,
+) {
+    recordOptimisticSendAcceptance(optimisticKey, summary)
+    if (draft?.retainDictation == true && input.artwork.isEmpty() && input.recovered == null) {
+        appState.completeTaggedComposerDraft(clientToken)
     }
 }

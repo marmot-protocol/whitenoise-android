@@ -27,6 +27,14 @@
         "test_ids": [
           "DIC-034"
         ]
+      },
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/ConversationDictationControllerDelivery.kt",
+        "surface": "Recover original mounted dictation text until native admission",
+        "anchor": "keepText =",
+        "test_ids": [
+          "DIC-011"
+        ]
       }
     ]
   },

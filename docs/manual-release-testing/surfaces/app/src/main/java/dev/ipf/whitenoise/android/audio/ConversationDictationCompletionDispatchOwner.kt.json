@@ -18,6 +18,14 @@
         "test_ids": [
           "DIC-002"
         ]
+      },
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/ConversationDictationCompletionDispatchOwner.kt",
+        "surface": "Recover original mounted dictation text until native admission",
+        "anchor": "reserveMountedText =",
+        "test_ids": [
+          "DIC-011"
+        ]
       }
     ]
   },

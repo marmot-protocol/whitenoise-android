@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import android.content.Context
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.ipf.marmotkit.AccountSummaryFfi
@@ -14,6 +15,7 @@ import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.marmotDeploymentWhiteNoise
 import dev.ipf.whitenoise.android.MdkAdoptionDeviceAcceptance
 import dev.ipf.whitenoise.android.core.TimelineProjector
+import dev.ipf.whitenoise.android.ui.conversation.restoreCollectionOperations
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -111,6 +113,67 @@ class RecipientConfirmationNativeDeviceTest {
                 }
             }
         }
+
+    /** A refused local send and an interrupted handover both reopen as the original unsent source. */
+    @Test(timeout = 240_000L)
+    fun mountedDictationKeepsSourceUntilNativeAdmissionAcrossReopen() =
+        runBlocking {
+            MarmotAndroid.initialize(context)
+            check(root.mkdirs())
+            LoopbackNostrRelay(advertisedMaxLimit = DEPLOYED_RELAY_LIMIT).use { relay ->
+                var sender = participant("sender", relay)
+                val peer = participant("peer", relay)
+                val owner = sender.account.label
+                val group = sender.native.createGroup(owner, "", listOf(peer.account.accountIdHex), null).requireCreatedGroupId()
+                awaitInvite(peer, group)
+                assertTwoMemberRoster(sender, peer, group)
+                val state = draftState(sender)
+                val source = "typed and spoken"
+                state.setDraft(owner, group, TextFieldValue(source))
+                state.composerDraftExpansionBridge.flushText(owner, group)
+                val token = UUID.randomUUID().toString()
+                val captured = checkNotNull(state.captureDraftForSend(owner, group))
+                state.composerDraftExpansionBridge.hideForPendingSend(captured)
+                state.recoverOrRecordTaggedComposerDraft(captured, BODY, token, null)
+                close(sender)
+                sender = reopen(sender, relay)
+                assertNull(sender.native.localSendStatus(owner, group, token))
+                assertEquals(source, sender.native.selectedMessageDraft(owner, group).draft?.content)
+                // An invalid reply target reaches native validation but cannot create a send record.
+                val refusal = runCatching { sender.native.replyToMessageWithClientToken(owner, group, "invalid", BODY, token) }
+                assertTrue(refusal.isFailure)
+                close(sender)
+                sender = reopen(sender, relay)
+                assertNull(sender.native.localSendStatus(owner, group, token))
+                assertEquals(source, sender.native.selectedMessageDraft(owner, group).draft?.content)
+                assertNull(writeConversationDictationDraftWhenUnlocked(true, false) { error("locked") })
+                assertNull(writeConversationDictationDraftWhenUnlocked(false, true) { error("evaluating") })
+                checkNotNull(writeConversationDictationDraftWhenUnlocked(false, false) { 1L })
+                relay.rejectedPublicationKinds = setOf(GROUP_KIND)
+                val admitted = sender.native.sendTextWithClientToken(owner, group, BODY, token)
+                awaitRecord(sender, group, BODY) { it.invalidationStatus == "local_publish_failed" }
+                close(sender)
+                sender = reopen(sender, relay)
+                draftState(sender).restoreCollectionOperations(owner, group, readable = { false })
+                assertNull(sender.native.selectedMessageDraft(owner, group).draft)
+                val record = awaitRecord(sender, group, BODY) { it.clientToken == token }
+                assertEquals(admitted.messageIdHex, record.messageIdHex)
+                val query = TimelineMessageQueryFfi.page(group, null, null, null, null, null, 100u)
+                assertEquals(1, sender.native.timelineMessages(owner, query).messages.count { it.plaintext == BODY })
+                awaitTimeline(controller(sender, group), record.messageIdHex, MessageStatus.Pending)
+            }
+        }
+
+    /** A new Android presentation owner for an existing native draft and its durable admission evidence. */
+    private fun draftState(participant: Participant): WhiteNoiseAppState =
+        WhiteNoiseAppState(
+            context = context,
+            draftStore = DraftStore(ConversationTimelineTestDraftPersistence()),
+            accounts = listOf(participant.account),
+            activeAccountRef = participant.account.label,
+            accountIdHexResolver = { participant.account.accountIdHex },
+            initialMarmotRuntime = AppMarmotRuntime(participant.root.path, participant.native),
+        )
 
     /** A relay rejection must produce the real native failure before any recipient evidence is introduced. */
     private suspend fun failPublication(

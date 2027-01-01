@@ -147,6 +147,9 @@ internal fun ConversationDictationController.launchGuardedDispatch(
                         currentSessionId = { sessionId.takeIf { ownsDelivery(it) } },
                         processing = { sendUnderWay(sessionId) },
                         emptyDraft = this::emptyDraftForDispatch,
+                        keepText = { draft, text ->
+                            writeDraft(draft.accountRef, draft.groupIdHex, draft.capturedDraftRevision, TextFieldValue(text))
+                        },
                         restoreDraft = this::restoreDraftAfterFailedDispatch,
                     ),
                 outcomes =

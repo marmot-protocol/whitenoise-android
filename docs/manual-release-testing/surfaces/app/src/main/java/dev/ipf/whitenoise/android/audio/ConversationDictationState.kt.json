@@ -9,6 +9,14 @@
         "test_ids": [
           "DIC-002"
         ]
+      },
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/ConversationDictationState.kt",
+        "surface": "Recover original mounted dictation text until native admission",
+        "anchor": "val reserveMountedText:",
+        "test_ids": [
+          "DIC-011"
+        ]
       }
     ]
   },

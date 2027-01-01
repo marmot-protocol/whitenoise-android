@@ -118,6 +118,8 @@ internal data class ConversationDictationSendRequest(
     val replyToMessageIdHex: String? = null,
     /** Takes the captured draft out of the composer's store; a recall before [beginDispatch] puts it back. */
     val reserveDispatch: () -> Boolean = { true },
+    /** A text-only mounted dispatch reserves its merged words instead of clearing the native draft. */
+    val reserveMountedText: (() -> Boolean)? = null,
     /**
      * The handover, claimed once on the main thread in the frame the pending message is added, or before the
      * first MDK send call without a mounted chat. False means Paste, Cancel or another owner won: send nothing.
