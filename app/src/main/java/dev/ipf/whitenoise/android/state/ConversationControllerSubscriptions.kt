@@ -15,12 +15,14 @@ import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.ui.conversation.agent.openAgents
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
@@ -154,12 +156,13 @@ internal fun ConversationController.isAccountTeardownRequested(): Boolean = time
  * Applies the opening snapshot as the first authoritative page. Every subscription open, including reconnects
  * with a retained window, consumes its bounded one-shot snapshot before waiting for live updates.
  */
-private suspend fun ConversationController.publishInitialTimelineSnapshot(
+internal suspend fun ConversationController.publishInitialTimelineSnapshot(
     account: String,
     opening: InitialTimelineSnapshot,
 ) {
     val snapshot = opening.page
     val timelineStream = opening.handle
+    awaitStoredStills(snapshot)
     windowPresentationTiming.begin(
         receivedAtElapsedMs = SystemClock.elapsedRealtime(),
         ticket = appState.productObservationTicket(),
@@ -321,12 +324,14 @@ private suspend fun ConversationController.runConversationSubscriptionIteration(
                     // transcript consent and membership presentation retain their own gates.
                     // Otherwise a slow roster can leave background messages queued until
                     // well after the retained conversation's first foreground frame (#3178).
-                    val groupStream =
-                        settleInitialGroupMetadata(initialGroupDeferred.await().getOrThrow(), rosterPrefetch)
-                            ?: return@runUntilFirstLiveSubscriptionEnds
-                    connected = true
-                    initialMetadataReady.complete(Unit)
-                    runGroupStateSubscriptionLoop(groupStream)
+                    withRecoveryReads {
+                        val initialGroup = initialGroupDeferred.await().getOrThrow()
+                        val groupStream =
+                            settleInitialGroupMetadata(initialGroup, rosterPrefetch, this) ?: return@withRecoveryReads
+                        connected = true
+                        initialMetadataReady.complete(Unit)
+                        runGroupStateSubscriptionLoop(groupStream, this)
+                    }
                 },
             )
         }
@@ -424,10 +429,11 @@ private suspend fun ConversationController.openInitialGroupState(
 private suspend fun ConversationController.settleInitialGroupMetadata(
     initialGroup: Pair<ConversationGroupStateSubscriptionHandle, AppGroupRecordFfi?>?,
     rosterPrefetch: Deferred<Result<GroupRosterFfi>>?,
+    recoveryReads: CoroutineScope,
 ): ConversationGroupStateSubscriptionHandle? {
     val (groupStream, groupSnapshot) = initialGroup ?: return null
     groupSnapshot?.let(::applyGroupState)
-    refreshRecoveryAndMembers(rosterPrefetch)
+    refreshRecoveryAndMembers(recoveryReads, rosterPrefetch)
     isLoading = false
     groupRecovery.markOpenSettled()
     subscriptionError = null
@@ -483,7 +489,14 @@ internal fun ConversationController.applyGroupState(incoming: AppGroupRecordFfi)
     }
 }
 
-private suspend fun ConversationController.runGroupStateSubscriptionLoop(groupStream: ConversationGroupStateSubscriptionHandle) {
+/**
+ * Applies each group update until the stream ends, and makes the page read-only when one says this device is out. Every
+ * update refreshes the members here and the recovery status in [recoveryReads].
+ */
+private suspend fun ConversationController.runGroupStateSubscriptionLoop(
+    groupStream: ConversationGroupStateSubscriptionHandle,
+    recoveryReads: CoroutineScope,
+) {
     while (coroutineContext.isActive) {
         val update =
             withContext(Dispatchers.IO) {
@@ -494,18 +507,28 @@ private suspend fun ConversationController.runGroupStateSubscriptionLoop(groupSt
         if (groupStateUpdateRemovesSelf(previousGroup, update)) {
             conversationAccountRef?.let(::markActiveAccountRemovedFromMembers)
         }
-        refreshRecoveryAndMembers()
+        refreshRecoveryAndMembers(recoveryReads)
     }
 }
 
-/** Refreshes group recovery status and members in parallel, reusing a prefetched [roster]. */
-private suspend fun ConversationController.refreshRecoveryAndMembers(roster: Deferred<Result<GroupRosterFfi>>? = null) {
+/** Runs [block] and then ends its recovery reads: the next subscription reads again and must not wait for them. */
+private suspend fun withRecoveryReads(block: suspend CoroutineScope.() -> Unit) {
     coroutineScope {
-        val recovery = async { groupRecovery.refreshGroupRecoveryStatus() }
-        val members = async { refreshMembersAfterGroupState(prefetchedRoster = roster) }
-        recovery.await()
-        members.await()
+        block()
+        coroutineContext.cancelChildren()
     }
+}
+
+/**
+ * Refreshes members, reusing a prefetched [roster], and the group recovery status beside them in [recoveryReads]. That
+ * read can wait for a repair request that is still running, so neither the opening nor a later group update waits.
+ */
+private suspend fun ConversationController.refreshRecoveryAndMembers(
+    recoveryReads: CoroutineScope,
+    roster: Deferred<Result<GroupRosterFfi>>? = null,
+) {
+    recoveryReads.launch { groupRecovery.refreshGroupRecoveryStatus() }
+    refreshMembersAfterGroupState(prefetchedRoster = roster)
 }
 
 /** The first snapshot and live updates both require full readback after a blocked leave clears. */

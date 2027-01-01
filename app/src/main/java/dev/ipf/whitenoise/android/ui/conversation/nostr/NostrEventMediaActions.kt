@@ -1,7 +1,5 @@
 package dev.ipf.whitenoise.android.ui.conversation.nostr
 
-import java.net.URI
-
 /** Called only after the renderer's ordinary link confirmation, when applicable. */
 internal fun activateNostrMediaLink(
     raw: String,
@@ -10,9 +8,11 @@ internal fun activateNostrMediaLink(
     onPlayVideo: ((String) -> Unit)?,
 ): Boolean {
     val safe = safeNostrMediaUrl(raw) ?: return false
-    val destination = URI(safe)
-    val knownImage = media.imageUrls.firstOrNull { runCatching { URI(it) == destination }.getOrDefault(false) }
-    val knownVideo = media.videoUrls.firstOrNull { runCatching { URI(it) == destination }.getOrDefault(false) }
+    val destination = nostrMediaComparisonUri(safe)
+    val knownImage =
+        media.imageUrls.firstOrNull { runCatching { nostrMediaComparisonUri(it) == destination }.getOrDefault(false) }
+    val knownVideo =
+        media.videoUrls.firstOrNull { runCatching { nostrMediaComparisonUri(it) == destination }.getOrDefault(false) }
     val kind =
         when {
             knownImage != null -> NostrLinkedMediaKind.Image

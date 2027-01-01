@@ -1614,6 +1614,9 @@
     <string name="media_upload_body_known">Uploading %1$s of %2$s</string>
     <string name="media_upload_preparing">Preparing</string>
     <string name="media_upload_encrypting">Encrypting</string>
+    <string name="media_upload_mirroring">Mirroring</string>
+    <string name="media_upload_mirroring_body">Mirroring %1$s of %2$s</string>
+    <string name="media_upload_finishing">Finishing</string>
     <string name="media_upload_bytes">%1$s of %2$s</string>
     <string name="media_verifying_download">Verifying download</string>
     <string name="media_decrypting_download">Decrypting download</string>

@@ -384,11 +384,10 @@ class NotificationFirstPostIntegrationTest {
                 context = context,
                 isDm = true,
                 senderPictureUrl = AVATAR_URL,
+                chatListRows = listOf(directNotificationRow()),
                 delayFirstNotificationDispatchAfterRuntimeStart = true,
             ).use { fixture ->
-                withNotificationWriteCount(
-                    beforeFirstWrite = { AvatarImageLoader.clear() },
-                ) { writes ->
+                withNotificationWriteCount(beforeFirstWrite = { AvatarImageLoader.clear() }) { writes ->
                     fixture.bootstrap()
                     AvatarImageLoader.putCached(AVATAR_URL, avatar.asImageBitmap())
                     fixture.releaseNotificationDispatch()
@@ -429,7 +428,8 @@ class NotificationFirstPostIntegrationTest {
                     isDm = true,
                     senderPictureUrl = AVATAR_URL,
                     notificationFirstPostTimingObserver = events::add,
-                    onChatListRow = { _, _ -> notificationChatListRow() },
+                    chatListRows = listOf(directNotificationRow()),
+                    onChatListRow = { _, _ -> directNotificationRow() },
                     profileImageDownload = { _, _ ->
                         writesAtFetch.compareAndSet(-1, observedWrites.get())
                         fetchStarted.countDown()

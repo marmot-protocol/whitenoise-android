@@ -750,7 +750,7 @@ def validate_fragment_maintenance(base: str, changed: set[str], errors: list[str
 
 
 def validate_marmotkit_upgrade(base: str, errors: list[str]) -> bool:
-    """Require candidate-specific INT-010 coverage when the MarmotKit version changes."""
+    """Require upgrade coverage for every new pin and an adoption record for release candidates."""
     versions = []
     for revision in (base, None):
         matches = re.findall(r"^artifact-id=(\S+)$", read_tree(ROOT, revision, MARMOTKIT_PIN), re.MULTILINE)
@@ -760,6 +760,12 @@ def validate_marmotkit_upgrade(base: str, errors: list[str]) -> bool:
     previous, candidate = versions
     if previous == candidate:
         return False
+
+    if "-rc." in candidate:
+        record = "docs/updating-marmotkit.md"
+        heading = f"### Staging candidate {candidate}"
+        if not (ROOT / record).is_file() or heading not in read_tree(ROOT, None, record).splitlines():
+            errors.append(finding(ROOT / record, 0, candidate, f"record build evidence under {heading}"))
 
     case_id = "INT-010"
     scenario = definitions(load_guide(ROOT)).get(case_id, "")

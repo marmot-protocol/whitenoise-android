@@ -20,7 +20,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
@@ -38,8 +38,7 @@ internal fun MarkdownDetailsScaffold(
     path: String,
     summary: String?,
     initiallyExpanded: Boolean = false,
-    summaryInlineText: AnnotatedString? = null,
-    summaryLeafId: String? = null,
+    renderSummary: (@Composable (String, TextStyle) -> Unit)? = null,
     activeLeafPrefixes: List<String> = emptyList(),
     content: @Composable () -> Unit,
 ) {
@@ -61,19 +60,8 @@ internal fun MarkdownDetailsScaffold(
         ) {
             DisclosureChevron(expanded)
             Spacer(Modifier.width(Dimens.spaceXs))
-            if (summaryLeafId != null) {
-                MarkdownBodyText(
-                    leafId = summaryLeafId,
-                    text = summaryInlineText ?: AnnotatedString(summaryText),
-                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
-                )
-            } else {
-                Text(
-                    summaryText,
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
+            val style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold)
+            if (renderSummary == null) Text(summaryText, style = style) else renderSummary(summaryText, style)
         }
         AnimatedVisibility(
             visible = expanded,

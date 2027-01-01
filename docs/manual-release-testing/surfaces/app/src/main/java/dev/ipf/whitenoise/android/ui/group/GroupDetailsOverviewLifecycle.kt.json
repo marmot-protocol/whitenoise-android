@@ -10,6 +10,14 @@
         "test_ids": [
           "GRP-001"
         ]
+      },
+      {
+        "surface": "Repair from another device in Chat info",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverviewLifecycle.kt",
+        "anchor": "ChatRepairSection(inputs)",
+        "test_ids": [
+          "GRP-078"
+        ]
       }
     ],
     "settings_controls": [

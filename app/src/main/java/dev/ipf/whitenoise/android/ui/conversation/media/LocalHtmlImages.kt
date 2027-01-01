@@ -167,6 +167,18 @@ internal fun LocalHtmlDocument.withPictures(
     return copy(html = html, pictures = pictures.mapKeys { (name, _) -> "$origin/$name" })
 }
 
+/** This page with only the descriptions on its download buttons, each in the same place and size as with the button. */
+internal fun LocalHtmlDocument.withoutButtons(): LocalHtmlDocument =
+    copy(
+        html =
+            LocalHtmlPolicy.rewrite(html) { page ->
+                for (button in page.select("a[href^=$HTML_PICTURES_LINK]")) {
+                    button.attr("style", button.attr("style") + ";border-color:transparent")
+                    button.select("svg").attr("style", "visibility:hidden")
+                }
+            },
+    )
+
 /** The description [alt] as text. The spaces keep it apart from the words beside the picture. */
 private fun alone(alt: String) = TextNode(" $alt ")
 

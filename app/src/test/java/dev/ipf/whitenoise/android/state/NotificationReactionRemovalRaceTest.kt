@@ -206,7 +206,8 @@ class NotificationReactionRemovalRaceTest {
                     emitStartupNotification = false,
                     senderPictureUrl = "https://example.com/quoted-avatar.png",
                     localDisplayName = "Alice",
-                    onChatListRow = { _, _ -> notificationChatListRow() },
+                    chatListRows = listOf(directNotificationRow(GROUP)),
+                    onChatListRow = { _, _ -> directNotificationRow(GROUP) },
                     profileImageDownload = { _, _ ->
                         fetchStarted.countDown()
                         check(release.await(10, TimeUnit.SECONDS))

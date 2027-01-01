@@ -5,8 +5,10 @@ import android.app.AppOpsManager
 import android.app.Application
 import android.media.AudioManager
 import android.os.Process
+import android.os.SystemClock
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Before
@@ -131,6 +133,55 @@ class ConversationDictationMicrophoneAccessTest {
         setMode(AppOpsManager.MODE_FOREGROUND)
 
         assertEquals(ConversationDictationMicrophoneAccess.RuntimePermissionRequired, platform.microphoneAccess())
+    }
+
+    /**
+     * A microphone Android blocks by its privacy toggle alone, which the audio manager does not report as muted,
+     * gets no start cue, and an open microphone does.
+     */
+    @Test
+    fun privacyBlockedMicrophoneGetsNoStartCue() {
+        val audio = context.getSystemService(AudioManager::class.java)
+        audio.isMicrophoneMute = false
+        audio.setStreamVolume(AudioManager.STREAM_SYSTEM, 5, 0)
+        audio.adjustStreamVolume(AudioManager.STREAM_SYSTEM, AudioManager.ADJUST_UNMUTE, 0)
+
+        setMode(AppOpsManager.MODE_IGNORED)
+        val blocked = platform.playListeningCue(SystemClock.elapsedRealtime())
+        blocked?.invoke()
+        setMode(AppOpsManager.MODE_ALLOWED)
+        val open = platform.playListeningCue(SystemClock.elapsedRealtime())
+        open?.invoke()
+
+        assertNull(blocked)
+        assertNotNull(open)
+    }
+
+    /**
+     * A Dictate tap that waits beside an earlier dictation opens no recorder while Android's privacy toggle blocks
+     * the microphone: nothing listens, so nothing is heard or felt. The same tap records when access is allowed.
+     */
+    @Test
+    fun queuedTapOpensARecorderOnlyWhileTheMicrophoneIsAllowed() {
+        context.getSystemService(AudioManager::class.java).isMicrophoneMute = false
+        setMode(AppOpsManager.MODE_IGNORED)
+        val blocked = FollowUpRecordingPlatform(access = platform::microphoneAccess)
+        val refused = controllerTranscribingADictation(blocked, "account", "group")
+        refused.continueDictation()
+
+        setMode(AppOpsManager.MODE_ALLOWED)
+        val open = FollowUpRecordingPlatform(access = platform::microphoneAccess)
+        val accepted = controllerTranscribingADictation(open, "account", "group")
+        accepted.continueDictation()
+
+        assertEquals("no recorder is opened on a blocked microphone", 0, blocked.capturesBegun)
+        assertEquals(0, blocked.listeningCues)
+        assertEquals("nothing listens for the tap's vibration to follow", 0L, refused.microphone.listeningSessionId)
+        assertNull("the recording is dropped", refused.followUp.pending)
+        assertFalse(refused.microphone.held)
+        assertEquals(1, open.capturesBegun)
+        assertEquals(1, open.listeningCues)
+        assertEquals(accepted.gestureSessionId, accepted.microphone.listeningSessionId)
     }
 
     private fun setMode(mode: Int) {

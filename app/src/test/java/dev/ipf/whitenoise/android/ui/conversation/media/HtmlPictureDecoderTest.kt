@@ -19,7 +19,11 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import org.robolectric.shadows.ShadowLegacyBitmap
 import java.io.IOException
+import java.io.OutputStream
 import java.util.Base64
 import java.util.concurrent.TimeUnit
 
@@ -91,6 +95,7 @@ class HtmlPictureDecoderTest {
             assertNotNull(HtmlPictureDecoder(1, used = 16 * 1024 * 1024 - size).show(large))
             val full = HtmlPictureDecoder(1, used = 16 * 1024 * 1024)
             assertNull(full.show(testPicture(Bitmap.CompressFormat.PNG)))
+            assertFalse("an output limit is a completed omission", full.missed)
         }
 
     /** Time spent on one picture is gone for the next. */
@@ -107,6 +112,24 @@ class HtmlPictureDecoderTest {
             assertNotNull(decoder.show(picture))
             assertNull("16 of 15 seconds are used", decoder.show(picture))
             assertEquals("a late picture must not even start", TimeUnit.SECONDS.toNanos(16), now)
+        }
+
+    /** A picture finished by the encoder after the timeout was never delivered for the still. */
+    @Test
+    @Config(shadows = [SlowPictureEncoding::class])
+    @GraphicsMode(GraphicsMode.Mode.LEGACY)
+    fun anEncodedPictureDiscardedAtTheDeadlineIsMissed() =
+        runTest {
+            SlowPictureEncoding.finished = false
+            install { _, _ -> Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888) }
+            val decoder = HtmlPictureDecoder(1)
+
+            val gif = Base64.getDecoder().decode(GIF)
+            val picture = decoder.decode(gif, MediaTrustDomain.Unique, ENCODING_TIMEOUT_MILLIS)
+
+            assertTrue("The encoder reached its return after the deadline", SlowPictureEncoding.finished)
+            assertNull(picture)
+            assertTrue("Reopen the file to retry a picture discarded by the timeout", decoder.missed)
         }
 
     /** The page survives a picture that does not fit in memory. */
@@ -136,7 +159,28 @@ class HtmlPictureDecoderTest {
             },
         )
 
+    @Implements(Bitmap::class)
+    class SlowPictureEncoding : ShadowLegacyBitmap() {
+        @Implementation
+        override fun compress(
+            format: Bitmap.CompressFormat,
+            quality: Int,
+            stream: OutputStream,
+        ): Boolean {
+            // Bitmap encoding is synchronous. Finish after the deadline to exercise late result delivery.
+            Thread.sleep(ENCODING_TIMEOUT_MILLIS + 250)
+            stream.write(1)
+            finished = true
+            return true
+        }
+
+        companion object {
+            @Volatile var finished = false
+        }
+    }
+
     private companion object {
+        const val ENCODING_TIMEOUT_MILLIS = 2_000L
         const val GIF = "R0lGODlhAQABAPAAAP8AAAAAACH5BAAAAAAALAAAAAABAAEAAAICRAEAOw=="
     }
 }

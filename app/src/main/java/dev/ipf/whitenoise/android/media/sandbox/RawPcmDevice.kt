@@ -79,15 +79,7 @@ internal class AndroidRawPcmDevice(
     override var presentationRouteGeneration = 0
         private set
     override val fallbackPresentationLatencyMs: Long
-        get() =
-            when (routeType) {
-                AudioDeviceInfo.TYPE_BUILTIN_EARPIECE,
-                AudioDeviceInfo.TYPE_BUILTIN_SPEAKER,
-                AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
-                AudioDeviceInfo.TYPE_WIRED_HEADSET,
-                -> LOCAL_ROUTE_LATENCY_MS
-                else -> UNKNOWN_ROUTE_LATENCY_MS
-            }
+        get() = fallbackPresentationLatencyMs(routeType)
     private val routeChanged = AtomicBoolean()
     private val routingListener = AudioRouting.OnRoutingChangedListener { routeChanged.set(true) }
     override val legacyPriming: Boolean get() = Build.VERSION.SDK_INT < 31
@@ -193,12 +185,26 @@ internal class AndroidRawPcmDevice(
             track.release()
         }
     }
-
-    private companion object {
-        const val LOCAL_ROUTE_LATENCY_MS = 60L
-        const val UNKNOWN_ROUTE_LATENCY_MS = 300L
-    }
 }
+
+private const val LOCAL_ROUTE_LATENCY_MS = 60L
+private const val UNKNOWN_ROUTE_LATENCY_MS = 300L
+
+/**
+ * How long after the mixer took a frame an output that reports no timestamp is taken to present it.
+ *
+ * The phone's own speaker and a wired headset are quick. Every other route, and one not known yet, gets the
+ * longer wait.
+ */
+internal fun fallbackPresentationLatencyMs(routeType: Int?): Long =
+    when (routeType) {
+        AudioDeviceInfo.TYPE_BUILTIN_EARPIECE,
+        AudioDeviceInfo.TYPE_BUILTIN_SPEAKER,
+        AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+        AudioDeviceInfo.TYPE_WIRED_HEADSET,
+        -> LOCAL_ROUTE_LATENCY_MS
+        else -> UNKNOWN_ROUTE_LATENCY_MS
+    }
 
 /** Samples the hardware clock and rejects extrapolation across a mixer underrun. */
 internal class RawPcmPresentationClock(

@@ -644,8 +644,8 @@ internal fun ComposerBar(
     var attachmentSendInFlight by remember(draftKey) { mutableStateOf(false) }
     val attachmentSendEnabled = { !attachmentsPreparing && !attachmentSendInFlight && onSendAttachments != null }
 
-    /** Rechecks dictation ownership and pending completion before ordinary Send. */
-    fun dictationMustFinish() = dictationController.requiresComposerCompletion(dictationAccountRef, dictationGroupIdHex)
+    // Rechecks dictation ownership and pending completion each time an action runs.
+    val dictationGate = ComposerDictationHold(dictationController, dictationAccountRef, dictationGroupIdHex)
 
     // Translate mode belongs to one draft; edits keep the original text, so the mode closes for them.
     LaunchedEffect(composerTranslation, editingMessageId) { if (editingMessageId != null) composerTranslation?.close() }
@@ -656,7 +656,7 @@ internal fun ComposerBar(
     val finishControlMorph = LocalFinishControlMorph.current
     val modelCheck = remember { ComposerModelSendHolder() }
     val submitMessage: () -> Unit = submit@{
-        if (textState.agentAnswerPending || dictationMustFinish()) return@submit
+        if (textState.agentAnswerPending || dictationGate.send()) return@submit
         finishControlMorph()
         // An IME can commit text and request Send before the next composition.
         // Eligibility and submission must use the same live editor content.
@@ -1268,7 +1268,7 @@ internal fun ComposerBar(
                         hidden = dictationActiveInComposer,
                         twoSlots = showMicButton && voiceRecordingController.locked,
                     )
-                val sendPaused = textState.agentAnswerPending || dictationMustFinish()
+                val sendPaused = textState.agentAnswerPending || dictationGate.send()
                 // Translate mode shows Send only once the translation of this draft is ready; the gate in
                 // submitMessage stays as the safety net for Enter and the keyboard's Send action.
                 val translationReady by remember(textState, translation) {
@@ -1304,7 +1304,7 @@ internal fun ComposerBar(
                 val startHeldDictation =
                     dictationLauncher?.let { start ->
                         {
-                            if (!configuredToolbar || guards.canActivate()) start()
+                            if (!configuredToolbar || guards.canActivate()) controllerForDictation.startHeld(start)
                             controllerForDictation?.takeIf {
                                 it.heldCaptureOpenFor(accountForDictation, groupForDictation)
                             }
@@ -1711,8 +1711,8 @@ internal fun ComposerBar(
                         onSearchContentHeightChange = { measured ->
                             if (measured > 0.dp) composerEmojiSearchRowHeight = measured
                         },
-                        onBrowseSets = onBrowseEmojiSets?.unlessDictationOwnsDraft(::dictationMustFinish),
-                        onOpenSettings = onOpenEmojiSettings?.unlessDictationOwnsDraft(::dictationMustFinish),
+                        onBrowseSets = onBrowseEmojiSets?.unlessDictationOwnsDraft(dictationGate::owned),
+                        onOpenSettings = onOpenEmojiSettings?.unlessDictationOwnsDraft(dictationGate::owned),
                     )
                 }
             }

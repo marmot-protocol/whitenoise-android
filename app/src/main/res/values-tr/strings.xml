@@ -1211,6 +1211,9 @@
     <string name="media_upload_body_known">Yükleniyor: %2$s içinden %1$s</string>
     <string name="media_upload_preparing">Hazırlanıyor</string>
     <string name="media_upload_encrypting">Şifreleniyor</string>
+    <string name="media_upload_mirroring">Yansıtılıyor</string>
+    <string name="media_upload_mirroring_body">Yansıtılıyor: %1$s / %2$s</string>
+    <string name="media_upload_finishing">Tamamlanıyor</string>
     <string name="media_upload_bytes">%2$s içinden %1$s</string>
     <string name="media_verifying_download">İndirme doğrulanıyor</string>
     <string name="media_decrypting_download">İndirmenin şifresi çözülüyor</string>

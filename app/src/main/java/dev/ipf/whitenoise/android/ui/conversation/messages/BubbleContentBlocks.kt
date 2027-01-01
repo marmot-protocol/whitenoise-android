@@ -299,12 +299,7 @@ internal fun ColumnScope.BubbleMediaBlocks(
     }
     if (!deleted && bubbleMedia.files.isNotEmpty()) {
         val visibleFiles = bubbleMedia.files.filterNot { it.index == contactAttachment?.index }
-        val fileOwnsFooter =
-            fileCardOwnsFooter(
-                deleted = deleted,
-                fileCount = visibleFiles.size,
-                hasCaption = hasCaption,
-            )
+        val fileOwnsFooter = fileCardOwnsFooter(deleted, visibleFiles.size, hasCaption)
         val fileTimestamp = if (fileOwnsFooter) rememberedMessageBubbleTime(record.recordedAt) else null
         visibleFiles.forEachIndexed { filePosition, entry ->
             val isFooterOwner = fileOwnsFooter && filePosition == visibleFiles.lastIndex
@@ -323,6 +318,7 @@ internal fun ColumnScope.BubbleMediaBlocks(
                 status = item.status,
                 footerWarningText = fileFooterWarning.takeIf { isFooterOwner },
                 awaitingDelivery = mine && controller.awaitingDelivery(item),
+                place = bubbleMedia.fileCardPlace(inMenu = focusedPreview),
             )
         }
     }

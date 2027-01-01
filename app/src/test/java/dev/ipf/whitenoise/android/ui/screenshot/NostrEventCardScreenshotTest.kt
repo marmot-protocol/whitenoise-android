@@ -1,5 +1,8 @@
 package dev.ipf.whitenoise.android.ui.screenshot
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,6 +24,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.MarkdownDocumentFfi
+import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.ui.conversation.messages.colorFromArgb
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageBubblePresentation
 import dev.ipf.whitenoise.android.ui.conversation.nostr.NostrEventCard
@@ -38,8 +42,10 @@ import dev.ipf.whitenoise.android.ui.mdParagraphDoc
 import dev.ipf.whitenoise.android.ui.mdStrong
 import dev.ipf.whitenoise.android.ui.mdText
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import kotlinx.coroutines.runBlocking
 import org.junit.Test
 import org.robolectric.annotation.Config
+import java.io.ByteArrayOutputStream
 
 @Config(qualifiers = "w360dp-h1800dp-mdpi")
 class NostrEventCardScreenshotTest : ShotsComposeTest() {
@@ -170,6 +176,74 @@ class NostrEventCardScreenshotTest : ShotsComposeTest() {
         capture("nostr_article_reader_light")
     }
 
+    /** Captures the same loaded images and paragraph order at the default text size. */
+    @Test fun articleBodyImagesAmoled() {
+        captureArticleBodyImages("nostr_article_body_images_amoled", ShotsLook.Amoled)
+    }
+
+    /** Captures image spacing and paragraph direction at large text in a mirrored layout. */
+    @Test fun articleBodyImagesLargeRtl() {
+        captureArticleBodyImages("nostr_article_body_images_large_rtl", ShotsLook.AmoledLargeRtl)
+    }
+
+    /** Seeds the cache before rendering so both captures exercise the loaded article. */
+    private fun captureArticleBodyImages(
+        name: String,
+        look: ShotsLook,
+    ) {
+        val first = "https://images.example/morning.png"
+        val second = "https://images.example/evening.png"
+        AvatarImageLoader.attachProfileImageFetcher { url, _ -> articleLandscapePng(morning = url == first) }
+        try {
+            runBlocking {
+                checkNotNull(AvatarImageLoader.loadBanner(first, 1440))
+                checkNotNull(AvatarImageLoader.loadBanner(second, 1440))
+            }
+            renderReader(
+                card =
+                    card(
+                        NostrEventCardKind.Article,
+                        30_023,
+                        "A day by the coast",
+                        "Field notes",
+                        readerBody = "Field notes",
+                    ),
+                document =
+                    mdDoc(
+                        mdParagraph("In the morning, we took the path down to the shore."),
+                        mdParagraph(mdImage(first, alt = "Morning on the coast")),
+                        mdParagraph("By evening, the tide had covered the rocks."),
+                        mdParagraph(mdImage(second, alt = "Evening on the coast")),
+                        mdParagraph("We followed the same path back."),
+                    ),
+                look = look,
+            )
+            capture(name)
+        } finally {
+            AvatarImageLoader.clear()
+            AvatarImageLoader.resetProfileImageFetcherForTests()
+        }
+    }
+
+    /** Builds repeatable photo stand-ins in memory with no external image URLs fetched. */
+    private fun articleLandscapePng(morning: Boolean): ByteArray {
+        val bitmap = Bitmap.createBitmap(320, 168, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        canvas.drawColor((if (morning) 0xff81aac9 else 0xff7c5579).toInt())
+        paint.color = (if (morning) 0xffffe7a4 else 0xffffa884).toInt()
+        canvas.drawCircle(if (morning) 72f else 252f, 48f, 23f, paint)
+        paint.color = (if (morning) 0xff396f83 else 0xff353954).toInt()
+        canvas.drawRect(0f, 84f, 320f, 168f, paint)
+        paint.color = (if (morning) 0xff9d8867 else 0xff6a5262).toInt()
+        canvas.drawOval(-32f, 127f, 376f, 264f, paint)
+        return ByteArrayOutputStream().use { out ->
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+            bitmap.recycle()
+            out.toByteArray()
+        }
+    }
+
     /** Captures the complete kind-1 reader in the default light presentation. */
     @Test fun noteReaderLight() {
         renderNoteReader()
@@ -271,14 +345,16 @@ class NostrEventCardScreenshotTest : ShotsComposeTest() {
         layoutDirection = layoutDirection,
     )
 
+    /** Renders the full reader in the same viewport and look used by its screenshot. */
     private fun renderReader(
         card: NostrEventCardModel,
         document: MarkdownDocumentFfi?,
         width: Dp = 360.dp,
         layoutDirection: LayoutDirection = LayoutDirection.Ltr,
+        look: ShotsLook = ShotsLook(rtl = layoutDirection == LayoutDirection.Rtl),
     ) {
         composeRule.setScaledSurface(
-            look = ShotsLook(rtl = layoutDirection == LayoutDirection.Rtl),
+            look = look,
             modifier = Modifier.width(width).height(900.dp).testTag(TAG),
         ) {
             NostrEventReaderScreen(

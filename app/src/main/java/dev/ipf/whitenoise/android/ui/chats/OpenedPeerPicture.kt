@@ -2,9 +2,7 @@ package dev.ipf.whitenoise.android.ui.chats
 
 import androidx.compose.ui.graphics.ImageBitmap
 import dev.ipf.marmotkit.AppGroupRecordFfi
-import dev.ipf.marmotkit.AvatarAcquisitionStateFfi
 import dev.ipf.marmotkit.AvatarAssetFfi
-import dev.ipf.marmotkit.AvatarAvailabilityFfi
 import dev.ipf.marmotkit.ConversationPresentationFfi
 import dev.ipf.marmotkit.SelectedAvatarFfi
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
@@ -25,7 +23,7 @@ import dev.ipf.whitenoise.android.ui.common.GroupAvatarPresentation
 
 /**
  * Snapshot of a conversation avatar surface asking whether pixels already decoded by opening this
- * direct peer's profile may stand in while MDK holds no local copy.
+ * direct peer's profile may stand in when MDK has selected no asset.
  */
 internal data class OpenedPeerSurface(
     val group: AppGroupRecordFfi,
@@ -89,27 +87,17 @@ internal fun conversationHeaderAvatarSelection(
     return HeaderAvatarSelection(asset, isPersonPicture, source)
 }
 
-/**
- * Only a missing asset that MDK did not hold for a blocked account may borrow pixels from an
- * explicitly opened profile. Ready/stale assets use MDK's durable copy; blocked accounts never borrow.
- */
-private fun allowsOpenedPeerReuse(asset: AvatarAssetFfi?): Boolean {
-    if (asset == null) return false
-    return asset.availability == AvatarAvailabilityFfi.MISSING &&
-        asset.acquisition != AvatarAcquisitionStateFfi.HELD_FOR_BLOCKED_ACCOUNT
-}
-
 /** Sanitized remote avatar URL selected by MDK's conversation presentation, if any. */
 private fun ConversationPresentationFfi?.selectedRemoteAvatarUrl(): String? =
     (this?.avatar as? SelectedAvatarFfi.RemoteImage)
         ?.url
         ?.let(ProfileSanitizer::protocolImageUrl)
 
-/** Only an accepted direct peer's missing, peer-sourced picture may borrow pixels from the opened profile. */
+/** Only an accepted direct peer's unselected, peer-sourced picture may borrow pixels from the opened profile. */
 private fun OpenedPeerSurface.eligiblePeer(): String? {
     if (!allowRemoteFetch || hasPrivateOverride) return null
     if (group.withholdsPictures || !isDm || groupHasOwnPicture) return null
-    if (!allowsOpenedPeerReuse(asset)) return null
+    if (asset != null || page?.window?.header?.avatarAsset != null) return null
     val peerSourced = presentation?.avatarSource?.isPeerSourced() == true
     if (!peerSourced) return null
     return peer?.takeIf { presentation.peerId == it }

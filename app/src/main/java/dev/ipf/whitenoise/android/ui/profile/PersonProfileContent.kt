@@ -250,18 +250,17 @@ private fun PersonProfileIdentity(
                     person.seed,
                     avatarSize,
                     pictureUrl = person.pictureUrl,
+                    picture = person.avatarImage,
                     pictureDomain = AvatarImageLoader.publicProfiles(),
                     followedAccount = person.seed.takeUnless { person.self },
                 )
-                // The highlight covers the round avatar only — a clip on the box would cut away the followed
-                // badge that overhangs the avatar's corner.
+                // Clip only the highlight so the followed badge can overhang the avatar.
                 Box(Modifier.matchParentSize().shapedPressFeedback(avatarPress, CircleShape))
             }
         },
     ) {
-        val keyShown = person.publicKey.isNotBlank()
         val ready = !person.self && LocalReadyPeople.current.contains(person.seed)
-        PersonProfileNames(person, keyShown, ready)
+        PersonProfileNames(person, person.publicKey.isNotBlank(), ready)
         person.about?.let { about ->
             Surface(
                 Modifier.fillMaxWidth().testTag("person_profile.about"),
@@ -280,7 +279,7 @@ private fun PersonProfileIdentity(
         }
         website()
         PersonProfileAddresses(person, onCopyLightning)
-        if (keyShown) {
+        if (person.publicKey.isNotBlank()) {
             // One key: short until tapped, then copied and expanded in full (#3321, #3565).
             CopyablePublicKey(
                 npub = person.publicKey,

@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.state
 
 import android.content.Context
 import android.hardware.biometrics.BiometricManager
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.LocalSendStatusFfi
@@ -12,12 +13,19 @@ import dev.ipf.marmotkit.TimelineRemoveReasonFfi
 import dev.ipf.whitenoise.android.audio.ConversationDictationMode
 import dev.ipf.whitenoise.android.audio.ConversationDictationTarget
 import dev.ipf.whitenoise.android.audio.ConversationDictationTranslationChoice
+import dev.ipf.whitenoise.android.media.editor.EditorSessionStore
+import dev.ipf.whitenoise.android.media.editor.InMemoryMessageDraftGateway
 import dev.ipf.whitenoise.android.media.editor.MessageDraftMutationResult
+import dev.ipf.whitenoise.android.media.editor.MessageDraftRepository
 import dev.ipf.whitenoise.android.translation.TranslationPreferences
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentAnswerDraft
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentAnswerRecipient
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerTextState
+import dev.ipf.whitenoise.android.ui.conversation.detachedStagedSends
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -197,6 +205,7 @@ internal class DetachedDictationSendLifecycleTest : ComposerExpansionDestructive
                 var claimed: Boolean? = null
                 controller.stagedAttachmentSender =
                     StagedAttachmentSender(hasStaged = { true }, isBusy = { false }) { _, handover, onResult ->
+                        assertEquals(name, token, controller.replyingTo?.messageIdHex)
                         delete(controller)
                         controller.publishTimelineFromIndexes()
                         claimed = handover.claim()
@@ -209,7 +218,7 @@ internal class DetachedDictationSendLifecycleTest : ComposerExpansionDestructive
                 assertEquals(name, false, claimed)
                 assertEquals(0, fixture.calls.send.get())
                 assertEquals("typed", fixture.appState.draftFor(ACCOUNT_REF, GROUP_ID))
-                assertEquals(token, controller.replyingTo?.messageIdHex)
+                assertNull(name, controller.replyingTo)
             }
         }
     }
@@ -239,6 +248,84 @@ internal class DetachedDictationSendLifecycleTest : ComposerExpansionDestructive
             assertEquals(0, fixture.calls.send.get())
             assertEquals(1, rejected)
             assertEquals("typed", appState.draftFor(ACCOUNT_REF, GROUP_ID))
+        }
+
+    /** The pending bubble consumed the quote before deletion. A later refusal must not put it back. */
+    @Test
+    fun mountedDictationRefusalAfterRemovalKeepsOnlyTheDraft() =
+        runBlocking {
+            val fixture = fixture(sendResult = { error("refused") })
+            val app = fixture.appState
+            val chat = fixture.conversationController
+            app.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue("typed"))
+            chat.replyingTo = timelineAppMessage(CONFIRMED_REPLY_MESSAGE_ID)
+            var pending = false
+            val request =
+                dictationRequest(app, "typed").copy(
+                    replyToMessageIdHex = CONFIRMED_REPLY_MESSAGE_ID,
+                    onPendingShown = {
+                        pending = true
+                        chat.noteMessagesGone(setOf(CONFIRMED_REPLY_MESSAGE_ID))
+                    },
+                )
+            assertFalse(app.sendDictationTranscriptIfOriginUnchanged(request))
+            assertTrue(pending)
+            assertNull(chat.replyingTo)
+            assertEquals("typed", app.draftFor(ACCOUNT_REF, GROUP_ID))
+        }
+
+    /** The user can send the same text after taking back an upload that never got an event ID. */
+    @Test
+    fun withdrawingAnUnadmittedUploadReleasesItsReplyOnlyOnSuccess() =
+        runBlocking {
+            val fixture = fixture()
+            val chat = fixture.conversationController
+            val pending = timelineAppMessage("upload-token")
+            val key = "msg:upload-token"
+            chat.optimisticMessages[key] = TimelineMessage(key, pending, MessageStatus.Pending)
+            chat.optimisticSendPhases[key] = OptimisticSendPhase.WAITING
+            chat.replyingTo = pending
+            fixture.appState.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue("retained"))
+            assertTrue(chat.cancelOptimisticSendResult(pending, key) { false }.isFailure)
+            assertEquals(pending, chat.replyingTo)
+            assertTrue(chat.cancelOptimisticSendResult(pending, key).isSuccess)
+            assertNull(chat.replyingTo)
+            val draft = checkNotNull(fixture.appState.draftFor(ACCOUNT_REF, GROUP_ID))
+            assertEquals("retained", draft)
+            chat.send(draft)
+            assertEquals(1, fixture.calls.send.get())
+            assertTrue(fixture.calls.replyTargets.isEmpty())
+        }
+
+    /** Preparing a photo updates the attachment list without superseding the edited caption or cursor. */
+    @Test
+    fun attachmentOnlySaveLetsTheRemovedEditReplaceTheOldCaption() =
+        runBlocking {
+            val drafts =
+                MessageDraftRepository(
+                    InMemoryMessageDraftGateway(),
+                    EditorSessionStore(LifecycleEditorStrings),
+                    kotlinx.coroutines.Dispatchers.Unconfined,
+                )
+            val fixture = fixture(drafts = drafts)
+            val app = fixture.appState
+            val chat = fixture.conversationController
+            val prior = TextFieldValue("caption")
+            val typed = TextFieldValue("revision", TextRange(3))
+            app.setDraft(ACCOUNT_REF, GROUP_ID, prior)
+            chat.beginMessageEdit(CONFIRMED_REPLY_MESSAGE_ID)
+            val editor = ComposerTextState(prior, unsavedEdits = chat.unsavedEdits)
+            editor.beginEdit(CONFIRMED_REPLY_MESSAGE_ID, "old")
+            editor.updateValueFromUser(typed)
+            val photo =
+                MessageDraftAttachmentFfi("p", "p.jpg", "image/jpeg", byteArrayOf(1), null, null, null, emptyList())
+            val saved = app.messageDraftRepository.addAttachment(ACCOUNT_REF, GROUP_ID, photo)
+            assertTrue(saved is MessageDraftMutationResult.Success)
+            chat.noteMessagesGone(setOf(CONFIRMED_REPLY_MESSAGE_ID))
+            val kept = drafts.draft(ACCOUNT_REF, GROUP_ID).getOrThrow()
+            assertEquals("p", kept?.mediaAttachments?.single()?.id)
+            assertEquals(typed, editor.currentValue)
+            assertEquals(typed, app.draftSnapshotFor(ACCOUNT_REF, GROUP_ID)?.textFieldValue)
         }
 
     /** A replied-to message that is only outside the loaded part of the chat is not lost. */
@@ -386,6 +473,36 @@ internal class DetachedDictationSendLifecycleTest : ComposerExpansionDestructive
             assertEquals("typed", app.draftFor(ACCOUNT_REF, GROUP_ID))
         }
 
+    /** The picker opens after the empty shelf check, while the final native draft read is outstanding. */
+    @Test
+    fun unsavedPickBeforeTheFirstTextClaimKeepsTheTranscript() =
+        runBlocking {
+            val fixture = fixture(attachConversationController = false)
+            val app = fixture.appState
+            app.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue("typed"))
+            val reading = CompletableDeferred<Unit>()
+            val release = CompletableDeferred<Unit>()
+            fixture.calls.onSelectedDraftRead = {
+                reading.complete(Unit)
+                runBlocking { withTimeout(5_000L) { release.await() } }
+            }
+            var rejected = false
+            val request = dictationRequest(app, "typed").copy(onDispatchRejectedBeforeTransport = { rejected = true })
+            val result = async { app.sendDictationTranscriptIfOriginUnchanged(request) }
+            try {
+                withTimeout(5_000L) { reading.await() }
+                app.detachedStagedSends.noteComposerShown(ACCOUNT_REF, GROUP_ID)
+                app.detachedStagedSends.noteLeftUnstored(ACCOUNT_REF, GROUP_ID)
+            } finally {
+                release.complete(Unit)
+            }
+
+            assertFalse(result.await())
+            assertTrue(rejected)
+            assertEquals(0, fixture.calls.tokenSend.get())
+            assertEquals("typed", app.draftFor(ACCOUNT_REF, GROUP_ID))
+        }
+
     /** Existing token ownership survives later draft and recipient changes. */
     @Test
     fun detachedDictationRetryRecoversAdmittedSendAfterDraftAndTargetChange() =
@@ -396,6 +513,7 @@ internal class DetachedDictationSendLifecycleTest : ComposerExpansionDestructive
             val request = dictationRequest(fixture.appState, "typed")
             var probeReads = 0
             fixture.calls.onTokenSendAttempt = {
+                fixture.appState.detachedStagedSends.noteComposerShown(ACCOUNT_REF, GROUP_ID)
                 fixture.appState.agentMessageTargetPreferences.updateTarget(ACCOUNT_REF, GROUP_ID, "a0".repeat(32))
                 fixture.calls.selectedDraft =
                     SelectedMessageDraftContentFfi(

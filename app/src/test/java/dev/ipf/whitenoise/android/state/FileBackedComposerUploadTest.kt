@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.MediaFileTransferControlFfi
+import dev.ipf.marmotkit.MediaFileTransferProgressFfi
 import dev.ipf.marmotkit.NoPointer
 import dev.ipf.whitenoise.android.ui.conversation.media.StagedDocumentRead
 import dev.ipf.whitenoise.android.ui.conversation.media.readStagedDocument
@@ -70,21 +71,23 @@ class FileBackedComposerUploadTest {
             assertEquals(listOf("register", "upload", "withdraw", "close"), control.events)
         }
 
-    /** Cancelling the caller, as an account switch does, cancels the native control before releasing it. */
+    /** Cancellation waits for the progress reader and then cancels and releases the native control. */
     @Test
     fun cancellingTheCallerCancelsTheNativeControl() =
-        runTest {
+        runBlocking {
             val control = RecordingControl()
-            val started = CompletableDeferred<Unit>()
+            val firstRead = CompletableDeferred<Unit>()
             val call =
                 launch {
-                    withNativeTransferControl(register = {}, newControl = { control }) {
-                        started.complete(Unit)
-                        awaitCancellation()
-                    }
+                    withNativeTransferControl(
+                        register = {},
+                        onProgress = { firstRead.complete(Unit) },
+                        newControl = { control },
+                    ) { awaitCancellation() }
                 }
-            started.await()
+            withTimeout(10_000L) { firstRead.await() }
             call.cancelAndJoin()
+            assertTrue("the final read finished before release", control.reads.size >= 2)
             assertEquals(listOf("cancel", "close"), control.events)
         }
 
@@ -108,7 +111,8 @@ class FileBackedComposerUploadTest {
             val control = RecordingControl()
             val heard = mutableListOf<Long>()
             val runningCounterReported = CompletableDeferred<Unit>()
-            val report: (Long) -> Unit = { bytes ->
+            val report: (MediaFileTransferProgressFfi) -> Unit = { progress ->
+                val bytes = progress.phaseBytes.toLong()
                 heard += bytes
                 if (bytes == 10L) runningCounterReported.complete(Unit)
             }
@@ -130,7 +134,11 @@ class FileBackedComposerUploadTest {
             val heard = mutableListOf<Long>()
             val failure =
                 runCatching {
-                    withNativeTransferControl(register = {}, onProgress = { heard += it }, newControl = { control }) {
+                    withNativeTransferControl(
+                        register = {},
+                        onProgress = { heard += it.phaseBytes.toLong() },
+                        newControl = { control },
+                    ) {
                         control.counter = 7L
                         error("upload refused")
                     }
@@ -147,7 +155,11 @@ class FileBackedComposerUploadTest {
             val control = RecordingControl().apply { readable = false }
             val heard = mutableListOf<Long>()
             val result =
-                withNativeTransferControl(register = {}, onProgress = { heard += it }, newControl = { control }) {
+                withNativeTransferControl(
+                    register = {},
+                    onProgress = { heard += it.phaseBytes.toLong() },
+                    newControl = { control },
+                ) {
                     "sent"
                 }
             assertEquals("sent", result)
@@ -180,14 +192,14 @@ private class RecordingControl : MediaFileTransferControlFfi(NoPointer) {
     @Volatile var failedReads = 0
 
     /** Returns the scripted counter and fails reads after release or while the counter is unreadable. */
-    override fun processedBytes(): ULong {
+    override fun progress(): MediaFileTransferProgressFfi {
         check(!closed) { "counter read after the control was released" }
         if (!readable) {
             failedReads += 1
             error("counter unavailable")
         }
         reads += counter
-        return counter.toULong()
+        return MediaFileTransferProgressFfi(FileUploadPhase.UPLOADING, counter.toULong(), 100uL, 1u)
     }
 
     /** Records the cancel the native control would receive. */

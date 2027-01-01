@@ -22,12 +22,17 @@ internal fun NostrEvent.imageMetadataUrls(): List<String> {
     listOf("image", "icon").forEach { name -> firstTagValue(name)?.let(candidates::add) }
     return candidates
         .asSequence()
-        .filter { it.length <= MAX_IMAGE_URL_CHARS }
-        .mapNotNull(::safeNostrMediaUrl)
+        .mapNotNull(::safeNostrImageMetadataUrl)
         .distinct()
         .take(MAX_READER_IMAGES)
         .toList()
 }
+
+/** Applies the image tag length limit and public HTTPS policy before a URL reaches the reader. */
+internal fun safeNostrImageMetadataUrl(url: String): String? =
+    url
+        .takeIf { it.length <= MAX_IMAGE_URL_CHARS }
+        ?.let(::safeNostrMediaUrl)
 
 internal const val MAX_READER_IMAGES = 8
 private const val MAX_IMAGE_TAGS = 32

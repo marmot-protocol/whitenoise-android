@@ -7,6 +7,7 @@ import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.marmotkit.MediaFileTransferControlFfi
+import dev.ipf.marmotkit.MediaFileTransferProgressFfi
 import dev.ipf.marmotkit.MediaFileUploadRequestFfi
 import dev.ipf.marmotkit.MediaUploadAttachmentResultFfi
 import dev.ipf.marmotkit.MediaUploadResultFfi
@@ -57,6 +58,9 @@ internal class FakeFileTransferControl : MediaFileTransferControlFfi(NoPointer) 
 
     /** Reports non-zero progress so the upload-start watchdog never triggers during unit tests. */
     override fun processedBytes(): ULong = 1uL
+
+    /** A file already moving on the first server, without a Rust handle. */
+    override fun progress() = MediaFileTransferProgressFfi(FileUploadPhase.UPLOADING, 1uL, 10uL, 1u)
 
     /** Records transfer cancellation without touching native memory. */
     override fun cancel() {

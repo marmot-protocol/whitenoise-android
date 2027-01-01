@@ -35,6 +35,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.hideFromAccessibility
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -140,8 +142,18 @@ private fun ResolvedNostrEventCard(
             )
         }
     val state by flow.collectAsState()
+    val readerCard = (state as? NostrEventCardState.Loaded)?.card
     val presentedState = rememberNostrEventPreviewState(state, mentionDisplayName, parseMarkdown)
     val authoredReference = occurrence.authoredReference
+    val read: (NostrEventCardModel) -> Unit = { preview ->
+        val selected =
+            readerCard?.copy(
+                mediaUrl = preview.mediaUrl,
+                mediaMimeType = preview.mediaMimeType,
+                readerFallbackImageUrls = preview.imageUrls,
+            ) ?: preview
+        onReadEvent(selected, authoredReference, launchOrigin)
+    }
     NostrEventCard(
         state = presentedState,
         authorDisplayName = authorDisplayName,
@@ -152,12 +164,12 @@ private fun ResolvedNostrEventCard(
             val loaded = presentedState as? NostrEventCardState.Loaded
             clipboard.copy(loaded?.card?.shareReference ?: nostrEventUri(authoredReference), "Nostr event")
         },
-        onReadNote = { card -> onReadEvent(card, authoredReference, launchOrigin) },
+        onReadNote = read,
         onPlayVideo = { card -> onPlayVideo(card, launchOrigin) },
         onLaunchOrigin = { launchOrigin = it },
         onOpen = { card ->
             when {
-                card != null -> onReadEvent(card, authoredReference, launchOrigin)
+                card != null -> read(card)
                 else -> externalOpen.request(authoredReference)
             }
         },
@@ -300,15 +312,18 @@ private fun LoadedEventCard(
     onPlayVideo: () -> Unit,
     onLaunchOrigin: (Rect?) -> Unit,
 ) {
+    val openDescription = card.openDescription()
     Column(
-        Modifier.padding(start = ConversationEmbedPadding, end = ConversationEmbedPadding, bottom = Dimens.spaceSm),
+        rememberCardReaderClick(openDescription, onOpen, onLaunchOrigin)
+            .fillMaxWidth()
+            .padding(start = ConversationEmbedPadding, end = ConversationEmbedPadding, bottom = Dimens.spaceSm),
     ) {
         LoadedEventHeader(
             card = card,
             authorDisplayName = authorDisplayName,
             contentColor = contentColor,
             copyDescription = copyDescription,
-            openDescription = card.openDescription(),
+            openDescription = openDescription,
             onLaunchOrigin = onLaunchOrigin,
             onCopy = onCopy,
             onOpen = onOpen,
@@ -405,7 +420,10 @@ private fun LoadedEventHeader(
                 tint = contentColor.copy(alpha = 0.8f),
             )
         }
-        IconButton(onClick = open, modifier = openModifier.size(48.dp)) {
+        IconButton(
+            onClick = open,
+            modifier = openModifier.size(48.dp).semantics { hideFromAccessibility() },
+        ) {
             Icon(
                 painter = painterResource(R.drawable.ic_open_in_new),
                 contentDescription = openDescription,

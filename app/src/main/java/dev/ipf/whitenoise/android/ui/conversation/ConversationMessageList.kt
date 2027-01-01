@@ -356,16 +356,20 @@ private fun LazyListScope.conversationPendingCollectionRows(
         key = { it.key },
         contentType = { TimelineContentType.PendingAttachment },
     ) { row ->
-        Column {
-            PendingCollectionTimelineRow(
-                row,
-                onDetails = { details.toggle(row.operation) },
-                onRetry = {
-                    appState.launchMutation { controller.retryCollectionChunk(row.operation.id, row.chunk.id) }
-                },
-            )
-            if (row.isHead && details.openId == row.operation.id) {
-                CollectionTimelineDetails(row.operation, controller, details)
+        if (row.isSummary) {
+            CollectionTimelineDetails(row.operation, controller, details, summary = true)
+        } else {
+            Column {
+                PendingCollectionTimelineRow(
+                    row,
+                    onDetails = { details.toggle(row.operation) },
+                    onRetry = {
+                        appState.launchMutation { controller.retryCollectionChunk(row.operation.id, row.chunk.id) }
+                    },
+                )
+                if (row.showsDetails && details.openId == row.operation.id) {
+                    CollectionTimelineDetails(row.operation, controller, details)
+                }
             }
         }
     }

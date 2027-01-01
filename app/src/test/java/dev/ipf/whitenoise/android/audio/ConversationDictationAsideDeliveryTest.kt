@@ -1,7 +1,7 @@
 package dev.ipf.whitenoise.android.audio
 
 import androidx.compose.ui.text.input.TextFieldValue
-import dev.ipf.whitenoise.android.ui.conversation.composer.requiresComposerCompletion
+import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerDictationHold
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -194,7 +194,7 @@ class ConversationDictationAsideDeliveryTest {
         membership.complete(ConversationDictationTargetValidation.Available)
 
         assertEquals("first", fixture.drafts["group"]?.text)
-        assertFalse(controller.requiresComposerCompletion("account", "group"))
+        assertFalse(ComposerDictationHold(controller, "account", "group").send())
         assertTrue(fixture.sent.isEmpty())
         fixture.deliverSlot("second")
         assertEquals(listOf("second"), fixture.sent)
@@ -341,18 +341,19 @@ class ConversationDictationAsideDeliveryTest {
         val fixture = fixture()
         val controller = fixture.controller
         fixture.firstSendMakesWayForBob()
-        assertTrue("while the message is on its way", controller.requiresComposerCompletion("account", "group"))
-        assertFalse("another chat is free", controller.requiresComposerCompletion("account", "carol"))
+        assertTrue("while the message is on its way", ComposerDictationHold(controller, "account", "group").send())
+        assertFalse("another chat is free", ComposerDictationHold(controller, "account", "carol").send())
 
         fixture.endSend("group", HeldSendEnd.Unconfirmed)
 
         assertEquals("bob", controller.state.target?.groupIdHex)
-        assertTrue("until the warning was shown", controller.requiresComposerCompletion("account", "group"))
+        assertTrue("until the warning was shown", ComposerDictationHold(controller, "account", "group").send())
+        assertFalse("the emoji picker sends nothing", ComposerDictationHold(controller, "account", "group").owned())
         fixture.deliverSlot("second")
         val warning = controller.state as ConversationDictationState.Failed
         assertEquals(ConversationDictationFailure.DeliveryUnknown, warning.reason)
         assertEquals("group", warning.target.groupIdHex)
-        assertTrue("while the warning shows", controller.requiresComposerCompletion("account", "group"))
+        assertTrue("while the warning shows", ComposerDictationHold(controller, "account", "group").send())
         assertEquals("each message is handed over once", listOf("first", "second"), fixture.sent)
     }
 
@@ -366,7 +367,7 @@ class ConversationDictationAsideDeliveryTest {
         fixture.endSend("group", HeldSendEnd.Refused)
 
         assertEquals("bob", controller.state.target?.groupIdHex)
-        assertFalse(controller.requiresComposerCompletion("account", "group"))
+        assertFalse(ComposerDictationHold(controller, "account", "group").send())
         assertTrue(fixture.sent.isEmpty())
     }
 
@@ -383,6 +384,27 @@ class ConversationDictationAsideDeliveryTest {
         assertEquals("bob", controller.state.target?.groupIdHex)
         fixture.endSend("group")
         assertEquals(listOf("first"), fixture.sent)
+    }
+
+    /**
+     * A Dictate from the composer of a chat whose Send is beside the slot does not open the microphone either, also
+     * while another chat's finished recording is transcribed, when the composer would queue the recording.
+     */
+    @Test
+    fun aComposerDictateForAChatWhoseSendIsBesideTheSlotIsNotQueued() {
+        val fixture = fixture()
+        val controller = fixture.controller
+        fixture.firstSendMakesWayForBob()
+        controller.send()
+        assertTrue(controller.finishRequested)
+        assertFalse(controller.foregroundMicrophoneRequired)
+        val captures = fixture.platform.captures
+
+        assertFalse(controller.queueDictation("account", "group", null))
+
+        assertEquals(captures, fixture.platform.captures)
+        assertTrue(controller.followUp.queue.isEmpty())
+        assertTrue("another chat may still queue", controller.canQueueDictation("account", "carol"))
     }
 
     /** A Dictate that settles a failed recording, which lets a send come back to the slot, still records at once. */

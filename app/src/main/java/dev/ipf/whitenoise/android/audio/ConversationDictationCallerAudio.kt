@@ -84,6 +84,10 @@ internal fun interface ConversationDictationAudioPipeWriter {
     ): Int
 }
 
+/** What a production capture reads from: Android's recorder, with the start cue's stretch handed on as silence. */
+internal fun productionCaptureDevice(recorder: AudioRecord): ConversationDictationAudioCaptureDevice =
+    AndroidConversationDictationAudioCaptureDevice(recorder).silentDuringStartCue()
+
 /** Production adapter around Android's microphone recorder. */
 private class AndroidConversationDictationAudioCaptureDevice(
     private val recorder: AudioRecord,
@@ -134,6 +138,11 @@ internal class ConversationDictationCallerAudio internal constructor(
     internal val continuousStreaming: Boolean = false,
     private val elapsedRealtime: () -> Long = SystemClock::elapsedRealtime,
 ) {
+    /** First confirmed native start. Reattaching a provider or draining buffered audio never reopens this window. */
+    @Volatile
+    var recorderStartedAtMillis: Long? = null
+        private set
+
     private val lastSpeechAt = AtomicLong(NO_SPEECH_AT)
     private val recording = AtomicBoolean(false)
     private val finishing = AtomicBoolean(false)
@@ -171,6 +180,7 @@ internal class ConversationDictationCallerAudio internal constructor(
             releaseRecorder()
             return false
         }
+        recorderStartedAtMillis = elapsedRealtime()
         val chunkSeconds = if (continuousStreaming) "45-60" else "10-15"
         val requestSeconds =
             if (continuousStreaming) CONTINUOUS_CALLER_AUDIO_SEGMENT_SECONDS else DEFAULT_REQUEST_SECONDS
@@ -511,7 +521,7 @@ internal class ConversationDictationCallerAudio internal constructor(
                         )
                     }
                 ConversationDictationCallerAudio(
-                    device = AndroidConversationDictationAudioCaptureDevice(recorder),
+                    device = productionCaptureDevice(recorder),
                     buffer = buffer,
                     minSentenceChunkBytes =
                         if (continuousStreaming) CONTINUOUS_PAUSE_SEAL_BYTES else MIN_SENTENCE_CHUNK_BYTES,

@@ -406,7 +406,7 @@ internal fun ChatsController.finishRemovedChatRowClientState(groupIdHex: String)
 }
 
 /** Waits for admitted removals without serializing independent full native reads. */
-internal suspend fun ChatsController.readAfterRemovals(read: suspend () -> List<PresentedChatRowFfi>?): List<PresentedChatRowFfi>? {
+internal suspend fun <T> ChatsController.readAfterRemovals(read: suspend () -> T?): T? {
     val runtime = appState.runtimeGeneration
     val sameRuntime =
         appState.localGroupDeleteCleanupMutex.withLock {

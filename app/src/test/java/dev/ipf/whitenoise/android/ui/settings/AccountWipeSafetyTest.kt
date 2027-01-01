@@ -350,6 +350,8 @@ class AccountWipeSafetyTest {
             context = context,
             draftStore = DraftStore.forContext(context),
             accountIdHexResolver = { null },
+            profileReader = { null },
+            profileDisplayNameReader = { null },
             accounts = listOf(account),
             activeAccountRef = ACCOUNT_REF,
             initialMarmotRuntime = AppMarmotRuntime(rootPath = "test", marmot = native),

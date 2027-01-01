@@ -19,7 +19,7 @@ class AttachmentCollectionRetryCoverageTest {
         assertTrue("retryFailedSend(queued)" in panel)
         assertTrue("else if (chunk.clientToken == null)" in panel)
         val bubble = appModuleSource("$mainSource/state/ConversationController.kt").functionBody("retryFailedSend")
-        assertTrue("retryFailedMediaSend(account, key, current)" in bubble)
+        assertTrue("retryFailedMediaSend(account, key, current, claimedCollectionId)" in bubble)
         val retry = appModuleSource("$mainSource/state/ConversationControllerSendRetry.kt")
         val retryMedia = retry.functionBody("retryFailedMediaSend")
         assertTrue("if (recoverCollectionRetry(account, key, current)) return" in retryMedia)

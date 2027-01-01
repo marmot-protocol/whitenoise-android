@@ -1,0 +1,31 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/DetachedStagedAttachments.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "A dictation that finishes after its chat closed is sent with the saved draft's attachments",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/DetachedStagedAttachments.kt",
+        "anchor": "suspend fun send(",
+        "test_ids": [
+          "DIC-008"
+        ]
+      },
+      {
+        "surface": "A composer that closes over an unstored pick keeps a later detached dictation from sending",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/DetachedStagedAttachments.kt",
+        "anchor": "internal fun ConversationStagedAttachments.shownToDetachedSends(",
+        "test_ids": [],
+        "coverage_exception": "The state lasts only while a picked attachment is still being stored, which a tester cannot hold open until a dictation finishes. DetachedDictationAttachmentSendTest.aChatLeftWithAnUnstoredPickRefusesAndKeepsItsDraft and DetachedDictationAttachmentSendTest.aChatLeftWithAnUnstoredPickWhileTheSendIsPreparedRefuses cover the refusal."
+      },
+      {
+        "surface": "Shared-in attachments released when a chat closes keep a later detached dictation from sending",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/DetachedStagedAttachments.kt",
+        "anchor": "internal fun WhiteNoiseAppState.noteSharesLeavingShelf(",
+        "test_ids": [],
+        "coverage_exception": "A chat releases its shared-in attachments on closing only when no dictation holds it, so a detached send meets that state only when a dictation starts in the moment after, which a tester cannot time. DetachedDictationAttachmentSendTest.aChatWhoseSharedPhotoWasReleasedOnLeavingRefuses covers the refusal."
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

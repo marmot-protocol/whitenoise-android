@@ -47,7 +47,7 @@ internal fun ConversationController.applyPreparedWindowRows(
     }
     prepared.rows.forEach { row ->
         val record = row.record
-        retirePendingTimelineRemoval(record.messageIdHex)
+        reconcileTimelineRemoval(record)
         val reconcilesOptimistic =
             row.reconcilesOptimistic || (reconcileNewExtendedRecords && record.messageIdHex !in timelineRecords)
         if (record.messageIdHex in commitPlan.projectIds) {

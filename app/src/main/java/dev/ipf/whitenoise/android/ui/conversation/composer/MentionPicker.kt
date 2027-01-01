@@ -24,6 +24,7 @@ import dev.ipf.whitenoise.android.core.MentionComposer
 import dev.ipf.whitenoise.android.ui.chats.newchat.PersonRow
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
 import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
+import dev.ipf.whitenoise.android.ui.conversation.rememberRosterPicture
 import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
 
 internal const val MENTION_PICKER_LIST_TAG = "composer.mention_picker.list"
@@ -80,11 +81,14 @@ private fun MentionPickerRow(
     onPick: (MentionComposer.Candidate) -> Unit,
 ) {
     val mentionLabel = stringResource(R.string.mention_picker_member, candidate.displayName)
+    val picture = rememberRosterPicture(candidate.accountIdHex, candidate.avatarUrl)
     PersonRow(
         title = candidate.displayName,
         subtitle = null,
         avatarSeed = candidate.accountIdHex,
-        avatarUrl = candidate.avatarUrl,
+        avatarUrl = picture.url,
+        avatarImage = picture.image,
+        allowRemoteAvatarFetch = picture.allowed,
         avatarDomain = AvatarImageLoader.publicProfiles(),
         followedAccount = candidate.accountIdHex,
         officialAccount = candidate.accountIdHex,

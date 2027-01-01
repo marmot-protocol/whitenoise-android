@@ -37,6 +37,32 @@ class PersistentDisplayThumbnailRemovalTest {
         directory.deleteRecursively()
     }
 
+    /** After a restart the store knows a picture's shape without reading it, and an older entry only lacks that. */
+    @Test
+    fun shapesSurviveARestartAndOlderEntriesStayReadable() {
+        val writer = cache()
+        val older = source.copy(attachmentKey = "$account|group|older|0")
+        for (each in listOf(source, older)) {
+            writer.write(each, MediaThumbnail(bitmap, 128), writer.captureGeneration(each))
+        }
+        val files = DiskByteCache(directory, PersistentDisplayThumbnails.MAX_BYTES, DiskByteCacheKeyProvider { key })
+        val slot = "${older.attachmentKey}:display-thumbnail-v1:128"
+        files.put(slot, checkNotNull(files.get(slot)), files.capturePublicationToken(), older.ciphertextTag)
+
+        val reader = cache()
+        assertNull("nothing is known before the files were listed", reader.shapeOf(source.attachmentKey))
+        reader.prepare()
+
+        assertEquals(1.5f, checkNotNull(reader.shapeOf(source.attachmentKey)), 0f)
+        assertNull(reader.shapeOf(older.attachmentKey))
+        for (each in listOf(source, older)) {
+            assertEquals(24, checkNotNull(reader.read(each, 0, reader.captureGeneration(each))).bitmap.width)
+        }
+        reader.removeByCiphertextTags(setOf(source.ciphertextTag))
+        assertEquals("both go with their message", emptySet<DisplayThumbnailSource>(), reader.storedSources())
+        assertEquals(0L, cache().residentBytes())
+    }
+
     /** A cold index reaches all sizes and source epochs while preserving another account's derivative. */
     @Test
     fun checkedRemovalRetriesAcrossRestartAndPreservesOtherAccounts() {

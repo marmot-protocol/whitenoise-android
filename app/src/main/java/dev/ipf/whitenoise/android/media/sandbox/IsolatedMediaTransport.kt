@@ -491,7 +491,11 @@ internal class IsolatedMediaTransport(
             // quarantines this content, as the reusable lane does. Interruption and reset never reach here. A missed
             // deadline counts only when the worker had its full time: a long wait for a worker is not the source's.
             if (result == null && failureIsEvidence(ticket)) {
-                recordRefusal(ticket.session, key, android.os.SystemClock.elapsedRealtime())
+                ticket.session.refusals.refuse(
+                    key,
+                    android.os.SystemClock.elapsedRealtime() + MediaDecodePolicy.REFUSAL_TTL_MS,
+                    rejected = ticket.decoderRejected,
+                )
             }
             result?.let { use(it, output) }
         }
@@ -535,6 +539,7 @@ internal class IsolatedMediaTransport(
                 return null
             }
             val result = exchange.result ?: return null
+            ticket.decoderRejected = current(ticket) && MediaDecodeReply.rejectedImage(request, result)
             if (reusable) {
                 keep = validResult(result) && current(ticket)
                 return result.takeIf { keep }
@@ -595,13 +600,6 @@ internal class IsolatedMediaTransport(
         check(dev.ipf.whitenoise.android.BuildConfig.DEBUG)
         return pool.liveGenerationsForTest()
     }
-
-    /** Quarantines [key] in [selected] for the refusal period from [now]; the ledger holds its own lock. */
-    private fun recordRefusal(
-        selected: MediaTransportSession,
-        key: String,
-        now: Long,
-    ) = selected.refusals.refuse(key, now + MediaDecodePolicy.REFUSAL_TTL_MS)
 
     /** Copies the decoded pixels while [ticket] is still current. */
     private fun copyPixels(

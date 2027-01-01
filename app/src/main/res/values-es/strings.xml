@@ -1213,6 +1213,9 @@
     <string name="media_upload_body_known">Subiendo %1$s de %2$s</string>
     <string name="media_upload_preparing">Preparando</string>
     <string name="media_upload_encrypting">Cifrando</string>
+    <string name="media_upload_mirroring">Replicando</string>
+    <string name="media_upload_mirroring_body">Replicando %1$s de %2$s</string>
+    <string name="media_upload_finishing">Finalizando</string>
     <string name="media_upload_bytes">%1$s de %2$s</string>
     <string name="media_verifying_download">Verificando descarga</string>
     <string name="media_decrypting_download">Descifrando descarga</string>

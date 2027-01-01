@@ -341,6 +341,7 @@ internal class ReturnFixture(
     private val distinctGroupsPerRow: Boolean = false,
     /** Runs before the nth timeline open answers; a test suspends here to keep that conversation preparing. */
     private val beforeTimelineOpen: suspend (Int) -> Unit = {},
+    private val exactSuccessorId: String? = null,
     /** Runs on the native IO thread before each chat-row read answers; a test blocks here to keep a lookup reading. */
     private val beforeChatListRow: (groupIdHex: String) -> Unit = {},
     /** Whether an account holds a chat; by default every account holds every row's chat. */
@@ -355,12 +356,9 @@ internal class ReturnFixture(
     val avatarRequests = AtomicInteger()
     val rows =
         (0 until rowCount).map { index ->
+            val lastRow = index == rowCount - 1
             val groupId =
-                if (index == rowCount - 1) {
-                    ConversationTimelineTestIds.GROUP_ID
-                } else {
-                    "%02x".format(index + 10).repeat(16)
-                }
+                if (lastRow) ConversationTimelineTestIds.GROUP_ID else "%02x".format(index + 10).repeat(16)
             customizeRow(
                 index,
                 notificationChatListRow().copy(
@@ -457,7 +455,8 @@ internal class ReturnFixture(
                 "chatListRow" -> {
                     val groupIdHex = args?.getOrNull(1) as String
                     beforeChatListRow(groupIdHex)
-                    rows.first { it.groupIdHex == groupIdHex }.takeIf { holdsChat(args[0] as String, groupIdHex) }
+                    val row = rows.first { it.groupIdHex == (exactSuccessorId ?: groupIdHex) }
+                    row.takeIf { holdsChat(args[0] as String, groupIdHex) }
                 }
                 "readAvatarAssets" -> {
                     avatarReads.incrementAndGet()

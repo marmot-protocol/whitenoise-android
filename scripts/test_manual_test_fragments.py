@@ -1,6 +1,7 @@
 """Real-file and Git-history regressions for independent manual-test inputs."""
 import json
 import shutil
+import subprocess
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -103,6 +104,60 @@ class FragmentTest(ManualGuideTestCase):
         self.assertEqual(fragments.load_guide(self.root), before)
         revision = self.repo.commit("wrap a case without changing its wording")
         self.assertEqual(fragments.historical_definitions(self.root, revision)["MSG-001"], FIRST)
+
+    def test_historical_definitions_read_all_batches_from_the_requested_revision(self):
+        """Keep exact historical contents across a batch boundary and a newer commit."""
+        self.repo.init_git()
+        self.repo.git("config", "core.autocrlf", "input")
+        self.repo.seed()
+        expected = {"MSG-001": FIRST}
+        crlf_bytes = b""
+        for number in range(2, 131):
+            test_id = f"MSG-{number:03d}"
+            line = FIRST.replace("MSG-001", test_id).replace("Send hello", f"Send message {number}")
+            path = self.repo.write_case(test_id, line)
+            if number == 129:
+                crlf_bytes = path.read_text(encoding="utf-8").replace("\n", "\r\n").encode("utf-8")
+                path.write_bytes(crlf_bytes)
+            expected[test_id] = line
+        crlf_path = f"{fragments.CASE_DIR}/MSG-129.md"
+        self.repo.write(".gitattributes", f"{crlf_path} -text\n")
+        revision = self.repo.commit("add more than a batch of cases")
+        committed = subprocess.check_output(["git", "show", f"{revision}:{crlf_path}"], cwd=self.root)
+        self.assertEqual(committed, crlf_bytes)
+        self.assertIn(b"\r\n", committed)
+        self.assertNotIn(b"\r\r\n", committed)
+        self.repo.case_path("MSG-130").unlink()
+        self.repo.commit("remove one case from the current revision")
+
+        with mock.patch.object(fragments.subprocess, "run", wraps=fragments.subprocess.run) as git:
+            self.assertEqual(fragments.historical_definitions(self.root, revision), expected)
+        batch_calls = [call for call in git.call_args_list if call.args[0][:3] == ["git", "cat-file", "--batch"]]
+        self.assertEqual(len(batch_calls), 2)
+
+    def test_historical_blob_timeout_retries_each_blob_by_its_id(self):
+        """Keep the per-blob budget when fetching historical objects runs slowly."""
+        self.repo.init_git()
+        self.repo.seed()
+        self.repo.write_case("MSG-002", SECOND)
+        revision = self.repo.commit("add two historical fragments")
+        run = subprocess.run
+        reads = []
+
+        def simulate_lazy_fetch(args, **kwargs):
+            if args[:3] == ["git", "cat-file", "--batch"]:
+                ids = kwargs["input"].splitlines()
+                reads.append(ids)
+                if len(ids) > 1:
+                    raise subprocess.TimeoutExpired(args, kwargs["timeout"])
+            return run(args, **kwargs)
+
+        with mock.patch.object(fragments.subprocess, "run", side_effect=simulate_lazy_fetch):
+            self.assertEqual(fragments.historical_definitions(self.root, revision), {
+                "MSG-001": FIRST, "MSG-002": SECOND,
+            })
+        self.assertEqual(len(reads[0]), 2)
+        self.assertEqual(reads[1:], [[object_id] for object_id in reads[0]])
 
     def test_case_continuations_cannot_add_a_second_checklist_item(self):
         self.repo.seed()
@@ -406,6 +461,11 @@ class FragmentTest(ManualGuideTestCase):
 
         self.repo.write(fragments.INVENTORY_PATH, self.repo.git("show", f"{base}:{fragments.INVENTORY_PATH}"))
         self.repo.write_guide(FIRST, upgrade.replace("rc.5", "rc.6"))
+        record = "docs/updating-marmotkit.md"
+        self.assert_error_contains(self.repo.changed_surface_errors(base), record, "0.20.0-rc.6")
+        self.repo.write(record, "### Staging candidate 0.20.0-rc.60\n")
+        self.assert_error_contains(self.repo.changed_surface_errors(base), record, "0.20.0-rc.6")
+        self.repo.write(record, "### Staging candidate 0.20.0-rc.6\n")
         self.assertEqual(self.repo.changed_surface_errors(base), [])
 
     def test_two_independent_changes_merge_without_a_shared_aggregate_edit(self):
