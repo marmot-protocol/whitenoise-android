@@ -1,5 +1,10 @@
 package dev.ipf.whitenoise.android.translation
 
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
+import android.content.ServiceConnection
+import android.content.SharedPreferences
 import androidx.compose.ui.text.input.TextFieldValue
 import dev.ipf.whitenoise.android.audio.ConversationDictationControllerHarness
 import dev.ipf.whitenoise.android.audio.ConversationDictationKey
@@ -8,10 +13,60 @@ import dev.ipf.whitenoise.android.audio.ConversationDictationTranslationBinding
 import dev.ipf.whitenoise.android.audio.ConversationDictationTranslationChoice
 import dev.ipf.whitenoise.android.audio.composerTranslationBinding
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
+
+/** Bind a fake provider and intercept the last worker-side read of the selected provider. */
+internal class PerfectSubmissionContext(
+    context: Context,
+    private val service: BoundPerfectTranslatorRequestTest.TestService,
+) : ContextWrapper(context) {
+    val beforeWorkerRead = AtomicReference<(() -> Unit)?>()
+
+    override fun getApplicationContext(): Context = this
+
+    override fun getSharedPreferences(
+        name: String,
+        mode: Int,
+    ): SharedPreferences {
+        if (Thread.currentThread().name == "offline-translator-binder") {
+            beforeWorkerRead.getAndSet(null)?.invoke()
+        }
+        return super.getSharedPreferences(name, mode)
+    }
+
+    override fun bindService(
+        intent: Intent,
+        connection: ServiceConnection,
+        flags: Int,
+    ): Boolean {
+        connection.onServiceConnected(checkNotNull(intent.component), service)
+        return true
+    }
+
+    override fun unbindService(connection: ServiceConnection) = Unit
+}
+
+/** Join work already submitted to the two Binder workers, including calls whose caller cancelled. */
+internal suspend fun awaitTranslatorBinderWorkers() =
+    coroutineScope {
+        val entered = CountDownLatch(2)
+        List(2) {
+            async {
+                runTranslatorBinderCall {
+                    entered.countDown()
+                    check(entered.await(5L, TimeUnit.SECONDS))
+                }
+            }
+        }.awaitAll()
+    }
 
 /** Drives a genuine controller Send with a replaceable composer and a separate origin lifetime. */
 internal class ProviderDictation(

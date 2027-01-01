@@ -548,13 +548,15 @@ internal class DetachedDictationSendLifecycleTest : ComposerExpansionDestructive
         assertNull(appState.dictation.detachedDictationTranslation(target, choice)?.currentEpoch())
         appState.appLock.markUnlockSucceeded(dismissRetainedVisibleConversation = false)
         assertFalse(appState.appLock.screenVisible)
-        assertTrue(translation?.currentEpoch() != null)
+        assertNull("Unlock must not reauthorize a previous Send", translation?.currentEpoch())
+        val afterUnlock = checkNotNull(appState.dictation.detachedDictationTranslation(target, choice))
+        assertTrue("A new Send may translate after unlock", afterUnlock.currentEpoch() != null)
 
         WhiteNoiseAppState::class.java
             .getDeclaredMethod("setRuntimeGeneration", Int::class.java)
             .apply { isAccessible = true }
             .invoke(appState, appState.runtimeGeneration + 1)
-        assertNull(translation?.currentEpoch())
+        assertNull(afterUnlock.currentEpoch())
 
         val signedOutState =
             WhiteNoiseAppState(

@@ -158,13 +158,20 @@ internal fun rememberComposerTranslation(
     LaunchedEffect(state, appState.appLock.screenVisible) { state.invalidate() }
     val editOpen by remember(edits) { derivedStateOf { edits.translation?.open == true } }
     LaunchedEffect(state, editOpen) { if (editOpen) state.showReturnedEdit() }
+    ComposerTranslationResetEffect(state)
+    return state
+}
+
+/** Recheck the mounted composer's provider installation on resume and package changes. */
+@Composable
+@Suppress("FunctionNaming")
+internal fun ComposerTranslationResetEffect(state: ComposerTranslationState) {
     TranslationOwnerResetEffect(
         state,
         onReset = state::refreshProviderInstallation,
         onDispose = { state.close(userInitiated = false) },
         onProviderChanged = state::providerChanged,
     )
-    return state
 }
 
 /** Whether translation work started for [account] in [runtime] may still change what is on screen. */

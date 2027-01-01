@@ -159,6 +159,7 @@ class AppLockBackgroundGraceTest {
 
             inForeground = false
             // The session has been in the foreground for longer than its configured away-time delay.
+            val generationBeforeBackground = lock.lockGeneration
             lock.onAppBackgrounded(nowMillis = 700_000L, nowElapsedRealtime = 600_000L)
 
             // Foreground returns before the off-main background validation probe completes.
@@ -172,6 +173,7 @@ class AppLockBackgroundGraceTest {
             assertFalse(lock.evaluationPending)
             assertFalse(lock.screenVisible)
             assertTrue(lock.foregroundWorkAllowed)
+            assertEquals(generationBeforeBackground, lock.lockGeneration)
             assertEquals(AppLockBaseline(700_000L, 600_000L), writes.last())
         }
 

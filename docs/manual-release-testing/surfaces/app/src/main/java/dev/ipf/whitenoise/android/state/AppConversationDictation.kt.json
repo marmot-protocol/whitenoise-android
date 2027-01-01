@@ -88,7 +88,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppConversationDictation.kt",
         "anchor": "internal fun detachedDictationTranslation(",
         "test_ids": [
-          "DIC-029"
+          "DIC-029",
+          "DIC-034"
         ]
       },
       {

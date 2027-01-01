@@ -10,6 +10,7 @@ import dev.davidv.translator.ITranslationService
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -125,10 +126,12 @@ internal class OfflineTranslatorClient(
         target: String,
         prepareSubmission: suspend (CompletableDeferred<*>) -> Unit,
     ): String {
-        val dictationOrigin = currentCoroutineContext()[DictationTranslationOrigin]
+        val requestContext = currentCoroutineContext()
+        val dictationOrigin = requestContext[DictationTranslationOrigin]
         val beforeTextSubmission: () -> Unit = {
             verifyProviderSelection()
             dictationOrigin?.checkCurrent()
+            requestContext.ensureActive()
         }
         return when (provider) {
             TranslationProvider.OFFLINE_TRANSLATOR ->

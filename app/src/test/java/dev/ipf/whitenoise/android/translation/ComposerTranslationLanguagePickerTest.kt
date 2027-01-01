@@ -1,5 +1,7 @@
 package dev.ipf.whitenoise.android.translation
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -10,6 +12,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.ConversationUnsavedEdits
 import dev.ipf.whitenoise.android.ui.common.WHITE_NOISE_CHOICE_PAGE_TAG
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CoroutineScope
@@ -18,6 +21,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -168,6 +172,48 @@ class ComposerTranslationLanguagePickerTest {
             type("German")
             composeRule.onNodeWithTag("translation.language.de").performClick()
             composeRule.runOnIdle { assertEquals("de", state.target) }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    /** A package update clears stale recovery in the same composer while preserving the unconfirmed edit. */
+    @Test
+    fun updatingTheProviderClearsStaleRecoveryInTheMountedComposer() {
+        val provider = TranslationProvider.PERFECT_OFFLINE_TRANSLATOR
+        val preferences = TranslationPreferences(context)
+        preferences.selectProvider(provider)
+        var installation = TranslationProviderInstallation(1L, 1L, 30L, enabled = true)
+        val edits = ConversationUnsavedEdits()
+        val failure = ComposerTranslationRetryFailure(TranslationFailure.MODEL_MISSING, provider, "de", installation)
+        edits.translation = ComposerTranslationEdit("hello", "de", "moin", retryFailure = failure)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+        val state =
+            ComposerTranslationState(
+                scope = scope,
+                engine = { error("the retained edit must not be sent to a provider") },
+                ownerCurrent = { true },
+                initialTarget = "de",
+                edits = edits,
+                selectedProvider = preferences::provider,
+                providerInstallation = { installation },
+            )
+        try {
+            composeRule.setContent { ComposerTranslationResetEffect(state) }
+            composeRule.runOnIdle {
+                assertEquals(TranslationFailure.MODEL_MISSING, state.visibleFailure)
+                assertNull(state.outgoingFor("hello"))
+                installation = installation.copy(lastUpdateTime = 2L)
+            }
+            val packageUri = Uri.fromParts("package", provider.packageName, null)
+            context.sendBroadcast(Intent(Intent.ACTION_PACKAGE_CHANGED, packageUri))
+            composeRule.runOnIdle {
+                assertNull(state.visibleFailure)
+                assertEquals("moin", state.edit?.text)
+                assertNull(state.outgoingFor("hello"))
+                state.keepEdit("hello")
+                assertEquals("moin", state.outgoingFor("hello"))
+            }
         } finally {
             scope.cancel()
         }

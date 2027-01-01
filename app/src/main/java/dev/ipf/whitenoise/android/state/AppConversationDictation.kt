@@ -45,8 +45,9 @@ internal interface AppConversationDictationHost {
     val canUseAccount: (String) -> Boolean
     val mutationsScope: CoroutineScope
     val appInForeground: Boolean
-    val appLockScreenVisible: Boolean
-    val appLockEvaluationPending: Boolean
+    val dictationAppLock: AppLockController
+    val appLockScreenVisible: Boolean get() = dictationAppLock.screenVisible
+    val appLockEvaluationPending: Boolean get() = dictationAppLock.evaluationPending
     val currentRuntimeGeneration: Int
 
     val draftWriter: CoalescingMessageDraftWriter
@@ -194,6 +195,8 @@ internal class AppConversationDictation(
     ): ConversationDictationTranslation? {
         val targetLanguage = choice.target?.takeIf(OfflineTranslatorLanguageCatalog::supportsTarget) ?: return null
         val runtime = host.currentRuntimeGeneration
+        val lock = host.dictationAppLock
+        val lockGeneration = lock.lockGeneration
 
         val preferences = TranslationPreferences(appContext)
         val provider = preferences.providerSelection()
@@ -206,8 +209,9 @@ internal class AppConversationDictation(
                 isTranslationProviderNoticeAccepted(appContext) &&
                 host.canUseAccount(target.accountRef) &&
                 appContext.translationProviderInstallation(provider.provider) == installation &&
-                !host.appLockScreenVisible &&
-                !host.appLockEvaluationPending
+                !lock.screenVisible &&
+                !lock.evaluationPending &&
+                lock.lockGeneration == lockGeneration
         return ConversationDictationTranslation(
             choice = choice,
             currentEpoch = { runtime.toLong().takeIf { originValid() } },

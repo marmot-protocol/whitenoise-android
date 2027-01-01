@@ -13,6 +13,15 @@
         ]
       },
       {
+        "surface": "ComposerTranslationResetEffect",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationRoute.kt",
+        "anchor": "internal fun ComposerTranslationResetEffect(",
+        "test_ids": [
+          "CON-045",
+          "SET-141"
+        ]
+      },
+      {
         "surface": "TranslationOwnerResetEffect",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationRoute.kt",
         "anchor": "internal fun TranslationOwnerResetEffect(",

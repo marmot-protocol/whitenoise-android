@@ -4,7 +4,6 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.content.ServiceConnection
-import android.content.SharedPreferences
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
 import android.content.pm.ResolveInfo
@@ -19,6 +18,7 @@ import dev.ipf.whitenoise.android.translation.BoundTranslatorRequestTest.FakeTra
 import dev.ipf.whitenoise.android.translation.ProviderDictation.ComposerTransition
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
@@ -141,52 +141,39 @@ class TranslationEngineDiscoveryTest {
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     @Config(sdk = [36])
-    fun switchingAwayAndBackAtBinderSubmissionStopsTheSelectedEngineFromReceivingText() =
+    fun lastBinderCheckBlocksReselectedProviderAndRecalledDictation() =
         runBlocking {
             val provider = TranslationProvider.PERFECT_OFFLINE_TRANSLATOR
             installEngine("1.7.1", 23L, publisherSignature("perfect-translator-public.crt"), provider = provider)
             val preferences = TranslationPreferences(context)
             preferences.selectProvider(provider)
             val service = BoundPerfectTranslatorRequestTest.TestService()
-            val switchOnWorkerRead = AtomicBoolean(false)
-            val boundContext =
-                object : ContextWrapper(context) {
-                    override fun getApplicationContext(): Context = this
-
-                    override fun getSharedPreferences(
-                        name: String,
-                        mode: Int,
-                    ): SharedPreferences {
-                        // Earlier package and preference checks run on Dispatchers.IO.
-                        if (Thread.currentThread().name == "offline-translator-binder" &&
-                            switchOnWorkerRead.compareAndSet(true, false)
-                        ) {
-                            preferences.selectProvider(TranslationProvider.OFFLINE_TRANSLATOR)
-                            preferences.selectProvider(provider)
-                        }
-                        return super.getSharedPreferences(name, mode)
-                    }
-
-                    override fun bindService(
-                        intent: Intent,
-                        connection: ServiceConnection,
-                        flags: Int,
-                    ): Boolean {
-                        connection.onServiceConnected(checkNotNull(intent.component), service)
-                        return true
-                    }
-
-                    override fun unbindService(connection: ServiceConnection) = Unit
-                }
+            val boundContext = PerfectSubmissionContext(context, service)
 
             Dispatchers.setMain(Dispatchers.Unconfined)
             try {
                 withTimeout(5_000L) {
                     val engine = selectedTranslationEngine(boundContext)
                     assertEquals("你好", engine.translate("First", "en", "es"))
-                    switchOnWorkerRead.set(true)
+                    boundContext.beforeWorkerRead.set {
+                        preferences.selectProvider(TranslationProvider.OFFLINE_TRANSLATOR)
+                        preferences.selectProvider(provider)
+                    }
                     val failure = runCatching { engine.translate("Second", "en", "es") }.exceptionOrNull()
                     assertEquals(TranslationFailure.UNVERIFIED_ENGINE, (failure as? TranslationException)?.failure)
+                    assertEquals(listOf("First", "en", "es"), service.submission)
+
+                    val reselected = selectedTranslationEngine(boundContext)
+                    val dictated =
+                        async(start = CoroutineStart.LAZY) {
+                            translateWhileDictationOriginCurrent({ true }) {
+                                reselected.translate("Recalled", "en", "es")
+                            }
+                        }
+                    boundContext.beforeWorkerRead.set { dictated.cancel() }
+                    dictated.join()
+                    assertTrue(dictated.isCancelled)
+                    awaitTranslatorBinderWorkers()
                     assertEquals(listOf("First", "en", "es"), service.submission)
                 }
             } finally {
@@ -194,18 +181,21 @@ class TranslationEngineDiscoveryTest {
             }
         }
 
-    /** A silent provider stalls its own session. An expired queued message can retry on its next appearance. */
+    /** Time spent connecting or queuing cannot pause a session before Perfect has had a full inference budget. */
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     @Config(sdk = [36])
-    fun perfectQueueDeadlineRetriesWhenTheRowReturnsAndFullBudgetTimeoutSurfaces() =
+    fun perfectConnectionAndQueueDeadlinesRetryWhenTheRowsReturn() =
         withScheduledMain { clock, requests ->
             val provider = TranslationProvider.PERFECT_OFFLINE_TRANSLATOR
             installEngine("1.7.1", 23L, publisherSignature("perfect-translator-public.crt"), provider = provider)
             TranslationPreferences(context).selectProvider(provider)
             val binds = AtomicInteger()
             val unbinds = AtomicInteger()
+            val finishConnecting = CompletableDeferred<() -> Unit>()
+            val delayedSubmission = AtomicBoolean()
             val slowSubmission = AtomicBoolean()
+            val delayedService = BoundPerfectTranslatorRequestTest.TestService(reply = { delayedSubmission.set(true) })
             val slowService = BoundPerfectTranslatorRequestTest.TestService(reply = { slowSubmission.set(true) })
             val service = BoundPerfectTranslatorRequestTest.TestService()
             val boundContext =
@@ -216,7 +206,10 @@ class TranslationEngineDiscoveryTest {
                         flags: Int,
                     ): Boolean {
                         when (binds.incrementAndGet()) {
-                            1 -> Unit
+                            1 ->
+                                finishConnecting.complete {
+                                    connection.onServiceConnected(checkNotNull(intent.component), delayedService)
+                                }
                             2 -> connection.onServiceConnected(checkNotNull(intent.component), slowService)
                             else -> connection.onServiceConnected(checkNotNull(intent.component), service)
                         }
@@ -236,16 +229,20 @@ class TranslationEngineDiscoveryTest {
             val waiting = TranslationSource("waiting", "Second message", "es")
             val later = TranslationSource("later", "Third message", "es")
             stalledSession.requestAutomatic(listOf(first))
-            clock.pumpIoUntil { binds.get() == 1 }
+            clock.pumpIoUntil { finishConnecting.isCompleted }
             val queuedMs = provider.requestTimeoutMs * 2 / 3
             clock.advanceTimeBy(queuedMs)
             session.requestAutomatic(listOf(waiting))
             clock.runCurrent()
             assertTrue(waiting in session.pendingSources)
             assertEquals(1, binds.get())
+            finishConnecting.getCompleted().invoke()
+            clock.pumpIoUntil { delayedSubmission.get() }
             clock.advanceTimeBy(provider.requestTimeoutMs - queuedMs)
             clock.pumpIoUntil { slowSubmission.get() }
-            assertEquals(TranslationFailure.TIMEOUT, stalledSession.failure)
+            assertNull(stalledSession.failure)
+            assertNull(stalledSession.renditions[first])
+            assertEquals(listOf(first.text, "", first.target), delayedService.submission)
             assertEquals(listOf(waiting.text, "", waiting.target), slowService.submission)
 
             clock.advanceTimeBy(queuedMs)

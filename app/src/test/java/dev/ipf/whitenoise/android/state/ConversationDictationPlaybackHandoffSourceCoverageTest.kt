@@ -23,9 +23,11 @@ class ConversationDictationPlaybackHandoffSourceCoverageTest {
                     "host.appLockScreenVisible, host.appLockEvaluationPending)",
             ),
         )
-        assertTrue(appState.contains("override val appLockScreenVisible: Boolean get() = appLock.screenVisible"))
+        val dictationHost = appState.propertyInitializerCall("dictation")
+        assertTrue(dictationHost.contains("override val dictationAppLock: AppLockController get() = appLock"))
+        assertTrue(dictation.contains("val appLockScreenVisible: Boolean get() = dictationAppLock.screenVisible"))
         assertTrue(
-            appState.contains("override val appLockEvaluationPending: Boolean get() = appLock.evaluationPending"),
+            dictation.contains("val appLockEvaluationPending: Boolean get() = dictationAppLock.evaluationPending"),
         )
         assertTrue(appState.contains("get() = dictation.controller"))
         val lock = appState.propertyInitializerCall("appLock")
