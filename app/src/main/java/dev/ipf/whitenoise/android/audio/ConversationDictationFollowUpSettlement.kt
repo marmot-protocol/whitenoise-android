@@ -86,7 +86,7 @@ internal fun ConversationDictationController.promoteFollowUp(previousDelivered: 
     followUp.drainingKey = pending.key
     val queuedTarget = pending.target
     val draft = runCatching { readTargetDraft(queuedTarget) }.getOrNull()
-    val sendBlocked = pending.key in followUp.undelivered || pending.sendNeedsDraftReview
+    val sendBlocked = pending.key in followUp.undelivered
     if (pending.phase == Phase.Arming) {
         dequeueFollowUp(pending)
         startUnopenedFollowUp(queuedTarget, draft)
@@ -144,10 +144,10 @@ private fun ConversationDictationController.startPromotedFollowUp(
     val cutShort = takeEndedRecorder(sessionId)
     // Without its reply the message is not the one the person meant to send either, so Send leaves it for review.
     if (target.replyChangedSince) followUp.blockedSendSessionId = sessionId
+    completion.sendNeedsDraftReview = pending.sendNeedsDraftReview
     if (pending.phase == Phase.Capturing && !cutShort) {
         // Still recording: from here this is an ordinary live session over the already open capture.
         followUp.promotedRecordingSessionId = sessionId
-        completion.sendNeedsDraftReview = pending.sendNeedsDraftReview
         foregroundMicrophoneRequired = true
         captureDeadlineElapsedMillis = elapsedRealtime() + MAX_SESSION_MILLIS
         armSessionTimeout(sessionId, MAX_SESSION_MILLIS, "capture") {
