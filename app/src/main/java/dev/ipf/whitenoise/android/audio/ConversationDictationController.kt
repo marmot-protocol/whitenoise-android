@@ -988,11 +988,9 @@ internal class ConversationDictationController internal constructor(
     fun onDurableServiceStartFailed(sessionToken: String) {
         val current = state
         if (!foregroundLease.active || foregroundLease.ready || notificationSessionToken != sessionToken) return
-        failDurableSessionStart(
-            requireNotNull(current.sessionId),
-            requireNotNull(current.target),
-            ConversationDictationFailure.Unknown,
-        )
+        if (closingRecorder) return releaseDurableSessionLease()
+        val session = requireNotNull(current.sessionId)
+        failDurableSessionStart(session, requireNotNull(current.target), ConversationDictationFailure.Unknown)
     }
 
     /** An explicit finish can still use committed text during a transient reconnect. */

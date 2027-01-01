@@ -94,6 +94,9 @@ internal class ConversationDictationCallerAudioStream(
 
     private val failureIdentity = AtomicReference<FailureIdentity?>(null)
 
+    /** A replacement stream still reads the original recorder's time. */
+    val recorderStartedAtMillis: Long? get() = capture.recorderStartedAtMillis
+
     /** Starts the device or feeder once; a sealed capture may only drain retained PCM. */
     fun start(waitForProvider: Boolean = false): Boolean {
         if (!capture.start() || !feeding.compareAndSet(false, true)) return false

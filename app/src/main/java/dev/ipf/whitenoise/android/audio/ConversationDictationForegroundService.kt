@@ -326,7 +326,9 @@ internal class ConversationDictationForegroundService(
                 intent.getLongExtra(EXTRA_ACTION_GENERATION, -1L) != controller.notificationActionGeneration
             return when (intent.action) {
                 ACTION_CANCEL, ACTION_PASTE, ACTION_SEND ->
-                    controller.state is ConversationDictationState.Failed || staleGeneration
+                    staleGeneration ||
+                        controller.closingRecorder ||
+                        controller.state is ConversationDictationState.Failed
                 ACTION_RETRY_AUDIO, ACTION_DISCARD_RECOVERY -> !controller.recoveryHandedToComposer || staleGeneration
                 else -> false
             }

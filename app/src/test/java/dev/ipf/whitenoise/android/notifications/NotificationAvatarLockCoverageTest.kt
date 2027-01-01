@@ -250,7 +250,7 @@ class NotificationAvatarLockCoverageTest {
             val warmed =
                 state.notificationAvatarCoordinator.preWarm(dmUpdate(), engineMuted = false, senderStored = true)
             delay(150L)
-            assertEquals("kept as the fallback for a failed read", SENDER_URL, warmed.senderAvatarUrl)
+            assertEquals("a failed read must not trigger a URL fetch", null, warmed.senderAvatarUrl)
             assertEquals(emptyList<String>(), fetchedUrls.toList())
         }
 
@@ -453,7 +453,7 @@ class NotificationAvatarLockCoverageTest {
             setDeviceLocked(true)
             assertFalse(state.notificationRemoteAvatarFetchAllowed())
 
-            val ready = state.readyNotificationAvatars(dmUpdate())
+            val ready = state.readyNotificationAvatars(dmUpdate(), acceptedChatItem())
             assertSame(cachedSender, ready.senderAvatarBitmap)
 
             val resolved =

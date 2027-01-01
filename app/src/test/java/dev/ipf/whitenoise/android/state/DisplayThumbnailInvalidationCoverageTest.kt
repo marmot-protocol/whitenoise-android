@@ -85,7 +85,7 @@ class DisplayThumbnailInvalidationCoverageTest {
         boundaries.forEach { (function, operation) ->
             val body = source.substringAfter("fun WhiteNoiseAppState.$function(").substringBefore("\n}")
             val original = Regex.escape("diskMediaCache.$operation")
-            val derivative = Regex.escape("displayThumbnails.$operation")
+            val derivative = Regex.escape("displayThumbnails.$operation".removeSuffix(")")) + "[,)]"
             assertTrue(
                 "$function must remove originals before its final derivative invalidation",
                 Regex("try\\s*\\{\\s*$original\\s*}\\s*finally\\s*\\{\\s*$derivative").containsMatchIn(body),

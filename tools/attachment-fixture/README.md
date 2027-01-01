@@ -487,11 +487,34 @@ installed on a disposable arm64 emulator, run the photo collection journey:
 python3 tools/attachment-fixture/photo_collection_runner.py --serial emulator-5554 --report /tmp/wn-photo-recovery.txt
 ```
 
-This runs three opt-in device cases against a generated chat on the loopback
-relay. The blob server fails immediately or after the first photo. The test
-returns to the conversation, retries the failed message, and checks the receiver's
+This runs opt-in device cases against a generated chat on the loopback
+relay. The blob server fails immediately or after the first photo. A photo that
+fails does not hold back the one behind it, so both are tried and the send ends
+on its summary. The test returns to the conversation, retries the failed message,
+uses Retry failed for a photo still waiting, and checks the receiver's
 native history and decrypted photos. Two cases exercise eviction from the bounded retry cache. One of those removes the first source before
 retry to exercise re-selection while the remaining photo can still send.
+
+`sendsEveryOtherFileWhenTwoOfThirteenFail` sends twelve generated PDFs and one
+EPUB while `POST /__reject-files/2,7` makes the blob server answer 503 to the
+second and seventh file. Files are numbered by their distinct upload sizes in
+arrival order, so a client that repeats an upload gets the same answer. The case
+checks that the receiver holds the other eleven before anyone acts, that the
+chat says "11 of 13 sent, 2 failed", and that Retry failed delivers exactly the
+two, with thirteen completed uploads in the server's ledger.
+
+One more case changes the emulator's radios, so it runs only when named:
+
+```bash
+python3 tools/attachment-fixture/photo_collection_runner.py --serial emulator-5554 --report /tmp/wn-connection.txt --method remainingFilesWaitForTheConnection
+```
+
+It turns Wi-Fi and mobile data off while the first of four files uploads and
+fails that upload. `adb reverse` still carries loopback traffic with the radios
+off, so the server's 503 stands in for the broken transfer. The device's own
+report of having no network is real. The case checks that no file is marked
+failed, that nothing is sent while the network is off, and that all four arrive
+once it is back.
 
 ### GIF Retry after resizing
 

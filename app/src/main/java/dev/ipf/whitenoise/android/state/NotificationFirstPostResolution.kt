@@ -507,7 +507,7 @@ internal class NotificationAvatarCoordinator(
 ) {
     /**
      * Warms the pictures used by the posted card; a reaction needs only its sender's picture. With [senderStored]
-     * MDK already holds the sender's picture, so its address is resolved as a fallback but not contacted (#6081).
+     * MDK owns this picture, including any hold, so the late refresh gets no URL fallback (#6081).
      * A download that had to wait asks [mayRequest] again when its turn comes.
      */
     suspend fun preWarm(
@@ -530,12 +530,12 @@ internal class NotificationAvatarCoordinator(
         val senderId = target.senderAccountIdHex
         preWarmIfUnlocked(target.senderAvatarUrl.takeUnless { senderStored }, published, mayRequest, senderId)
         val sender =
-            if (senderId != null && !remoteAvatarFetchLocked()) {
+            if (!senderStored && senderId != null && !remoteAvatarFetchLocked()) {
                 bestEffort { senderAvatarUrl(update) }
             } else {
                 null
             }
-        preWarmIfUnlocked(sender.takeUnless { senderStored }, published, mayRequest, senderId)
+        preWarmIfUnlocked(sender, published, mayRequest, senderId)
         val group =
             if (target.resolveGroupAvatar && !remoteAvatarFetchLocked()) {
                 bestEffort { groupAvatarUrl(update) }

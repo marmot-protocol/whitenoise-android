@@ -18,13 +18,14 @@ internal const val DURABLE_AVATAR_MAX_BYTES: ULong = 16_777_216uL
 
 /**
  * Whether MarmotKit should be asked to acquire this asset. `READY` needs nothing, and an acquisition the
- * engine already queued or is fetching would only be repeated; everything else names a visible target the
- * engine does not hold yet, or holds stale.
+ * engine already queued or is fetching would only be repeated. Let MDK reconsider policy holds as the
+ * network and relationships change. A block must be lifted before we ask again.
  */
 internal fun AvatarAssetFfi.wantsAcquisition(): Boolean =
     availability != AvatarAvailabilityFfi.READY &&
         acquisition != AvatarAcquisitionStateFfi.QUEUED &&
-        acquisition != AvatarAcquisitionStateFfi.FETCHING
+        acquisition != AvatarAcquisitionStateFfi.FETCHING &&
+        acquisition != AvatarAcquisitionStateFfi.HELD_FOR_BLOCKED_ACCOUNT
 
 /**
  * Whether this asset can be drawn right now. `STALE` still has usable bytes, so it renders while the

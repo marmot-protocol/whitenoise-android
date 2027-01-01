@@ -434,7 +434,7 @@ class AttachmentMediaContainmentCoverageTest {
             setOf(
                 "media/MediaPipeline.kt",
                 "media/GroupSvgRasterizer.kt",
-                "media/PersistentDisplayThumbnails.kt",
+                "media/DisplayThumbnailDecoding.kt",
                 "media/sandbox/PdfPageDecoder.kt",
                 "media/sandbox/PlatformMediaDecoder.kt",
                 "media/sandbox/ViewerSvgDecoder.kt",

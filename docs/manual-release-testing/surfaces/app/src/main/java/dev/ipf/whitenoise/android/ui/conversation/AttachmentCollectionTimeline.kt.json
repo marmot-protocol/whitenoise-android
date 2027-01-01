@@ -8,7 +8,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/AttachmentCollectionTimeline.kt",
         "anchor": "fun PendingCollectionTimelineRow(",
         "test_ids": [
-          "MED-045"
+          "MED-045",
+          "MED-131"
         ]
       },
       {
@@ -24,7 +25,9 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/AttachmentCollectionTimeline.kt",
         "anchor": "fun CollectionTimelineDetails(",
         "test_ids": [
-          "MED-045"
+          "MED-045",
+          "MED-131",
+          "MED-132"
         ]
       },
       {

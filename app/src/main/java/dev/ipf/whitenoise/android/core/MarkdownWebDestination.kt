@@ -16,6 +16,15 @@ internal fun MarkdownInlineFfi.webDestinationOrNull(): String? =
         else -> null
     }
 
+/**
+ * The native external web destination for comparing display locations only.
+ * Keep using the verdict for confirmation and [webDestinationOrNull] for preview discovery.
+ */
+internal fun MarkdownInlineFfi.Link.classifiedWebDestination(): String? =
+    (verdict as? MarkdownLinkVerdictFfi.External)
+        ?.url
+        ?.takeIf { classification == MarkdownLinkDestinationKindFfi.WEB }
+
 /** Never extract or fetch the source of a blocked link, or bypass confirmation via a preview. */
 private fun MarkdownLinkVerdictFfi.previewUrl(classification: MarkdownLinkDestinationKindFfi): String? =
     (this as? MarkdownLinkVerdictFfi.External)

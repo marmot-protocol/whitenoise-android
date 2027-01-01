@@ -12,3 +12,15 @@ internal fun GroupRecoveryStatusFfi.matchingRejoinInvitation(displayed: GroupRej
             it.welcomerAccountIdHex == displayed.welcomerAccountIdHex &&
             it.epoch == displayed.epoch
     }
+
+/** This status without the invitation that the welcome [welcomeIdHex] made. */
+internal fun GroupRecoveryStatusFfi.withoutInvitation(welcomeIdHex: String): GroupRecoveryStatusFfi =
+    copy(rejoinInvitations = rejoinInvitations.filterNot { it.welcomeIdHex == welcomeIdHex })
+
+/** Who a native recovery call was made for, captured before it. */
+internal class GroupRecoveryCall(
+    val accountRef: String,
+    val groupIdHex: String,
+    val runtimeGeneration: Int,
+    val epoch: Long,
+)

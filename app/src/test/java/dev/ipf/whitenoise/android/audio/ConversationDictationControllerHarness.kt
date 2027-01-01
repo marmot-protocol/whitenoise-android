@@ -292,6 +292,22 @@ open class ConversationDictationControllerHarness {
             captureSessionsStarted += 1
         }
 
+        /** How many start cues the controller asked this platform to play. */
+        var listeningCues = 0
+
+        /** How many times the controller stopped a cue it had started. */
+        var listeningCueStops = 0
+
+        /** When listening began, by the newest cue request, which the cue's start deadline counts from. */
+        var listeningCueAtElapsedMillis: Long? = null
+
+        /** Counts the cue request and hands back a stop that is counted too. */
+        override fun playListeningCue(listeningAtElapsedMillis: Long): (() -> Unit)? {
+            listeningCues += 1
+            listeningCueAtElapsedMillis = listeningAtElapsedMillis
+            return { listeningCueStops += 1 }
+        }
+
         /** Simulates a platform that cannot even start the question, such as a recognizer refusal. */
         var callerAudioProbeFailure: RuntimeException? = null
 

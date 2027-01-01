@@ -164,7 +164,13 @@ class NotificationStoredAvatarTest {
         val published = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888)
         val ready = PreWarmedNotificationAvatars(null, null, senderAvatarBitmap = published)
         val undecoded = ready.withChatRow(item, ACCOUNT).withStoredSender(item, PEER)
-        assertSame("no decoded pixels yet", published, undecoded.senderAvatarBitmap)
+        assertNull("no decoded pixels yet", undecoded.senderAvatarBitmap)
+        val held = asset.copy(reference = null, availability = AvatarAvailabilityFfi.MISSING)
+        val row = item.copy(selectedAvatarAsset = held.copy(acquisition = AvatarAcquisitionStateFfi.HELD_FOR_POLICY))
+        val hidden = ready.withChatRow(row, ACCOUNT).withStoredSender(row, PEER)
+        assertNull(hidden.senderAvatarBitmap)
+        assertNull(hidden.conversationBitmap(isDm = true))
+        assertTrue("late read failed", hidden.storedSenderPicture(null, PEER, direct = false).held)
         assertFalse(undecoded.senderStored)
         AvatarImageLoader.putCached(checkNotNull(asset.cacheKey(ACCOUNT)), stored.asImageBitmap())
         val decoded = ready.withChatRow(item, ACCOUNT)
@@ -180,6 +186,8 @@ class NotificationStoredAvatarTest {
         val snapshot = PreWarmedNotificationAvatars(null, null).withChatRow(null, ACCOUNT)
         assertNull(snapshot.identityContact)
         assertNull(snapshot.storedConversationBitmap)
+        assertTrue(snapshot.storedSenderPicture(null, PEER, direct = true).held)
+        assertFalse(snapshot.storedSenderPicture(null, PEER, direct = false).held)
     }
 
     /** A named group row whose own picture is MDK's encrypted image. */

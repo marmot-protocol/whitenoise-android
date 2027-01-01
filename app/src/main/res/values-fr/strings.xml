@@ -1213,6 +1213,9 @@
     <string name="media_upload_body_known">Envoi : %1$s sur %2$s</string>
     <string name="media_upload_preparing">Préparation</string>
     <string name="media_upload_encrypting">Chiffrement</string>
+    <string name="media_upload_mirroring">Réplication</string>
+    <string name="media_upload_mirroring_body">Réplication : %1$s sur %2$s</string>
+    <string name="media_upload_finishing">Finalisation</string>
     <string name="media_upload_bytes">%1$s sur %2$s</string>
     <string name="media_verifying_download">Vérification du téléchargement</string>
     <string name="media_decrypting_download">Déchiffrement du téléchargement</string>

@@ -43,6 +43,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/reactions/Reactions.kt",
         "anchor": "fun ReactionParticipantRow(",
         "test_ids": [
+          "CHL-017",
           "MSG-005",
           "MSG-035"
         ]

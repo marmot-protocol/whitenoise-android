@@ -108,7 +108,11 @@ private fun keptAcceptedAttachmentPresentation(
             ?.value
     val thumbnail =
         remember(controller, message.record.messageIdHex, index, decodedRevision) {
-            controller?.thumbnailFor(message.record.messageIdHex, index)?.asImageBitmap()
+            // A file's still belongs to its chat card.
+            controller
+                ?.takeUnless { kind == KeptAttachmentKind.File }
+                ?.thumbnailFor(message.record.messageIdHex, index)
+                ?.asImageBitmap()
         }
     return keptAttachmentPresentation(
         kind,

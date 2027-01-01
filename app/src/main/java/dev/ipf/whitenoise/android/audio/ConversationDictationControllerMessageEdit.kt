@@ -62,7 +62,18 @@ internal fun ConversationDictationController.completeTargetDraft(
 /** Tells the origin composer to load the stored draft again; an open edit already shows its text. */
 internal fun ConversationDictationController.publishDraftRevision(target: ConversationDictationTarget) {
     if (target.editingMessageId != null) return
-    val key = ConversationDictationKey.from(target.accountRef, target.groupIdHex)
+    publishDraftRevision(target.accountRef, target.groupIdHex)
+}
+
+/**
+ * Tells an open composer of this chat to load the stored draft again, and fences the writes of the editor it
+ * replaces, after something other than its own typing rewrote the draft.
+ */
+internal fun ConversationDictationController.publishDraftRevision(
+    accountRef: String,
+    groupIdHex: String,
+) {
+    val key = ConversationDictationKey.from(accountRef, groupIdHex)
     completionRevisions[key] = (completionRevisions[key] ?: 0) + 1
 }
 
@@ -102,6 +113,7 @@ internal fun ConversationDictationController.endMessageEditDictation(
     messageId: String,
     endedByUser: Boolean = true,
     messageDeleted: Boolean = false,
+    copiedToDraft: Boolean = false,
 ) {
     if (accountRef == null) return
 
@@ -111,9 +123,15 @@ internal fun ConversationDictationController.endMessageEditDictation(
         return sameEdit && matchesConversation(accountRef, groupIdHex)
     }
 
-    keepFinishedEditRecordings(endedByUser, messageDeleted) { it.ended() }
+    val disposition =
+        when {
+            copiedToDraft -> EditDisposition.Copied
+            messageDeleted -> EditDisposition.Deleted
+            else -> EditDisposition.Closed
+        }
+    keepFinishedEditRecordings(endedByUser, disposition) { it.ended() }
     discardFollowUps("edit_ended") { it.target.ended() }
     val target = state.target?.takeIf { it.ended() } ?: return
     val finished = finishRequested || state is ConversationDictationState.Failed
-    if (finished || !endedByUser) keepEndedEditSpeech(target, messageDeleted) else cancelSession()
+    if (finished || !endedByUser) keepEndedEditSpeech(target, disposition) else cancelSession()
 }

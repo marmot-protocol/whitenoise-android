@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.audio
 
 import android.content.pm.ServiceInfo
 import androidx.compose.ui.text.input.TextFieldValue
+import dev.ipf.whitenoise.android.notifications.NotificationStreamForegroundService
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -9,8 +10,12 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowSystemClock
+import java.time.Duration
 
 /**
  * What changes hands when a recording goes ahead of an older one, or a Send comes back to the session slot: the
@@ -35,6 +40,102 @@ class ConversationDictationAsideHandoffTest {
         assertTrue(controller.queueDictation("account", "bob", null))
         assertEquals(3L, controller.state.sessionId)
         assertEquals(listOf(2L), controller.followUp.queue.map { it.sessionId })
+    }
+
+    /** A registration accepted while Bob closes may be reused without starting Bob's cancelled recognizer. */
+    @Test
+    fun readyWhileClosingLetsTheQueuedRecordingTranscribe() {
+        val fixture = closingBeforePromotion()
+        val controller = fixture.controller
+        val starts = fixture.serviceStartRequests
+        controller.onDurableServiceReady(requireNotNull(controller.notificationSessionToken))
+        assertTrue(controller.foregroundLease.ready)
+        fixture.transcribeAfterClosure()
+        assertEquals(starts, fixture.serviceStartRequests)
+    }
+
+    /** A rejected promotion belongs to the closing recorder, never to the sealed recording waiting behind it. */
+    @Test
+    fun rejectionWhileClosingLetsTheQueuedRecordingRequestItsOwnService() {
+        val fixture = closingBeforePromotion()
+        val controller = fixture.controller
+        val starts = fixture.serviceStartRequests
+        controller.onDurableServiceStartFailed(requireNotNull(controller.notificationSessionToken))
+        fixture.transcribeAfterClosure()
+        assertEquals(starts + 1, fixture.serviceStartRequests)
+    }
+
+    /** Even if the cancelled start never answers, the next session gets a live promotion handshake. */
+    @Test
+    fun closureBeforeTheServiceAnswersDoesNotLeaveTheQueueWaiting() {
+        val fixture = closingBeforePromotion()
+        val controller = fixture.controller
+        val oldToken = requireNotNull(controller.notificationSessionToken)
+        fixture.transcribeAfterClosure()
+        controller.onDurableServiceStartFailed(oldToken)
+        assertEquals(listOf("first", "second"), fixture.sent)
+    }
+
+    /** Hold the platform reply to the request for Bob's open capture until cancellation. */
+    private fun closingBeforePromotion(): DictationFollowUpFixture {
+        val fixture = heldSendFixture()
+        fixture.deferServiceReady = true
+        fixture.bobRecordsAheadOfASealedRecording()
+        fixture.endSend("group")
+        fixture.platform.holdsSessionCaptureClosure = true
+        fixture.controller.cancel()
+        assertNull(fixture.controller.state.sessionId)
+        assertTrue(fixture.controller.foregroundLease.releaseDeferred)
+        assertFalse(fixture.controller.foregroundLease.ready)
+        fixture.deferServiceReady = false
+        return fixture
+    }
+
+    /** Require the actual recognizer to start before providing a transcript. */
+    private fun DictationFollowUpFixture.transcribeAfterClosure() {
+        val before = platform.recognizers
+        // The fixture does not run scheduled timeouts. Let Android finish unbinding the previous recognizer.
+        ShadowSystemClock.advanceBy(Duration.ofMillis(ConversationDictationController.GENERATION_RESTART_DELAY_MILLIS))
+        platform.closeSessionCapture()
+        assertEquals(2L, controller.state.sessionId)
+        assertEquals(before + 1, platform.recognizers)
+        deliverSlot("second")
+        assertEquals(listOf("first", "second"), sent)
+    }
+
+    /** Bob's old notification must not be able to delete another chat's recording while his recorder closes. */
+    @Test
+    fun staleCancelDuringClosureCannotDiscardTheQueuedRecording() {
+        val fixture = heldSendFixture()
+        fixture.bobRecordsAheadOfASealedRecording()
+        fixture.endSend("group")
+        val controller = fixture.controller
+        val host =
+            object : ConversationDictationServiceHost {
+                override val conversationDictation = controller
+                override val notificationSendAllowed = true
+            }
+        val previous = ConversationDictationForegroundService.hostResolver
+        val lifecycle = Robolectric.buildService(NotificationStreamForegroundService::class.java).create()
+        try {
+            ConversationDictationForegroundService.hostResolver = { host }
+            val service = lifecycle.get()
+            val adapter = service.foreground.dictation
+            val card = { buildConversationDictationNotification(service, controller, adapter::actionIntent) }
+            val cancel = shadowOf(card().actions.first().actionIntent).savedIntent
+            assertEquals(ConversationDictationForegroundService.ACTION_CANCEL, cancel.action)
+            fixture.platform.holdsSessionCaptureClosure = true
+            controller.cancel()
+            val closingActions = card().actions.orEmpty()
+            adapter.onStartCommand(cancel, 2)
+            assertTrue(controller.hasDurableSession)
+            assertEquals(listOf(2L), controller.followUp.queue.map { it.sessionId })
+            assertTrue(closingActions.isEmpty())
+            fixture.transcribeAfterClosure()
+        } finally {
+            ConversationDictationForegroundService.hostResolver = previous
+            lifecycle.destroy()
+        }
     }
 
     /** Send and Paste finish the recording that is open in the slot, not an older one that waits for its own chat. */
@@ -102,28 +203,32 @@ class ConversationDictationAsideHandoffTest {
         assertEquals(ConversationDictationState.Idle, controller.state)
     }
 
-    /** Cancels chat "bob"'s open recording while its recorder stays open, which brings the first Send back. */
-    private fun DictationFollowUpFixture.sendComesBackWhileBobsRecorderCloses() {
+    /**
+     * Cancels chat "bob"'s open recording while its recorder stays open. The first Send stays beside the slot until
+     * that recorder is closed, and the service keeps its microphone registration until then.
+     */
+    private fun DictationFollowUpFixture.bobIsCancelledWhileTheSendIsBesideTheSlot() {
         platform.pendingAudio = false
         controller.validateAndDeliverTranscript(1L, target, "first")
         assertTrue(controller.queueDictation("account", "bob", null))
         assertEquals(listOf(1L), controller.asideDeliveries.all.map { it.sessionId })
         platform.holdsSessionCaptureClosure = true
         controller.cancel()
-        assertEquals(1L, controller.state.sessionId)
+        assertEquals(ConversationDictationState.Idle, controller.state)
+        assertEquals(listOf(1L), controller.asideDeliveries.all.map { it.sessionId })
         assertTrue(controller.foregroundMicrophoneRequired)
     }
 
     /**
-     * A Send that comes back while the cancelled recorder before it is still closing keeps that recorder's foreground
+     * A Send that waits beside the slot for the cancelled recorder to close comes back under that recorder's foreground
      * service: the app goes to the background before the recorder is closed, and the service is neither stopped nor
      * asked for again, only narrowed to what a Send needs.
      */
     @Test
-    fun aSendThatComesBackWhileARecorderClosesKeepsTheServiceInTheBackground() {
+    fun aSendThatComesBackAfterARecorderClosesKeepsTheServiceInTheBackground() {
         val fixture = heldSendFixture(membership)
         val controller = fixture.controller
-        fixture.sendComesBackWhileBobsRecorderCloses()
+        fixture.bobIsCancelledWhileTheSendIsBesideTheSlot()
         val registration = controller.notificationSessionToken
         val requests = fixture.serviceStartRequests
 
@@ -149,7 +254,7 @@ class ConversationDictationAsideHandoffTest {
     fun aSendThatStartsItsHandoverWhileARecorderClosesKeepsTheService() {
         val fixture = heldSendFixture(membership)
         val controller = fixture.controller
-        fixture.sendComesBackWhileBobsRecorderCloses()
+        fixture.bobIsCancelledWhileTheSendIsBesideTheSlot()
         val registration = controller.notificationSessionToken
 
         membership.complete(ConversationDictationTargetValidation.Available)
@@ -166,14 +271,14 @@ class ConversationDictationAsideHandoffTest {
     }
 
     /**
-     * A Send that came back and ends before the cancelled recorder is closed asks for no service of its own, and the
+     * A Send that ends beside the slot before the cancelled recorder is closed asks for no service of its own, and the
      * recorder keeps its registration until it is closed.
      */
     @Test
     fun aSendThatEndsWhileARecorderClosesStartsNoService() {
         val fixture = heldSendFixture()
         val controller = fixture.controller
-        fixture.sendComesBackWhileBobsRecorderCloses()
+        fixture.bobIsCancelledWhileTheSendIsBesideTheSlot()
         val requests = fixture.serviceStartRequests
 
         fixture.endSend("group")
@@ -189,58 +294,69 @@ class ConversationDictationAsideHandoffTest {
     }
 
     /**
-     * Chat "bob"'s recording is cancelled after the first Send arrived, so the recording that waited for chat "group"
-     * takes the slot while bob's recorder is still closing. That recorder's late closure still ends its service, and a
-     * Dictate after the queue is done starts instead of being refused as a closing microphone.
+     * A recording that waited does not take the slot while the cancelled recorder before it is still closing, so the
+     * service keeps its microphone type until that recorder is closed. Then the recording takes the slot under the
+     * same registration, without a stop and a new start, and the type narrows to what a recording that is already
+     * recorded needs. A Dictate after the queue is done starts instead of being refused as a closing microphone.
      */
     @Test
-    fun aRecorderThatClosesAfterTheRecordingBehindItTookTheSlotLetsALaterDictateStart() {
+    fun theServiceKeepsItsMicrophoneTypeUntilTheCancelledRecorderCloses() {
         val fixture = heldSendFixture()
         val controller = fixture.controller
         fixture.bobRecordsAheadOfASealedRecording()
         fixture.endSend("group")
-        assertEquals(listOf("first"), fixture.sent)
         fixture.platform.holdsSessionCaptureClosure = true
+        val registration = controller.notificationSessionToken
+        val requests = fixture.serviceStartRequests
 
         controller.cancel()
 
+        val microphone = ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+        assertEquals(microphone, controller.foregroundServiceType and microphone)
+        assertNull(controller.state.sessionId)
+        assertEquals(listOf(2L), controller.followUp.queue.map { it.sessionId })
+        fixture.platform.closeSessionCapture()
+        fixture.scheduler.advanceBy(ConversationDictationController.CALLER_AUDIO_FAILURE_CLOSE_TIMEOUT_MILLIS)
+        assertEquals(0, fixture.platform.forcedCloseAttempts)
         assertEquals(2L, controller.state.sessionId)
+        assertEquals(ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE, controller.foregroundServiceType)
+        assertEquals(registration, controller.notificationSessionToken)
+        assertEquals(requests, fixture.serviceStartRequests)
+        assertEquals(0, fixture.serviceStops)
         fixture.deliverSlot("second")
         assertEquals(listOf("first", "second"), fixture.sent)
-        assertEquals(ConversationDictationState.Idle, controller.state)
-        fixture.platform.closeSessionCapture()
-        assertFalse(controller.hasDurableSession)
+        assertEquals(1, fixture.serviceStops)
         val access = controller.requestFreshComposerStart("account", "carol", TextFieldValue(), null)
         assertEquals(ConversationDictationComposerPhase.Ready, access.phase)
         assertEquals("carol", controller.state.target?.groupIdHex)
         assertTrue(controller.captureInProgress)
     }
 
-    /**
-     * A recorder that closes while the recording that went ahead of it is still transcribed leaves its service to that
-     * recording instead of stopping it, and a Dictate after that recording starts.
-     */
+    /** Cancellation retries one stalled close without admitting the waiting recording on the timer alone. */
     @Test
-    fun aRecorderThatClosesWhileTheRecordingBehindItIsTranscribedLeavesItTheService() {
+    fun stalledCancellationRetriesOnlyTheClosingRecorder() {
         val fixture = heldSendFixture()
         val controller = fixture.controller
         fixture.bobRecordsAheadOfASealedRecording()
         fixture.endSend("group")
         fixture.platform.holdsSessionCaptureClosure = true
         controller.cancel()
-        val registration = controller.notificationSessionToken
+
+        val deadline = ConversationDictationController.CALLER_AUDIO_FAILURE_CLOSE_TIMEOUT_MILLIS
+        fixture.scheduler.advanceBy(deadline - 1)
+        assertEquals(0, fixture.platform.forcedCloseAttempts)
+        fixture.scheduler.advanceBy(1)
+        assertEquals(1, fixture.platform.forcedCloseAttempts)
+        assertTrue(controller.foregroundLease.releaseDeferred)
+        assertNull(controller.state.sessionId)
+        assertEquals(listOf(2L), controller.followUp.queue.map { it.sessionId })
 
         fixture.platform.closeSessionCapture()
-
+        assertFalse(controller.foregroundLease.releaseDeferred)
         assertEquals(2L, controller.state.sessionId)
-        assertTrue(controller.hasDurableSession)
-        assertEquals(registration, controller.notificationSessionToken)
-        assertEquals(0, fixture.serviceStops)
         fixture.deliverSlot("second")
+        assertEquals(listOf("first", "second"), fixture.sent)
         assertEquals(1, fixture.serviceStops)
-        val access = controller.requestFreshComposerStart("account", "carol", TextFieldValue(), null)
-        assertEquals(ConversationDictationComposerPhase.Ready, access.phase)
-        assertEquals("carol", controller.state.target?.groupIdHex)
     }
 
     /**

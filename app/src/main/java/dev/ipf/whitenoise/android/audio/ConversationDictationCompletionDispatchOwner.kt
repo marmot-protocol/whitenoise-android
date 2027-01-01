@@ -93,6 +93,7 @@ internal class ConversationDictationCompletionDispatchOwner(
         val onPending: (ConversationDictationDispatchClaim) -> Unit,
         val onAccepted: (ConversationDictationDispatchClaim) -> Unit,
         val onRetained: (ConversationDictationDispatchClaim, Boolean?) -> Unit,
+        val onSeparateNotice: () -> Unit = {},
     )
 
     internal data class DispatchCallbacks(
@@ -174,7 +175,8 @@ internal class ConversationDictationCompletionDispatchOwner(
     ): ConversationDictationSendRequest {
         val sessionId = context.sessionId
         val claimIsCurrent = { dispatchClaim === claim && guards.currentSessionId() == sessionId }
-        val reserve = { claimIsCurrent() && dispatchedSessionId == null && reserveDraft(context, guards, claim) }
+        val unclaimed = { claimIsCurrent() && dispatchedSessionId == null }
+        val reserve = { unclaimed() && reserveDraft(context, guards, claim) }
         return context.request.copy(
             onTextSendSettled = { durablyAccepted ->
                 val outcome = if (durablyAccepted) "durably_accepted" else "terminal_failure"
@@ -182,6 +184,16 @@ internal class ConversationDictationCompletionDispatchOwner(
                 conversationDictationDiagnostic("event=send_outcome outcome=$outcome session=$sessionId")
             },
             reserveDispatch = reserve,
+            takeForNotice = {
+                val current = unclaimed()
+                if (current) {
+                    // Rollback through the old id could write the replacement draft a second time.
+                    dispatchClaim = null
+                    sendJob = null
+                    outcomes.onSeparateNotice()
+                }
+                current
+            },
             beginDispatch = {
                 reserve().also { handedOver ->
                     if (handedOver) {
@@ -192,8 +204,7 @@ internal class ConversationDictationCompletionDispatchOwner(
             },
             onDispatchRejectedBeforeTransport = {
                 // After the handover MDK may already own the message, so the send can only end as unconfirmed.
-                val nothingSent = claimIsCurrent() && dispatchedSessionId == null
-                if (nothingSent && claim.emptiedRevision != null) rejectBeforeTransport(context, guards, claim)
+                if (unclaimed() && claim.emptiedRevision != null) rejectBeforeTransport(context, guards, claim)
             },
             onPendingShown = {
                 if (claimIsCurrent() && dispatchedSessionId == sessionId) {

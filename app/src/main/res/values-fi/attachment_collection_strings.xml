@@ -2,14 +2,15 @@
 <resources>
     <string name="attachment_collection_reselect">Valitse ne tai jaa ne uudelleen lähettääksesi ne.</string>
     <string name="attachment_collection_progress">Lähetetään liitteitä: %1$d/%2$d lähetetty</string>
-    <string name="attachment_collection_blocked">Viestin lähetys epäonnistui. Myöhemmät liitteet odottavat, kunnes yrität uudelleen tai ohitat sen.</string>
     <string name="attachment_collection_paused">Lähetys keskeytyi: %1$d/%2$d lähetetty.</string>
     <string name="attachment_collection_skip_failed">Ohita epäonnistunut</string>
     <string name="attachment_collection_resume">Jatka</string>
     <string name="attachment_collection_cancel">Peruuta lähetys</string>
     <string name="attachment_collection_show_items">Näytä kohteet</string>
     <string name="attachment_collection_hide_items">Piilota kohteet</string>
-    <string name="attachment_collection_not_sent">%1$d/%2$d jäi lähettämättä</string>
+    <string name="attachment_collection_sent_failed">%1$d/%2$d lähetetty, %3$d epäonnistui</string>
+    <string name="attachment_collection_retry_failed">Yritä epäonnistuneita uudelleen</string>
+    <string name="attachment_collection_waiting_connection">Odotetaan yhteyttä</string>
     <string name="attachment_collection_hide_details">Piilota tiedot</string>
     <string name="attachment_collection_state_queued">Odottaa</string>
     <string name="attachment_collection_state_preparing">Valmistellaan</string>

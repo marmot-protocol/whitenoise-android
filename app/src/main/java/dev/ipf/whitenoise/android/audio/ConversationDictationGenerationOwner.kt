@@ -11,8 +11,11 @@ internal class ConversationDictationGenerationOwner(
         private set
     var hasSpeech = false
         private set
-    var callerAudioEndpointingActive = false
+
+    /** The live recorder spans recognizer retries, so they share one cue deadline. */
+    var callerAudioStartedAtMillis: Long? = null
         private set
+    val callerAudioEndpointingActive: Boolean get() = callerAudioStartedAtMillis != null
     var readyAtElapsedMillis: Long? = null
         private set
     var providerEnded = false
@@ -51,8 +54,9 @@ internal class ConversationDictationGenerationOwner(
         providerEnded = true
     }
 
-    fun markCallerAudioEndpointing() {
-        callerAudioEndpointingActive = true
+    /** Keep the first recording start until the capture policy resets. */
+    fun markCallerAudioEndpointing(startedAtMillis: Long) {
+        if (!callerAudioEndpointingActive) callerAudioStartedAtMillis = startedAtMillis
     }
 
     /** Cancels the generation deadline and detaches callbacks before returning the retired session. */
@@ -69,7 +73,7 @@ internal class ConversationDictationGenerationOwner(
 
     fun resetPolicy() {
         hasSpeech = false
-        callerAudioEndpointingActive = false
+        callerAudioStartedAtMillis = null
         readyAtElapsedMillis = null
     }
 }

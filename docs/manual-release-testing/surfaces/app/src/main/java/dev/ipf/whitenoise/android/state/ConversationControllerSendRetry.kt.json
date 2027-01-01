@@ -18,6 +18,14 @@
         "test_ids": [
           "MED-077"
         ]
+      },
+      {
+        "surface": "Retry on a failed message of a running or paused multi-file send",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerSendRetry.kt",
+        "anchor": "requeueSetAsideChunk",
+        "test_ids": [
+          "MED-131"
+        ]
       }
     ]
   },
