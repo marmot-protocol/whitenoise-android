@@ -12,11 +12,13 @@ import dev.ipf.whitenoise.android.core.agent.newestAgentCopy
 import dev.ipf.whitenoise.android.core.agent.withRowsOf
 import dev.ipf.whitenoise.android.state.AGENT_TURN_ITEM
 import dev.ipf.whitenoise.android.state.AgentRowLookup
+import dev.ipf.whitenoise.android.state.AgentRowPlace
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.currentSession
 import dev.ipf.whitenoise.android.state.hasDisappeared
 import dev.ipf.whitenoise.android.state.isOpen
 import dev.ipf.whitenoise.android.state.lookUpAgent
+import dev.ipf.whitenoise.android.state.newestSoFar
 import dev.ipf.whitenoise.android.state.openSessionName
 import dev.ipf.whitenoise.android.state.openTurnBehind
 import dev.ipf.whitenoise.android.state.ownTurn
@@ -49,6 +51,7 @@ internal data class AgentSelectorRead(
     val unread: Set<String?> = emptySet(),
     val began: Long = serial,
     val since: ULong = 0uL,
+    val returnedTurns: List<AgentRowPlace> = emptyList(),
 ) {
     /** The name of the [session] the agent's surfaces show, or null without one. */
     val shownSession: String? get() = session?.session?.takeIf(String::isNotBlank)
@@ -495,14 +498,10 @@ internal suspend fun ConversationController.readAgentSession(agent: String): Age
 }
 
 /**
- * Reads [agent]'s current session and its [shownTurn], looking through the whole chat when needed, as read [serial].
- * For the session's own turn it looks no further back than the session's row. It also looks up what each session with a
- * turn known to be open works on, since an agent can work in several. When the shown turn has ended or disappeared, it
- * also looks some pages back for one still open that nothing has shown yet.
- * Null when the session read fails. When only the turn read fails the result is [previous] with the new session, and
- * when the look into some of the sessions fails it has those [unread][AgentSelectorRead.unread]. Both keep the serial
- * of [previous], so the agent is read again. Only the second has its own [began][AgentSelectorRead.began], since its
- * session and turn are both new.
+ * Reads [agent]'s current session, [shownTurn] and sessions with known open work, paging back when needed.
+ * If the shown turn ended or disappeared, checks nearby for open work. A failed session read returns null.
+ * A partial turn read bears its own [began][AgentSelectorRead.began] and lists the [unread][AgentSelectorRead.unread]
+ * sessions. A failed turn read keeps [previous] with the new session. Both keep the previous serial for a retry.
  */
 internal suspend fun ConversationController.readAgentSessionAndTurn(
     agent: String,
@@ -511,7 +510,7 @@ internal suspend fun ConversationController.readAgentSessionAndTurn(
 ): AgentSelectorRead? {
     val known = agentTimeline.sessionReads.turnsToCheck(agent, agentTimeline.rows.usableTurns())
     val since = unixSecondsNow()
-    return lookUpAgentRows(agent, known, began = serial) { native ->
+    return lookUpAgentRows(agent, known, selectorResult = { it.takeIf { it.began == serial } }) { native ->
         val session = currentSession()
         runCatchingCancellable {
             val turn = shownTurn(session?.let { row -> ownTurn(row) }) { newest(AGENT_TURN_ITEM) }
@@ -526,9 +525,10 @@ internal suspend fun ConversationController.readAgentSessionAndTurn(
             val running = looks.values.mapNotNull { it.getOrNull() }
             val whole = if (unread.isEmpty() && behind.isSuccess) serial else previous.serial
             val read = selectorRead(session, turn, running, known, unread)
-            read.copy(serial = whole, began = serial, since = since)
+            val eligible = agentTimeline.sessionReads.projectionRemovals.awaitingRead(serial)
+            read.copy(serial = whole, began = serial, since = since, returnedTurns = returnedTurns(eligible))
         }.getOrElse {
-            previous.withSessionOf(selectorRead(session, turn = null))
+            previous.withSessionOf(selectorRead(session, turn = null)).copy(returnedTurns = emptyList())
         }
     }
 }
@@ -557,7 +557,7 @@ private fun shownTurn(
 internal suspend fun <T : Any> ConversationController.lookUpAgentRows(
     agent: String,
     known: List<AgentItem>,
-    began: Long = 0L,
+    selectorResult: (T) -> AgentSelectorRead? = { null },
     read: AgentRowLookup.Look.(MarmotInterface) -> T,
 ): T? {
     val account = conversationAccountRef ?: return null
@@ -565,7 +565,7 @@ internal suspend fun <T : Any> ConversationController.lookUpAgentRows(
         appState.marmotIo {
             val native = this
             appState.lookUpAgent(native, account, group.groupIdHex, agent) {
-                noting(this@lookUpAgentRows, native, known, began) { read(native) }
+                noting(this@lookUpAgentRows, native, known, selectorResult) { read(native) }
             }
         }
     }.getOrNull()

@@ -5,10 +5,15 @@ import androidx.compose.ui.test.performClick
 import dev.ipf.marmotkit.TimelineRemoveReasonFfi
 import dev.ipf.whitenoise.android.core.agent.AgentRequest
 import dev.ipf.whitenoise.android.state.sendAgentRequest
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -225,12 +230,91 @@ class AgentHistoryOrderTest : AgentStopRoutesCase() {
     /** A restored successor from a different epoch still ends its predecessor once native history prunes it. */
     @Test
     fun aSuccessorRestoredDuringAStreamGapStillEndsItsPredecessorAfterPruning() {
+        assertRestoredSuccessorEndsPredecessor(resumeLookup = false)
+    }
+
+    /** The nearby lookup can rebuild history before the selector reads and restores the returned turn. */
+    @Test
+    fun aSuccessorRestoredOnAResumedReadStillEndsItsPredecessorAfterPruning() {
+        assertRestoredSuccessorEndsPredecessor(resumeLookup = true)
+    }
+
+    @Test
+    fun anUnshownReturnedSuccessorStillEndsItsPredecessorAfterPruning() {
+        assertRestoredSuccessorEndsPredecessor(resumeLookup = true, showSuccessor = false)
+    }
+
+    private fun assertRestoredSuccessorEndsPredecessor(
+        resumeLookup: Boolean,
+        showSuccessor: Boolean = true,
+    ) {
         val session = claude.session("c", 1)
         val predecessor = claude.turn("n9", "c", 20).copy(sourceEpoch = 40uL)
         val successor = claude.turn("n1", "c", 25).copy(sourceEpoch = 1uL)
+        val otherSession = claude.session("other", 26)
+        val otherTurn = claude.turn("other-1", "other", 27)
+        val other = if (showSuccessor) emptyList() else listOf(otherSession, otherTurn)
+        val returned = if (showSuccessor) successor else successor.finished()
+        val shown = other.lastOrNull() ?: successor
         native.records = listOf(session, successor)
         prepareConversation(native.records)
         val reads = controller.agentTimeline.sessionReads
+        val account = checkNotNull(controller.conversationAccountRef)
+        val history = state.retainedConversationStates.agentHistory(account, session.groupIdHex)
+        history.streamOpened()
+        val initial = readClaudeTurn(AgentSelectorRead(null, null, 0uL))
+        assertEquals(successor.messageIdHex, initial.turn?.rowId)
+        reads.finish(claude.sender, initial)
+
+        val removed = setOf(successor.messageIdHex)
+        reads.projectionRemovals.note(removed, emptySet(), reads.nextSerial)
+        reads.learn(emptyList(), left = removed)
+        load(listOf(session))
+        history.streamClosed()
+        native.records = listOf(session, predecessor, returned) + other
+        history.streamOpened()
+        if (resumeLookup) {
+            val nearby = runBlocking { controller.readAgentSession(claude.sender) }
+            assertEquals(shown.messageIdHex, nearby?.turn?.rowId)
+        }
+
+        val restoring = readClaudeTurn(initial)
+        val old = checkNotNull(controller.agentTimeline.itemFor(predecessor))
+        assertEquals(shown.messageIdHex, restoring.turn?.rowId)
+        if (!showSuccessor) assertTrue(restoring.turns.none { it.rowId == successor.messageIdHex })
+        assertTrue(successor.messageIdHex in reads.projectionRemovals)
+        assertTrue("The restoring read must record the successor as ending its predecessor", old in reads.over)
+        reads.finish(claude.sender, restoring)
+        assertTrue(successor.messageIdHex !in reads.projectionRemovals)
+
+        native.remove(returned)
+        load(native.records)
+        val afterPruning = readClaudeTurn(restoring)
+        reads.finish(claude.sender, afterPruning)
+        assertTrue(old in reads.over)
+        val working = mergeAgentTurns(listOf(old), reads.latest, reads.met, over = reads.over)
+        assertTrue(working.none { it.rowId == old.rowId })
+        val sent = runBlocking { controller.sendAgentRequest(old, AgentRequest.Interrupt(words = "Stop"), "token") }
+        assertNull(sent)
+        assertStopped()
+    }
+
+    /** Runs the full selector without publishing its result. */
+    private fun readClaudeTurn(previous: AgentSelectorRead): AgentSelectorRead {
+        val serial = controller.agentTimeline.sessionReads.begin()
+        return checkNotNull(runBlocking { controller.readAgentSessionAndTurn(claude.sender, previous, serial) })
+    }
+
+    /** Rebuilding a lookup with a removed successor still in its known turns cannot bring back the ending. */
+    @Test
+    fun anUnseenInvalidatedSuccessorCannotHideStopWhenHistoryRebuilds() {
+        val session = claude.session("c", 1)
+        val predecessor = claudeTurn
+        val successor = claude.turn("c2", "c", 12)
+        native.records = listOf(session, predecessor, successor)
+        prepareConversation(native.records)
+        val timeline = controller.agentTimeline
+        val reads = timeline.sessionReads
         val account = checkNotNull(controller.conversationAccountRef)
         val history = state.retainedConversationStates.agentHistory(account, session.groupIdHex)
         history.streamOpened()
@@ -244,34 +328,66 @@ class AgentHistoryOrderTest : AgentStopRoutesCase() {
         val removed = setOf(successor.messageIdHex)
         reads.projectionRemovals.note(removed, emptySet(), reads.nextSerial)
         reads.learn(emptyList(), left = removed)
-        load(listOf(session))
+        native.records = listOf(session, predecessor)
+        load(native.records)
         history.streamClosed()
-        native.records = listOf(session, predecessor, successor)
         history.streamOpened()
 
-        val restoring =
+        val first = checkNotNull(timeline.itemFor(predecessor))
+        assertTrue(reads.turnsToCheck(claude.sender, listOf(first)).any { it.rowId == successor.messageIdHex })
+        val reopened =
             runBlocking {
                 controller.readAgentSessionAndTurn(claude.sender, checkNotNull(initial), reads.begin())
             }
-        val old = checkNotNull(controller.agentTimeline.itemFor(predecessor))
-        assertEquals(successor.messageIdHex, restoring?.turn?.rowId)
-        assertTrue(successor.messageIdHex in reads.projectionRemovals)
-        assertTrue("The restoring read must record the successor as ending its predecessor", old in reads.over)
-        reads.finish(claude.sender, restoring)
-
-        native.remove(successor)
-        load(listOf(session, predecessor))
-        val afterPruning =
-            runBlocking {
-                controller.readAgentSessionAndTurn(claude.sender, checkNotNull(restoring), reads.begin())
-            }
-        reads.finish(claude.sender, afterPruning)
-        assertTrue(old in reads.over)
-        assertTrue(mergeAgentTurns(listOf(old), reads.latest, reads.met, over = reads.over).isEmpty())
-        val sent = runBlocking { controller.sendAgentRequest(old, AgentRequest.Interrupt(words = "Stop"), "token") }
-        assertNull(sent)
-        assertStopped()
+        reads.finish(claude.sender, reopened)
+        assertTrue("The removed turn must not count as ending evidence", first !in reads.over)
+        assertEquals(
+            listOf(predecessor.messageIdHex),
+            mergeAgentTurns(listOf(first), reads.latest, reads.met, over = reads.over).map { it.rowId },
+        )
+        runBlocking { controller.sendAgentRequest(first, AgentRequest.Interrupt(words = "Stop"), "token") }
+        assertStopped(predecessor)
     }
+
+    @Test
+    fun anActivityPageDoesNotWithdrawARestoredSuccessorAgain() =
+        runBlocking {
+            val session = claude.session("c", 1)
+            val predecessor = claudeTurn
+            val successor = claude.turn("c2", "c", 12)
+            native.records = listOf(session, predecessor, successor)
+            prepareConversation(listOf(session, predecessor))
+            val timeline = controller.agentTimeline
+            val reads = timeline.sessionReads
+            val old = checkNotNull(timeline.itemFor(predecessor))
+            val removed = setOf(successor.messageIdHex)
+            reads.projectionRemovals.note(removed, emptySet(), reads.nextSerial)
+            reads.learn(emptyList(), left = removed)
+            val previous = AgentSelectorRead(null, null, 0uL)
+            val restored = controller.readAgentSessionAndTurn(claude.sender, previous, reads.begin())
+            reads.finish(claude.sender, restored)
+            assertTrue(old in reads.over)
+            assertTrue(successor.messageIdHex !in reads.absentRows)
+
+            native.offPage = removed
+            val history = ActivityHistoryWindow()
+            val sessions = ConversationAgentSessions(controller) { listOf(claude.sender) }
+            val account = checkNotNull(controller.conversationAccountRef)
+            val collection = launch { history.collect { openLatestAgentActivity(state, controller, account) } }
+            withTimeout(5_000L) { while (history.page == null) delay(10L) }
+            val shown = CompletableDeferred<AgentPageTurns>()
+            val following =
+                launch {
+                    history.followTurns(sessions, start = AgentPageTurns(gone = removed)) { page, _ ->
+                        shown.complete(page)
+                    }
+                }
+            assertEquals(removed, withTimeout(5_000L) { shown.await() }.gone)
+            following.cancelAndJoin()
+            collection.cancelAndJoin()
+            assertTrue("The page must not report the same removal twice", successor.messageIdHex !in reads.absentRows)
+            assertTrue(old in reads.over)
+        }
 
     @Test
     fun loadedDeadlineOnlyUpdateSurvivesWhenTheTurnLeavesTheTranscript() {

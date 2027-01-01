@@ -42,8 +42,11 @@ internal class AgentOverTurns {
     /** Versions once observed but missing from a complete, rebuilt sender history. */
     private var withdrawnVersions by mutableStateOf(emptyMap<String, LongRange>())
 
-    /** Whether a cached turn survived the latest native history correction. */
-    fun accepts(item: AgentItem): Boolean = !withdrawnVersions.containsVersion(item.rowId, item.version)
+    /** Whether the latest native history correction still admits this row's version. */
+    fun accepts(
+        rowId: String,
+        version: Long,
+    ): Boolean = !withdrawnVersions.containsVersion(rowId, version)
 
     /** Order from adjacent stable rows in the native windows. */
     private var order by mutableStateOf(AgentTurnOrder(emptyMap()))
@@ -222,6 +225,9 @@ internal class AgentOverTurns {
     }
 }
 
+/** Whether a cached turn survived the latest native history correction. */
+internal fun AgentOverTurns.accepts(item: AgentItem): Boolean = accepts(item.rowId, item.version)
+
 /** Keeps one window's order within each sender after dropping rows already known to be gone. */
 internal fun AgentOverTurns.learnWindow(
     orderedTurns: List<AgentItem>,
@@ -386,13 +392,13 @@ private fun AgentRowLookup.endings(
 /**
  * Runs [read] and then notes which open turns have ended, by the rows the look met: these and the [known] ones. It does
  * so for a read that fails too, since a row that it did meet can be gone at the next look.
- * Only a full selector read supplies its serial as [began] and can confirm a projection removal was reversed.
+ * Only [selectorResult] can supply freshly selected turns that were read after their removal.
  */
 internal fun <T> AgentRowLookup.Look.noting(
     controller: ConversationController,
     native: MarmotInterface,
     known: List<AgentItem>,
-    began: Long = 0L,
+    selectorResult: (T) -> AgentSelectorRead? = { null },
     read: AgentRowLookup.Look.() -> T,
 ): T {
     val account = controller.conversationAccountRef ?: return read()
@@ -401,9 +407,10 @@ internal fun <T> AgentRowLookup.Look.noting(
     val observation = reads.over.sessionObservation
     var presenceFailure: Throwable? = null
     var current = true
+    var selected: AgentSelectorRead? = null
     val result =
         try {
-            read()
+            read().also { selected = selectorResult(it) }
         } finally {
             // Before catching up, a row that has moved can still be kept where it was.
             if (caughtUp) {
@@ -418,10 +425,8 @@ internal fun <T> AgentRowLookup.Look.noting(
                 val rebuiltAt = observation.takeUnless { resumed }
                 current =
                     reads.over.learn(history, known, isPruned, rebuiltAt) {
-                        // A rebuilt native window can establish endings before the UI publishes its restored rows.
-                        val eligible =
-                            if (rebuiltAt != null) reads.projectionRemovals.awaitingRead(began) else emptySet()
-                        reads.absentRows - eligible
+                        val restored = selected?.let(reads.projectionRemovals::seenAfterRemoval).orEmpty()
+                        reads.absentRows - restored.keys
                     }
                 if (!current) startOver()
             }

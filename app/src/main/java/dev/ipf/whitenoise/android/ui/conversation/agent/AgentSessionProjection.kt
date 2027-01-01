@@ -56,20 +56,24 @@ internal class AgentProjectionRemovals {
         firstReadAfterRemoval = (firstReadAfterRemoval + removed.associateWith { nextRead }) - usable
     }
 
-    /** Rows that a fresh sender read begun at [began] can confirm are usable again. */
     fun awaitingRead(began: Long): Set<String> = firstReadAfterRemoval.filterValues { it <= began }.keys
+
+    /** Versions the selector found after removal, including rows it did not choose to display. */
+    fun seenAfterRemoval(read: AgentSelectorRead): Map<String, Long> {
+        val eligible = awaitingRead(read.began)
+        if (eligible.isEmpty()) return emptyMap()
+        val chosen = (read.turns + listOfNotNull(read.turn)).associate { it.rowId to it.version }
+        val returned = read.returnedTurns.associate { it.messageIdHex to it.version }
+        return (chosen + returned).filterKeys { it in eligible }
+    }
 
     /** Returns the removed rows that a read begun after their removal now sees as usable. */
     fun restore(
         read: AgentSelectorRead,
         over: AgentOverTurns,
     ): Set<String> {
-        if (firstReadAfterRemoval.isEmpty()) return emptySet()
-        val eligible = awaitingRead(read.began)
-        val restored =
-            (read.turns + listOfNotNull(read.turn)).mapNotNullTo(HashSet()) { turn ->
-                turn.rowId.takeIf { it in eligible && over.accepts(turn) }
-            }
+        val restored = seenAfterRemoval(read).filter { (id, version) -> over.accepts(id, version) }.keys
+        if (restored.isEmpty()) return restored
         firstReadAfterRemoval = firstReadAfterRemoval - restored
         return restored
     }
