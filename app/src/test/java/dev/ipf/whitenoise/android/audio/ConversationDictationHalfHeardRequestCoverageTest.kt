@@ -241,6 +241,30 @@ class ConversationDictationHalfHeardRequestCoverageTest : ConversationDictationR
         }
     }
 
+    /** A later piece already accounts for the lone recognized word, so the opening still needs Retry. */
+    @Test
+    fun aSharedSingleWordCannotCoverAnOpeningPiece() {
+        for (mode in ConversationDictationDeliveryMode.entries) {
+            val f = recording(dictationSpeech(60))
+            finish(f, mode)
+            f.platform.listener.onResult("Yes.")
+            f.scheduler.advanceBy(RESTART_MILLIS)
+            val opening = checkNotNull(f.platform.session.callerAudioRequest()).chunk
+            val openingPcm = opening.pcm.copyOf()
+
+            f.platform.listener.onError(ConversationDictationFailure.NoMatch)
+            answerPieces(f, null, null, "yes", "We should order another box.")
+
+            val recovered = checkNotNull(assertKeptForRetry(f).retainedTranscript)
+            assertTrue(conversationDictationKeepsWords(recovered, "yes We should order another box."))
+            f.controller.retry()
+            f.scheduler.advanceBy(RESTART_MILLIS)
+            val retried = checkNotNull(f.platform.session.callerAudioRequest()).chunk
+            assertEquals(opening.chunkId, retried.chunkId)
+            assertArrayEquals(openingPcm, retried.pcm)
+        }
+    }
+
     /** The first transcript stopped inside the first piece, so nothing else has the words of the second. */
     @Test
     fun aSpokenPieceWithoutWordsIsTriedAgainAfterTheFirstTranscriptHadSome() {

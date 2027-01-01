@@ -30,7 +30,7 @@ internal fun ConversationDictationController.hearAgainWhenThin(
     if (replay == ConversationDictationReplayWords.Unchanged) return false
     // A correction alone can come from older audio. A longer reading can include newly quiet speech.
     val updateVoiceLevel = replay == null || replay == ConversationDictationReplayWords.Extended
-    if (updateVoiceLevel) recognition.voiceLevel = voice.level
+    if (updateVoiceLevel) recognition.voiceLevel = voice.referenceAfter(recognition.voiceLevel)
     if (!voice.saysMoreThan(recognized)) return false
     val milliseconds = pcm.size / 2L * MILLIS_PER_SECOND / CALLER_AUDIO_SAMPLE_RATE_HZ
     val requeued = finishTiming.allowsSecondHearing && recognition.hearAgainInPieces(session, recognized)
@@ -126,11 +126,17 @@ internal fun ConversationDictationController.goOnAfterResult(
     else -> scheduleRestart(sessionId, target, SUCCESS_RESULT_RESTART_DELAY_MILLIS, reason)
 }
 
-/** Keeps the audio and recognized words when the provider result leaves a gap. */
+/** Keeps the audio and recognized words when the provider result leaves a gap, after checking the original target. */
 internal fun ConversationDictationController.retainUnacceptedSettlement(
     sessionId: Long,
     target: ConversationDictationTarget,
+    wasHearingAgain: Boolean,
 ) {
+    val justHeardAgainWithAudioPending = wasHearingAgain && callerAudioHasPendingOr(false)
+    if (!canContinueInto(target, justHeardAgainWithAudioPending)) {
+        endWithoutTarget(sessionId, target)
+        return
+    }
     val failure =
         if (recognition.secondHearing.deferredPiece?.retrying == true) {
             ConversationDictationFailure.NoSpeech

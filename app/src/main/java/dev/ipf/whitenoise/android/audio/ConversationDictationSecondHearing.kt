@@ -72,7 +72,7 @@ internal data class ConversationDictationSecondHearing(
     ): ConversationDictationSecondHearing? {
         val active = request ?: return this
         val piece = active.deferredPiece ?: return this
-        val covered = active.filled(spans) != null
+        val covered = active.filled(spans, keepAudioForSharedSingleWord = true) != null
         if (session?.settleDeferredCallerAudioPiece(piece.chunkId, covered) != true) return null
         return if (covered) this else copy(request = active.copy(deferredPiece = piece.copy(retrying = true)))
     }
@@ -142,6 +142,7 @@ private fun ConversationDictationSecondHearing.Request.filled(
     spans: List<Span>,
     endNeedsWords: Boolean = false,
     preserveBothReadings: Boolean = preserveFirstWords,
+    keepAudioForSharedSingleWord: Boolean = false,
 ): String? =
     fillConversationDictationGaps(
         firstTranscript,
@@ -149,6 +150,7 @@ private fun ConversationDictationSecondHearing.Request.filled(
         gaps,
         endNeedsWords,
         preserveBothReadings = preserveBothReadings,
+        keepAudioForSharedSingleWord = keepAudioForSharedSingleWord,
     )
 
 /**

@@ -5,7 +5,6 @@ import kotlin.math.sqrt
 
 /** One reading of the level inside a PCM chunk. */
 internal const val DICTATION_LEVEL_FRAME_BYTES = CALLER_AUDIO_SAMPLE_RATE_HZ / 10 * 2
-private const val FRAMES_PER_SECOND = 10f
 
 /** A fifth of a recording is at most this loud, which is the room it was made in. */
 private const val ROOM_LEVEL_SHARE = 0.2f
@@ -17,6 +16,7 @@ private const val STEADY_OVER_ROOM = 1.5f
 /** A long piece has more chances for a loud noise sample than a single room frame. */
 private const val STEADY_PEAK_OVER_ROOM = 2f
 private const val MINIMUM_VOICE_LEVEL = 0.001f
+private const val VOICE_OUTLIER_FRAMES = 2
 
 /** Audio without a word must be this much quieter than the voice before it to be let go after the recording ended. */
 private const val VOICE_OVER_UNHEARD = 10f
@@ -38,10 +38,11 @@ private const val LETTERS_PER_SYLLABLE_CHARACTER = 2.5f
 internal fun conversationDictationFrameLevels(pcm: ByteArray): FloatArray =
     FloatArray(pcm.size / DICTATION_LEVEL_FRAME_BYTES) { frame ->
         val start = frame * DICTATION_LEVEL_FRAME_BYTES
-        frameLevel(pcm, start, start + DICTATION_LEVEL_FRAME_BYTES)
+        conversationDictationFrameLevel(pcm, start, start + DICTATION_LEVEL_FRAME_BYTES)
     }
 
-private fun frameLevel(
+/** RMS level of the PCM16 samples in the byte range [start, end). */
+internal fun conversationDictationFrameLevel(
     pcm: ByteArray,
     start: Int,
     end: Int,
@@ -56,19 +57,8 @@ private fun frameLevel(
     return sqrt(energy / samples).toFloat() / CALLER_AUDIO_SHORT_FULL_SCALE
 }
 
-/** The part of a recording that stands out from the room noise in it. */
-internal class ConversationDictationVoice(
-    val frames: Int,
-    /** Typical frame peak, 0..1, after excluding the two loudest frames. */
-    val level: Float,
-    /** Whether even brief changes in level stay below the limit for steady noise. */
-    val steady: Boolean,
-) {
-    val seconds: Float get() = frames / FRAMES_PER_SECOND
-}
-
 /**
- * Finds the voice in [pcm]. Both values are zero when nothing stands out. Null means there is no memory to measure.
+ * Finds the voice in [pcm]. The frame count is zero when nothing stands out. Null means there is no memory to measure.
  * A test replaces [levelsOf] to fail as a full heap does.
  */
 internal fun conversationDictationVoice(
@@ -88,16 +78,21 @@ private fun findVoice(
 ): ConversationDictationVoice {
     val room = levels.sortedArray().dictationRoomLevel()
     val threshold = max(room * VOICE_OVER_ROOM, MINIMUM_VOICE_LEVEL)
-    val peaks =
-        levels.indices
-            .filter { levels[it] >= threshold }
-            .map { it * DICTATION_LEVEL_FRAME_BYTES }
-            .map { conversationDictationPcm16Peak(pcm, it, it + DICTATION_LEVEL_FRAME_BYTES) }
-            .sorted()
+    val voiceFrames = levels.indices.filter { levels[it] >= threshold }
     val steady = room > 0f && isSteadyNoise(pcm, levels, room)
-    // A click can fall across two frames. Require another frame and take the lower median of the rest.
-    val level = if (peaks.size < 3) 0f else peaks[(peaks.size - 3) / 2]
-    return ConversationDictationVoice(peaks.size, level, steady)
+    val level =
+        if (voiceFrames.size <= DICTATION_SHORT_VOICE_FRAMES) {
+            sustainedShortVoiceLevel(pcm, voiceFrames, threshold)
+        } else {
+            val peaks =
+                voiceFrames
+                    .map { frame ->
+                        val start = frame * DICTATION_LEVEL_FRAME_BYTES
+                        conversationDictationPcm16Peak(pcm, start, start + DICTATION_LEVEL_FRAME_BYTES)
+                    }.sorted()
+            peaks[(peaks.size - VOICE_OUTLIER_FRAMES - 1) / 2]
+        }
+    return ConversationDictationVoice(voiceFrames.size, level, steady)
 }
 
 /** A brief peak must also stand out from other peaks in the room's quiet frames. */
@@ -109,7 +104,11 @@ private fun isSteadyNoise(
     val limit = room * STEADY_OVER_ROOM
     if (levels.any { it >= limit }) return false
     val window = DICTATION_LEVEL_FRAME_BYTES / 4
-    if ((0 until pcm.size step window).any { frameLevel(pcm, it, minOf(it + window, pcm.size)) >= limit }) return false
+    val variesWithinFrame =
+        (0 until pcm.size step window).any { start ->
+            conversationDictationFrameLevel(pcm, start, minOf(start + window, pcm.size)) >= limit
+        }
+    if (variesWithinFrame) return false
 
     val roomPeaks =
         levels.indices
@@ -146,7 +145,7 @@ internal fun ConversationDictationVoice.saysMoreThan(text: String): Boolean =
 /** Counts measured speech in the complete replay and its new chunk before accepting punctuation alone. */
 internal fun ConversationDictationAudioRequest.hasEnoughVoiceForWords(): Boolean =
     pcmParts.sumOf { conversationDictationVoice(it.pcm)?.frames ?: 0 } >=
-        MINIMUM_JUDGED_VOICE_SECONDS * FRAMES_PER_SECOND
+        MINIMUM_JUDGED_VOICE_SECONDS * DICTATION_VOICE_FRAMES_PER_SECOND
 
 /** Han, kana and Hangul characters stand for more speech than one letter. */
 private fun isSyllableCharacter(codePoint: Int): Boolean =

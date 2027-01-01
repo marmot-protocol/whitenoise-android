@@ -9,6 +9,7 @@ import dev.ipf.whitenoise.android.audio.ConversationDictationControllerHarness.C
 import dev.ipf.whitenoise.android.audio.ConversationDictationControllerHarness.Companion.GROUP
 import dev.ipf.whitenoise.android.audio.ConversationDictationControllerHarness.Companion.REPLY_MESSAGE_ID
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.MountedConversationControllers
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.state.lostReplyTarget
 import dev.ipf.whitenoise.android.state.resolveConversationDictationReplyTarget
@@ -83,6 +84,37 @@ class ConversationDictationDeletedReplyRecoveryTest : ConversationDictationRecor
         val failed = f.controller.state as ConversationDictationState.Failed
         assertEquals(ConversationDictationFailure.Unknown, failed.reason)
         chat.onCleared()
+    }
+
+    @Test
+    fun detachingAnOlderComposerLetsTheCurrentReplyRetryStart() {
+        val older = mountedTarget(editing = false)
+        val current = mountedTarget(editing = false)
+        val mounts = MountedConversationControllers()
+        mounts.attach(older)
+        mounts.attach(current)
+        val f = failedReplyDictation(current, mounted = mounts.snapshot())
+        current.replyingTo = timelineAppMessage(REPLY_MESSAGE_ID)
+        older.replyingTo = timelineAppMessage("cd".repeat(32))
+        f.platform.speechModel = null
+        val sessionsBefore = f.platform.sessions.size
+
+        f.controller.retry()
+        assertTrue(f.controller.state is ConversationDictationState.CheckingProvider)
+        mounts.detach(older) { detached ->
+            f.controller.noteMountedOriginDetaching(ACCOUNT, GROUP, detached.replyingTo?.messageIdHex, null)
+        }
+        f.platform.speechModelQuestions.last()(OfflineSpeechModelReadiness.Ready)
+        f.scheduler.advanceBy(RESTART_MILLIS)
+
+        assertEquals(sessionsBefore + 1, f.platform.sessions.size)
+        assertEquals(
+            REPLY_MESSAGE_ID,
+            f.controller.state.target
+                ?.replyToMessageIdHex,
+        )
+        older.onCleared()
+        current.onCleared()
     }
 
     /** Clearing the old reply during startup leaves Retry available in the plain composer. */
@@ -374,6 +406,68 @@ class ConversationDictationDeletedReplyRecoveryTest : ConversationDictationRecor
             assertFalse(failed.draftRecovered)
             assertEquals(0, f.writes)
         }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun requeuingAnOpeningGapAfterReplyDeletionWaitsForMembershipBeforeWriting() {
+        val outcomes =
+            listOf(
+                ConversationDictationTargetValidation.DefinitelyRemoved,
+                ConversationDictationTargetValidation.Available,
+            )
+        for (result in outcomes) {
+            runTest {
+                val membership = CompletableDeferred<ConversationDictationTargetValidation>()
+                var deleted = false
+                val f =
+                    fixture(
+                        draft = TextFieldValue(""),
+                        targetReplyAvailable = { it == null || !deleted },
+                        targetReplyDeleted = { it != null && deleted },
+                        targetValidator = { _, _ -> membership.await() },
+                        targetValidationScope = this,
+                    )
+                f.platform.audioBuffer = continuousBuffer()
+                f.platform.pendingCallerAudio = true
+                f.platform.useRealAudioSettlements = true
+                capture(f, dictationSpeech(60))
+                f.platform.audioBuffer!!.sealCurrentIfAtLeast(2)
+                assertTrue(f.controller.requestStart(ACCOUNT, GROUP, TextFieldValue(""), REPLY_MESSAGE_ID))
+                f.platform.listener.onReady()
+                val shared = "start the morning meeting right now"
+                val first = "$shared before lunch"
+                val second = "$shared with the revised agenda"
+                val last = "bring the printed copies for the whole team"
+                finish(f, ConversationDictationDeliveryMode.SendOnFinish)
+                f.platform.listener.onResult(first)
+                answerPieces(f, null, null, null, second)
+                f.scheduler.advanceBy(RESTART_MILLIS)
+
+                deleted = true
+                f.platform.listener.onResult(last)
+                assertTrue(f.controller.state is ConversationDictationState.Processing)
+                assertEquals(0, f.writes)
+                assertTrue(f.platform.audioBuffer!!.hasPending)
+
+                membership.complete(result)
+                advanceUntilIdle()
+
+                val failed = f.controller.state as ConversationDictationState.Failed
+                val kept = checkNotNull(failed.retainedTranscript)
+                assertTrue(conversationDictationKeepsWords(kept, first))
+                assertTrue(conversationDictationKeepsWords(kept, "$second $last"))
+                assertNull(failed.target.replyToMessageIdHex)
+                val available = result == ConversationDictationTargetValidation.Available
+                assertEquals(available, failed.draftRecovered)
+                assertEquals(if (available) 1 else 0, f.writes)
+                if (available) {
+                    assertEquals(kept, f.drafts.getValue(key()).text)
+                    assertTrue(f.platform.audioBuffer!!.hasPending)
+                    assertTrue(f.controller.canRetryRetainedAudio)
+                }
+            }
+        }
+    }
 
     /** A deleted reply is refused before transport, and the transcript is written and announced once. */
     @OptIn(ExperimentalCoroutinesApi::class)

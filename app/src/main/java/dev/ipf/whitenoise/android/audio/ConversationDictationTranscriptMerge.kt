@@ -41,7 +41,8 @@ private class SharedRun(
  *
  * Null means that the alignment cannot fill a gap with words from [first]. This includes a gap behind unmatched
  * words, a gap left empty by a later match, and oversized alignments. With [endNeedsWords], the alignment must
- * also leave words from [first] at the end.
+ * also leave words from [first] at the end. With [keepAudioForSharedSingleWord], a sole word that the pieces
+ * also heard cannot account for the missing audio.
  */
 internal fun fillConversationDictationGaps(
     first: String,
@@ -49,6 +50,7 @@ internal fun fillConversationDictationGaps(
     gaps: Set<Int>,
     endNeedsWords: Boolean = false,
     preserveBothReadings: Boolean = false,
+    keepAudioForSharedSingleWord: Boolean = false,
 ): String? {
     val firstWords = transcriptWords(first)
     val pieceWords = mutableListOf<TranscriptWord?>()
@@ -56,7 +58,12 @@ internal fun fillConversationDictationGaps(
         if (index in gaps) pieceWords.add(null)
         pieces.getOrNull(index)?.let { pieceWords += transcriptWords(it) }
     }
-    return if (firstWords.size.toLong() * pieceWords.size > MAX_RECOVERY_ALIGNMENT_PAIRS) {
+    val singleWord = firstWords.singleOrNull()
+    val ambiguousGap =
+        keepAudioForSharedSingleWord &&
+            singleWord != null &&
+            pieceWords.any { it?.key == singleWord.key }
+    return if (ambiguousGap || firstWords.size.toLong() * pieceWords.size > MAX_RECOVERY_ALIGNMENT_PAIRS) {
         null
     } else {
         val merged = mutableListOf<TranscriptWord>()

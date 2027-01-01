@@ -168,7 +168,7 @@ internal fun ConversationDictationController.startRecognition(
                 val wasHearingAgain = recognition.secondHearing.inProgress
                 if (settlement != null) {
                     if (!recognition.accept(settlement, currentSession)) {
-                        retainUnacceptedSettlement(sessionId, target)
+                        retainUnacceptedSettlement(sessionId, target, wasHearingAgain)
                         return
                     }
                     resetAcceptedRecognitionState()

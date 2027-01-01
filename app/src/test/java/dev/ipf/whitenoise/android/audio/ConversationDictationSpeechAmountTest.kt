@@ -60,11 +60,11 @@ class ConversationDictationSpeechAmountTest {
     @Test
     fun theVoiceLevelIsTheTypicalOneAndNotTheLoudest() {
         val door = dictationPcm(listOf(30_000))
-        val quiet = voiceIn(dictationSpeech(60, voice = 500, room = 40))
-        val withDoor = voiceIn(dictationSpeech(60, voice = 500, room = 40) + door)
-        assertTrue(quiet.level > 0f)
-        assertEquals(quiet.level, withDoor.level, 0.001f)
-        assertEquals(0f, voiceIn(dictationSpeech(60, voice = 0, room = 0)).level, 0f)
+        val quiet = voiceIn(dictationSpeech(60, voice = 500, room = 40)).referenceAfter(previousLevel = 0f)
+        val withDoor = voiceIn(dictationSpeech(60, voice = 500, room = 40) + door).referenceAfter(previousLevel = 0f)
+        assertTrue(quiet > 0f)
+        assertEquals(quiet, withDoor, 0.001f)
+        assertEquals(0f, voiceIn(dictationSpeech(60, voice = 0, room = 0)).referenceAfter(previousLevel = 0f), 0f)
     }
 
     /** Both limits have to hold: quiet for the app, and far below the voice of the same recording. */

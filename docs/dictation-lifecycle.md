@@ -230,8 +230,8 @@ when a request is heard once more in pieces, White Noise can delete a single pie
 that gave no words, under the rules described further below. After Paste, Send or
 automatic completion, the rule is stricter because the last part may be a quiet word.
 A chunk is then released only if it is also at least ten times quieter than the voice
-in the same recording (comparing its loudest sample with the typical loudest sample of
-a tenth of a second of voice in the latest audio that produced words). This covers the
+in the same recording. The comparison uses the chunk's loudest sample and the voice
+reference established by earlier audio from the same recording. This covers the
 pause before tapping the button and a long pause between two waiting chunks. If no
 audio in the recording with voice in it has produced words yet, nothing is released.
 The 65-minute limit of one dictation still applies.
@@ -413,6 +413,12 @@ corrections. The comparison recognizes added words after a word join, including 
 the word count stays the same. A change that expands words and changes spelling can
 look like added speech, for example "I'll" becoming "I will." A fresh result with words
 or a replay the comparison judges to add words updates the voice reference.
+For one through six above-threshold 100 ms frames, dictation examines consecutive 25 ms windows
+within those frames. It takes the quietest RMS from each run of four qualifying windows and uses
+the highest of those run levels. This keeps the soft start or end of a word and an isolated click
+from setting the reference. A short recognized word can establish or lower a reference. For seven
+or more qualifying frames, dictation uses the lower median of per-frame PCM peaks after excluding
+the two loudest. An absent estimate has a level of zero.
 
 After capture ends, a replay judged to repeat or revise earlier words without adding new
 ones keeps the new recording and earlier text for Retry when 100 ms of consecutive 25 ms
@@ -443,10 +449,12 @@ When a nonfinal voiced piece has a place that appears known and no other piece i
 holds its audio provisionally as it hears the remaining pieces. Once the last piece is heard,
 matching must leave at least one word for every gap before White Noise releases the held audio. When
 the first transcript leaves no word for the held piece, White Noise keeps the words from both
-readings in order and offers Retry with the original audio. A final voiced piece without words whose
-place appears known can still be filled when no other piece is held. Any further voiced piece
-without words when one piece is held also waits for Retry, whether or not its own place appears
-known, to avoid using the first transcript to assume both gaps are covered.
+readings in order and offers Retry with the original audio. It also keeps the audio for Retry when
+the first transcript contains just one word that an already transcribed piece also heard.
+A final voiced piece without words whose place appears known can still be filled when no other
+piece is held. Any further voiced piece without words when one piece is held also waits for
+Retry, whether or not its own place appears known, to avoid using the first transcript to assume
+both gaps are covered.
 
 When White Noise fills a gap, it uses the first transcript's words from that place, and piece text
 stays everywhere else unless the first transcript has more words there. When a later piece makes an
