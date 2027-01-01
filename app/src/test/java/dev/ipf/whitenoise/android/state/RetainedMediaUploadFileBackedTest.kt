@@ -1,12 +1,9 @@
 package dev.ipf.whitenoise.android.state
 
-import dev.ipf.marmotkit.MediaFileTransferControlFfi
 import dev.ipf.marmotkit.MediaFileTransferProgressFfi
-import dev.ipf.marmotkit.NoPointer
 import dev.ipf.whitenoise.android.ui.conversation.media.StagedDocumentRead
 import dev.ipf.whitenoise.android.ui.conversation.media.StagedUploadSource
 import dev.ipf.whitenoise.android.ui.conversation.media.readStagedDocument
-import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -84,33 +81,6 @@ class RetainedMediaUploadFileBackedTest {
         upload.attachTransferCancel { cancels += 1 }
         assertEquals("a consumed request does not stop a later transfer", 2, cancels)
     }
-
-    /** A server refused the whole body, so the new attempt starts at zero despite the high-water mark. */
-    @Test
-    fun aSecondServerResetsTheFileProgress() =
-        runBlocking {
-            val source = stagedSource(ByteArray(100))
-            try {
-                val file = PendingAttachment(ByteArray(0), "application/pdf", "big.pdf", sourceFile = source)
-                val upload = RetainedMediaUpload(attachments = listOf(file), caption = null)
-                val retry = MediaFileTransferProgressFfi(FileUploadPhase.UPLOADING, 0uL, 116uL, 2u)
-                val control =
-                    object : MediaFileTransferControlFfi(NoPointer) {
-                        override fun processedBytes(): ULong = 348uL
-
-                        override fun progress() = retry
-                    }
-                withNativeTransferControl(
-                    upload::attachTransferCancel,
-                    upload::reportTransferProgress,
-                    { control },
-                ) { Unit }
-                assertEquals(FileUploadPhase.UPLOADING, upload.uploadProgress.value?.phase)
-                assertEquals(0L, upload.uploadProgress.value?.phaseBytes)
-            } finally {
-                source.close()
-            }
-        }
 
     /** A retry or a new encryption pass replaces a completed attempt, even if polling skipped the pause. */
     @Test

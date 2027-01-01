@@ -14,7 +14,6 @@ import dev.ipf.whitenoise.android.ui.conversation.media.closeQuietly
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
 
 /** The component that knows which native draft attachments, if any, the send owns. */
 internal enum class RetainedDraftHandling {
@@ -121,6 +120,8 @@ internal class RetainedMediaUpload(
 
     @Volatile private var transferCancelRequested = false
 
+    // Clearing an empty StateFlow does not invalidate a concurrent first publication.
+    private val progressLock = Any()
     private val transferProgress = MutableStateFlow<FileUploadProgress?>(null)
 
     /** The running single-file transfer's progress, or null before polling or after failure. */
@@ -129,12 +130,14 @@ internal class RetainedMediaUpload(
     /** A native snapshot describes one file. An album has no single progress ring or overall byte total. */
     fun reportTransferProgress(snapshot: MediaFileTransferProgressFfi) {
         if (attachments.singleOrNull()?.isFileBacked != true) return
-        transferProgress.update { if (transferCancelRequested || ended) null else snapshot.toUploadProgress() }
+        synchronized(progressLock) {
+            if (!transferCancelRequested && !ended) transferProgress.value = snapshot.toUploadProgress()
+        }
     }
 
     /** Forgets the progress of an attempt that ended without a send, so a failed bubble shows no stale bytes. */
     fun clearTransferProgress() {
-        transferProgress.value = null
+        synchronized(progressLock) { transferProgress.value = null }
     }
 
     /**

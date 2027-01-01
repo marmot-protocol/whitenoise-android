@@ -402,8 +402,7 @@ class FileBackedLargeSendDeviceTest {
     }
 
     /**
-     * Records every progress value shown for one pending send. The shown values never move back by design,
-     * so the recorded order is what a person watching the bubble saw.
+     * Records observations from one pending send in order. A new phase or attempt can start at zero.
      */
     private class ProgressRecorder(
         progress: StateFlow<FileUploadProgress?>?,

@@ -118,7 +118,7 @@ private const val TRANSFER_PROGRESS_POLL_MILLIS = 200L
 /**
  * Runs [upload] with a fresh native transfer control. [register] exposes its cancel to the user's
  * Cancel action while the call runs, and may apply a Cancel recorded earlier at once; it is cleared
- * before the control is released. Cancelling the calling coroutine (an account switch) also cancels
+ * before the control is released. Cancelling the calling coroutine (such as at sign-out) also cancels
  * the control, so MDK stops at its next check unless admission has already started, which is not
  * interruptible. When [onProgress] is given, it hears the control's phase snapshot every 200 ms while
  * the call runs and once more as it ends, and never after the control is released.
