@@ -82,6 +82,10 @@ internal class AppLockController(
     val foregroundWorkAllowed: Boolean
         get() = foregroundEvaluated && appInForeground() && !screenVisible && !evaluationPending
 
+    /** Dictation can finish in an open app or within an authenticated background grace period. */
+    val dictationWorkAllowed: Boolean
+        get() = foregroundWorkAllowed || notificationActionsAllowed
+
     /**
      * Rechecks App Lock on IO. The action receiver and dictation service check device lock at entry
      * so admitted background work can finish on a locked device when App Lock is off.

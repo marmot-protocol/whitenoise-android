@@ -19,7 +19,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,7 +37,6 @@ import dev.ipf.whitenoise.android.audio.ConversationDictationTranslation
 import dev.ipf.whitenoise.android.audio.ConversationDictationTranslationChoice
 import dev.ipf.whitenoise.android.audio.ConversationDictationTranslationProvider
 import dev.ipf.whitenoise.android.state.ConversationUnsavedEdits
-import dev.ipf.whitenoise.android.ui.common.ConfirmDialog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -75,6 +73,8 @@ internal class ComposerTranslationState(
     private val selectedProvider: () -> TranslationProvider = { TranslationProvider.OFFLINE_TRANSLATOR },
     private val providerInstallation: (TranslationProvider) -> TranslationProviderInstallation? = { null },
     private val providerSelection: () -> TranslationProviderSelection? = { null },
+    private val loadProviderInstallation: suspend (TranslationProvider) -> TranslationProviderInstallation? =
+        { providerInstallation(it) },
 ) {
     /** True while the translation line is shown and Send delivers only its current translation. */
     var active by mutableStateOf(edits.translation?.open == true)
@@ -109,7 +109,8 @@ internal class ComposerTranslationState(
     var failure by mutableStateOf<TranslationFailure?>(null)
         private set
 
-    private var installation by mutableStateOf(providerInstallation(selectedProvider()))
+    private var installation by mutableStateOf<Pair<TranslationProvider, TranslationProviderInstallation?>?>(null)
+    private var installationRefresh: Job? = null
 
     /** Show recovery while the failed attempt's provider, installation and language are still current. */
     val visibleFailure: TranslationFailure?
@@ -117,7 +118,9 @@ internal class ComposerTranslationState(
             failure ?: edit
                 ?.retryFailure
                 ?.takeIf {
-                    it.provider == selectedProvider() && it.installation == installation && it.target == target
+                    it.provider == selectedProvider() &&
+                        installation == (it.provider to it.installation) &&
+                        it.target == target
                 }?.cause
 
     /** Bumped by every external reset so the composer asks for its current text again. */
@@ -125,6 +128,10 @@ internal class ComposerTranslationState(
         private set
     private var job: Job? = null
     private var generation = 0L
+
+    init {
+        refreshRetryInstallation()
+    }
 
     /** Turns translate mode on or off; the first turn-on asks for the privacy notice instead of translating. */
     fun toggle() {
@@ -161,6 +168,7 @@ internal class ComposerTranslationState(
         consenting = false
         if (!active) return
         active = false
+        refreshRetryInstallation()
         if (userInitiated) {
             edits.translations.setOpen(false)
             onChoiceInvalidated()
@@ -188,8 +196,20 @@ internal class ComposerTranslationState(
 
     /** Refresh recovery when the app returns or the installed provider changes. */
     fun refreshProviderInstallation() {
-        installation = providerInstallation(selectedProvider())
+        refreshRetryInstallation()
         invalidate()
+    }
+
+    /** A reopened edit shows recovery only if the failed request still belongs to this provider installation. */
+    private fun refreshRetryInstallation() {
+        installationRefresh?.cancel()
+        installation = null
+        val provider = selectedProvider()
+        if (edit?.retryFailure?.provider != provider) return
+        installationRefresh =
+            scope.launch {
+                installation = provider to loadProviderInstallation(provider)
+            }
     }
 
     /** Recheck a mounted composer before it asks the new provider for another preview. */
@@ -302,7 +322,7 @@ internal class ComposerTranslationState(
         edits.translations.setOpen(true)
         target = (savedTarget ?: edits.translation?.target ?: suggestedTarget())?.takeIf(::supportsTarget)
         active = true
-        invalidate()
+        refreshProviderInstallation()
     }
 
     /** Stops the current request and forgets its failure; a shown result stays until the caller drops it. */
@@ -325,10 +345,14 @@ internal class ComposerTranslationState(
         settle: Long,
     ) {
         val provider = selectedProvider()
-        val requestInstallation = installation
+        var requestInstallation: TranslationProviderInstallation? = null
         try {
             delay(settle)
             if (!current(requestGeneration)) return
+            if (edit != null) {
+                requestInstallation = loadProviderInstallation(provider)
+                if (!current(requestGeneration)) return
+            }
             val translated = translateWithPrivacyGate(engine(), text, "", chosen)
             if (current(requestGeneration)) {
                 result = ComposerTranslationResult(text, chosen, translated)
@@ -341,48 +365,28 @@ internal class ComposerTranslationState(
         } catch (_: Exception) {
             if (current(requestGeneration)) failure = TranslationFailure.CONNECTION
         } finally {
-            if (requestGeneration == generation) {
-                val edited = edit
-                val retryFailure =
-                    failure?.let { ComposerTranslationRetryFailure(it, provider, chosen, requestInstallation) }
-                if (edited != null && retryFailure != null && edited.retryFailure != retryFailure) {
-                    edits.changeTranslation(edited.copy(retryFailure = retryFailure))
-                }
-                pending = false
-            }
+            if (requestGeneration == generation) finishRequest(provider, chosen, requestInstallation)
         }
+    }
+
+    /** Keeps a failed attempt with its edited translation so the composer can offer recovery. */
+    private fun finishRequest(
+        provider: TranslationProvider,
+        chosen: String,
+        requestInstallation: TranslationProviderInstallation?,
+    ) {
+        val edited = edit
+        val retryFailure = failure?.let { ComposerTranslationRetryFailure(it, provider, chosen, requestInstallation) }
+        if (edited != null && retryFailure != null) {
+            installationRefresh?.cancel()
+            installation = provider to requestInstallation
+            edits.changeTranslation(edited.copy(retryFailure = retryFailure))
+        }
+        pending = false
     }
 
     private companion object {
         const val TYPING_SETTLE_MS = 400L
-    }
-}
-
-/** The one-time notice that Offline Translator may log text; nothing is translated until it is accepted. */
-@Composable
-internal fun ComposerTranslationNotice(state: ComposerTranslationState) {
-    if (!state.consenting) return
-    val request = state.consentRequestId
-    ConfirmDialog(
-        title = stringResource(R.string.translation_composer_toggle),
-        message = stringResource(rememberTranslationProvider().disclosureResource()),
-        confirmLabel = stringResource(R.string.accept),
-        ownerKey = state to request,
-        onConfirm = { state.acceptNotice(request) },
-        onDismiss = { state.declineNotice(request) },
-    )
-}
-
-/** Keeps the translation in step with the editor; the composer calls this while translate mode is shown. */
-@Composable
-internal fun ComposerTranslationSync(
-    state: ComposerTranslationState,
-    text: String,
-    dictating: Boolean,
-) {
-    val latest by rememberUpdatedState(text)
-    LaunchedEffect(state, text, state.active, state.target, state.epoch, dictating) {
-        if (dictating) state.cancelPreview() else state.update(latest)
     }
 }
 

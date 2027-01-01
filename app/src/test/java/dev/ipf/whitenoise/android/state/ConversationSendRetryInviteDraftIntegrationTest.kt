@@ -35,6 +35,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadow.api.Shadow
 import org.robolectric.shadows.ShadowBiometricManager
+import org.robolectric.shadows.ShadowSystemClock
+import java.time.Duration
 
 /** Invite acceptance contention retries and composer draft ownership across durable acceptance (#2016). */
 @RunWith(RobolectricTestRunner::class)
@@ -230,7 +232,13 @@ internal class ConversationSendRetryInviteDraftIntegrationTest : ConversationSen
 
     /** A terminal failure must keep recovery in memory until App Lock releases the draft. */
     @Test
-    fun rejectedTranslatedDictationWritesItsDraftOnlyAfterUnlock() =
+    fun rejectedTranslatedDictationWritesItsDraftOnlyAfterUnlock() = checkRecoveryAfterUnlock()
+
+    /** App Lock can deny background recovery before the lock screen has appeared. */
+    @Test
+    fun rejectedTranslatedDictationWaitsAfterBackgroundGraceExpires() = checkRecoveryAfterUnlock(expireGrace = true)
+
+    private fun checkRecoveryAfterUnlock(expireGrace: Boolean = false) =
         runMainFixtureTest { cleanup ->
             val gateway = InMemoryMessageDraftGateway()
             val appState = appStateWithNativeDrafts(gateway, StandardTestDispatcher(testScheduler))
@@ -260,6 +268,8 @@ internal class ConversationSendRetryInviteDraftIntegrationTest : ConversationSen
             withContext(Dispatchers.Default) {
                 withTimeout(5_000L) { while (!appState.appLock.screenVisible) delay(10L) }
             }
+            if (expireGrace) expireBackgroundAppLockGrace(appState)
+            assertFalse(appState.appLock.notificationActionsAllowed)
             try {
                 gate.open()
                 assertFalse(send.await())
@@ -268,6 +278,7 @@ internal class ConversationSendRetryInviteDraftIntegrationTest : ConversationSen
                 assertNull(appState.draftFor(ACCOUNT_REF, GROUP_ID))
                 assertNull(gateway.current)
             } finally {
+                appState.setAppInForeground(true)
                 appState.appLock.markUnlockSucceeded(dismissRetainedVisibleConversation = false)
                 Snapshot.sendApplyNotifications()
                 runCurrent()
@@ -284,6 +295,19 @@ internal class ConversationSendRetryInviteDraftIntegrationTest : ConversationSen
             assertNull(appState.draftFor(ACCOUNT_REF, GROUP_ID))
             assertNull(gateway.current)
         }
+
+    /** Advances the real App Lock clock once verified credentials have granted background grace. */
+    private suspend fun expireBackgroundAppLockGrace(appState: WhiteNoiseAppState) {
+        appState.appLock.updateDelay(AppLockDelay.OneMinute)
+        appState.setAppInForeground(true)
+        appState.appLock.markUnlockSucceeded(dismissRetainedVisibleConversation = false)
+        appState.setAppInForeground(false)
+        withContext(Dispatchers.Default) {
+            withTimeout(5_000L) { while (!appState.appLock.notificationActionsAllowed) delay(10L) }
+        }
+        ShadowSystemClock.advanceBy(Duration.ofMillis(AppLockDelay.OneMinute.delayMillis))
+        assertFalse(appState.appLock.screenVisible)
+    }
 
     /** Adding a file advances its own revision while the pending send still owns the draft's text. */
     @Test

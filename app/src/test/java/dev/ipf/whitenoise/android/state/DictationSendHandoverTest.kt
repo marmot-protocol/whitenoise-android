@@ -218,6 +218,44 @@ internal class DictationSendHandoverTest : ComposerExpansionDestructiveLifecycle
         checkSecondDictationAfterRestore(SecondSend.AlreadyChosen)
     }
 
+    /** Reserving an empty field for a second send still lets the first rejected send recover its draft. */
+    @Test
+    fun reservingAnEmptyDraftKeepsRecoveryForTheEarlierSend() =
+        runBlocking {
+            val fixture = fixture(sendResult = { throw MarmotKitException.Publish("relay rejected event") })
+            val app = fixture.appState
+            val firstEntered = CountDownLatch(1)
+            val releaseFirst = CountDownLatch(1)
+            val releaseSecond = CountDownLatch(1)
+            fixture.calls.onTokenSendAttempt = {
+                val release = if (fixture.calls.tokenSend.get() == 0) releaseFirst else releaseSecond
+                firstEntered.countDown()
+                assertTrue(release.await(WAIT_MS, TimeUnit.MILLISECONDS))
+            }
+            val platform = DictationForegroundTestPlatform()
+            try {
+                val dictation = sendDictation(fixture, platform = platform)
+                awaitUntil("the first send reaches MDK") { firstEntered.count == 0L }
+                assertTrue(dictation.requestStart(ACCOUNT_REF, GROUP_ID, TextFieldValue("")))
+                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(GENERATION_RESTART_DELAY_MILLIS))
+                assertEquals(2, platform.sessionsCreated)
+                dictation.send()
+                platform.listener.onResult("next")
+                awaitUntil("the second send waits behind the first") {
+                    app.lockUsers("conversationTextSendOrderLocks") == 2
+                }
+
+                releaseFirst.countDown()
+                awaitUntil("the first message fails") {
+                    fixture.conversationController.timeline.any { it.status == MessageStatus.Failed }
+                }
+                assertEquals("Hello friend", app.draftFor(ACCOUNT_REF, GROUP_ID))
+            } finally {
+                releaseFirst.countDown()
+                releaseSecond.countDown()
+            }
+        }
+
     /** Silence must keep the original and new words together in the draft. */
     @Test
     fun silenceDoesNotSendRestoredDraftText() = checkSecondDictationAfterRestore(SecondSend.AfterSilence)
@@ -488,7 +526,7 @@ internal class DictationSendHandoverTest : ComposerExpansionDestructiveLifecycle
                         app.composerDraftGeneration(account, group),
                     )
                 },
-                writeDraft = app.composerDraftExpansionBridge::writeDraftIfCurrent,
+                writeDraft = app.dictation::setConversationDictationDraftIfCurrent,
                 providerDisclosureAccepted = { true },
                 markProviderDisclosureAccepted = {},
                 silenceDeliveryMode = {

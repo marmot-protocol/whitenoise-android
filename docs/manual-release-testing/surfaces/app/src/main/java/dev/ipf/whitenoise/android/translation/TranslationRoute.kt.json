@@ -29,6 +29,22 @@
           "CON-045",
           "SET-033"
         ]
+      },
+      {
+        "surface": "ComposerTranslationSync",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationRoute.kt",
+        "anchor": "internal fun ComposerTranslationSync(",
+        "test_ids": [
+          "CON-045"
+        ]
+      },
+      {
+        "surface": "ComposerTranslationNotice",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationRoute.kt",
+        "anchor": "internal fun ComposerTranslationNotice(",
+        "test_ids": [
+          "CON-045"
+        ]
       }
     ],
     "source_coverage": [
@@ -36,6 +52,31 @@
         "surface": "Outgoing language suggestion on opening composer translation",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationRoute.kt",
         "anchor": "session?.suggestedTarget(currentReplyId, provider = preferences.provider())",
+        "test_ids": [
+          "CON-045"
+        ]
+      },
+      {
+        "surface": "R.string.translation_composer_toggle",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationRoute.kt",
+        "anchor": "R.string.translation_composer_toggle",
+        "test_ids": [
+          "CON-045"
+        ]
+      },
+      {
+        "surface": "Selected provider disclosure",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationRoute.kt",
+        "anchor": "rememberTranslationProvider().disclosureResource()",
+        "test_ids": [
+          "CON-045",
+          "SET-141"
+        ]
+      },
+      {
+        "surface": "R.string.accept",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationRoute.kt",
+        "anchor": "R.string.accept",
         "test_ids": [
           "CON-045"
         ]

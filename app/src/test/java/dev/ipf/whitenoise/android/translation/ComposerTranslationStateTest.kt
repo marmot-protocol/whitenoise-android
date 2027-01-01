@@ -540,6 +540,7 @@ class ComposerTranslationStateTest {
 
             installation = installation.copy(lastUpdateTime = 2L)
             val returned = composer("de")
+            runCurrent()
             assertNull(returned.visibleFailure)
             assertEquals("moin", returned.edit?.text)
             assertNull(returned.outgoingFor("hello"))
@@ -682,4 +683,35 @@ class ComposerTranslationStateTest {
     private companion object {
         const val SETTLE = 400L
     }
+}
+
+class ComposerTranslationInstallationTest {
+    /** Mount and lifecycle refresh leave an inactive composer's package manager untouched. */
+    @Test
+    fun translateOffNeverQueriesTheInstalledProviderOnMountOrRefresh() =
+        runTest {
+            val edits = ConversationUnsavedEdits()
+            val provider = TranslationProvider.OFFLINE_TRANSLATOR
+            val failure = ComposerTranslationRetryFailure(TranslationFailure.MODEL_MISSING, provider, "de", null)
+            edits.translation = ComposerTranslationEdit("hello", "de", "moin", retryFailure = failure)
+            edits.translations.setOpen(false)
+            var queries = 0
+            val state =
+                ComposerTranslationState(
+                    scope = backgroundScope,
+                    engine = { error("Translate is off") },
+                    ownerCurrent = { true },
+                    initialTarget = "de",
+                    edits = edits,
+                    providerInstallation = {
+                        queries += 1
+                        null
+                    },
+                )
+            state.refreshProviderInstallation()
+            state.providerChanged()
+            runCurrent()
+            assertEquals(0, queries)
+            assertEquals("hello", state.outgoingFor("hello"))
+        }
 }

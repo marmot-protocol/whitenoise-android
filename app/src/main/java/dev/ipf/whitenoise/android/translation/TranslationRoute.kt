@@ -17,16 +17,19 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.noteOriginTranslationChoiceInvalidated
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationUnsavedEdits
 import dev.ipf.whitenoise.android.state.TransientNotice
 import dev.ipf.whitenoise.android.state.TransientNoticeKind
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.common.ConfirmDialog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -154,6 +157,9 @@ internal fun rememberComposerTranslation(
                 selectedProvider = preferences::provider,
                 providerInstallation = context::translationProviderInstallation,
                 providerSelection = preferences::providerSelection,
+                loadProviderInstallation = { provider ->
+                    withContext(Dispatchers.IO) { context.translationProviderInstallation(provider) }
+                },
             )
         }
     LaunchedEffect(state, appState.appLock.screenVisible) { state.invalidate() }
@@ -161,6 +167,36 @@ internal fun rememberComposerTranslation(
     LaunchedEffect(state, editOpen) { if (editOpen) state.showReturnedEdit() }
     ComposerTranslationResetEffect(state)
     return state
+}
+
+/** The one-time notice that Offline Translator may log text; nothing is translated until it is accepted. */
+@Composable
+@Suppress("FunctionNaming")
+internal fun ComposerTranslationNotice(state: ComposerTranslationState) {
+    if (!state.consenting) return
+    val request = state.consentRequestId
+    ConfirmDialog(
+        title = stringResource(R.string.translation_composer_toggle),
+        message = stringResource(rememberTranslationProvider().disclosureResource()),
+        confirmLabel = stringResource(R.string.accept),
+        ownerKey = state to request,
+        onConfirm = { state.acceptNotice(request) },
+        onDismiss = { state.declineNotice(request) },
+    )
+}
+
+/** Keeps the translation in step with the editor; the composer calls this while translate mode is shown. */
+@Composable
+@Suppress("FunctionNaming")
+internal fun ComposerTranslationSync(
+    state: ComposerTranslationState,
+    text: String,
+    dictating: Boolean,
+) {
+    val latest by rememberUpdatedState(text)
+    LaunchedEffect(state, text, state.active, state.target, state.epoch, dictating) {
+        if (dictating) state.cancelPreview() else state.update(latest)
+    }
 }
 
 /** Recheck the mounted composer's provider installation on resume and package changes. */

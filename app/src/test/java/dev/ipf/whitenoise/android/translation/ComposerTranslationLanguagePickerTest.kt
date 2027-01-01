@@ -200,6 +200,7 @@ class ComposerTranslationLanguagePickerTest {
             )
         try {
             composeRule.setContent { ComposerTranslationResetEffect(state) }
+            composeRule.waitUntil { state.visibleFailure == TranslationFailure.MODEL_MISSING }
             composeRule.runOnIdle {
                 assertEquals(TranslationFailure.MODEL_MISSING, state.visibleFailure)
                 assertNull(state.outgoingFor("hello"))

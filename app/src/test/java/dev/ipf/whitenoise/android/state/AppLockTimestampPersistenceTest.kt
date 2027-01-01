@@ -229,6 +229,30 @@ class AppLockTimestampPersistenceTest {
             }
         }
 
+    /** An open app without a device credential can send translated dictation while it stays in the foreground. */
+    @Test
+    fun translatedDictationCanFinishInTheForegroundWithoutADeviceCredential() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            Dispatchers.setMain(dispatcher)
+            val state = baselineState(dispatcher, credentialAvailable = false) {}
+            try {
+                state.setAppInForeground(true, dismissRetainedVisibleConversation = false)
+                assertEquals(null, state.dictation.unlockedDictationTranslationGeneration())
+                runCurrent()
+                assertTrue(state.appLock.required)
+                assertTrue(state.appLock.foregroundWorkAllowed)
+                assertFalse(state.appLock.notificationActionsAllowed)
+                assertEquals(state.appLock.lockGeneration, state.dictation.unlockedDictationTranslationGeneration())
+
+                state.setAppInForeground(false)
+                assertEquals(null, state.dictation.unlockedDictationTranslationGeneration())
+            } finally {
+                state.cancelAndJoinScopes()
+                Dispatchers.resetMain()
+            }
+        }
+
     /** A wall clock set back inside, or before, the window cannot extend the grace period in one process. */
     @Test
     fun clockSetBackCannotKeepTheGracePeriodOpen() =

@@ -120,7 +120,7 @@ internal class DictationWithReturnedTranslationTest : ComposerExpansionDestructi
             ConversationDictationController(
                 platform = platform,
                 readDraft = app.dictation::conversationDictationDraftSnapshot,
-                writeDraft = app.composerDraftExpansionBridge::writeDraftIfCurrent,
+                writeDraft = app.dictation::setConversationDictationDraftIfCurrent,
                 providerDisclosureAccepted = { true },
                 markProviderDisclosureAccepted = {},
                 targetValidationScope = this,

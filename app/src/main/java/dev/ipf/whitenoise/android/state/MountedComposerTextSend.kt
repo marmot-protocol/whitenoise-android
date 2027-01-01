@@ -103,7 +103,7 @@ private fun WhiteNoiseAppState.restoreMountedDraftOnFailure(
 ): Job? {
     fun accountCurrent() = dictationDraftRecoveryAccountCurrent(token.accountRef, runtime)
 
-    fun unlocked() = !appLock.screenVisible && !appLock.evaluationPending
+    fun recoveryAllowed() = appLock.dictationWorkAllowed
 
     fun restore() = onRestored(composerDraftExpansionBridge.restoreAfterTerminalFailure(token, dictationDraft))
 
@@ -113,14 +113,14 @@ private fun WhiteNoiseAppState.restoreMountedDraftOnFailure(
             null
         }
         !accountCurrent() -> null
-        unlocked() -> {
+        recoveryAllowed() -> {
             restore()
             null
         }
         else ->
             mutationsScope.launch {
-                snapshotFlow { !accountCurrent() || unlocked() }.first { it }
-                if (accountCurrent() && unlocked()) restore()
+                snapshotFlow { !accountCurrent() || recoveryAllowed() }.first { it }
+                if (accountCurrent() && recoveryAllowed()) restore()
             }
     }
 }

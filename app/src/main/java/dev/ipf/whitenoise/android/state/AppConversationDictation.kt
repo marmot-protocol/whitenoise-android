@@ -30,6 +30,7 @@ import dev.ipf.whitenoise.android.audio.speechProviderInstallation
 import dev.ipf.whitenoise.android.core.OutgoingSecretDetector
 import dev.ipf.whitenoise.android.core.exceedsOutgoingMessageLimit
 import dev.ipf.whitenoise.android.media.editor.CoalescingMessageDraftWriter
+import dev.ipf.whitenoise.android.media.editor.MessageDraftGeneration
 import dev.ipf.whitenoise.android.translation.OfflineTranslatorClient
 import dev.ipf.whitenoise.android.translation.OfflineTranslatorLanguageCatalog
 import dev.ipf.whitenoise.android.translation.TranslationPreferences
@@ -195,7 +196,7 @@ internal class AppConversationDictation(
 
     /** Returns the current admission generation only when App Lock permits translation. */
     internal fun unlockedDictationTranslationGeneration(): Long? =
-        host.dictationAppLock.run { lockGeneration.takeIf { notificationActionsAllowed && it == lockGeneration } }
+        host.dictationAppLock.run { lockGeneration.takeIf { dictationWorkAllowed && it == lockGeneration } }
 
     /** A new take keeps its language and captures the provider installed when Continue is pressed. */
     private fun captureDictationTranslationProvider(): ConversationDictationTranslationProvider {
@@ -223,8 +224,9 @@ internal class AppConversationDictation(
                 host.currentRuntimeGeneration == runtime &&
                 isTranslationProviderNoticeAccepted(appContext) &&
                 host.canUseAccount(target.accountRef) &&
-                appContext.translationProviderInstallation(provider.provider) == captured.installation &&
                 lockGeneration != null &&
+                unlockedDictationTranslationGeneration() == lockGeneration &&
+                appContext.translationProviderInstallation(provider.provider) == captured.installation &&
                 unlockedDictationTranslationGeneration() == lockGeneration
         return ConversationDictationTranslation(
             choice = choice,
@@ -293,14 +295,21 @@ internal class AppConversationDictation(
                 ?: ConversationDictationDraftWrite.Refused
         }
 
-    private fun setConversationDictationDraftIfCurrent(
+    /** Reserving an already-empty field leaves an earlier pending send's recovery current. */
+    internal fun setConversationDictationDraftIfCurrent(
         accountRef: String,
         groupIdHex: String,
         expectedRevision: Long,
         value: TextFieldValue,
     ): Long? =
         writeConversationDictationDraftWhenUnlocked(host.appLockScreenVisible, host.appLockEvaluationPending) {
-            host.composerDraftExpansionBridge.writeDraftIfCurrent(accountRef, groupIdHex, expectedRevision, value)
+            val current = host.draftStore.getDraft(accountRef, groupIdHex)?.textFieldValue
+            if (value.text.isEmpty() && current?.text.isNullOrEmpty()) {
+                val expected = MessageDraftGeneration(expectedRevision)
+                expectedRevision.takeIf { host.draftWriter.isCurrent(accountRef, groupIdHex, expected) }
+            } else {
+                host.composerDraftExpansionBridge.writeDraftIfCurrent(accountRef, groupIdHex, expectedRevision, value)
+            }
         }
 
     /**
