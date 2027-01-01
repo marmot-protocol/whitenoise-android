@@ -59,6 +59,9 @@ class ChatFolderPreferences(
     internal val diskWriteLock = Any()
     internal val activeWarms = mutableListOf<ChatFolderWarmFence>()
 
+    /** Autosave publishes optimistically. A reopened editor must still wait for a durable acknowledgment. */
+    internal val pendingDrafts = mutableSetOf<Pair<String, String>>()
+
     @VisibleForTesting
     internal var onWarmSnapshotReadForTest: (() -> Unit)? = null
     private val _state = MutableStateFlow<Map<String, ChatFolderAccountState>>(emptyMap())
@@ -127,6 +130,7 @@ class ChatFolderPreferences(
     }
 
     internal fun dropCachedAccountsLocked(accounts: Set<String>) {
+        pendingDrafts.removeAll { it.first in accounts }
         _state.value = _state.value - accounts
     }
 
@@ -258,6 +262,7 @@ class ChatFolderPreferences(
                 rules = if (rule == null) current.rules - folder.id else current.rules + (folder.id to rule),
             )
         writeChangesLocked(folderDraftChanges(account, folder.id, updated))
+        pendingDrafts += account to folder.id
         _state.value = _state.value + (account to updated)
     }
 
@@ -299,6 +304,7 @@ class ChatFolderPreferences(
                     exclusions = current.exclusions - folderId,
                 ),
             )
+            pendingDrafts.remove(account to folderId)
             true
         }
 

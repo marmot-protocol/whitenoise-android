@@ -24,8 +24,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import androidx.test.espresso.Espresso
 import dev.ipf.marmotkit.ReInitSuccessorStatusFfi
-import dev.ipf.marmotkit.RelayWarningKindFfi
-import dev.ipf.marmotkit.RelayWarningSeverityFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.notifications.NotificationTarget
 import dev.ipf.whitenoise.android.notifications.NotificationTargetKind
@@ -43,7 +41,7 @@ import dev.ipf.whitenoise.android.ui.common.WHITE_NOISE_TOP_BAR_BACK_TAG
 import dev.ipf.whitenoise.android.ui.conversation.CONVERSATION_TOP_BAR_TAG
 import dev.ipf.whitenoise.android.ui.group.CHAT_ENCRYPTION_STATUS_TAG
 import dev.ipf.whitenoise.android.ui.settings.health
-import dev.ipf.whitenoise.android.ui.settings.warning
+import dev.ipf.whitenoise.android.ui.settings.healthRow
 import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -76,7 +74,8 @@ class ShellChatInfoRelayRecoveryTest {
     @Test fun recoveryPreservesChatsBackFromAnOpenRelayNotice() {
         shell.withMountedShell(mutableStateOf(840.dp), ReturnFixture(rowCount = 1)) { fixture, holder ->
             prepareRetiredChat(fixture, holder)
-            val criticalWarning = warning(RelayWarningKindFfi.INBOX_LIST_EMPTY, RelayWarningSeverityFfi.CRITICAL)
+            val removed = "wss://old.example"
+            val added = "wss://new.example"
             val notices =
                 composeRule.runOnIdle {
                     holder.paneStops.chosen = ChatPaneStop.Both
@@ -86,17 +85,24 @@ class ShellChatInfoRelayRecoveryTest {
                             fixture.appState.runtimeGeneration,
                         )
                     composeRule.activity.lifecycleScope.launch {
-                        accountNotices.readHealth { RelayHealthObservation(health(warnings = listOf(criticalWarning))) }
+                        accountNotices.readHealth { RelayHealthObservation(health(rows = listOf(healthRow(removed)))) }
+                        accountNotices.readHealth { RelayHealthObservation(health(rows = listOf(healthRow(added)))) }
                     }
                     accountNotices
                 }
-            shell.awaitCondition { notices.critical }
+            shell.awaitCondition { notices.pendingChanges.isNotEmpty() }
             shell.settle()
             composeRule.onNodeWithTag("chats.relay.review").assertIsDisplayed().performClick()
             shell.settle()
             assertEquals(settingsChain(SettingsDetail.Relays), holder.sectionState.settingsStack)
+            val review = composeRule.runOnIdle { notices.review }
+            assertInboxChanges(added, removed)
             confirmRecovery()
+            shell.settle()
+            composeRule.runOnIdle { assertEquals(review, notices.review) }
+            assertInboxChanges(added, removed)
             assertRelaysThenReturnToChats(holder)
+            composeRule.runOnIdle { assertNull(notices.review) }
         }
     }
 
@@ -453,6 +459,18 @@ class ShellChatInfoRelayRecoveryTest {
             holder.dispatchShellNav(ShellNavEvent.OpenSettings(SettingsDetail.ChatFolders))
         }
         shell.settle()
+    }
+
+    /** Check both displayed address labels, not just the stack entry or the presence of a review. */
+    private fun assertInboxChanges(
+        added: String,
+        removed: String,
+    ) {
+        val addedText = composeRule.activity.getString(R.string.relay_review_added, added)
+        val removedText = composeRule.activity.getString(R.string.relay_review_removed, removed)
+        composeRule.onNodeWithTag("relay.review.Inbox").assertIsDisplayed()
+        composeRule.onNodeWithText(addedText, substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText(removedText, substring = true).assertIsDisplayed()
     }
 
     /** From Chats the recovery path has no previous Settings screen to return to. */

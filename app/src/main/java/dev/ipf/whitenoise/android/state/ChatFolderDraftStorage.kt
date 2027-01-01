@@ -20,10 +20,17 @@ internal data class FolderDraftAcknowledgment(
     val saved: Boolean,
 )
 
-/** Waits behind queued edits and reports which existing-folder snapshot was committed. */
+/** A new composition inherits the store's unacknowledged edit even when its fields match the cached draft. */
+internal fun ChatFolderPreferences.hasPendingFolderDraft(
+    account: String,
+    folderId: String,
+): Boolean = synchronized(mutationLock) { (account to folderId) in pendingDrafts }
+
+/** Waits behind queued edits without ever writing an edit that belongs later in the queue. */
 internal suspend fun ChatFolderPreferences.acknowledgeFolderDraft(
     accountRef: String,
     folderId: String,
+    requested: ChatFolderAccountState,
 ): FolderDraftAcknowledgment? {
     val account = normalizedTrimmed(accountRef) ?: return null
     return suspendCancellableCoroutine { continuation ->
@@ -31,13 +38,19 @@ internal suspend fun ChatFolderPreferences.acknowledgeFolderDraft(
             if (!continuation.isActive) return@enqueueWrite
             val acknowledgment =
                 synchronized(diskWriteLock) {
-                    val snapshot = synchronized(mutationLock) { state.value[account] }
-                    snapshot?.takeIf { it.folders.any { folder -> folder.id == folderId } }?.let {
+                    val current = synchronized(mutationLock) { state.value[account] }
+                    if (current !== requested || requested.folders.none { it.id == folderId }) {
+                        null
+                    } else {
                         val saved =
                             runCatching {
-                                secureStore.writeAllDurablyLocked(folderDraftChanges(account, folderId, it))
+                                val changes = folderDraftChanges(account, folderId, requested)
+                                secureStore.writeAllDurablyLocked(changes)
                             }.getOrDefault(false)
-                        FolderDraftAcknowledgment(it, saved)
+                        synchronized(mutationLock) {
+                            if (saved && state.value[account] === requested) pendingDrafts.remove(account to folderId)
+                        }
+                        FolderDraftAcknowledgment(requested, saved)
                     }
                 }
             continuation.resume(acknowledgment)

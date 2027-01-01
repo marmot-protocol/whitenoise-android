@@ -286,9 +286,11 @@ class ChatFolderOwnershipTest {
         assertEquals("Folder rename to keep", ChatFolderPreferences(app).foldersFor(A).first { it.id == UNREAD }.name)
     }
 
-    @Test fun relayRecoveryWaitsForExistingFolderDiskCommitAndAllowsRetry() {
+    /** An optimistic name survives reopening, but even the new editor must prove that the save succeeded. */
+    @Test fun relayRecoveryWaitsForReopenedFolderDiskCommitAndAllowsRetry() {
         val state = appState()
         val preferences = failingFolderPreferences(state, asyncOnMain = true)
+        val visible = mutableStateOf(true)
         val host = ShellPlaybackHost(state) {}
         var exits = 0
         val requestExit = {
@@ -297,10 +299,12 @@ class ChatFolderOwnershipTest {
         composeRule.setContent {
             WhiteNoiseTheme {
                 CompositionLocalProvider(LocalShellPlaybackHost provides host) {
-                    ChatFolderEditScreen(state, A, UNREAD, {})
+                    if (visible.value) ChatFolderEditScreen(state, A, UNREAD, {})
                 }
             }
         }
+        state.chatFolderPreferences.awaitPendingWrites()
+        preferences.failNext = true
         preferences.failCommit = true
         composeRule.onNodeWithTag("folder.name").performTextReplacement("Folder rename to keep")
         composeRule.waitForIdle()
@@ -311,9 +315,14 @@ class ChatFolderOwnershipTest {
                 .first { it.id == UNREAD }
                 .name
         assertEquals("Folder rename to keep", optimisticName)
+        assertFalse(ChatFolderPreferences(app).foldersFor(A).first { it.id == UNREAD }.name == optimisticName)
         val error = app.getString(R.string.folder_autosave_failed)
         val initialCommitAttempts = preferences.commitAttempts.get()
         repeat(2) {
+            composeRule.runOnIdle { visible.value = false }
+            composeRule.waitForIdle()
+            composeRule.runOnIdle { visible.value = true }
+            composeRule.onNodeWithText("Folder rename to keep").assertExists()
             composeRule.runOnIdle {
                 requestExit()
                 assertEquals(0, exits)
@@ -329,7 +338,8 @@ class ChatFolderOwnershipTest {
         assertEquals("Folder rename to keep", ChatFolderPreferences(app).foldersFor(A).first { it.id == UNREAD }.name)
     }
 
-    @Test fun relayRecoveryRejectsAnIntermediateDraftCommitAfterTheRequestedNameReturns() {
+    /** Observe disk after each queued edit. The first acknowledgment must never jump to the last name. */
+    @Test fun relayRecoveryNeverCommitsALaterOptimisticNameAheadOfQueuedEdits() {
         val state = appState()
         val preferences = failingFolderPreferences(state, asyncOnMain = true)
         val store = state.chatFolderPreferences
@@ -347,12 +357,57 @@ class ChatFolderOwnershipTest {
         val initialCommitAttempts = preferences.commitAttempts.get()
         val queueHeld = CountDownLatch(1)
         val releaseQueue = CountDownLatch(1)
-        val committing = CountDownLatch(1)
-        val completeCommit = CountDownLatch(1)
+        val order = mutableListOf<String>()
         store.secureStore.enqueueWrite {
             queueHeld.countDown()
             check(releaseQueue.await(15, TimeUnit.SECONDS))
         }
+        val name = composeRule.onNodeWithTag("folder.name")
+        try {
+            assertTrue("Folder write queue did not reach the barrier", queueHeld.await(5, TimeUnit.SECONDS))
+            listOf("First", "Second", "Last").forEachIndexed { index, text ->
+                name.performTextReplacement(text)
+                composeRule.waitForIdle()
+                assertEquals(text, store.foldersFor(A).first { it.id == UNREAD }.name)
+                if (index == 0) {
+                    composeRule.runOnIdle(requestExit)
+                    composeRule.waitForIdle()
+                }
+                store.secureStore.enqueueRead {
+                    order += ChatFolderPreferences(app).foldersFor(A).first { it.id == UNREAD }.name.orEmpty()
+                }
+            }
+        } finally {
+            releaseQueue.countDown()
+        }
+        store.awaitPendingWrites()
+        assertEquals(listOf("First", "Second", "Last"), order)
+        assertEquals(initialCommitAttempts, preferences.commitAttempts.get())
+        composeRule.runOnIdle { assertEquals(0, exits) }
+        composeRule.runOnIdle(requestExit)
+        composeRule.waitUntil(5_000) { exits == 1 }
+        assertEquals("Last", ChatFolderPreferences(app).foldersFor(A).first { it.id == UNREAD }.name)
+    }
+
+    /** Reverting to the same text while an older revision commits still requires a fresh confirmation. */
+    @Test fun relayRecoveryRejectsAnIntermediateDraftCommitAfterTheRequestedNameReturns() {
+        val state = appState()
+        val preferences = failingFolderPreferences(state, asyncOnMain = true)
+        val store = state.chatFolderPreferences
+        val host = ShellPlaybackHost(state) {}
+        var exits = 0
+        val requestExit = { host.runAfterLeaveGuards(ShellLeaveDestination.AccountRelays) { exits++ } }
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                CompositionLocalProvider(LocalShellPlaybackHost provides host) {
+                    ChatFolderEditScreen(state, A, UNREAD, {})
+                }
+            }
+        }
+        store.awaitPendingWrites()
+        val initialCommitAttempts = preferences.commitAttempts.get()
+        val committing = CountDownLatch(1)
+        val completeCommit = CountDownLatch(1)
         preferences.beforeCommit = {
             committing.countDown()
             check(completeCommit.await(15, TimeUnit.SECONDS))
@@ -361,23 +416,20 @@ class ChatFolderOwnershipTest {
         val requestedName = "Folder name to keep"
         val intermediateName = "Intermediate folder name"
         try {
-            assertTrue("Folder write queue did not reach the barrier", queueHeld.await(5, TimeUnit.SECONDS))
             name.performTextReplacement(requestedName)
             composeRule.waitForIdle()
             assertEquals(requestedName, store.foldersFor(A).first { it.id == UNREAD }.name)
             composeRule.runOnIdle(requestExit)
             composeRule.waitForIdle()
+            assertTrue("Exit did not reach the durable commit", committing.await(5, TimeUnit.SECONDS))
             name.performTextReplacement(intermediateName)
             composeRule.waitForIdle()
             assertEquals(intermediateName, store.foldersFor(A).first { it.id == UNREAD }.name)
-            releaseQueue.countDown()
-            assertTrue("Exit did not reach the durable commit", committing.await(5, TimeUnit.SECONDS))
             name.performTextReplacement(requestedName)
             composeRule.waitForIdle()
             assertEquals(requestedName, store.foldersFor(A).first { it.id == UNREAD }.name)
         } finally {
             preferences.beforeCommit = null
-            releaseQueue.countDown()
             completeCommit.countDown()
         }
         store.awaitPendingWrites()

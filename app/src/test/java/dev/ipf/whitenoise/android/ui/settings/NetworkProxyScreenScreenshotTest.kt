@@ -686,6 +686,48 @@ class NetworkProxyScreenBehaviorTest : ShotsComposeV2Test() {
         }
     }
 
+    /** Keep editing preserves a DNS-only change even while Direct hides the toggle and disables Save. */
+    @Test fun relayRecoveryProtectsHiddenRemoteDnsAfterSwitchingToDirect() {
+        val saved = NetworkStatusFfi(NetworkModeFfi.OFF, null, false, false)
+        val gateway = StaticNetworkPolicyGateway(saved, saved, orbotInstalled = false)
+        val controller = NetworkPolicyController(gateway)
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val host = ShellPlaybackHost(UiOtherFixtures.appState(app, activeAccountRef = null)) {}
+        var exits = 0
+        composeRule.setContent {
+            ShotsTheme(darkTheme = true, amoled = true) {
+                CompositionLocalProvider(LocalShellPlaybackHost provides host) {
+                    NetworkProxyScreenContent(controller = controller, onBack = {})
+                }
+            }
+        }
+        val list = composeRule.onNodeWithTag("network_proxy.list")
+        val custom = "network_proxy.mode.custom"
+        val direct = "network_proxy.mode.direct"
+        list.performScrollToNode(hasTestTag(custom))
+        composeRule.onNodeWithTag(custom).performClick()
+        val dns = "network_proxy.tor_dns_switch"
+        list.performScrollToNode(hasTestTag(dns))
+        composeRule.onNodeWithTag(dns).performClick()
+        composeRule.runOnIdle { assertEquals(true, controller.uiState.customTorEgress) }
+        list.performScrollToNode(hasTestTag(direct))
+        composeRule.onNodeWithTag(direct).performClick()
+        composeRule.onNodeWithTag("network_proxy.save_button").assertIsNotEnabled()
+
+        composeRule.runOnIdle {
+            host.runAfterLeaveGuards(ShellLeaveDestination.AccountRelays) { exits++ }
+            assertEquals(0, exits)
+        }
+        composeRule.onNodeWithTag("confirmation.cancel").assertIsDisplayed().performClick()
+        list.performScrollToNode(hasTestTag(custom))
+        composeRule.onNodeWithTag(custom).performClick()
+        list.performScrollToNode(hasTestTag(dns))
+        composeRule.runOnIdle {
+            assertEquals(true, controller.uiState.customTorEgress)
+            assertEquals(0, exits)
+        }
+    }
+
     @Test fun keepingProxyEditsCancelsRecoveryBeforeSaveCompletes() {
         val app = ApplicationProvider.getApplicationContext<Application>()
         val host = ShellPlaybackHost(UiOtherFixtures.appState(app, activeAccountRef = null)) {}

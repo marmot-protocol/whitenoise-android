@@ -1643,7 +1643,9 @@ internal fun MainShell(
                                         retireNotificationOnUserNav()
                                         commitNotificationReadThrough()
                                         backOutOfConversation(content)
-                                        relayNotices.closeReview()
+                                        if (parents.orEmpty().none { it.detail == SettingsDetail.Relays }) {
+                                            relayNotices.closeReview()
+                                        }
                                         openSettingsAt(relayRecoverySettingsDetail(parents), parents)
                                     },
                             ) {

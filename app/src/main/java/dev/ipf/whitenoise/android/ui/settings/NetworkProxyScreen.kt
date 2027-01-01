@@ -115,13 +115,16 @@ internal fun NetworkProxyScreenContent(
     }
     val hasDraft =
         networkProxyDraftRequiresConfirmation(
-            hasChanges,
+            hasChanges || state.hasHiddenDnsDraft,
             endpointText.takeIf { endpointEdited },
             controller.initialCustomEndpoint,
             usernameText,
             passwordText,
         )
-    NetworkProxyRelayRecoveryGuard(state, hasDraft) { resetInputs(controller.initialCustomEndpoint) }
+    NetworkProxyRelayRecoveryGuard(state, hasDraft) {
+        if (state.hasHiddenDnsDraft) controller.setCustomTorEgress(false)
+        resetInputs(controller.initialCustomEndpoint)
+    }
 
     /** Persists the current form inputs and clears secret fields when the save succeeds. */
     fun saveNow() {
@@ -176,6 +179,10 @@ internal fun NetworkProxyScreenContent(
         }
     }
 }
+
+/** Direct and Orbot both start with custom DNS off, but changing modes keeps an unsaved toggle. */
+private val NetworkProxyUiState.hasHiddenDnsDraft: Boolean
+    get() = selectedOption != NetworkProxyOption.CustomSocks5 && customTorEgress
 
 private fun networkProxyDraftRequiresConfirmation(
     hasChanges: Boolean,

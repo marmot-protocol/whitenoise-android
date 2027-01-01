@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.ui.settings
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -10,6 +9,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import dev.ipf.whitenoise.android.state.ChatFolderPreferences
 import dev.ipf.whitenoise.android.state.acknowledgeFolderDraft
+import dev.ipf.whitenoise.android.state.hasPendingFolderDraft
 import dev.ipf.whitenoise.android.ui.conversation.ShellLeaveDestination
 import dev.ipf.whitenoise.android.ui.conversation.ShellRouteLeaveGuard
 import kotlinx.coroutines.launch
@@ -20,7 +20,6 @@ internal fun FolderRecoveryDurabilityGuard(
     store: ChatFolderPreferences,
     accountRef: String,
     folderId: String?,
-    pendingSave: MutableState<Boolean>,
     acceptedDraft: () -> FolderDraft?,
     onSaveResult: (Boolean) -> Unit,
 ) {
@@ -34,7 +33,7 @@ internal fun FolderRecoveryDurabilityGuard(
     ShellRouteLeaveGuard(onlyFor = ShellLeaveDestination.AccountRelays) { confirmation ->
         if (inProgress) return@ShellRouteLeaveGuard
         val requestedDraft = acceptedDraft() ?: return@ShellRouteLeaveGuard
-        if (!pendingSave.value) {
+        if (!store.hasPendingFolderDraft(account, folderId)) {
             confirmation.proceed(clearPageState)
             return@ShellRouteLeaveGuard
         }
@@ -42,13 +41,12 @@ internal fun FolderRecoveryDurabilityGuard(
         inProgress = true
         scope.launch {
             try {
-                val acknowledgment = store.acknowledgeFolderDraft(account, folderId) ?: return@launch
+                val acknowledgment = store.acknowledgeFolderDraft(account, folderId, requestedSnapshot) ?: return@launch
                 if (acknowledgment.snapshot === requestedSnapshot &&
                     latestDraft() == requestedDraft &&
                     store.state.value[account] === requestedSnapshot
                 ) {
                     val saved = acknowledgment.saved
-                    pendingSave.value = !saved
                     latestSaveResult(saved)
                     if (saved) confirmation.proceed(clearPageState)
                 }

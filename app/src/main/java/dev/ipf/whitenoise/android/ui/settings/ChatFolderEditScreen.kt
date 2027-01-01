@@ -186,7 +186,6 @@ private fun ChatFolderEditSession(
         )
     }
     var backRetryFailed by remember { mutableStateOf(false) }
-    val awaitingDurableSave = rememberSaveable { mutableStateOf(false) }
     val dirty =
         name.text.toString() != prefillName ||
             description.text.toString() != existing?.description.orEmpty() ||
@@ -204,7 +203,6 @@ private fun ChatFolderEditSession(
         val current = currentDraft()
         if (folderId == null || current == lastSaved) return
         if (!canMutate() || submitted) return
-        awaitingDurableSave.value = true
         val trimmedName = current.name.trim()
         // Check the payload being committed: an edit made just before Back or disposal has not recomposed yet.
         val savedRule = current.rule.autosavedOver(store.folderRule(accountRef, folderId))
@@ -270,7 +268,6 @@ private fun ChatFolderEditSession(
         store = store,
         accountRef = accountRef,
         folderId = folderId.takeUnless { missing },
-        pendingSave = awaitingDurableSave,
         acceptedDraft = {
             autosave()
             currentDraft().takeIf { canMutate() && !submitted && it == lastSaved }
