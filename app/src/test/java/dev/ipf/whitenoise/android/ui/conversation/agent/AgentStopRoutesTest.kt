@@ -15,6 +15,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
+import dev.ipf.whitenoise.android.core.agent.AgentRequest
+import dev.ipf.whitenoise.android.state.sendAgentRequest
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -49,6 +52,56 @@ class AgentStopRoutesTest : AgentStopRoutesCase() {
         openDetails(codex.sender)
         detailsStop(codex).performClick()
         assertStopped(codexTurn)
+    }
+
+    /** A finished turn that moves off Activity can still end a predecessor after the finished row is pruned. */
+    @Test
+    fun aSuccessorMovedBeforeActivityStillEndsItsPredecessorAfterPruning() {
+        val session = claude.session("c", 1)
+        val predecessor = claude.turn("c1", "c", 3)
+        val successor = claude.turn("c2", "c", 5, version = 3).finished()
+        val anchor = codex.session("x", 6)
+        val edited = claude.turn("c2", "c", 7, version = 2).finished().copy(agentItemFirstEventMissing = true)
+        val newest = codex.turn("x1", "x", 8)
+        native.records = listOf(session, predecessor, anchor, edited, newest)
+        native.failingSenders += claude.sender
+        open(loaded = listOf(session, predecessor, anchor, newest))
+        await { working.map { it.rowId }.toSet().containsAll(setOf(predecessor.messageIdHex, newest.messageIdHex)) }
+        composeRule.runOnIdle { activity.show(claude.sender) }
+        await { pagesOpened == 1 }
+        settle()
+        val reads = controller.agentTimeline.sessionReads
+
+        composeRule.runOnIdle {
+            native.records = listOf(session, predecessor, successor, anchor, newest)
+            pushOffPage(successor)
+        }
+        await { successor.messageIdHex in reads.absentRows }
+        assertTrue(successor.messageIdHex !in reads.projectionRemovals)
+        val earliest = reads.nextSerial
+        recoverReads(claude)
+        await { (reads.latest[claude.sender]?.began ?: 0L) >= earliest }
+        val old = checkNotNull(controller.agentTimeline.itemFor(predecessor))
+        assertTrue("The read must restore the ending learned off the Activity page", old in reads.over)
+
+        val afterPruning = reads.nextSerial
+        composeRule.runOnIdle {
+            native.remove(successor)
+            activity.sessions?.refresh()
+        }
+        await { (reads.latest[claude.sender]?.began ?: 0L) >= afterPruning }
+        settle()
+        assertTrue(working.none { it.rowId == old.rowId })
+        assertEquals(0, stops(claude))
+        composeRule.onNodeWithContentDescription("Close").performClick()
+        settle()
+        composeRule.onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG).performClick()
+        await { stops(codex) == 1 }
+        menuStop(codex.sender).assertIsEnabled()
+        menuStop(claude.sender).assertDoesNotExist()
+        val sent = runBlocking { controller.sendAgentRequest(old, AgentRequest.Interrupt(words = "Stop"), "token") }
+        assertNull(sent)
+        assertStopped()
     }
 
     /** A press held in the menu while the next turn starts ends neither turn; a new press stops the new one. */

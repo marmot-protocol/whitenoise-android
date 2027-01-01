@@ -3,7 +3,10 @@ package dev.ipf.whitenoise.android.ui.conversation.agent
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import dev.ipf.marmotkit.TimelineRemoveReasonFfi
+import dev.ipf.whitenoise.android.core.agent.AgentItem
 import dev.ipf.whitenoise.android.core.agent.AgentRequest
+import dev.ipf.whitenoise.android.state.AGENT_TURN_ITEM
+import dev.ipf.whitenoise.android.state.currentTurn
 import dev.ipf.whitenoise.android.state.sendAgentRequest
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -244,9 +247,22 @@ class AgentHistoryOrderTest : AgentStopRoutesCase() {
         assertRestoredSuccessorEndsPredecessor(resumeLookup = true, showSuccessor = false)
     }
 
+    /** A later native result can end the predecessor while the successor is still outside both windows. */
+    @Test
+    fun aWindowOnlyRemovalStillLetsAReturnedSuccessorEndItsPredecessor() {
+        assertRestoredSuccessorEndsPredecessor(resumeLookup = true, showSuccessor = false, projectionRemoval = false)
+    }
+
+    @Test
+    fun detailsBeforeTheSelectorPublishesItsReadCannotEraseARestoredEnding() {
+        assertRestoredSuccessorEndsPredecessor(resumeLookup = true, readDetailsBeforePublishing = true)
+    }
+
     private fun assertRestoredSuccessorEndsPredecessor(
         resumeLookup: Boolean,
         showSuccessor: Boolean = true,
+        projectionRemoval: Boolean = true,
+        readDetailsBeforePublishing: Boolean = false,
     ) {
         val session = claude.session("c", 1)
         val predecessor = claude.turn("n9", "c", 20).copy(sourceEpoch = 40uL)
@@ -267,7 +283,7 @@ class AgentHistoryOrderTest : AgentStopRoutesCase() {
         reads.finish(claude.sender, initial)
 
         val removed = setOf(successor.messageIdHex)
-        reads.projectionRemovals.note(removed, emptySet(), reads.nextSerial)
+        if (projectionRemoval) reads.projectionRemovals.note(removed, emptySet(), reads.nextSerial)
         reads.learn(emptyList(), left = removed)
         load(listOf(session))
         history.streamClosed()
@@ -282,10 +298,17 @@ class AgentHistoryOrderTest : AgentStopRoutesCase() {
         val old = checkNotNull(controller.agentTimeline.itemFor(predecessor))
         assertEquals(shown.messageIdHex, restoring.turn?.rowId)
         if (!showSuccessor) assertTrue(restoring.turns.none { it.rowId == successor.messageIdHex })
-        assertTrue(successor.messageIdHex in reads.projectionRemovals)
+        assertEquals(projectionRemoval, successor.messageIdHex in reads.projectionRemovals)
+        assertTrue(successor.messageIdHex in reads.absentRows)
         assertTrue("The restoring read must record the successor as ending its predecessor", old in reads.over)
+        if (readDetailsBeforePublishing) assertDetailsPreserveEnding(old, successor.messageIdHex)
         reads.finish(claude.sender, restoring)
         assertTrue(successor.messageIdHex !in reads.projectionRemovals)
+        assertEquals(
+            "A successor outside both windows keeps its window-only removal when the read publishes",
+            !projectionRemoval,
+            successor.messageIdHex in reads.absentRows,
+        )
 
         native.remove(returned)
         load(native.records)
@@ -297,6 +320,23 @@ class AgentHistoryOrderTest : AgentStopRoutesCase() {
         val sent = runBlocking { controller.sendAgentRequest(old, AgentRequest.Interrupt(words = "Stop"), "token") }
         assertNull(sent)
         assertStopped()
+    }
+
+    private fun assertDetailsPreserveEnding(
+        old: AgentItem,
+        successorId: String,
+    ) {
+        val details =
+            runBlocking {
+                controller.lookUpAgentRows(claude.sender, listOf(old)) {
+                    currentTurn(old) to newest(AGENT_TURN_ITEM, old.namedSession)
+                }
+            }
+        val (running, newest) = checkNotNull(details)
+        assertNull(running)
+        assertEquals(successorId, newest?.messageIdHex)
+        val over = controller.agentTimeline.sessionReads.over
+        assertTrue("The details lookup must keep the ending until the selector publishes", old in over)
     }
 
     /** Runs the full selector without publishing its result. */

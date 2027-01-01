@@ -127,15 +127,18 @@ internal class AgentOverTurns {
                 sessionObservation++
             }
             val unavailable = gone()
+            val observedNow = met - unavailable
             val currentTurns =
                 rows.filter {
                     it.itemType == AGENT_TURN_ITEM && !it.firstEventMissing && it.messageIdHex !in unavailable
                 }
             order = order.withWindow(currentTurns.filter { it.epoch != null }.map { it.messageIdHex })
             for ((turn, endings) in learned) {
-                val previous = endingRows(turn, endings.session).stillPossible(met, turn, endings.session)
+                // A lookup can still exclude a restored row until the selector publishes it. A fresh removal drops
+                // its ending explicitly; a lookup that did not see the row can only leave that evidence as it was.
+                val previous = endingRows(turn, endings.session).stillPossible(observedNow, turn, endings.session)
                 val earlierRows = order.earlier.reachableFrom(listOf(turn))
-                val ends = previous + endings.rows - unavailable - earlierRows
+                val ends = previous + (endings.rows - unavailable) - earlierRows
                 keep(turn, endings.copy(rows = ends))
             }
             true
@@ -425,8 +428,8 @@ internal fun <T> AgentRowLookup.Look.noting(
                 val rebuiltAt = observation.takeUnless { resumed }
                 current =
                     reads.over.learn(history, known, isPruned, rebuiltAt) {
-                        val restored = selected?.let(reads.projectionRemovals::seenAfterRemoval).orEmpty()
-                        reads.absentRows - restored.keys
+                        val restored = selected?.let(reads::seenAfterRemoval).orEmpty()
+                        (reads.absentRows + reads.projectionRemovals.rows) - restored.keys
                     }
                 if (!current) startOver()
             }

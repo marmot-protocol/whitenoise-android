@@ -54,6 +54,23 @@ class AgentSessionReadsTest {
         assertFalse(next.rowId in reads.projectionRemovals)
     }
 
+    /** Both sources must predate the read that restores a turn. */
+    @Test
+    fun aNewerWindowRemovalWinsOverAnOlderProjectionRemoval() {
+        val id = running.rowId
+        reads.projectionRemovals.note(removed = setOf(id), usable = emptySet(), nextRead = reads.nextSerial)
+        val reading = AgentSelectorRead(null, running, 0uL, serial = reads.begin())
+        reads.learn(emptyList(), left = setOf(id))
+        reads.finish(AGENT, reading)
+
+        assertTrue(id in reads.absentRows)
+        assertTrue(id in reads.projectionRemovals)
+        assertEquals(emptyList<AgentItem>(), open())
+        finish(running)
+        assertFalse(id in reads.absentRows)
+        assertFalse(id in reads.projectionRemovals)
+    }
+
     /** Restoring a row keeps the same read's evidence that its session no longer has a running turn. */
     @Test
     fun aRestoringReadKeepsEvidenceThatTheSessionClosed() {

@@ -56,27 +56,33 @@ internal class AgentProjectionRemovals {
         firstReadAfterRemoval = (firstReadAfterRemoval + removed.associateWith { nextRead }) - usable
     }
 
-    fun awaitingRead(began: Long): Set<String> = firstReadAfterRemoval.filterValues { it <= began }.keys
-
-    /** Versions the selector found after removal, including rows it did not choose to display. */
-    fun seenAfterRemoval(read: AgentSelectorRead): Map<String, Long> {
-        val eligible = awaitingRead(read.began)
-        if (eligible.isEmpty()) return emptyMap()
-        val chosen = (read.turns + listOfNotNull(read.turn)).associate { it.rowId to it.version }
-        val returned = read.returnedTurns.associate { it.messageIdHex to it.version }
-        return (chosen + returned).filterKeys { it in eligible }
-    }
-
-    /** Returns the removed rows that a read begun after their removal now sees as usable. */
-    fun restore(
-        read: AgentSelectorRead,
-        over: AgentOverTurns,
+    /** Rows a read started after both the projection and window removals can restore. */
+    fun awaitingRead(
+        began: Long,
+        windowRemovals: Map<String, Long>,
     ): Set<String> {
-        val restored = seenAfterRemoval(read).filter { (id, version) -> over.accepts(id, version) }.keys
-        if (restored.isEmpty()) return restored
-        firstReadAfterRemoval = firstReadAfterRemoval - restored
-        return restored
+        val projection = firstReadAfterRemoval
+        return (projection.keys + windowRemovals.keys).filterTo(HashSet()) { id ->
+            (projection[id] ?: 0L) <= began && (windowRemovals[id] ?: 0L) <= began
+        }
     }
+
+    /** Clears projection removals whose restorations have been confirmed by the selector. */
+    fun restore(restored: Set<String>) {
+        if (restored.isNotEmpty()) firstReadAfterRemoval = firstReadAfterRemoval - restored
+    }
+}
+
+/** Rows removed by any window or the projection before this selector started. */
+internal fun AgentSessionReads.awaitingReturn(began: Long) = projectionRemovals.awaitingRead(began, windowRemovals)
+
+/** Versions this selector found after removal, including turns it did not choose to display. */
+internal fun AgentSessionReads.seenAfterRemoval(read: AgentSelectorRead): Map<String, Long> {
+    val eligible = awaitingReturn(read.began)
+    if (eligible.isEmpty()) return emptyMap()
+    val chosen = (read.turns + listOfNotNull(read.turn)).associate { it.rowId to it.version }
+    val returned = read.returnedTurns.associate { it.messageIdHex to it.version }
+    return (chosen + returned).filterKeys { it in eligible }
 }
 
 /**
