@@ -108,7 +108,10 @@ Proposes MarmotKit $version on develop. The published RC metadata classifies thi
 - [UniFFI changes and storage migrations]($mdk_url/blob/$metadata_commit/rc/signature_delta.json)
 - [Integration notes]($mdk_url/blob/$metadata_commit/rc/integration-notes.md)
 
-Review the Android call sites and storage changes before marking this ready. Run Android CI on the resulting pin.
+Before marking this ready, review Android call sites and storage changes, then run Android CI.
+
+- Add the $version upgrade checks to docs/manual-release-testing/cases/INT-010.md.
+- Record build evidence under "Staging candidate ${version}" in docs/updating-marmotkit.md.
 
 Part of #4255.
 EOF

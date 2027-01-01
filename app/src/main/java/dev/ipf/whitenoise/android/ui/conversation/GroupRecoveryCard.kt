@@ -27,6 +27,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.GroupRecoveryStatusFfi
 import dev.ipf.marmotkit.GroupRejoinInvitationFfi
+import dev.ipf.marmotkit.SiblingChatRecoveryStateFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -177,6 +178,13 @@ internal fun GroupRecoveryCard(
     }
 }
 
+/** A repair can leave delivery uncertain even when MDK cannot identify individual missing sends. */
+internal val GroupRecoveryStatusFfi?.ownDeliveryAtRisk: Boolean
+    get() =
+        this?.siblingRecovery?.let {
+            it.deliveryUnverified || it.confirmedMissingOwnMessageIds.isNotEmpty()
+        } == true
+
 /** One review button per rejoin invitation in [status]. Nothing is replaced until the user confirms in its dialog. */
 @Composable
 @Suppress("FunctionNaming", "LongParameterList")
@@ -205,6 +213,9 @@ internal fun GroupRejoinInvitations(
     selectedInvitation?.takeIf { it in status?.rejoinInvitations.orEmpty() }?.let { invitation ->
         GroupRejoinInvitationDialog(
             invitation = invitation,
+            warnAboutDelivery =
+                status?.siblingRecovery?.state == SiblingChatRecoveryStateFfi.AWAITING_CONFIRMATION &&
+                    status.ownDeliveryAtRisk,
             busy = busy,
             inviterName = inviterName(invitation.welcomerAccountIdHex),
             inviterIdentity = inviterIdentity(invitation.welcomerAccountIdHex),
@@ -315,6 +326,7 @@ private fun RecoveryNoticeSurface(
 @Suppress("FunctionNaming")
 private fun GroupRejoinInvitationDialog(
     invitation: GroupRejoinInvitationFfi,
+    warnAboutDelivery: Boolean,
     busy: Boolean,
     inviterName: String,
     inviterIdentity: String,
@@ -329,15 +341,16 @@ private fun GroupRejoinInvitationDialog(
     val currentOnConfirm = rememberUpdatedState(onConfirm)
     val currentOnDecline = rememberUpdatedState(onDecline)
     val canConfirm = !busy && inviterIdentity.isNotBlank()
-    key(invitation, busy) {
+    key(invitation, busy, warnAboutDelivery) {
         WhiteNoiseAlertDialog(
             onDismissRequest = { if (!busy) onDismiss() },
             dismissEnabled = { !busy },
             title = { Text(stringResource(R.string.group_rejoin_title)) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.fadingVerticalScroll(), Arrangement.spacedBy(8.dp)) {
                     EmojiLabel(stringResource(R.string.group_rejoin_invited_by, inviterName, inviterIdentity))
                     Text(stringResource(R.string.group_rejoin_replaces_state))
+                    if (warnAboutDelivery) Text(stringResource(R.string.chat_repair_messages_missing))
                     Text(stringResource(R.string.group_rejoin_trust_warning))
                 }
             },

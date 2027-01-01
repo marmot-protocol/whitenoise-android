@@ -13,6 +13,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -96,10 +97,31 @@ class ChatRepairSectionTest {
     /** Another device's copy is accepted only through the restore review that rejoin invitations already use. */
     @Test
     fun aCopyThatNeedsConfirmationOpensTheRestoreReview() {
+        openRestoreReview(deliveryUnverified = false)
+        composeRule.onNodeWithText(app.getString(R.string.chat_repair_messages_missing)).assertDoesNotExist()
+        assertEquals(emptyList<Any?>(), confirmed)
+        composeRule.onNodeWithText("Restore group").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf<Any?>(ACCOUNT_REF, "welcome", "token"), confirmed)
+    }
+
+    /** The dialog must carry the warning even when the underlying Chat info notice is obscured. */
+    @Test
+    fun restoreReviewWarnsBeforeReplacingTheLocalCopy() {
+        openRestoreReview(deliveryUnverified = true)
+        val warning = hasText(app.getString(R.string.chat_repair_messages_missing))
+        composeRule.onNode(warning and hasAnyAncestor(isDialog())).assertIsDisplayed()
+        assertEquals(emptyList<Any?>(), confirmed)
+    }
+
+    /** Opens the restore dialog from the repair notice with the delivery status supplied by MDK. */
+    private fun openRestoreReview(deliveryUnverified: Boolean) {
         val invitation = GroupRejoinInvitationFfi("welcome", PEER_HEX, epoch = 1uL, localStateToken = "token")
         status =
             status.copy(
-                siblingRecovery = siblingRepair(SiblingChatRecoveryStateFfi.AWAITING_CONFIRMATION),
+                siblingRecovery =
+                    siblingRepair(SiblingChatRecoveryStateFfi.AWAITING_CONFIRMATION)
+                        .copy(deliveryUnverified = deliveryUnverified),
                 rejoinInvitations = listOf(invitation),
             )
         render()
@@ -109,10 +131,6 @@ class ChatRepairSectionTest {
                     hasAnyAncestor(hasTestTag(CHAT_REPAIR_NOTICE_TAG)),
             ).performScrollTo()
             .performClick()
-        assertEquals(emptyList<Any?>(), confirmed)
-        composeRule.onNodeWithText("Restore group").performClick()
-        composeRule.waitForIdle()
-        assertEquals(listOf<Any?>(ACCOUNT_REF, "welcome", "token"), confirmed)
     }
 
     /** When MDK starts repairing by itself while the question is open, there is nothing left to confirm. */
@@ -137,6 +155,31 @@ class ChatRepairSectionTest {
         composeRule.onNodeWithTag("confirmation.confirm").assertIsEnabled()
         current = status.copy(siblingRecovery = siblingRepair(SiblingChatRecoveryStateFfi.GRANTED))
         composeRule.onNodeWithTag("confirmation.confirm").assertIsNotEnabled()
+    }
+
+    /** RC4 can heal a chat without confirming delivery of earlier sends or identifying individual messages. */
+    @Test
+    fun healedRepairWarnsWhenDeliveryIsUnverifiedWithoutMissingIds() {
+        val healed = siblingRepair(SiblingChatRecoveryStateFfi.HEALED).copy(deliveryUnverified = true)
+        status = status.copy(siblingRecovery = healed)
+        render()
+        composeRule
+            .onNodeWithText(app.getString(R.string.chat_repair_done))
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithText(app.getString(R.string.chat_repair_messages_missing)).assertExists()
+    }
+
+    /** A successful repair with no delivery concern keeps the ordinary success message. */
+    @Test
+    fun healedRepairWithoutDeliveryRiskHasNoWarning() {
+        status = status.copy(siblingRecovery = siblingRepair(SiblingChatRecoveryStateFfi.HEALED))
+        render()
+        composeRule
+            .onNodeWithText(app.getString(R.string.chat_repair_done))
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithText(app.getString(R.string.chat_repair_messages_missing)).assertDoesNotExist()
     }
 
     /** A failed repair stays retryable and also says that some of the user's messages may be missing elsewhere. */
