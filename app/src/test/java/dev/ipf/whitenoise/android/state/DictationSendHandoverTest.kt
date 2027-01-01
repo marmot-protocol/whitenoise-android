@@ -229,15 +229,15 @@ internal class DictationSendHandoverTest : ComposerExpansionDestructiveLifecycle
                 awaitUntil("the first send restores its draft") {
                     app.draftFor(ACCOUNT_REF, GROUP_ID) == "Hello friend"
                 }
+                assertEquals("the second recording owns the listener", 2, platform.sessionsCreated)
                 platform.listener.onResult("next")
                 awaitUntil("the next dictation settles") {
-                    fixture.calls.tokenSend.get() > 1 || dictation.state is ConversationDictationState.Failed
+                    fixture.calls.tokenSend.get() > 1 || dictation.state is ConversationDictationState.Idle
                 }
 
                 assertEquals(1, fixture.calls.tokenSend.get())
-                val failed = dictation.state as? ConversationDictationState.Failed
-                assertEquals(ConversationDictationFailure.SendBlocked, failed?.reason)
-                assertTrue(app.draftFor(ACCOUNT_REF, GROUP_ID).orEmpty().contains("next"))
+                assertEquals(ConversationDictationState.Idle, dictation.state)
+                assertEquals("Hello friend next", app.draftFor(ACCOUNT_REF, GROUP_ID))
                 val attempted = fixture.conversationController.timeline.single()
                 assertEquals("Hello dictated friend", attempted.record.plaintext)
             } finally {
