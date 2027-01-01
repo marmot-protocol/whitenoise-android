@@ -83,11 +83,9 @@ class StagedReplyTakenBackTest {
             val state = controller.appState
             controller.replyingTo = replyRecord(token)
             boundary.onReplyStaged = {
-                // The draft is stored off the main thread; the send continues there only after this removal.
-                backgroundScope.launch {
-                    val removed = TimelineMessageChangeFfi.Remove(TARGET, TimelineRemoveReasonFfi.PRUNED)
-                    controller.applyTimelineChanges(listOf(removed))
-                }
+                // The fixture uses the test dispatcher. Remove the target before the fake save returns.
+                val removed = TimelineMessageChangeFfi.Remove(TARGET, TimelineRemoveReasonFfi.PRUNED)
+                controller.applyTimelineChanges(listOf(removed))
             }
             val drops = ComposerImageDropImport(backgroundScope, { "" }, { uri, _ -> uri }, {})
             val prepared = staged.registeredSender(drops)
@@ -159,7 +157,7 @@ class StagedReplyTakenBackTest {
         val file = File.createTempFile("reply", ".pdf").apply { writeBytes(pdfFixture("ghostscript")) }
         val uri = Uri.fromFile(file)
         val boundary = ReplyDraftAdmissionBoundary(expectedTarget = TARGET)
-        val state = replyAppState(context, dispatcher, boundary)
+        val state = replyAppState(context, dispatcher, boundary, marmotIoDispatcher = dispatcher)
         val controller = replyController(state)
         try {
             controller.retryMembers()
