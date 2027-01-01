@@ -171,8 +171,11 @@ internal class HtmlPictureDecoder(
     }
 }
 
-/** The encoded bytes of a lifted picture, or null when they are damaged or too large. */
-internal fun HtmlReaderBytes.payload(picture: LiftedPicture): ByteArray? {
+/** Reads the encoded picture, calling [onUnavailable] when the read can succeed on another opening. */
+internal fun HtmlReaderBytes.payload(
+    picture: LiftedPicture,
+    onUnavailable: () -> Unit = {},
+): ByteArray? {
     val fits = picture.size <= HTML_PICTURE_MAX_BYTES && picture.length <= MAX_PAYLOAD_TEXT
     if (picture.damaged || !fits) return null
     return try {
@@ -180,8 +183,10 @@ internal fun HtmlReaderBytes.payload(picture: LiftedPicture): ByteArray? {
     } catch (_: IllegalArgumentException) {
         null
     } catch (_: IOException) {
+        onUnavailable()
         null
     } catch (_: OutOfMemoryError) {
+        onUnavailable()
         null
     }
 }

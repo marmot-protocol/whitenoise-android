@@ -24,8 +24,8 @@ import java.io.File
 import java.security.MessageDigest
 import java.util.Locale
 
-internal const val MEDIA_REPLY_DESCRIPTOR = "dev.ipf.whitenoise.media.pixels.v3"
-private const val MIN_MEDIA_REPLY_BYTES = 88
+internal const val MEDIA_REPLY_DESCRIPTOR = "dev.ipf.whitenoise.media.pixels.v4"
+private const val MIN_MEDIA_REPLY_BYTES = 92
 
 /** Worker replies contain only explicitly read primitives, never arbitrary parcelable objects. */
 internal fun sendMediaDecodeReply(
@@ -61,6 +61,7 @@ private fun writeMediaDecodePayload(
     result: Bundle,
 ) {
     parcel.writeInt(if (result.getBoolean("success")) 1 else 0)
+    parcel.writeInt(if (result.getBoolean("imageRejected")) 1 else 0)
     parcel.writeInt(if (result.getBoolean("isolated")) 1 else 0)
     parcel.writeInt(if (result.getBoolean("internetGranted")) 1 else 0)
     parcel.writeInt(if (result.getBoolean("runtimeInitialized")) 1 else 0)
@@ -87,6 +88,7 @@ internal fun readMediaDecodeReply(parcel: Parcel): Bundle {
     require(parcel.dataAvail() >= MIN_MEDIA_REPLY_BYTES)
     val result = Bundle()
     result.putBoolean("success", readMediaBoolean(parcel))
+    result.putBoolean("imageRejected", readMediaBoolean(parcel))
     result.putBoolean("isolated", readMediaBoolean(parcel))
     result.putBoolean("internetGranted", readMediaBoolean(parcel))
     result.putBoolean("runtimeInitialized", readMediaBoolean(parcel))
@@ -226,6 +228,7 @@ internal object MediaDecodeReply {
     ): Boolean =
         request.operation == MediaDecodePolicy.DECODE &&
             !result.getBoolean("success") &&
+            result.getBoolean("imageRejected") &&
             validIsolation(result)
 
     /** Lends the fixed containment canary path to the worker in debug builds only, when the canary exists. */

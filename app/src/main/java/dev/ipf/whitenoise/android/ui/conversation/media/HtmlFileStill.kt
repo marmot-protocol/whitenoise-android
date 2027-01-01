@@ -144,10 +144,11 @@ internal class HtmlFileStill(
         if (state.removesDisplayThumbnail()) return forgotten()
         val still = appState.readDisplayThumbnail(request, 0, state)
         if (!appState.displayThumbnailRequestCurrent(request)) return frame
-        return still?.let {
-            target.publishStill(it, request)
-            HtmlStillFrame(it.bitmap)
-        } ?: frame
+        if (still != null) {
+            target.publishStill(still, request)
+            return HtmlStillFrame(still.bitmap)
+        }
+        return if (target.hasStoredStill()) frame else forgotten()
     }
 
     /** What the reader does with the page it has drawn, or null when no still is needed. */

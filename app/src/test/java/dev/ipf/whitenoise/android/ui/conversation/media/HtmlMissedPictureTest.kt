@@ -14,7 +14,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -27,7 +29,9 @@ import java.util.concurrent.TimeUnit
 @Config(sdk = [36])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class HtmlMissedPictureTest {
+    @get:Rule val folder = TemporaryFolder()
     private var now = 0L
+    private var onSourcePicture: () -> Unit = {}
     private val refusals = MediaRefusalLedger()
     private val state =
         HtmlDocumentState(
@@ -35,7 +39,10 @@ class HtmlMissedPictureTest {
             file = "file",
             labels = HtmlPictureLabels("Download", "Retry"),
             isCurrent = { true },
-            sourcePicture = { "[picture $it]" },
+            sourcePicture = {
+                onSourcePicture()
+                "[picture $it]"
+            },
             nanoTime = { now },
         )
 
@@ -53,6 +60,23 @@ class HtmlMissedPictureTest {
             IsolatedMediaDecoder.installTestTransport(TestMediaDecodeTransport)
             state.reset()
             open(picture(1))
+            assertEquals(1, checkNotNull(state.openingPage).pictures.size)
+        }
+
+    /** Losing the bytes after reading the markup leaves the still for a later opening. */
+    @Test fun aFailedPictureReadGivesNoStillUntilTheNextOpening() =
+        runTest {
+            val html = "<p>Word</p><img src='${picture(1)}'>"
+            val file = folder.newFile().apply { writeText(html) }
+            onSourcePicture = { file.writeText("") }
+            state.open(HtmlReaderBytes(file))
+            assertEquals(0, checkNotNull(state.page).pictures.size)
+            assertNull(state.openingPage)
+
+            state.reset()
+            onSourcePicture = {}
+            file.writeText(html)
+            state.open(HtmlReaderBytes(file))
             assertEquals(1, checkNotNull(state.openingPage).pictures.size)
         }
 

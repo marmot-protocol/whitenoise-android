@@ -231,6 +231,25 @@ class HtmlFileStillVisitTest {
         assertTrue("waits: $waits", waits[0] >= 250 && waits[1] >= 500 && waits[2] >= 1_000)
     }
 
+    /** A reserved preview whose backing file is gone returns to the plain card. */
+    @Test
+    fun aMissingStillDropsItsReservedFrame() {
+        save()
+        val still =
+            compose.runOnIdle {
+                fixture.state.clearInMemoryMediaCaches()
+                checkNotNull(controller).attachmentPresentation.plainHtmlCards.clear()
+                HtmlFileStill(target(checkNotNull(controller)), scope)
+            }
+        assertNull(checkNotNull(still.frame).bitmap)
+        val files = fixture.thumbnailRoot.listFiles().orEmpty()
+        val preview = files.single { it.extension == "enc" }
+        assertTrue(preview.delete())
+        scope.launch { still.follow() }
+        await { compose.runOnIdle { still.frame == null } }
+        assertNull(fixture.thumbnails.shapeOf(key))
+    }
+
     /** Opens the chat as the shell does, with its first page still to come. */
     private fun openChat() {
         val chat = compose.runOnIdle { fixture.groupController().also { controller = it } }

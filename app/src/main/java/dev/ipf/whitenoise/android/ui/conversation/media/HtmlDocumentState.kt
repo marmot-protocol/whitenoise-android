@@ -211,9 +211,11 @@ internal class HtmlDocumentState(
             try {
                 for (name in document.embedded) {
                     ensureActive()
-                    incomplete = decoder.outOfTime
-                    if (incomplete) break
-                    val encoded = bytes.payload(lifted.pictures[name.toInt()])
+                    if (decoder.outOfTime) {
+                        incomplete = true
+                        break
+                    }
+                    val encoded = bytes.payload(lifted.pictures[name.toInt()]) { incomplete = true }
                     encoded?.let { decoder.decode(it, domain) }?.let { shown[name] = it }
                 }
                 incomplete = incomplete || decoder.missed
