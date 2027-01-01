@@ -6,7 +6,7 @@
       {
         "surface": "Contextual final replaces the complete recognized span, including corrections and punctuation",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/ConversationDictationRecognitionCoordinator.kt",
-        "anchor": "fun accept(settlement: ConversationDictationAudioSettlement)",
+        "anchor": "Context replaces exactly the last recognized span, including corrections and punctuation.",
         "test_ids": [
           "DIC-002",
           "DIC-009"

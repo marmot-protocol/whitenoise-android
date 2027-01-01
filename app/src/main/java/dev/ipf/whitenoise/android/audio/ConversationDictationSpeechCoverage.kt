@@ -59,7 +59,7 @@ private fun frameLevel(
 /** The part of a recording that stands out from the room noise in it. */
 internal class ConversationDictationVoice(
     val frames: Int,
-    /** Typical loudest sample, 0..1, of a tenth of a second with voice in it. A single loud noise cannot raise it. */
+    /** Typical frame peak, 0..1, after excluding the two loudest frames. */
     val level: Float,
     /** Whether even brief changes in level stay below the limit for steady noise. */
     val steady: Boolean,
@@ -95,7 +95,9 @@ private fun findVoice(
             .map { conversationDictationPcm16Peak(pcm, it, it + DICTATION_LEVEL_FRAME_BYTES) }
             .sorted()
     val steady = room > 0f && isSteadyNoise(pcm, levels, room)
-    return ConversationDictationVoice(peaks.size, peaks.getOrElse(peaks.size / 2) { 0f }, steady)
+    // A click can fall across two frames. Require another frame and take the lower median of the rest.
+    val level = if (peaks.size < 3) 0f else peaks[(peaks.size - 3) / 2]
+    return ConversationDictationVoice(peaks.size, level, steady)
 }
 
 /** A brief peak must also stand out from other peaks in the room's quiet frames. */

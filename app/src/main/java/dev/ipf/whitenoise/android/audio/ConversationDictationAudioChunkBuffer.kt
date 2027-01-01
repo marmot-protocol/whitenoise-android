@@ -5,41 +5,6 @@ import java.util.ArrayDeque
 private const val DEFAULT_DICTATION_CHUNK_BYTES = 480_000
 private const val DEFAULT_DICTATION_REQUEST_BYTES = 960_000
 
-/** A feeder asks about every 50 ms, so memory gets at least a second to come back before its request fails. */
-internal const val MAX_REFUSED_FINAL_SEALS = 20
-
-/** One immutable, non-overlapping caller-audio segment owned by a logical dictation session. */
-internal data class ConversationDictationAudioChunk(
-    val sessionId: Long,
-    val chunkId: Long,
-    val firstSample: Long,
-    val lastSampleExclusive: Long,
-    val hasSpeech: Boolean,
-    val pcm: ByteArray,
-)
-
-/** Active handle for streaming unsealed PCM directly from the capture buffer. */
-internal data class ConversationDictationLiveFeedHandle(
-    val chunkId: Long,
-    val feedToken: Long,
-    val firstSample: Long,
-)
-
-/** Next incremental read from an active live-streamed capture segment. */
-internal sealed interface ConversationDictationLiveFeedSlice {
-    data class Available(
-        val pcm: ByteArray,
-        val nextOffset: Int,
-    ) : ConversationDictationLiveFeedSlice
-
-    data class Sealed(
-        val request: ConversationDictationAudioRequest,
-        val remainingPcm: ByteArray,
-    ) : ConversationDictationLiveFeedSlice
-
-    data object Cancelled : ConversationDictationLiveFeedSlice
-}
-
 /**
  * Thread-safe bounded storage between continuous microphone capture and serial provider requests.
  *
@@ -61,6 +26,7 @@ internal class ConversationDictationAudioChunkBuffer(
     private val queued = ArrayDeque<ConversationDictationAudioChunk>(MAX_DICTATION_BUFFER_SECONDS)
     internal val inFlight = mutableMapOf<Long, ConversationDictationAudioChunk>()
     private val current = ByteArray(chunkBytes)
+    private var deferredPiece: ConversationDictationAudioChunk? = null
 
     // With no replay anchor a live stream must protect short tails before closing the pipe.
     private val rotationLookaheadBytes = if (retainAnchor) 0 else minimumTailBytes
@@ -91,7 +57,7 @@ internal class ConversationDictationAudioChunkBuffer(
         }
 
     val hasPending: Boolean
-        @Synchronized get() = currentSize > 0 || queued.isNotEmpty() || inFlight.isNotEmpty()
+        @Synchronized get() = currentSize > 0 || queued.isNotEmpty() || inFlight.isNotEmpty() || deferredPiece != null
 
     init {
         require(chunkBytes > 0 && chunkBytes % 2 == 0)
@@ -366,6 +332,36 @@ internal class ConversationDictationAudioChunkBuffer(
             inFlight.size == 1 &&
             inFlight.containsKey(chunkId)
 
+    /** Lets later pieces run without releasing the PCM of a voiced piece awaiting transcript alignment. */
+    @Synchronized
+    fun deferPiece(chunkId: Long): Boolean {
+        if (deferredPiece != null) return false
+        val chunk = inFlight.remove(chunkId) ?: return false
+        clearSealedLiveOwnership(chunkId)
+        requests.cancelContext(chunkId)
+        deferredPiece = chunk
+        notifyBuffer()
+        return true
+    }
+
+    /** Releases a covered piece, or returns the original chunk to Retry when coverage is uncertain. */
+    @Synchronized
+    fun settleDeferredPiece(
+        chunkId: Long,
+        covered: Boolean,
+    ): Boolean {
+        val chunk = deferredPiece?.takeIf { it.chunkId == chunkId } ?: return false
+        if (covered) {
+            bufferedBytes -= chunk.pcm.size
+            chunk.pcm.fill(0)
+        } else {
+            queued.addFirst(chunk)
+        }
+        deferredPiece = null
+        notifyBuffer()
+        return true
+    }
+
     /** Returns a failed in-flight chunk to the front without changing byte accounting or identity. */
     @Synchronized
     fun retry(chunkId: Long): Boolean {
@@ -491,6 +487,8 @@ internal class ConversationDictationAudioChunkBuffer(
         requests.forgetRecognized()
         queued.forEach { it.pcm.fill(0) }
         inFlight.values.forEach { it.pcm.fill(0) }
+        deferredPiece?.pcm?.fill(0)
+        deferredPiece = null
         current.fill(0)
         queued.clear()
         inFlight.clear()

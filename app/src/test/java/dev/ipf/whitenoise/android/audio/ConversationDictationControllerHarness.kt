@@ -493,9 +493,18 @@ open class ConversationDictationControllerHarness {
                 )
             session.onAudioRetry = { chunk?.let { audioBuffer?.retry(it.chunkId) } }
             session.onRetryWithFollowingAudio = followingAudioRetry(session, chunk)
+            wireDeferredPiece(session, chunk)
             session.onRetryInPieces = { chunk?.let { audioBuffer?.retryInPieces(it.chunkId) } }
             sessions += session
             return session
+        }
+
+        private fun wireDeferredPiece(
+            session: FakeSession,
+            chunk: ConversationDictationAudioChunk?,
+        ) {
+            session.onDeferPiece = { chunk?.let { audioBuffer?.deferPiece(it.chunkId) } == true }
+            session.onSettleDeferredPiece = { id, covered -> audioBuffer?.settleDeferredPiece(id, covered) == true }
         }
 
         /** Sends a following-audio retry through the real buffer when the test needs its changed sample range. */
@@ -540,6 +549,8 @@ open class ConversationDictationControllerHarness {
         var callerAudioFinalChunk = false
         var callerAudioRetryAvailable = callerAudioOwned
         var onAudioRetry: () -> Unit = {}
+        var onDeferPiece: () -> Boolean = { false }
+        var onSettleDeferredPiece: (Long, Boolean) -> Boolean = { _, _ -> false }
         var onRetryInPieces: () -> ConversationDictationPauseEvidence? = { null }
         var onRetryWithFollowingAudio: () -> Boolean = ::retryCallerAudio
         private val captureFinished = mutableListOf<() -> Unit>()
@@ -653,6 +664,13 @@ open class ConversationDictationControllerHarness {
         }
 
         override fun retryCallerAudioWithContext(): Boolean = retryAudioWithContext()
+
+        override fun deferCallerAudioPiece(): Boolean = onDeferPiece()
+
+        override fun settleDeferredCallerAudioPiece(
+            chunkId: Long,
+            covered: Boolean,
+        ): Boolean = onSettleDeferredPiece(chunkId, covered)
 
         /** Splits the audio in the real buffer, or refuses as a session without one does. */
         override fun retryCallerAudioInPieces(): ConversationDictationPauseEvidence? = onRetryInPieces()

@@ -146,7 +146,7 @@ internal fun ConversationDictationController.startRecognition(
                 if (hearAgainWhenThin(sessionId, target, recognized)) return
                 val currentSession = generation.session
                 val request = currentSession?.callerAudioRequest()
-                if (request != null && !recognition.canAccept(request)) {
+                if (request != null && !recognition.canAccept(request.replacedSpanId)) {
                     failWithRetainedCallerAudio(sessionId, target, ConversationDictationFailure.Unknown)
                     return
                 }
@@ -167,8 +167,8 @@ internal fun ConversationDictationController.startRecognition(
                 clearRecognitionGeneration(cancel = false)
                 val wasHearingAgain = recognition.secondHearing.inProgress
                 if (settlement != null) {
-                    if (!recognition.accept(settlement)) {
-                        failWithRetainedCallerAudio(sessionId, target, ConversationDictationFailure.Unknown)
+                    if (!recognition.accept(settlement, currentSession)) {
+                        retainUnacceptedSettlement(sessionId, target)
                         return
                     }
                     resetAcceptedRecognitionState()
@@ -397,9 +397,13 @@ internal fun ConversationDictationController.dropSilentFinalTail(
     if (!finishRequested || accumulatedTranscript.isBlank() || session == null) return false
     if (!runCatching(session::callerAudioIsFinalChunk).getOrDefault(false)) return false
     if (runCatching(session::callerAudioContainsSpeech).getOrNull() != false) return false
-    val endSample = session.callerAudioRequest()?.chunk?.lastSampleExclusive
+    val chunk = session.callerAudioRequest()?.chunk
+    if (chunk != null && recognition.secondHearing.deferredPiece?.chunkId == chunk.chunkId) return false
     if (!runCatching(session::acknowledgeCallerAudio).getOrDefault(false)) return false
-    endSample?.let(recognition::settledThrough)
+    if (chunk != null && !recognition.settledThrough(chunk.lastSampleExclusive, session)) {
+        failWithRetainedCallerAudio(sessionId, target, ConversationDictationFailure.NoSpeech)
+        return true
+    }
     conversationDictationDiagnostic("event=caller_audio_tail_dropped failure=${failure.name} reason=silence")
     unresolvedRecognitionFailure = null
     advancePastConfirmedSilentCallerAudio(sessionId, target)

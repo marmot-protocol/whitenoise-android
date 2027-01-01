@@ -432,32 +432,40 @@ answer can be inserted and can gain a symbol from the next replay. Punctuation a
 cannot set or replace the voice level used for room-noise decisions. A provider error
 counts toward the overall attempt limit.
 
-A voiced piece can be let go in two cases after three fully fed attempts return no words. In the first case, the
-first transcript has words and the piece's place in it is known. The place is known only
-if the first transcript has at least one word left for the piece, and either the piece
-is the first one or both transcripts have the same words directly before it. Letters
-and digits count as words here. Emoji and punctuation can stay with recognized text.
-If matching a gap would require more than one million word pairs, its audio stays for
-Retry. For the second of two pieces in a row without words, the place is never known. When the place is
-known, White Noise fills it with the first transcript's words from there. Everywhere
-else, the text from the pieces stays unless the first transcript has more words there.
-When the words after the filled place are heard differently in the two transcripts, they
-can appear twice. The join also keeps both copies of a single shared word next to the gap.
-Without reliable word timing for the gap, removing a copy could drop a dictated repeat.
-If the first transcript also
-skipped the words of a piece that gave no words, White Noise can take the following
-words for the missing ones, and the skipped words are then lost, after four attempts on
-that audio (one as part of the whole request, three as a piece). If a later piece makes
-the place of an earlier missed piece uncertain, or the filled text is shorter than
-the first transcript, the words from both readings are kept in order. Shared words
-can appear twice when their alignment is uncertain. In the second case, the
-piece itself is as quiet as the rules for quiet audio described above allow at that
-moment. After Paste or Send, these are the stricter rules for an ended recording, even
-if the second hearing began before. The second case keeps a quiet television in the room
-from stopping dictation. In every other case, including when no word is left for the
-piece or it is the second of two pieces in a row without words, the audio of the piece
-stays for Retry. If a piece fails, Retry keeps the unfinished audio, and recovery
-preserves the words from the first transcript and the pieces that already gave words.
+A voiced piece can be let go in two cases after three fully fed attempts return no words. In the
+first case, the piece's place in the first transcript appears known, meaning that transcript has at
+least one word left for the piece, matching stays within one million word pairs, and the piece
+anchors at the opening or directly after the same words in both transcripts. The second of two
+pieces in a row without words never anchors. Letters and digits count as words here, and emoji and
+punctuation can stay with recognized text.
+
+When a nonfinal voiced piece has a place that appears known and no other piece is held, White Noise
+holds its audio provisionally as it hears the remaining pieces. Once the last piece is heard,
+matching must leave at least one word for every gap before White Noise releases the held audio. When
+the first transcript leaves no word for the held piece, White Noise keeps the words from both
+readings in order and offers Retry with the original audio. A final voiced piece without words whose
+place appears known can still be filled when no other piece is held. Any further voiced piece
+without words when one piece is held also waits for Retry, whether or not its own place appears
+known, to avoid using the first transcript to assume both gaps are covered.
+
+When White Noise fills a gap, it uses the first transcript's words from that place, and piece text
+stays everywhere else unless the first transcript has more words there. When a later piece makes an
+earlier missed piece's place uncertain, or the filled text is shorter than the first transcript, the
+words from both readings stay in order. Words heard or spelled differently after a filled place can
+appear twice. Both copies of a single shared word next to the gap, and shared words under uncertain
+alignment, also stay because removing a copy without reliable word timing could drop a dictated
+repeat. If the first transcript also skipped a blank piece's words and matching still leaves
+following words for the gap, White Noise can take them for the missing ones, losing the skipped
+words after four attempts on that audio (one as part of the whole request and three as a piece).
+
+In the second case, the piece is as quiet as the quiet-audio rules described above allow at that
+moment, and a quiet piece can settle when one voiced piece is held. After Paste or Send, or whenever
+capture ends, the stricter rules for an ended recording apply, including when the second hearing
+began before. This second case keeps a quiet television in the room from stopping dictation. All
+other pieces keep their audio for Retry. If a piece fails, Retry keeps the unfinished audio, and
+recovery preserves the words from the first transcript and the pieces that already gave words,
+restoring words at a held piece's position. After a failed Send, the recovered words go to the draft
+for review.
 
 After Paste or Send, every resolved piece renews the answer limit described above,
 just as any other request does. If capture reports a final piece of all-zero audio,

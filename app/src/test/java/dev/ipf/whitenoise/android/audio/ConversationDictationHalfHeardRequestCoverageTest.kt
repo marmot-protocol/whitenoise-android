@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.audio
 
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -184,9 +185,9 @@ class ConversationDictationHalfHeardRequestCoverageTest : ConversationDictationR
         assertDelivered(f, dictationWords(5) + " " + dictationWords(70, 35))
     }
 
-    /** A later piece can move the anchor for a gap already released based on the first piece. */
+    /** A later piece can move the anchor for a gap that looked covered before all results arrived. */
     @Test
-    fun aLaterPieceThatMovesTheGapAnchorKeepsBothReadings() {
+    fun aLaterPieceThatMovesTheGapAnchorKeepsBothReadingsAndWaitsForRetry() {
         val f = recording(dictationSpeech(60))
         val firstPass = dictationWords(26)
         val early = dictationWords(8) + " " + dictationWords(7, 11)
@@ -199,29 +200,45 @@ class ConversationDictationHalfHeardRequestCoverageTest : ConversationDictationR
 
         answerPieces(f, early, null, null, null, later)
 
-        val recovered = f.drafts.getValue(key()).text
+        val recovered = checkNotNull(assertKeptForRetry(f).retainedTranscript)
         assertTrue(conversationDictationKeepsWords(recovered, firstPass))
         assertTrue(conversationDictationKeepsWords(recovered, "$early $later"))
-        assertDelivered(f, recovered)
+        assertEquals(recovered, f.drafts.getValue(key()).text)
     }
 
-    /** A later piece can match the start of the first transcript and leave no words for the opening gap. */
+    /** A later match can use all of the first transcript and leave an earlier gap without words. */
     @Test
-    fun anEmptyOpeningGapKeepsTheWordsFromBothHearings() {
-        val f = recording(dictationSpeech(60))
-        val shared = "start the morning meeting right now"
-        val firstPass = "$shared before lunch"
-        val secondPiece = "$shared with the revised agenda"
-        val lastPiece = "bring the printed copies for the whole team"
-        f.controller.paste()
-        f.platform.listener.onResult(firstPass)
+    fun anEmptyOpeningGapKeepsTheWordsFromBothHearingsAndWaitsForRetry() {
+        for (mode in ConversationDictationDeliveryMode.entries) {
+            val f = recording(dictationSpeech(60))
+            val shared = "start the morning meeting right now"
+            val firstPass = "$shared before lunch"
+            val secondPiece = "$shared with the revised agenda"
+            val lastPiece = "bring the printed copies for the whole team"
+            finish(f, mode)
+            f.platform.listener.onResult(firstPass)
+            f.scheduler.advanceBy(RESTART_MILLIS)
+            val opening = checkNotNull(f.platform.session.callerAudioRequest()).chunk
+            val openingPcm = opening.pcm.copyOf()
 
-        answerPieces(f, null, null, null, secondPiece, lastPiece)
+            f.platform.listener.onError(ConversationDictationFailure.NoMatch)
+            answerPieces(f, null, null, secondPiece, lastPiece)
 
-        val recovered = f.drafts.getValue(key()).text
-        assertTrue(conversationDictationKeepsWords(recovered, firstPass))
-        assertTrue(conversationDictationKeepsWords(recovered, "$secondPiece $lastPiece"))
-        assertDelivered(f, recovered)
+            val recovered = checkNotNull(assertKeptForRetry(f).retainedTranscript)
+            assertTrue(conversationDictationKeepsWords(recovered, firstPass))
+            assertTrue(conversationDictationKeepsWords(recovered, "$secondPiece $lastPiece"))
+            assertEquals(recovered, f.drafts.getValue(key()).text)
+
+            f.controller.retry()
+            f.scheduler.advanceBy(RESTART_MILLIS)
+            val retried = checkNotNull(f.platform.session.callerAudioRequest()).chunk
+            assertEquals(opening.chunkId, retried.chunkId)
+            assertArrayEquals(openingPcm, retried.pcm)
+
+            val openingText = "Check that the sound is on."
+            f.platform.listener.onResult(openingText)
+            assertDelivered(f, "$openingText $recovered")
+        }
     }
 
     /** The first transcript stopped inside the first piece, so nothing else has the words of the second. */

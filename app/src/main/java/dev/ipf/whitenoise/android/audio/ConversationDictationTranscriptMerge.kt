@@ -246,8 +246,7 @@ private fun joinWords(words: List<TranscriptWord>): String {
     for (word in words) {
         val raw = word.source.substring(word.start, word.end)
         val consecutive = previous != null && previous.source === word.source && previous.end == word.start
-        val unspaced =
-            text.isNotEmpty() && isUnspaced(text.codePointBefore(text.length)) && isUnspaced(raw.codePointAt(0))
+        val unspaced = text.isNotEmpty() && canJoinWithoutSpace(text.codePointBefore(text.length), raw.codePointAt(0))
         when {
             consecutive -> text.append(raw)
             unspaced -> text.append(raw.trim())
@@ -261,6 +260,12 @@ private fun joinWords(words: List<TranscriptWord>): String {
     }
     return text.trim().toString()
 }
+
+/** Keep separate numbers at a splice. Digits already adjacent in one reading stay together. */
+private fun canJoinWithoutSpace(
+    left: Int,
+    right: Int,
+): Boolean = isUnspaced(left) && isUnspaced(right) && !(Character.isDigit(left) && Character.isDigit(right))
 
 internal enum class ConversationDictationReplayWords { Unchanged, Extended, Corrected }
 

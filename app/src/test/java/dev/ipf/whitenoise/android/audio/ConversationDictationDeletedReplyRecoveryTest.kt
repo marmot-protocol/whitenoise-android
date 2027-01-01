@@ -18,6 +18,7 @@ import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerTextState
 import dev.ipf.whitenoise.android.ui.conversation.composer.ConversationDictationRecovery
 import dev.ipf.whitenoise.android.ui.conversation.composer.dictationFailureRecovery
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.conversationAppState
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -329,6 +330,50 @@ class ConversationDictationDeletedReplyRecoveryTest : ConversationDictationRecor
         assertDelivered(f, dictationWords(130))
         chat.onCleared()
     }
+
+    /** A deleted reply with audio left waits for membership before saving its recognized words. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun deletingTheReplyWithAudioLeftDoesNotWriteToARemovedChat() =
+        runTest {
+            val membership = CompletableDeferred<ConversationDictationTargetValidation>()
+            var deleted = false
+            val f =
+                fixture(
+                    draft = TextFieldValue(""),
+                    targetReplyAvailable = { it == null || !deleted },
+                    targetReplyDeleted = { it != null && deleted },
+                    targetValidator = { _, _ -> membership.await() },
+                    targetValidationScope = this,
+                )
+            f.platform.audioBuffer = continuousBuffer()
+            f.platform.pendingCallerAudio = true
+            f.platform.useRealAudioSettlements = true
+            capture(f, dictationSpeech(60))
+            f.platform.audioBuffer!!.sealCurrentIfAtLeast(2)
+            assertTrue(f.controller.requestStart(ACCOUNT, GROUP, TextFieldValue(""), REPLY_MESSAGE_ID))
+            f.platform.listener.onReady()
+            capture(f, dictationSpeech(15))
+            finish(f, ConversationDictationDeliveryMode.SendOnFinish)
+            f.platform.listener.onResult("w100000 w100001")
+            answerPieces(f, dictationWords(35), dictationWords(35, 35))
+            f.scheduler.advanceBy(RESTART_MILLIS)
+
+            deleted = true
+            f.platform.listener.onResult(dictationWords(35, 70))
+            f.controller.paste()
+            assertTrue(f.controller.state is ConversationDictationState.Processing)
+            assertEquals(0, f.writes)
+
+            membership.complete(ConversationDictationTargetValidation.DefinitelyRemoved)
+            advanceUntilIdle()
+
+            val failed = f.controller.state as ConversationDictationState.Failed
+            assertNull(failed.target.replyToMessageIdHex)
+            assertEquals(dictationWords(105), failed.retainedTranscript)
+            assertFalse(failed.draftRecovered)
+            assertEquals(0, f.writes)
+        }
 
     /** A deleted reply is refused before transport, and the transcript is written and announced once. */
     @OptIn(ExperimentalCoroutinesApi::class)

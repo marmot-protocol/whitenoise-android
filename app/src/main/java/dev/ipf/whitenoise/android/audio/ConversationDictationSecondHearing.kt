@@ -18,7 +18,16 @@ internal data class ConversationDictationSecondHearing(
         val gaps: Set<Int> = emptySet(),
         /** A silent piece leaves no span to anchor the next gap. */
         val silentAfter: Int? = null,
+        val deferredPiece: DeferredPiece? = null,
     )
+
+    internal data class DeferredPiece(
+        val chunkId: Long,
+        val spanIndex: Int,
+        val retrying: Boolean = false,
+    )
+
+    val deferredPiece: DeferredPiece? get() = request?.deferredPiece
 
     /** Whether pieces of a request still wait for an answer. */
     val inProgress: Boolean get() = request != null
@@ -47,19 +56,38 @@ internal data class ConversationDictationSecondHearing(
         return filled?.let { copy(request = missed) }
     }
 
-    /** The texts of the pieces among [spans] with every gap filled, or null when the place of one is unknown. */
-    private fun Request.filled(
+    /** Keeps one voiced piece until the remaining pieces show whether its words are covered. */
+    fun deferPiece(
+        chunkId: Long,
+        spanIndex: Int,
+    ): ConversationDictationSecondHearing =
+        copy(
+            request = checkNotNull(request).copy(deferredPiece = DeferredPiece(chunkId, spanIndex)),
+        )
+
+    /** Releases a covered piece, or returns the original chunk to Retry when coverage is uncertain. */
+    fun settleDeferredPiece(
         spans: List<Span>,
-        endNeedsWords: Boolean = false,
-        preserveBothReadings: Boolean = preserveFirstWords,
-    ): String? {
-        val pieces = spans.drop(spansBefore).map(Span::text)
-        return fillConversationDictationGaps(
-            firstTranscript,
-            pieces,
-            gaps,
-            endNeedsWords,
-            preserveBothReadings = preserveBothReadings,
+        session: ConversationDictationRecognitionSession?,
+    ): ConversationDictationSecondHearing? {
+        val active = request ?: return this
+        val piece = active.deferredPiece ?: return this
+        val covered = active.filled(spans) != null
+        if (session?.settleDeferredCallerAudioPiece(piece.chunkId, covered) != true) return null
+        return if (covered) this else copy(request = active.copy(deferredPiece = piece.copy(retrying = true)))
+    }
+
+    /** The retried piece now has its own words. Keep them alongside words that only the first hearing found. */
+    fun recoveredDeferredPiece(): ConversationDictationSecondHearing {
+        val active = checkNotNull(request)
+        val piece = checkNotNull(active.deferredPiece)
+        return copy(
+            request =
+                active.copy(
+                    deferredPiece = null,
+                    gaps = active.gaps - (piece.spanIndex - active.spansBefore),
+                    preserveFirstWords = true,
+                ),
         )
     }
 
@@ -108,6 +136,20 @@ internal data class ConversationDictationSecondHearing(
         }
     }
 }
+
+/** The texts of the pieces among [spans] with every gap filled, or null when a place is unknown. */
+private fun ConversationDictationSecondHearing.Request.filled(
+    spans: List<Span>,
+    endNeedsWords: Boolean = false,
+    preserveBothReadings: Boolean = preserveFirstWords,
+): String? =
+    fillConversationDictationGaps(
+        firstTranscript,
+        spans.drop(spansBefore).map(Span::text),
+        gaps,
+        endNeedsWords,
+        preserveBothReadings = preserveBothReadings,
+    )
 
 /**
  * Whether this audio is as loud from start to end as a fan is, so that not even one short word can be in it. Audio that

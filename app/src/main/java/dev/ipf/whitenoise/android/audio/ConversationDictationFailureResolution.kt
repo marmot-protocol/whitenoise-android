@@ -61,15 +61,20 @@ private fun ConversationDictationRecognitionCoordinator.giveUp(
     input: FailureInput,
     piece: ConversationDictationAudioChunk?,
 ): FailureResolution {
-    val session =
-        input.session?.takeIf {
-            piece != null && input.heardInFull() && fullyFedBlanks > input.maxRetries
-        } ?: return FailureResolution.Exhausted
-    val filled = secondHearing.missedPiece(recognizedSpans)
-    val released = session.takeIf { filled != null || canGoWithoutWords(input) }?.acknowledgeCallerAudio() == true
-    if (!released) return FailureResolution.Exhausted
-    secondHearing = filled ?: secondHearing.skippedSilence(recognizedSpans.size)
-    return silenceReleased(piece)
+    if (piece == null || !input.heardInFull() || fullyFedBlanks <= input.maxRetries) return FailureResolution.Exhausted
+    val session = input.session ?: return FailureResolution.Exhausted
+    if (secondHearing.deferredPiece?.chunkId == piece.chunkId) return FailureResolution.Exhausted
+    val filled = secondHearing.takeIf { it.deferredPiece == null }?.missedPiece(recognizedSpans)
+    val settled =
+        if (filled != null && !secondHearing.endsAt(piece.lastSampleExclusive)) {
+            filled.takeIf { session.deferCallerAudioPiece() }?.deferPiece(piece.chunkId, recognizedSpans.size)
+        } else if ((filled != null || canGoWithoutWords(input)) && session.acknowledgeCallerAudio()) {
+            filled ?: secondHearing.skippedSilence(recognizedSpans.size)
+        } else {
+            null
+        }
+    secondHearing = settled ?: return FailureResolution.Exhausted
+    return silenceReleased(session, piece)
 }
 
 /** Releases an answered chunk that needs no words, or splits a long one. Null leaves it to the retry budget. */
@@ -79,11 +84,13 @@ private fun ConversationDictationRecognitionCoordinator.settleWithoutWords(
     split: Boolean,
 ): FailureResolution? {
     val chunk = session.callerAudioRequest()?.chunk
-    val silent = session.callerAudioContainsSpeech() == false || (piece?.isSteadyNoise() == true)
+    val retryingVoicedPiece = piece != null && secondHearing.deferredPiece?.chunkId == piece.chunkId
+    val silent =
+        !retryingVoicedPiece && (session.callerAudioContainsSpeech() == false || piece?.isSteadyNoise() == true)
     return when {
         silent && session.acknowledgeCallerAudio() -> {
             if (piece != null) secondHearing = secondHearing.skippedSilence(recognizedSpans.size)
-            silenceReleased(chunk)
+            silenceReleased(session, chunk)
         }
         split && hearAgainInPieces(session, "") -> FailureResolution.Retained(requeued = true, inPieces = true)
         else -> null
@@ -101,7 +108,7 @@ private fun ConversationDictationRecognitionCoordinator.releaseQuietAudio(
     val chunk = session.callerAudioRequest()?.chunk
     return when {
         replayWithContextOnce(session) -> FailureResolution.Retained(requeued = true)
-        session.acknowledgeCallerAudio() -> silenceReleased(chunk)
+        session.acknowledgeCallerAudio() -> silenceReleased(session, chunk)
         else -> null
     }
 }
@@ -109,11 +116,12 @@ private fun ConversationDictationRecognitionCoordinator.releaseQuietAudio(
 /** The released chunk takes its retry budget with it. */
 @Suppress("ktlint:standard:function-signature") // One line would pass 120 columns.
 private fun ConversationDictationRecognitionCoordinator.silenceReleased(
+    session: ConversationDictationRecognitionSession,
     chunk: ConversationDictationAudioChunk?,
 ): FailureResolution {
     resetFailure()
-    chunk?.let { settledThrough(it.lastSampleExclusive) }
-    return FailureResolution.ConfirmedSilence
+    val aligned = chunk == null || settledThrough(chunk.lastSampleExclusive, session)
+    return if (aligned) FailureResolution.ConfirmedSilence else FailureResolution.Exhausted
 }
 
 /** Sends the chunk again behind the recognized audio before it, at most once and never on top of such a replay. */

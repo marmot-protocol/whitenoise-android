@@ -113,7 +113,7 @@ internal fun ConversationDictationController.replyMessageGone(target: Conversati
 internal fun ConversationDictationController.reachableTarget(
     sessionId: Long,
     target: ConversationDictationTarget,
-) = if (messageGone(target)) {
+) = if (messageGone(target) || completion.replyDeleted) {
     completion.intent.reset()
     completion.intent.choose(ConversationDictationDeliveryMode.PasteIntoDraft)
     if (target.editingMessageId == null) {

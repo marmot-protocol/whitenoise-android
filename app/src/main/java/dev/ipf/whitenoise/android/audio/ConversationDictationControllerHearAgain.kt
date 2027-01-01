@@ -126,6 +126,20 @@ internal fun ConversationDictationController.goOnAfterResult(
     else -> scheduleRestart(sessionId, target, SUCCESS_RESULT_RESTART_DELAY_MILLIS, reason)
 }
 
+/** Keeps the audio and recognized words when the provider result leaves a gap. */
+internal fun ConversationDictationController.retainUnacceptedSettlement(
+    sessionId: Long,
+    target: ConversationDictationTarget,
+) {
+    val failure =
+        if (recognition.secondHearing.deferredPiece?.retrying == true) {
+            ConversationDictationFailure.NoSpeech
+        } else {
+            ConversationDictationFailure.Unknown
+        }
+    failWithRetainedCallerAudio(sessionId, target, failure)
+}
+
 private const val MILLIS_PER_SECOND = 1_000L
 
 /** Check 25 ms windows so a short click cannot account for 100 ms of sustained sound. */

@@ -176,6 +176,19 @@ internal class ConversationDictationCallerAudioStream(
         }
     }
 
+    /** Relinquishes the feed once its complete audio is held for alignment in the capture buffer. */
+    fun deferPiece(): Boolean {
+        val owned = claim.request?.takeIf { fullyFed.get() } ?: return false
+        if (!buffer.deferPiece(owned.chunk.chunkId)) return false
+        if (claim.release() != null) capture.streamSettled(this)
+        return true
+    }
+
+    fun settleDeferredPiece(
+        chunkId: Long,
+        covered: Boolean,
+    ): Boolean = buffer.settleDeferredPiece(chunkId, covered)
+
     /** Requeues a fully heard request as smaller ones when it is long enough to split. */
     fun retryInPieces(): ConversationDictationPauseEvidence? {
         val owned = claim.request?.takeIf { fullyFed.get() } ?: return null

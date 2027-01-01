@@ -542,6 +542,39 @@ class ConversationDictationRoomNoiseTailTest : ConversationDictationRecordedAudi
             assertTailIsKept(longRequestThen(room(10), mode, spoken))
         }
 
+    @Test
+    fun aClickInQuietRecognizedSpeechKeepsTheUnheardTailForRetry() {
+        val spoken = dictationSpeech(50, voice = 60, room = ROOM)
+        val click = 16_000
+        spoken[0] = click.toByte()
+        spoken[1] = (click shr 8).toByte()
+
+        assertClickDoesNotSetVoiceLevel(spoken, clickFrames = 1)
+    }
+
+    @Test
+    fun aClickAcrossTheFrameBoundaryKeepsTheUnheardTailForRetry() {
+        val spoken = dictationSpeech(50, voice = 60, room = ROOM)
+        val click = dictationPcm(listOf(16_000)).copyOf(DICTATION_LEVEL_FRAME_BYTES / 5)
+        click.copyInto(spoken, destinationOffset = DICTATION_LEVEL_FRAME_BYTES - click.size / 2)
+
+        assertClickDoesNotSetVoiceLevel(spoken, clickFrames = 2)
+    }
+
+    private fun assertClickDoesNotSetVoiceLevel(
+        spoken: ByteArray,
+        clickFrames: Int,
+    ) = withPasteAndSend { mode ->
+        assertEquals(clickFrames, checkNotNull(conversationDictationVoice(spoken)).frames)
+        val tail = room(4) + murmur() + room(5)
+        val f = longRequestThen(tail, mode, spoken)
+
+        assertTailIsKept(f)
+        f.controller.retry()
+        f.scheduler.advanceBy(RESTART_MILLIS)
+        assertArrayEquals(tail, checkNotNull(f.platform.session.callerAudioRequest()).chunk.pcm)
+    }
+
     /** Above the level of speech nothing is let go, however loud the voice was. */
     @Test
     fun aLoudPauseKeepsItsAudioEvenNextToALoudVoice() =

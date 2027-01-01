@@ -1,5 +1,8 @@
 package dev.ipf.whitenoise.android.audio
 
+import dev.ipf.whitenoise.android.audio.ConversationDictationController.Companion.PROCESSING_TIMEOUT_MILLIS
+import kotlinx.coroutines.launch
+
 /** Why nothing may be tried again: the chat is gone, or the message may already be on its way. */
 internal fun ConversationDictationController.retryRefusal(failed: ConversationDictationState.Failed): String? =
     when {
@@ -141,7 +144,9 @@ internal fun ConversationDictationController.endWithoutTarget(
     target: ConversationDictationTarget,
 ) {
     if (runCatching(platform::callerAudioHasPending).getOrDefault(false)) {
-        failWithRetainedCallerAudio(sessionId, target, ConversationDictationFailure.Unknown)
+        if (!validateDeletedReplyRecovery(sessionId, target)) {
+            failWithRetainedCallerAudio(sessionId, target, ConversationDictationFailure.Unknown)
+        }
     } else {
         fail(
             sessionId,
@@ -151,6 +156,34 @@ internal fun ConversationDictationController.endWithoutTarget(
             retainedTranscript = accumulatedTranscript.trim(),
         )
     }
+}
+
+/** Checks whether a deleted reply still has a chat where the recognized prefix can be kept. */
+@Suppress("ReturnCount")
+private fun ConversationDictationController.validateDeletedReplyRecovery(
+    sessionId: Long,
+    target: ConversationDictationTarget,
+): Boolean {
+    val validator = targetValidator ?: return false
+    val scope = targetValidationScope ?: return false
+    if (!finishRequested || accumulatedTranscript.isBlank() || !replyMessageGone(target)) return false
+    val validation = completion.validation
+    val token = validation.beginValidation(sessionId) ?: return true
+    completion.replyDeleted = true
+    cancelPendingRestart()
+    recognitionDeadlines.clearSession()
+    clearRecognitionGeneration(cancel = false)
+    state = ConversationDictationState.Processing(sessionId, target)
+    scope.launch {
+        val result = validation.validate(PROCESSING_TIMEOUT_MILLIS, validator, target)
+        if (!validation.finishValidation(token) || state.sessionId != sessionId) return@launch
+        if (result == ConversationDictationTargetValidation.DefinitelyRemoved) {
+            onTargetRemoved(target.accountRef, target.groupIdHex)
+        } else {
+            failWithRetainedCallerAudio(sessionId, target, ConversationDictationFailure.Unknown)
+        }
+    }
+    return true
 }
 
 /** Bounds exact-chunk recovery, then completes safe accumulated text through the chosen action. */
@@ -211,6 +244,8 @@ internal fun ConversationDictationController.failWithRetainedCallerAudio(
     draftOnly: Boolean = false,
 ) {
     if (state.sessionId != sessionId) return
+    // Recorder or service teardown may report a second failure while this chat is still being checked.
+    if (completion.replyDeleted && completion.validation.validationInProgress(sessionId)) return
     val wasExplicitSend = explicitSendRequested
     if (draftOnly) {
         completion.intent.reset()

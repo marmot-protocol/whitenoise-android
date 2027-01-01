@@ -77,6 +77,7 @@ internal class ConversationDictationCompletionOwner(
     var draftRecovery = ConversationDictationDraftRecovery(readDraft, writeDraft)
         private set
     val intent = ConversationDictationCompletionIntent()
+    var replyDeleted = false
     var transcript = ""
         private set
     val validation = ConversationDictationCompletionValidationOwner()
@@ -98,6 +99,7 @@ internal class ConversationDictationCompletionOwner(
         deferredWrite = null
         validation.reset()
         dispatch.reset()
+        replyDeleted = false
         transcript = ""
         intent.reset()
     }

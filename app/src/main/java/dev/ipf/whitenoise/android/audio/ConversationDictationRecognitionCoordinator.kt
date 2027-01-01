@@ -51,9 +51,19 @@ internal class ConversationDictationRecognitionCoordinator {
 
     val recognizedSpans: List<Span> get() = spans
 
-    /** Keeps the better transcript once the audio up to [sample], and with it the last piece, is settled. */
-    fun settledThrough(sample: Long) {
-        if (!secondHearing.endsAt(sample)) return
+    /** Finishes alignment at the last piece. An unfilled deferred gap returns to Retry before delivery. */
+    fun settledThrough(
+        sample: Long,
+        session: ConversationDictationRecognitionSession? = null,
+    ): Boolean {
+        if (!secondHearing.endsAt(sample)) return true
+        secondHearing = secondHearing.settleDeferredPiece(spans, session) ?: return false
+        val finished = secondHearing.deferredPiece?.retrying != true
+        if (finished) finishSecondHearing()
+        return finished
+    }
+
+    private fun finishSecondHearing() {
         val best = secondHearing.bestOf(spans, nextProviderSpanId, complete = true).toList()
         spans.clear()
         spans.addAll(best)
@@ -76,20 +86,25 @@ internal class ConversationDictationRecognitionCoordinator {
         return secondHearing.bestOf(retained + Span(nextProviderSpanId, text), nextProviderSpanId).joinedDictation()
     }
 
-    fun canAccept(request: ConversationDictationAudioRequest): Boolean {
-        val replacement = request.replacedSpanId
-        return replacement == null || spans.lastOrNull()?.id == replacement
-    }
-
     /** Context replaces exactly the last recognized span, including corrections and punctuation. */
-    fun accept(settlement: ConversationDictationAudioSettlement): Boolean {
+    fun accept(
+        settlement: ConversationDictationAudioSettlement,
+        session: ConversationDictationRecognitionSession? = null,
+    ): Boolean {
         val replacement = settlement.replacedSpanId
         if (replacement != null && spans.lastOrNull()?.id != replacement) return false
         if (replacement != null) spans.removeAt(spans.lastIndex)
-        spans += Span(settlement.spanId, settlement.transcript)
+        val span = Span(settlement.spanId, settlement.transcript)
         retry = null
-        settledThrough(settlement.lastSampleExclusive)
-        return true
+        val deferred = secondHearing.deferredPiece
+        if (deferred?.retrying == true && deferred.chunkId == settlement.spanId) {
+            spans.add(deferred.spanIndex, span)
+            secondHearing = secondHearing.recoveredDeferredPiece()
+            finishSecondHearing()
+            return true
+        }
+        spans += span
+        return settledThrough(settlement.lastSampleExclusive, session)
     }
 
     fun acceptProviderMicrophone(text: String) {
@@ -179,3 +194,7 @@ internal class ConversationDictationRecognitionCoordinator {
         retry = null
     }
 }
+
+/** Whether the request's replacement context still refers to the last recognized span. */
+internal fun ConversationDictationRecognitionCoordinator.canAccept(replacedSpanId: Long?): Boolean =
+    replacedSpanId == null || recognizedSpans.lastOrNull()?.id == replacedSpanId

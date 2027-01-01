@@ -34,7 +34,9 @@ internal fun ConversationDictationController.cancelSession() {
 internal fun ConversationDictationController.interruptDictation(reason: String) {
     sealFollowUp()
     if (!inActiveRecognitionState || deliveryLaunched) return
-    if (finishRequested && completion.intent.explicit) {
+    val checkingRecoveryChat =
+        completion.replyDeleted && state.sessionId?.let(completion.validation::validationInProgress) == true
+    if (finishRequested && (completion.intent.explicit || checkingRecoveryChat)) {
         // Nothing outside can change the sealed speech, so finish the user's chosen action.
         conversationDictationDiagnostic("event=${reason}_after_finish action=continued")
         return

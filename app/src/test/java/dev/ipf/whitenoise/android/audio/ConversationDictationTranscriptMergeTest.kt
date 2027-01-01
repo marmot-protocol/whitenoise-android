@@ -143,6 +143,12 @@ class ConversationDictationTranscriptMergeTest {
         assertEquals(votes, fill(votes, "\u7968\u306f\uff13", null))
     }
 
+    @Test
+    fun fullWidthNumbersFromSeparateHearingsStaySeparate() {
+        assertEquals("番号は３ ２を選ぶ", fill("番号は３", null, "２を選ぶ"))
+        assertEquals("番号は３４ ２５を選ぶ", fill("番号は３４", null, "２５を選ぶ"))
+    }
+
     /** One word on both sides of a gap can be the end of one sentence and the start of the next. */
     @Test
     fun oneSharedWordNextToAGapIsNotDropped() {

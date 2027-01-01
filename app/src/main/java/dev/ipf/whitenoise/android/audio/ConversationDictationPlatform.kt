@@ -116,6 +116,15 @@ internal interface ConversationDictationRecognitionSession {
     /** Elapsed time when the native recorder first reported recording, independent of provider setup or retries. */
     val recorderStartedAtMillis: Long? get() = null
 
+    /** Holds a fully fed piece whose transcript coverage depends on the later results. */
+    fun deferCallerAudioPiece(): Boolean = false
+
+    /** Discards a covered piece or puts its exact PCM back at the head of the queue. */
+    fun settleDeferredCallerAudioPiece(
+        chunkId: Long,
+        covered: Boolean,
+    ): Boolean = false
+
     /** Requeues the exact caller-audio chunk as smaller requests and returns the evidence for its cuts. */
     fun retryCallerAudioInPieces(): ConversationDictationPauseEvidence? = null
 

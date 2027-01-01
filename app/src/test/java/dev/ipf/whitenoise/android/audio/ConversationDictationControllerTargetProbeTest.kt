@@ -6,6 +6,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -1163,6 +1164,51 @@ class ConversationDictationControllerTargetProbeTest : ConversationDictationCont
             assertFalse(failed.draftRecovered)
             assertEquals(0, f.writes)
             assertEquals("Draft", f.drafts.getValue(key()).text)
+        }
+
+    /** A detached Retry cannot resurrect a deleted reply if App Lock refused its recovery write. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun retryAfterDetachedRecoveryRefusalKeepsTheDeletedReplyOutOfSend() =
+        runTest {
+            val membership = CompletableDeferred<ConversationDictationTargetValidation>()
+            var mounted = true
+            var replyDeleted = false
+            var locked = false
+            var sends = 0
+            val f =
+                fixture(
+                    draft = TextFieldValue("Draft", TextRange(5)),
+                    targetReplyAvailable = { if (mounted) it == null || !replyDeleted else null },
+                    targetReplyDeleted = { mounted && it != null && replyDeleted },
+                    targetValidator = { _, _ -> membership.await() },
+                    targetValidationScope = this,
+                    appLocked = { locked },
+                    sendTranscriptIfOriginUnchanged = {
+                        sends++
+                        true
+                    },
+                )
+            f.controller.requestStart(ACCOUNT, GROUP, f.drafts.getValue(key()), REPLY_MESSAGE_ID)
+            f.controller.send()
+            replyDeleted = true
+            f.platform.listener.onResult("recognized")
+            assertTrue(f.controller.state is ConversationDictationState.Processing)
+            mounted = false
+            locked = true
+            membership.complete(ConversationDictationTargetValidation.Available)
+            runCurrent()
+
+            val failed = f.controller.state as ConversationDictationState.Failed
+            assertNull(failed.target.replyToMessageIdHex)
+            assertEquals("recognized", failed.retainedTranscript)
+            assertEquals(0, f.writes)
+
+            locked = false
+            f.controller.retry()
+            runCurrent()
+            assertEquals("Draft recognized", f.drafts.getValue(key()).text)
+            assertEquals(0, sends)
         }
 
     /** Confirmed origin loss cannot create a draft while an indeterminate membership read can preserve it. */

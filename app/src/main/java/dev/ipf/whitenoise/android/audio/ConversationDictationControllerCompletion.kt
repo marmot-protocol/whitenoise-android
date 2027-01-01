@@ -13,7 +13,7 @@ internal fun ConversationDictationController.validateAndDeliverTranscript(
     completion.recordTranscript(transcript)
     // Decided before the membership check, which Paste into an open draft does not need.
     keepForEditedTranslation(target)
-    val replyGone = replyMessageGone(target)
+    val replyGone = completion.replyDeleted || replyMessageGone(target)
     val deletedReplySend = replyGone && requestedDeliveryMode == ConversationDictationDeliveryMode.SendOnFinish
     if (usesLocalDraftOnlyDelivery(target)) {
         val pasteTarget = if (replyGone) completion.draftRecovery.withoutReply(sessionId, target) else target
@@ -22,6 +22,11 @@ internal fun ConversationDictationController.validateAndDeliverTranscript(
         )
         deliverTranscript(sessionId, pasteTarget, transcript)
         return
+    }
+    if (deletedReplySend) {
+        // The composer may close before the membership check or the recovery write finishes.
+        completion.replyDeleted = true
+        originReplyInvalidatedSessionId = sessionId
     }
     val validator = targetValidator
     val validationScope = targetValidationScope
@@ -37,8 +42,6 @@ internal fun ConversationDictationController.validateAndDeliverTranscript(
         }
         return
     }
-    // Keep the Send blocked if the composer leaves the screen while the chat's membership is checked.
-    if (deletedReplySend) originReplyInvalidatedSessionId = sessionId
     if (completion.validation.validationInProgress(sessionId)) return
     // Recognition has produced its terminal result. Release the provider
     // and microphone immediately while the authoritative MDK membership

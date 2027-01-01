@@ -4,13 +4,16 @@
 
 ## Invariant
 
-Words that a speech app leaves out of a successful result are not lost with their audio.
-If at least 8 seconds of voice return too few letters or no words, the audio is kept and
-heard again at most once in shorter pieces. A cut that relies on the nearby background
-estimate keeps words from both hearings. For other cuts, the transcript with more
-letters stays. If a piece fails, the first text and unfinished audio remain for Retry.
-Silent or steady-noise pieces of a second hearing can release their audio after the
-first attempt while the recording continues.
+A successful result with too few words gets one more hearing in shorter pieces when
+the request has at least eight seconds of measured voice, a qualifying cut, and time
+for another hearing. If a cut or time is unavailable, the first successful text is
+accepted. A blank request eligible for a second hearing keeps its original audio
+boundaries for Retry when the second hearing cannot start.
+
+A cut using the nearby background estimate keeps words from both hearings. Other cuts
+can use the more complete reading. If a piece still needs words after its attempts,
+the first text and unfinished audio remain available for Retry. A silent or steady-noise
+piece can release its audio after its first attempt while the recording continues.
 
 ## Owning primitive or boundary
 

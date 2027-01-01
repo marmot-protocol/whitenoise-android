@@ -311,6 +311,13 @@ internal class AndroidConversationDictationPlatformSession(
 
     override fun retryCallerAudioWithContext(): Boolean = callerAudio?.retryWithContext() == true
 
+    override fun deferCallerAudioPiece(): Boolean = callerAudio?.deferPiece() == true
+
+    override fun settleDeferredCallerAudioPiece(
+        chunkId: Long,
+        covered: Boolean,
+    ): Boolean = callerAudio?.settleDeferredPiece(chunkId, covered) == true
+
     /** Splits the current request, when this session feeds the audio itself. */
     override fun retryCallerAudioInPieces(): ConversationDictationPauseEvidence? = callerAudio?.retryInPieces()
 
