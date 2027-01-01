@@ -30,23 +30,23 @@ internal suspend fun ConversationController.reconcilePausedPublications(
 ): AttachmentCollectionOperation? {
     val registry = appState.attachmentCollections
     if (paused.accountRef != boundAccountRef || paused.groupIdHex != group.groupIdHex) return null
-    val unresolved =
-        paused.chunks.filterNot { it.state.isSettled }.any { chunk ->
-            val row = chunk.clientToken?.let { optimisticMessages[collectionChunkKey(it)] }
-            if (row?.status != MessageStatus.Failed || !chunk.admissionUnresolved) {
-                false
-            } else {
-                val status = resolvePublication(paused.id, row, lookup)
-                if (paused.cancelRequested && status == CollectionTokenStatus.NOT_ACCEPTED) {
-                    val token = row.record.messageIdHex
-                    registry.update(paused.id) { it.withTokenStatuses(mapOf(token to status), registry.now()) }
-                    discardOptimisticSend(row.id, token, OptimisticSendDiscard.ABANDONED)
-                } else if (status == CollectionTokenStatus.NOT_ACCEPTED) {
-                    recordCollectionNonAcceptance(paused.id, row)
-                }
-                status == CollectionTokenStatus.UNRESOLVED
-            }
+    // One failed probe must not keep a later, accepted file and its draft waiting for another Resume.
+    var unresolved = false
+    for (chunk in paused.chunks) {
+        if (chunk.state.isSettled || !chunk.admissionUnresolved) continue
+        val row = chunk.clientToken?.let { optimisticMessages[collectionChunkKey(it)] }
+        if (row?.status != MessageStatus.Failed) continue
+        val status = resolvePublication(paused.id, row, lookup)
+        if (paused.cancelRequested && status == CollectionTokenStatus.NOT_ACCEPTED) {
+            val token = row.record.messageIdHex
+            registry.update(paused.id) { it.withTokenStatuses(mapOf(token to status), registry.now()) }
+            discardOptimisticSend(row.id, token, OptimisticSendDiscard.ABANDONED)
+        } else if (status == CollectionTokenStatus.NOT_ACCEPTED) {
+            recordCollectionNonAcceptance(paused.id, row)
+        } else if (status == CollectionTokenStatus.UNRESOLVED) {
+            unresolved = true
         }
+    }
     if (unresolved) appState.present(R.string.error_try_again)
     return registry.operations.value[paused.id]?.takeIf { it.paused && !unresolved }
 }

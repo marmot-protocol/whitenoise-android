@@ -11,6 +11,7 @@ import dev.ipf.whitenoise.android.ui.conversation.ConversationMediaSender
 import dev.ipf.whitenoise.android.ui.conversation.awaitUntil
 import dev.ipf.whitenoise.android.ui.conversation.cancelCollection
 import dev.ipf.whitenoise.android.ui.conversation.discardPausedCollection
+import dev.ipf.whitenoise.android.ui.conversation.reconcilePausedPublications
 import dev.ipf.whitenoise.android.ui.conversation.restoreCollectionOperations
 import dev.ipf.whitenoise.android.ui.conversation.resumeCollection
 import dev.ipf.whitenoise.android.ui.profile.personTestGroup
@@ -19,6 +20,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -324,6 +326,74 @@ class AttachmentCollectionRecoveryRaceTest {
                 held.complete(Unit)
             }
         }
+    }
+
+    /** One retry step must retire a cancelled, rejected token before the main-thread loop can see it again. */
+    @Test
+    fun cancelledRetryAdvancesAfterNativeRejection() {
+        val native =
+            nativeBoundary { method, _ ->
+                check(method == "localSendStatus")
+                null
+            }
+        withRaceServer(native) { fixture ->
+            val held = pauseTwoFailedAdmissions(fixture)
+            val failed = requireNotNull(fixture.failedMessage(0))
+            val now = fixture.registry.now()
+            val session = fixture.state.mediaUploadSessionEpoch()
+            val run = CollectionRun(held.id, fixture.account, fixture.group, session, caption = null)
+            // Stop at the boundary between recording Cancel and removing its failed bubbles.
+            val retry = fixture.registry.update(held.id) { it.withFailedRequeued(now).cancelUnaccepted(now) }
+            val chunk = requireNotNull(retry?.nextChunk)
+            assertTrue(chunk.admissionUnresolved)
+            CollectionSetAside(fixture.state).retryQueued(run, chunk, failed, fixture.controller)
+            val live = requireNotNull(fixture.operation)
+            assertEquals(CollectionChunkState.CANCELLED, live.chunks.first().state)
+            assertEquals(CollectionItemState.CANCELLED, live.items.first().state)
+            assertEquals(live.chunks.last(), live.nextChunk)
+            assertTrue(live.chunks.last().admissionUnresolved)
+            assertEquals(2, fixture.server.attempts.size)
+        }
+    }
+
+    /** A failed first lookup must not leave a later, accepted failed bubble outstanding until another Resume. */
+    @Test
+    fun resumeChecksLaterFailedRowsWhileTheFirstRemainsUnresolved() =
+        withRaceServer { fixture ->
+            val held = pauseTwoFailedAdmissions(fixture)
+            val first = requireNotNull(fixture.failedMessage(0))
+            val last = requireNotNull(fixture.failedMessage(1))
+            val paused = requireNotNull(fixture.registry.update(held.id) { it.copy(cancelRequested = true) })
+            val probes = mutableListOf<String>()
+            val result =
+                fixture.controller.reconcilePausedPublications(paused) { token ->
+                    probes += token
+                    if (token == first.record.messageIdHex) {
+                        CollectionTokenStatus.UNRESOLVED
+                    } else {
+                        CollectionTokenStatus.ACCEPTED
+                    }
+                }
+            assertNull(result)
+            assertEquals(listOf(first.record.messageIdHex, last.record.messageIdHex), probes)
+            val live = requireNotNull(fixture.operation)
+            assertTrue(live.paused)
+            assertTrue(live.chunks.first().admissionUnresolved)
+            assertEquals(CollectionChunkState.ACCEPTED, live.chunks.last().state)
+            assertTrue(first.id in fixture.controller.optimisticMessages)
+            assertFalse(last.id in fixture.controller.optimisticMessages)
+            assertEquals(2, fixture.server.attempts.size)
+        }
+
+    /** Pause the original runner with both publication requests dispatched and both replies lost. */
+    private fun TestScope.pauseTwoFailedAdmissions(fixture: RaceFixture): AttachmentCollectionOperation {
+        fixture.server.onPublish = { error("admission response lost") }
+        fixture.send(fixture.filesOnDisk(2))
+        awaitUntil("two failed files") { fixture.operation?.failedChunks?.size == 2 }
+        fixture.state.switchMediaSessionForTest("other-account")
+        fixture.state.switchMediaSessionForTest(fixture.account)
+        awaitUntil("original runner paused") { fixture.operation?.paused == true }
+        return requireNotNull(fixture.operation)
     }
 
     /** An unchanged Cancel snapshot with a failed native token cannot wake a blocked runner repeatedly. */

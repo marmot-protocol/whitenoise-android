@@ -239,12 +239,17 @@ internal class CollectionSetAside(
         var claimed = false
         registry.update(run.operationId) { current ->
             val live = current.nextChunk?.takeIf { it.id == chunk.id && it.clientToken == chunk.clientToken }
-            if (live == null || current.paused || current.cancelRequested) {
-                current
-            } else {
-                claimed = true
-                val now = registry.now()
-                current.withChunkState(chunk.id, CollectionChunkState.UPLOADING, CollectionItemState.UPLOADING, now)
+            val now = registry.now()
+            when {
+                live == null || current.paused -> current
+                // Cancel can land while Retry verifies the old token. Never leave that same retry runnable.
+                current.cancelRequested && live.admissionUnresolved -> current.copy(paused = true)
+                current.cancelRequested ->
+                    current.withChunkState(live.id, CollectionChunkState.CANCELLED, CollectionItemState.CANCELLED, now)
+                else -> {
+                    claimed = true
+                    current.withChunkState(live.id, CollectionChunkState.UPLOADING, CollectionItemState.UPLOADING, now)
+                }
             }
         }
         if (claimed && queued.status == MessageStatus.Failed) {
