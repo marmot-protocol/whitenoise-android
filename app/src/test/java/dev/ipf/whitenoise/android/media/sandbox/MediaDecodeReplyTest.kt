@@ -3,14 +3,32 @@ package dev.ipf.whitenoise.android.media.sandbox
 import android.os.Bundle
 import android.os.IBinder
 import android.os.Parcel
+import android.os.Process
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 class MediaDecodeReplyTest {
+    /** A worker that cannot allocate or return pixels has not rejected the input. */
+    @Test
+    fun onlyExplicitSourceRejectionCountsAsAnImageRejection() {
+        val request = MediaDecodeRequest(edge = 4, option = false, operation = MediaDecodePolicy.DECODE)
+        val result = Bundle().apply { putBoolean("isolated", true) }
+
+        fun workerReply() = roundTrip(result).apply { putInt("uid", Process.myUid() + 1) }
+        assertFalse(MediaDecodeReply.rejectedImage(request, workerReply()))
+
+        result.putBoolean("imageRejected", true)
+        assertTrue(MediaDecodeReply.rejectedImage(request, workerReply()))
+        result.putBoolean("internetGranted", true)
+        assertFalse(MediaDecodeReply.rejectedImage(request, workerReply()))
+    }
+
     @Test
     fun replyCarriesOnlyTheExpectedPrimitiveShape() {
         val decoded =

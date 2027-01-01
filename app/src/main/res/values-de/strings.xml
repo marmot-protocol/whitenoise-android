@@ -1211,6 +1211,9 @@
     <string name="media_upload_body_known">Wird hochgeladen: %1$s von %2$s</string>
     <string name="media_upload_preparing">Wird vorbereitet</string>
     <string name="media_upload_encrypting">Wird verschlüsselt</string>
+    <string name="media_upload_mirroring">Spiegeln</string>
+    <string name="media_upload_mirroring_body">%1$s von %2$s werden gespiegelt</string>
+    <string name="media_upload_finishing">Abschließen</string>
     <string name="media_upload_bytes">%1$s von %2$s</string>
     <string name="media_verifying_download">Download wird geprüft</string>
     <string name="media_decrypting_download">Download wird entschlüsselt</string>

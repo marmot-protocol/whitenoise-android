@@ -161,6 +161,19 @@ class LocalHtmlImagesTest {
             assertEquals(listOf("", "", ""), styles.drop(1))
         }
 
+    /** Chat cannot offer a download, so its still keeps a button's place and words, and hides the rest of it. */
+    @Test fun aPageForChatHidesItsButtons() =
+        runTest {
+            val doc = page("<img src='https://a.example/x' alt=Roses width=600 height=300><svg><path d='M0,0'/></svg>")
+            val body = Jsoup.parse(doc.withPictures(emptyMap(), setOf("w0"), emptySet(), labels).withoutButtons().html)
+            val button = body.selectFirst("a")!!
+            assertEquals("Roses", button.text())
+            assertTrue(button.attr("style"), button.attr("style").startsWith("width:600px;aspect-ratio:600/300;"))
+            assertTrue(button.attr("style"), button.attr("style").endsWith(";border-color:transparent"))
+            val drawings = body.select("svg").map { it.attr("style") }
+            assertEquals("only the button's", listOf("visibility:hidden", ""), drawings)
+        }
+
     /** Links cannot nest, so the button stands in front and the sender's link keeps its place and words. */
     @Test fun aWaitingPictureInsideALinkLeavesTheLinkUsable() =
         runTest {

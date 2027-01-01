@@ -31,7 +31,7 @@ import org.robolectric.annotation.Config
 class ChatRepairSectionScreenshotTest : ShotsComposeTest() {
     private val running = siblingRepair(SiblingChatRecoveryStateFfi.GRANTED)
     private val failed =
-        siblingRepair(SiblingChatRecoveryStateFfi.NO_HEALTHY_SIBLING, missingOwnMessages = listOf("message"))
+        siblingRepair(SiblingChatRecoveryStateFfi.NO_HEALTHY_SIBLING).copy(deliveryUnverified = true)
 
     /** The question asked before anything is sent. */
     @Test fun confirmLight() {
@@ -52,7 +52,7 @@ class ChatRepairSectionScreenshotTest : ShotsComposeTest() {
         capture("review", siblingRepair(SiblingChatRecoveryStateFfi.AWAITING_CONFIRMATION), FeatureShotTheme.DARK)
     }
 
-    /** A failed repair with missing messages, in the light theme. */
+    /** A failed repair with uncertain delivery, in the light theme. */
     @Test fun failedLight() = capture("failed", failed, FeatureShotTheme.LIGHT)
 
     /** The same failure on the AMOLED surface. */

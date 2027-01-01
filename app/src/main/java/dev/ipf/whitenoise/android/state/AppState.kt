@@ -450,11 +450,7 @@ class WhiteNoiseAppState private constructor(
     val amberSignInStage: Int? get() = identityImport.amberSignInStage
 
     /**
-     * App-lifetime cache of decrypted attachment bytes, keyed by the globally
-     * unique `messageIdHex`. Lives here (not on the per-conversation
-     * controller) so re-opening a chat doesn't re-download media already
-     * fetched this session. Bounded in bytes; see [dev.ipf.whitenoise.android.media.ByteSizeLruCache].
-     * staleness-exempt: this observable cache-mutation version is consumed by attachment UI.
+     * staleness-exempt: attachment UI observes this app-wide cache revision across chat visits.
      */
     internal val mediaCacheRevisionState = MutableStateFlow(0L)
     internal val mediaCacheRevision: StateFlow<Long> = mediaCacheRevisionState.asStateFlow()
@@ -576,11 +572,14 @@ class WhiteNoiseAppState private constructor(
         }
     }
 
-    /** Drops both presentation tiers and retires matching queued thumbnail work. */
-    internal fun removeMediaMemoryCacheEntry(cacheKey: String) {
+    /** Drops cached thumbnails and queued work, as well as plaintext unless [thumbnailsOnly]. */
+    internal fun removeMediaMemoryCacheEntry(
+        cacheKey: String,
+        thumbnailsOnly: Boolean = false,
+    ) {
         assertMainThread { "removeMediaMemoryCacheEntry" }
         displayThumbnails.retirePending(cacheKey)
-        mediaPlaintextCache.remove(cacheKey)
+        if (!thumbnailsOnly) mediaPlaintextCache.remove(cacheKey)
         if (mediaThumbnailCache.remove(cacheKey) != null) mediaThumbnailRevisionState.update { it + 1L }
         bumpMediaCacheRevision()
     }
@@ -620,8 +619,8 @@ class WhiteNoiseAppState private constructor(
     internal val attachmentRemovalJournal by lazy { createAttachmentRemovalJournal() }
     internal val displayAvatars = createDisplayAvatarCache(appContext)
 
-    /** Serializes presentation-owned encoders whose queued bitmap references are weak and cancellable. */
-    internal val displayThumbnailWritePermit = kotlinx.coroutines.sync.Semaphore(1)
+    /** Serializes thumbnail encoders and owns copied HTML frames while their writes finish. */
+    internal val displayThumbnailWrites = DisplayThumbnailWrites()
     internal val displayThumbnailReconciliationMutex = kotlinx.coroutines.sync.Mutex()
     internal var displayThumbnailReconciliationJob: Job? = null
     internal var displayThumbnailReconciliationRequested = false

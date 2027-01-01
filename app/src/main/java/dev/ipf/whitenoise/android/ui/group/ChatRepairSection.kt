@@ -37,6 +37,7 @@ import dev.ipf.whitenoise.android.ui.common.ConfirmDialog
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseCallout
 import dev.ipf.whitenoise.android.ui.conversation.GroupRejoinInvitations
+import dev.ipf.whitenoise.android.ui.conversation.ownDeliveryAtRisk
 import dev.ipf.whitenoise.android.ui.settings.SettingsAction
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
 import dev.ipf.whitenoise.android.ui.theme.Dimens
@@ -127,7 +128,7 @@ internal fun ChatRepairCard(
         }
     }
     if (notice != null) {
-        ChatRepairResult(notice, ownMessagesMissing = !needsCheck && status.ownMessagesMissing) {
+        ChatRepairResult(notice, ownDeliveryAtRisk = !needsCheck && status.ownDeliveryAtRisk) {
             if (needsCheck) ChatRepairCheckButton(checking = inProgress, busy, onCheckAgain)
             if (notice.needsConfirmation) {
                 GroupRejoinInvitations(status, busy, inviterName, inviterIdentity, onConfirmRejoin, onDeclineRejoin)
@@ -170,20 +171,11 @@ private fun ChatRepairCheckButton(
     }
 }
 
-/** MDK found messages of this user that the other device never received. It keeps them here and resends none. */
-private val GroupRecoveryStatusFfi?.ownMessagesMissing: Boolean
-    get() =
-        this
-            ?.siblingRecovery
-            ?.confirmedMissingOwnMessageIds
-            .orEmpty()
-            .isNotEmpty()
-
 /** Announces [notice] politely, since it changes while the user waits without moving focus. */
 @Composable
 private fun ChatRepairResult(
     notice: ChatRepairNotice,
-    ownMessagesMissing: Boolean,
+    ownDeliveryAtRisk: Boolean,
     review: @Composable () -> Unit,
 ) {
     WhiteNoiseCallout(
@@ -196,7 +188,7 @@ private fun ChatRepairResult(
     ) {
         Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
             Text(stringResource(notice.message), style = MaterialTheme.typography.bodyMedium)
-            if (ownMessagesMissing) {
+            if (ownDeliveryAtRisk) {
                 Text(
                     stringResource(R.string.chat_repair_messages_missing),
                     modifier = Modifier.padding(top = WhiteNoiseSpacing.Related),

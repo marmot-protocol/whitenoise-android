@@ -158,7 +158,7 @@ internal fun MediaCaptionFrame(
         shape = shape,
         border = messageFrameBorder(presentation, mine, mentionedSelf, amoled),
     ) {
-        MediaCaptionContent(alignEnd, contentModifier, media, caption)
+        MediaCaptionContent(alignEnd, contentModifier, colorFromArgb(presentation.backgroundArgb), media, caption)
     }
 }
 

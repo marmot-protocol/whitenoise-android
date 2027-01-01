@@ -461,6 +461,11 @@ class FragmentTest(ManualGuideTestCase):
 
         self.repo.write(fragments.INVENTORY_PATH, self.repo.git("show", f"{base}:{fragments.INVENTORY_PATH}"))
         self.repo.write_guide(FIRST, upgrade.replace("rc.5", "rc.6"))
+        record = "docs/updating-marmotkit.md"
+        self.assert_error_contains(self.repo.changed_surface_errors(base), record, "0.20.0-rc.6")
+        self.repo.write(record, "### Staging candidate 0.20.0-rc.60\n")
+        self.assert_error_contains(self.repo.changed_surface_errors(base), record, "0.20.0-rc.6")
+        self.repo.write(record, "### Staging candidate 0.20.0-rc.6\n")
         self.assertEqual(self.repo.changed_surface_errors(base), [])
 
     def test_two_independent_changes_merge_without_a_shared_aggregate_edit(self):

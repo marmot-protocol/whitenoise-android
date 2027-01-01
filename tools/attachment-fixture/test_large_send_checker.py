@@ -18,8 +18,8 @@ def passing_metrics():
          "sha256_matches": True,
          "java_baseline_bytes": 10 * MIB, "java_peak_bytes": 16 * MIB,
          "native_baseline_bytes": 70 * MIB, "native_peak_bytes": 90 * MIB,
-         "phases": ["PREPARING", "ENCRYPTING", "UPLOADING", "SENDING"], "monotonic": True,
-         "final_phase": "SENDING", "snapshot_deleted": True},
+         "phases": ["PREPARING", "ENCRYPTING", "UPLOADING", "FINISHING"], "monotonic": True,
+         "final_phase": "FINISHING", "snapshot_deleted": True},
         {"scenario": "cancel", "bytes": CANCEL, "picked_from_content_uri": True, "cancelled_while_working": True,
          "published": False, "snapshot_deleted": True},
         {"scenario": "retry", "bytes": RETRY, "picked_from_content_uri": True, "first_attempt_unpublished": True,
@@ -108,13 +108,21 @@ class LargeSendCheckerTest(unittest.TestCase):
             del metrics[index]["picked_from_content_uri"]
             self.assertFalse(check_large_send(metrics, PASSING_LEDGER)["passed"])
 
-    def test_progress_must_show_every_step_and_end_sending(self):
-        """A run that skipped a step, or never reached sending, does not qualify."""
-        for phases, final in ((["PREPARING", "UPLOADING", "SENDING"], "SENDING"),
+    def test_progress_must_show_every_step_and_end_finishing(self):
+        """A run that skipped a step, or never reached finishing, does not qualify."""
+        for phases, final in ((["PREPARING", "UPLOADING", "FINISHING"], "FINISHING"),
                               (["PREPARING", "ENCRYPTING", "UPLOADING"], "UPLOADING")):
             metrics = passing_metrics()
             metrics[0]["phases"], metrics[0]["final_phase"] = phases, final
             self.assertFalse(check_large_send(metrics, PASSING_LEDGER)["passed"], phases)
+
+    def test_terminal_reading_survives_a_conflated_last_step(self):
+        """A slow collector can miss finishing. The synchronous reading must still prove it."""
+        metrics = passing_metrics()
+        metrics[0]["phases"] = ["PREPARING", "ENCRYPTING", "UPLOADING"]
+        self.assertTrue(check_large_send(metrics, PASSING_LEDGER)["passed"])
+        metrics[0]["final_phase"] = None
+        self.assertFalse(check_large_send(metrics, PASSING_LEDGER)["passed"])
 
     def test_a_published_cancel_fails(self):
         """The cancelled send must never reach the group."""
@@ -144,7 +152,7 @@ class LargeSendCheckerTest(unittest.TestCase):
     def test_steps_shown_out_of_order_fail(self):
         """Every step present but in the wrong order does not qualify."""
         metrics = passing_metrics()
-        metrics[0]["phases"] = ["UPLOADING", "ENCRYPTING", "PREPARING", "SENDING"]
+        metrics[0]["phases"] = ["UPLOADING", "ENCRYPTING", "PREPARING", "FINISHING"]
         self.assertFalse(check_large_send(metrics, PASSING_LEDGER)["passed"])
 
 

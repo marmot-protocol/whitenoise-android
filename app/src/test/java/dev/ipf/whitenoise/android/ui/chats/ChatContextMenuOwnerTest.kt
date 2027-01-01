@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
@@ -19,6 +20,23 @@ import org.robolectric.annotation.Config
 @Config(sdk = [36])
 class ChatContextMenuOwnerTest {
     @get:Rule val composeRule = createComposeRule()
+
+    /** A drag can take over the hold before openAt. Accessibility opens without a preceding hold. */
+    @Test fun eachAdmittedOpeningClaimsTheListOnce() {
+        var claims = 0
+        val owner = ChatContextMenuOwner { claims++ }
+        val held = owner.open(held = true)
+        assertEquals(1, claims)
+        owner.openAt(22f, held)
+        assertEquals(1, claims)
+        owner.dismiss(held)
+        owner.openAt(null, null)
+        assertEquals(2, claims)
+        owner.dispose()
+        owner.open(held = true)
+        owner.openAt(null, null)
+        assertEquals(2, claims)
+    }
 
     /** A moving list cancels the hold without a release. The menu stays open and can be used at once. */
     @Test fun aListThatStopsAcceptingInputHandsOverTheHeldMenu() {
