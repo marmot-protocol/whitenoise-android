@@ -2,49 +2,84 @@ package dev.ipf.whitenoise.android.state
 
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
+import dev.ipf.whitenoise.android.media.editor.MessageDraftGeneration
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
-/** Capture the generation left by the handover, before upload and independent of the outgoing caption. */
+/** Only the first non-reply row carries the mounted dictation's caption. */
 internal fun ConversationController.keepDictatedCaption(
-    row: ConversationController.QueuedAttachmentSend,
-    words: String?,
+    row: ConversationController.QueuedAttachmentSend?,
+    caption: MountedDictatedCaption?,
 ) {
-    if (words.isNullOrBlank()) return
-    val empty = tappedDraft() ?: return
-    if (empty.accountRef != row.account || empty.recoveryDraft != null) return
-    retainedMediaUploads.get(row.key)?.dictatedCaption = MountedDictatedCaption(empty, words)
+    if (row == null || caption == null) return
+    if (row.account == caption.account && group.groupIdHex == caption.group) {
+        retainedMediaUploads.get(row.key)?.dictatedCaption = caption
+    }
 }
 
 /** One failed row may return its words once. Durable Retry retires only that exact restoration. */
 internal class MountedDictatedCaption(
-    private val empty: DraftSendClearToken,
+    val account: String,
+    val group: String,
+    reservedRevision: Long,
     private val words: String,
 ) {
+    private val reservation = MessageDraftGeneration(reservedRevision)
     private var attempted = false
 
-    /** The caller has already ruled out cancellation and pending or uncertain MDK ownership. */
+    /** The draft journal matches this text while the outgoing row retains its own translation. */
+    var restoredWords: String? = null
+        private set
+
+    /** An account switch leaves the original retained row alive. Removal, discard and acceptance invalidate it. */
     fun restoreOnce(
         controller: ConversationController,
         key: String,
     ) {
         if (attempted) return
-        attempted = true
         val state = controller.appState
-        val retained = controller.retainedMediaUploads
         val callbacks = controller.durableAcceptanceCallbacks
         val original = callbacks[key] ?: return
+        attempted = true
         state.mutationsScope.launch {
             state.appLock.admissionRevision.first { !state.appLock.screenVisible && !state.appLock.evaluationPending }
-            if (callbacks[key] !== original || retained.get(key)?.dictatedCaption !== this@MountedDictatedCaption) return@launch
-            if (!controller.mediaUploadSessionStillCurrent(empty.accountRef)) return@launch
-            val value = TextFieldValue(words, TextRange(words.length))
-            val restored = state.composerDraftExpansionBridge.restoreCaption(empty, value) ?: return@launch
-            callbacks[key] = {
-                original()
-                state.clearDraftAfterSuccessfulSend(restored, textOnly = true)
-            }
+            val row = state.retainedMediaUploads(account, group).get(key) ?: return@launch
+            if (callbacks[key] !== original || row.dictatedCaption !== this@MountedDictatedCaption) return@launch
+            if (state.accounts.none { it.label == account && !it.signedOut }) return@launch
+            if (row.admissionDispatched || controller.optimisticSendIsMdkOwnedOrUnknown(key)) return@launch
+            val restored = restoreDraft(state) ?: return@launch
+            controller.bindRestoredCaption(key, row, restored)
         }
+    }
+
+    /** Bind cleanup to the returned write even if an attachment save advances the general revision. */
+    internal fun restoreDraft(state: WhiteNoiseAppState): DraftSendClearToken? {
+        val empty = state.captureDraftForSend(account, group) ?: return null
+        if (empty.recoveryDraft != null) return null
+        if (!state.messageDraftRepository.coordinated.isTextCurrent(account, group, reservation)) return null
+        val value = TextFieldValue(words, TextRange(words.length))
+        val written =
+            state.composerDraftExpansionBridge
+                .writeDraftIfCurrent(account, group, empty.generation.value, value, refreshEditor = true)
+                ?: return null
+        restoredWords = words
+        val snapshot = ComposerDraftSnapshot(value, focusOnRestore = false)
+        return empty.copy(generation = MessageDraftGeneration(written), recoveryDraft = snapshot)
+    }
+}
+
+/** Give the live Retry callback and the restart journal the very same text generation. */
+internal fun ConversationController.bindRestoredCaption(
+    key: String,
+    row: RetainedMediaUpload,
+    restored: DraftSendClearToken,
+) {
+    val original = durableAcceptanceCallbacks[key] ?: return
+    row.draftSendClearToken = restored
+    val state = appState
+    durableAcceptanceCallbacks[key] = {
+        original()
+        state.clearDraftAfterSuccessfulSend(restored, textOnly = true)
     }
 }
 
@@ -56,5 +91,6 @@ internal fun RetainedMediaUpload.prepareForRetry(
 ) {
     forgetUploadAfter(failure)
     clearTransferProgress()
-    dictatedCaption?.restoreOnce(controller, key)
+    // An unanswered admission may already own the message. Only same-token Retry can resolve it.
+    if (!admissionDispatched) dictatedCaption?.restoreOnce(controller, key)
 }

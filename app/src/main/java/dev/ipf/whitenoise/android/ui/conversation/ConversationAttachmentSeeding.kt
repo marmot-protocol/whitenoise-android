@@ -79,7 +79,7 @@ internal suspend fun ConversationMediaSender.seedPreparedAttachments(
             admission,
         )?.let(seeded::add)
     }
-    seeded.firstOrNull()?.let { controller.keepDictatedCaption(it, admission.handover.originalWords) }
+    controller.keepDictatedCaption(seeded.firstOrNull(), admission.handover.dictatedCaption)
     seeded.forEach { send -> send.trackComposerAttachmentPrompt(controller, composerSelection = true) }
     return seeded
 }

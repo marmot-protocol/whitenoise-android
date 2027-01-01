@@ -173,7 +173,7 @@ internal suspend fun MarmotInterface.publishRetainedMedia(
             }
         retained.isDraftStored && retained.draftHandling != RetainedDraftHandling.COLLECTION_CHUNK -> {
             val upload = DraftFilesUpload(retained.attachments, retained.caption)
-            sendComposerDraftFiles(account, group, references, upload, admission)
+            sendComposerDraftFiles(account, group, references, upload, admission, retained)
         }
         retained.admitsPreparedMedia ->
             admitPreparedSelection(account, group, retained, admission.token) { original ->
@@ -269,9 +269,13 @@ internal suspend fun MarmotInterface.sendComposerDraftFiles(
     references: List<MediaAttachmentReferenceFfi>,
     upload: DraftFilesUpload,
     admission: DraftFilesAdmission,
+    retained: RetainedMediaUpload? = null,
 ): SendSummaryFfi {
+    val miss: suspend (MarmotKitException) -> Unit = {
+        if (retained?.dictatedCaption != null) retained.admissionDispatched = false
+    }
     val summary =
-        admitLocalSend(account, group, admission.token) {
+        admitLocalSend(account, group, admission.token, onConfirmedMiss = miss) {
             sendPreparedMediaWithClientToken(
                 account,
                 group,
@@ -281,7 +285,10 @@ internal suspend fun MarmotInterface.sendComposerDraftFiles(
                 admission.consuming,
             )
         }
-    consumeSentDraftFiles(account, group, upload, admission.ownsCaption)
+    // Journal cleanup must consume the restored text and files in one save, preserving its revision proof.
+    if (retained?.dictatedCaption?.restoredWords == null) {
+        consumeSentDraftFiles(account, group, upload, admission.ownsCaption)
+    }
     return summary
 }
 

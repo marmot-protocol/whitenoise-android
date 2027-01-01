@@ -16,7 +16,8 @@ internal suspend fun ConversationController.captureSentCaption(
     retained: RetainedMediaUpload,
     token: String,
 ): CollectionSentCaption? {
-    val caption = (retained.collectionCaption ?: retained.caption)?.trim().orEmpty()
+    val original = retained.dictatedCaption?.restoredWords
+    val caption = (original ?: retained.collectionCaption ?: retained.caption)?.trim().orEmpty()
     if (caption.isEmpty() || !retained.journalsDraftCleanup || !ownsDraftCaption(retained)) return null
     val groupIdHex = group.groupIdHex
     // A save still queued behind a long draft mutation is not waited out under the commit lock: the caption then

@@ -46,10 +46,14 @@ internal class StagedAttachmentSender(
     /** Keep the original words separate from the outgoing translation for a mounted send. */
     suspend fun sendDictation(request: ConversationDictationSendRequest): Boolean {
         val handover = StagedSendHandover(request.beginDispatch, request.onPendingShown)
-        handover.originalWords = request.recoveryText
+        handover.dictatedCaption =
+            request.reservedRevision()?.let { revision ->
+                MountedDictatedCaption(request.accountRef, request.groupIdHex, revision, request.recoveryText)
+            }
         return dispatchCaption(request.payload, handover)
     }
 
+    /** Start the shelf claim on Main and report the first visible row exactly once. */
     private suspend fun dispatchCaption(
         caption: String,
         handover: StagedSendHandover,
@@ -81,7 +85,7 @@ internal class StagedSendHandover(
     var detachedReply: DetachedAlbumDestination? = null
 
     /** Only the mounted non-reply caption row takes these words after claiming the draft. */
-    var originalWords: String? = null
+    var dictatedCaption: MountedDictatedCaption? = null
 
     private var claimed: Boolean? = null
     private var reported = false
