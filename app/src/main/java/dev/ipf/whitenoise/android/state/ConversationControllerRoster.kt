@@ -48,7 +48,9 @@ internal fun ConversationController.ownsRosterChange(owner: GroupRosterQueueOwne
         appState.mayAskAboutMemberChange(owner.accountRef)
 
 /** A confirmed queue entry outlives a screen visit, but any consent it receives belongs to one visit only. */
-internal fun ConversationController.rosterQuestionCheck(owner: GroupRosterQueueOwner): QueuedRosterCheck = QueuedRosterCheck { mayStartRosterChange(owner) }
+internal fun ConversationController.rosterQuestionCheck(owner: GroupRosterQueueOwner): QueuedRosterCheck {
+    return QueuedRosterCheck { mayStartRosterChange(owner) }
+}
 
 /** Pending overlays for the currently owned account, runtime and group. */
 internal val ConversationController.queuedRosterChanges: List<OptimisticGroupRosterMutation>

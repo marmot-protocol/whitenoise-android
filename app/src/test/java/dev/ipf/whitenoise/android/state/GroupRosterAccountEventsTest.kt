@@ -474,6 +474,9 @@ class GroupRosterAccountEventsTest {
                     if (completes) appState.finishSignOut(ACCOUNT)
                     teardown.complete(Unit)
                     if (!completes) {
+                        settleMain()
+                        assertEquals(1, refusals.size)
+                        assertFalse(second.isCompleted)
                         appState.switchTo(ACCOUNT)
                         openQuestion().answer(proceed = true)
                     }

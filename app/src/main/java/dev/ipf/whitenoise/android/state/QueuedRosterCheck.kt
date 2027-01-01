@@ -9,13 +9,21 @@ import kotlinx.coroutines.delay
 internal class QueuedRosterCheck(
     private val kept: () -> Boolean,
 ) : () -> Boolean {
+    private var needsOwner = false
     private var consentVisit: (() -> Boolean)? = null
 
     /** Recheck the original queue owner, including sign-out, before using even a previously accepted answer. */
     override fun invoke(): Boolean {
-        if (!kept()) return false
-        if (consentVisit?.invoke() == false) throw MemberChangePausedException(kept)
-        return true
+        val owned =
+            try {
+                kept()
+            } catch (paused: MemberChangePausedException) {
+                // A failed teardown must not retry a question for an account that is still hidden.
+                if (needsOwner) throw MemberChangePausedException(kept)
+                throw paused
+            }
+        if (owned && consentVisit?.invoke() == false) throw MemberChangePausedException(kept)
+        return owned
     }
 
     /** A switch withdraws the question, not its change. Never repeat the native attempt just to re-open it. */
@@ -26,6 +34,7 @@ internal class QueuedRosterCheck(
         invite: Boolean,
         wanted: () -> Boolean,
     ): GroupChangeAnswer {
+        needsOwner = true
         while (wanted()) {
             val question =
                 target.copy(
