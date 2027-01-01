@@ -208,17 +208,18 @@ internal class HtmlDocumentState(
         val decoder = decoder(document, emptyMap())
         return withContext(Dispatchers.IO) {
             val shown = mutableMapOf<String, ReencodedPicture>()
+            var missedRead = false
             try {
                 for (name in document.embedded) {
                     ensureActive()
                     if (decoder.outOfTime) {
-                        incomplete = true
+                        missedRead = true
                         break
                     }
-                    val encoded = bytes.payload(lifted.pictures[name.toInt()]) { incomplete = true }
+                    val encoded = bytes.payload(lifted.pictures[name.toInt()]) { missedRead = true }
                     encoded?.let { decoder.decode(it, domain) }?.let { shown[name] = it }
                 }
-                incomplete = incomplete || decoder.missed
+                incomplete = missedRead || decoder.missed
             } finally {
                 runCatching { IsolatedMediaDecoder.retireDomain(domain) }
             }

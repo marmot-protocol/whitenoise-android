@@ -1,6 +1,5 @@
 package dev.ipf.whitenoise.android.ui.screenshot
 
-import android.os.SystemClock
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
@@ -18,6 +17,9 @@ import dev.ipf.whitenoise.android.ui.conversation.composer.COMPOSER_TIMESTAMP_DA
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerTimestampPickerContent
 import org.junit.Test
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import org.robolectric.annotation.RealObject
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -36,9 +38,11 @@ class ComposerTimestampPickerScreenshotTest : ShotsComposeTest() {
     }
 
     /** The native calendar uses the app's AMOLED selection tint. */
+    @Config(
+        instrumentedPackages = ["androidx.compose.material3.internal.CalendarModelImpl"],
+        shadows = [TimestampCalendarToday::class],
+    )
     @Test fun expandedCalendarAmoled() {
-        // The native calendar highlights the current year independently of the selected date.
-        check(SystemClock.setCurrentTimeMillis(Instant.parse("2026-01-01T12:00:00Z").toEpochMilli()))
         render(ShotsLook.Amoled)
         // Invoke the accessible actions directly so the snapshots exclude transient touch ripples.
         composeRule.onNodeWithTag(COMPOSER_TIMESTAMP_DATE_BUTTON_TAG).performSemanticsAction(SemanticsActions.OnClick)
@@ -81,4 +85,17 @@ class ComposerTimestampPickerScreenshotTest : ShotsComposeTest() {
     private companion object {
         const val TAG = "composer-timestamp-picker"
     }
+}
+
+/** Fixes the native calendar's highlight for the current year in the screenshot fixture. */
+@Implements(className = "androidx.compose.material3.internal.CalendarModelImpl", isInAndroidSdk = false)
+class TimestampCalendarToday {
+    @RealObject private lateinit var model: Any
+
+    /** Uses the calendar model to convert the fixture instant to its internal date type. */
+    @Implementation
+    fun getToday(): Any =
+        model.javaClass
+            .getMethod("getCanonicalDate", Long::class.javaPrimitiveType)
+            .invoke(model, Instant.parse("2026-01-01T00:00:00Z").toEpochMilli())
 }
