@@ -75,9 +75,9 @@ class ConversationDictationTranscriptMergeTest {
         val first = "encyclopedia please meet me tomorrow saved"
         val piece = ConversationDictationRecognitionCoordinator.Span(1L, "a b please meet me tomorrow")
         val hearing =
-            ConversationDictationSecondHearing()
-                .started(ConversationDictationSecondHearing.Request(first, throughSample = 1L, spansBefore = 0))
-                .missedPiece(listOf(piece))
+            ConversationDictationSecondHearing(
+                ConversationDictationSecondHearing.Request(first, throughSample = 1L, spansBefore = 0),
+            ).missedPiece(listOf(piece))
 
         val retained = "a b encyclopedia please meet me tomorrow saved"
         val complete = checkNotNull(hearing).bestOf(listOf(piece), unusedSpanId = -1L, complete = true).single()

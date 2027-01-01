@@ -224,10 +224,7 @@ internal fun ConversationDictationController.startRecognition(
                             empty = error.isEmptyRecognition,
                             recordingOpen = !finishRequested,
                             callerAudioPending = callerAudioPending,
-                            countInputRetry =
-                                (finishRequested || error.isEmptyRecognition) &&
-                                    failure.canRetryRetainedCallerAudio &&
-                                    !shortSettleDisconnect,
+                            countInputRetry = countsCallerAudioFailure(error, failure, shortSettleDisconnect),
                             capacityFailure = failure.hasProviderCapacityBackoff,
                             maxRetries = MAX_RETAINED_CALLER_AUDIO_RETRIES,
                             allowsSecondHearing = finishTiming.allowsSecondHearing,
@@ -290,6 +287,19 @@ internal fun ConversationDictationController.startRecognition(
         }
     }.onFailure { error -> recoverStartOrFail(sessionId, target, error) }
 }
+
+/** Live second hearings share one piece budget across settled blanks and retryable provider errors. */
+private fun ConversationDictationController.countsCallerAudioFailure(
+    error: ConversationDictationFailure,
+    resolved: ConversationDictationFailure,
+    shortSettleDisconnect: Boolean,
+): Boolean =
+    when {
+        shortSettleDisconnect -> false
+        !finishRequested && recognition.secondHearing.inProgress ->
+            error.isEmptyRecognition || canRetryWhileRecording(resolved)
+        else -> (finishRequested || error.isEmptyRecognition) && resolved.canRetryRetainedCallerAudio
+    }
 
 /**
  * Settles a failure of White Noise's own audio path. When the pipe broke and the provider has named a cause meanwhile,
@@ -398,7 +408,7 @@ internal fun ConversationDictationController.dropSilentFinalTail(
     if (!runCatching(session::callerAudioIsFinalChunk).getOrDefault(false)) return false
     if (runCatching(session::callerAudioContainsSpeech).getOrNull() != false) return false
     val chunk = session.callerAudioRequest()?.chunk
-    if (chunk != null && recognition.secondHearing.deferredPiece?.chunkId == chunk.chunkId) return false
+    if (chunk != null && recognition.hasHeldPiece(chunk.chunkId)) return false
     if (!runCatching(session::acknowledgeCallerAudio).getOrDefault(false)) return false
     if (chunk != null && !recognition.settledThrough(chunk.lastSampleExclusive, session)) {
         failWithRetainedCallerAudio(sessionId, target, ConversationDictationFailure.NoSpeech)

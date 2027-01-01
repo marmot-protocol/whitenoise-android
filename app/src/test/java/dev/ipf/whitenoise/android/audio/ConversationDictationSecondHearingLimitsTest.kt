@@ -573,6 +573,51 @@ class ConversationDictationSecondHearingLimitsTest : ConversationDictationRecord
         }
     }
 
+    /** Provider failures use the piece's budget while the microphone is still recording as well. */
+    @Test
+    fun providerErrorsAndABlankUseAllThreeAttemptsWhileRecording() {
+        livePieceKeepsAudioAfterTwoErrorsAndABlank(ConversationDictationFailure.Unknown)
+    }
+
+    @Test
+    fun temporaryServerErrorsUseTheLivePieceBudget() {
+        livePieceKeepsAudioAfterTwoErrorsAndABlank(ConversationDictationFailure.ProviderUnavailable)
+    }
+
+    @Test
+    fun watchdogExpiryUsesTheLivePieceBudget() {
+        livePieceKeepsAudioAfterTwoErrorsAndABlank(ConversationDictationFailure.TimedOut)
+    }
+
+    private fun livePieceKeepsAudioAfterTwoErrorsAndABlank(error: ConversationDictationFailure) {
+        val f = recording(dictationSpeech(60))
+        val first = dictationWords(5)
+        f.platform.listener.onResult(first)
+        repeat(2) {
+            f.scheduler.advanceBy(4 * RESTART_MILLIS)
+            assertTrue(f.controller.captureInProgress)
+            if (error == ConversationDictationFailure.TimedOut) {
+                val state = f.controller.state
+                f.controller.expireRecognition(checkNotNull(state.sessionId), checkNotNull(state.target))
+            } else {
+                f.platform.session.providerNeedsSetup = false
+                f.platform.listener.onError(error)
+            }
+        }
+        f.scheduler.advanceBy(4 * RESTART_MILLIS)
+        val piece = checkNotNull(f.platform.session.callerAudioRequest()).chunk
+        val audio = piece.pcm.copyOf()
+        val sessions = f.platform.sessions.size
+        f.platform.listener.onError(ConversationDictationFailure.NoMatch)
+        f.scheduler.advanceBy(4 * RESTART_MILLIS)
+
+        assertEquals(first, assertKeptForRetry(f).retainedTranscript)
+        assertEquals(sessions, f.platform.sessions.size)
+        val buffer = checkNotNull(f.platform.audioBuffer)
+        val retained = checkNotNull(buffer.peekNext(followingBytes = 0))
+        assertArrayEquals(audio, retained.pcm)
+    }
+
     /** Failures of one piece do not use up the attempts of the next. */
     @Test
     fun everyPieceHasItsOwnAttempts() {

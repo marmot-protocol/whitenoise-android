@@ -303,6 +303,9 @@ internal class AndroidConversationDictationPlatformSession(
     /** Reports exact final-chunk ownership while the sealed PCM still belongs to this generation. */
     override fun callerAudioIsFinalChunk(): Boolean = callerAudio?.isFinalChunk() == true
 
+    /** Reports pending capture audio that a new feed can claim without recovering held pieces. */
+    override fun hasReadyCallerAudio(): Boolean = callerAudio?.hasReadyAudio() == true
+
     /** Returns this recognizer generation’s unacknowledged caller audio for a replacement request. */
     override fun retryCallerAudio(): Boolean = callerAudio?.retry() == true
 
@@ -311,8 +314,10 @@ internal class AndroidConversationDictationPlatformSession(
 
     override fun retryCallerAudioWithContext(): Boolean = callerAudio?.retryWithContext() == true
 
+    /** Gives the fully fed piece back to the capture buffer for later coverage checks. */
     override fun deferCallerAudioPiece(): Boolean = callerAudio?.deferPiece() == true
 
+    /** Releases a covered piece or requeues its original audio. */
     override fun settleDeferredCallerAudioPiece(
         chunkId: Long,
         covered: Boolean,

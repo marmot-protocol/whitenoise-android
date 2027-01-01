@@ -446,14 +446,15 @@ class ConversationDictationHalfHeardRequestCoverageTest : ConversationDictationR
         assertEquals(dictationWords(20), assertKeptForRetry(f).retainedTranscript)
     }
 
-    /** Only a fan runs after the last word. It has no voice, so it does not use up attempts and stop the rest. */
+    /** While the microphone stays open, a steady fan can settle before any piece runs out of attempts. */
     @Test
-    fun aPieceWithOnlyAFanGoesAtOnceAfterAMinuteWithoutWords() {
+    fun aSteadyFanGoesAtOnceWhileTheMicrophoneStaysOpen() {
         val f = recording(dictationSpeech(16, voice = 6_000, room = FAN) + dictationPcm(List(440) { FAN }))
-        f.controller.paste()
 
         f.platform.listener.onError(ConversationDictationFailure.NoMatch)
         answerPieces(f, dictationWords(20), null, null)
+        assertTrue(f.controller.captureInProgress)
+        finish(f)
 
         assertDelivered(f, dictationWords(20))
     }

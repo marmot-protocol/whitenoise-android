@@ -26,7 +26,7 @@ internal class ConversationDictationAudioChunkBuffer(
     private val queued = ArrayDeque<ConversationDictationAudioChunk>(MAX_DICTATION_BUFFER_SECONDS)
     internal val inFlight = mutableMapOf<Long, ConversationDictationAudioChunk>()
     private val current = ByteArray(chunkBytes)
-    private var deferredPiece: ConversationDictationAudioChunk? = null
+    private val heldPieces = ArrayList<ConversationDictationAudioChunk>(3)
 
     // With no replay anchor a live stream must protect short tails before closing the pipe.
     private val rotationLookaheadBytes = if (retainAnchor) 0 else minimumTailBytes
@@ -56,8 +56,8 @@ internal class ConversationDictationAudioChunkBuffer(
             field = value
         }
 
-    val hasPending: Boolean
-        @Synchronized get() = currentSize > 0 || queued.isNotEmpty() || inFlight.isNotEmpty() || deferredPiece != null
+    val hasReadyAudio: Boolean @Synchronized get() = currentSize > 0 || queued.isNotEmpty() || inFlight.isNotEmpty()
+    val hasPending: Boolean @Synchronized get() = hasReadyAudio || heldPieces.isNotEmpty()
 
     init {
         require(chunkBytes > 0 && chunkBytes % 2 == 0)
@@ -335,11 +335,11 @@ internal class ConversationDictationAudioChunkBuffer(
     /** Lets later pieces run without releasing the PCM of a voiced piece awaiting transcript alignment. */
     @Synchronized
     fun deferPiece(chunkId: Long): Boolean {
-        if (deferredPiece != null) return false
-        val chunk = inFlight.remove(chunkId) ?: return false
+        val chunk = inFlight[chunkId] ?: return false
+        heldPieces.add(chunk)
+        inFlight.remove(chunkId)
         clearSealedLiveOwnership(chunkId)
         requests.cancelContext(chunkId)
-        deferredPiece = chunk
         notifyBuffer()
         return true
     }
@@ -350,14 +350,16 @@ internal class ConversationDictationAudioChunkBuffer(
         chunkId: Long,
         covered: Boolean,
     ): Boolean {
-        val chunk = deferredPiece?.takeIf { it.chunkId == chunkId } ?: return false
+        val index = heldPieces.indexOfFirst { it.chunkId == chunkId }
+        if (index < 0) return false
+        val chunk = heldPieces[index]
         if (covered) {
             bufferedBytes -= chunk.pcm.size
             chunk.pcm.fill(0)
         } else {
             queued.addFirst(chunk)
         }
-        deferredPiece = null
+        heldPieces.removeAt(index)
         notifyBuffer()
         return true
     }
@@ -487,8 +489,8 @@ internal class ConversationDictationAudioChunkBuffer(
         requests.forgetRecognized()
         queued.forEach { it.pcm.fill(0) }
         inFlight.values.forEach { it.pcm.fill(0) }
-        deferredPiece?.pcm?.fill(0)
-        deferredPiece = null
+        heldPieces.forEach { it.pcm.fill(0) }
+        heldPieces.clear()
         current.fill(0)
         queued.clear()
         inFlight.clear()

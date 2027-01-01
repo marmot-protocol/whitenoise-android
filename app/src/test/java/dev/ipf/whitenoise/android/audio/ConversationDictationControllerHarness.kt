@@ -503,6 +503,7 @@ open class ConversationDictationControllerHarness {
             session: FakeSession,
             chunk: ConversationDictationAudioChunk?,
         ) {
+            session.onHasReadyAudio = { audioBuffer?.hasReadyAudio == true }
             session.onDeferPiece = { chunk?.let { audioBuffer?.deferPiece(it.chunkId) } == true }
             session.onSettleDeferredPiece = { id, covered -> audioBuffer?.settleDeferredPiece(id, covered) == true }
         }
@@ -530,8 +531,10 @@ open class ConversationDictationControllerHarness {
         private val settleAudio: (String) -> ConversationDictationAudioSettlement? = { null },
         private val retryAudioWithContext: () -> Boolean = { false },
     ) : ConversationDictationRecognitionSession {
-        /** ProviderUnavailable from this fake means that the service is gone, which no retry can solve. */
-        override fun needsSetup(): Boolean = true
+        /** Most tests use ProviderUnavailable for a missing service. A temporary server error can be retried. */
+        var providerNeedsSetup = true
+
+        override fun needsSetup(): Boolean = providerNeedsSetup
 
         var started = false
         var startCalls = 0
@@ -549,6 +552,7 @@ open class ConversationDictationControllerHarness {
         var callerAudioFinalChunk = false
         var callerAudioRetryAvailable = callerAudioOwned
         var onAudioRetry: () -> Unit = {}
+        var onHasReadyAudio: () -> Boolean = { false }
         var onDeferPiece: () -> Boolean = { false }
         var onSettleDeferredPiece: (Long, Boolean) -> Boolean = { _, _ -> false }
         var onRetryInPieces: () -> ConversationDictationPauseEvidence? = { null }
@@ -664,6 +668,8 @@ open class ConversationDictationControllerHarness {
         }
 
         override fun retryCallerAudioWithContext(): Boolean = retryAudioWithContext()
+
+        override fun hasReadyCallerAudio(): Boolean = onHasReadyAudio()
 
         override fun deferCallerAudioPiece(): Boolean = onDeferPiece()
 

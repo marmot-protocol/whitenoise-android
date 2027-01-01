@@ -62,13 +62,14 @@ class ConversationDictationReplayBoundaryTest : ConversationDictationRecordedAud
         val samples =
             ShortArray(44 * CALLER_AUDIO_SAMPLE_RATE_HZ) {
                 level = 0.68 * level + 650 * random.nextGaussian()
-                level.toInt().toShort()
+                (level / 12).toInt().toShort()
             }
         val noise = ByteArray(samples.size * 2)
         conversationDictationEncodePcm16(samples, samples.size, noise)
         assertPasteAndSendFinishWithNoise(noise)
     }
 
+    /** These fixtures model steady noise below the ended-recording room-noise limit. */
     private fun assertPasteAndSendFinishWithNoise(fan: ByteArray) {
         for (mode in ConversationDictationDeliveryMode.entries) {
             val f = recording(dictationSpeech(16, voice = 6_000, room = FAN_LEVEL) + fan)
@@ -88,7 +89,7 @@ class ConversationDictationReplayBoundaryTest : ConversationDictationRecordedAud
         val tone = IntArray(period) { (700 * sin(2 * PI * it / period)).toInt() }
         val samples =
             ShortArray(44 * CALLER_AUDIO_SAMPLE_RATE_HZ) {
-                (tone[it % period] + random.nextInt(-800, 801)).toShort()
+                ((tone[it % period] + random.nextInt(-800, 801)) / 8).toShort()
             }
         return ByteArray(samples.size * 2).also { conversationDictationEncodePcm16(samples, samples.size, it) }
     }

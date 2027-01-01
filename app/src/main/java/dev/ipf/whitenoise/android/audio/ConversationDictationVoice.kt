@@ -23,29 +23,36 @@ internal class ConversationDictationVoice(
         }
 }
 
-/** Finds the strongest sustained 100 ms. Each run is limited by its quietest 25 ms, so a click cannot set the level. */
+/** Finds sustained voice without letting a separate louder sound mask a quiet word. */
 internal fun sustainedShortVoiceLevel(
     pcm: ByteArray,
     voiceFrames: List<Int>,
     threshold: Float,
 ): Float {
-    val levels = FloatArray(SHORT_VOICE_WINDOWS)
+    val peaks = FloatArray(SHORT_VOICE_WINDOWS)
     var windowCount = 0
-    var referenceLevel = 0f
+    var referenceLevel = Float.POSITIVE_INFINITY
+    var runLevel = 0f
     var previousEnd = 0
     for (frame in voiceFrames) {
         val frameStart = frame * DICTATION_LEVEL_FRAME_BYTES
         for (start in frameStart until frameStart + DICTATION_LEVEL_FRAME_BYTES step SHORT_VOICE_WINDOW_BYTES) {
             val end = start + SHORT_VOICE_WINDOW_BYTES
             val level = conversationDictationFrameLevel(pcm, start, end)
-            if (start != previousEnd || level < threshold) windowCount = 0
+            if (start != previousEnd || level < threshold) {
+                if (runLevel > 0f) referenceLevel = minOf(referenceLevel, runLevel)
+                runLevel = 0f
+                windowCount = 0
+            }
             if (level >= threshold) {
-                levels[windowCount % SHORT_VOICE_WINDOWS] = level
+                peaks[windowCount % SHORT_VOICE_WINDOWS] = conversationDictationPcm16Peak(pcm, start, end)
                 windowCount++
-                if (windowCount >= SHORT_VOICE_WINDOWS) referenceLevel = maxOf(referenceLevel, levels.min())
+                // Room noise is measured by peak, so compare it with the lowest peak in this stretch.
+                if (windowCount >= SHORT_VOICE_WINDOWS) runLevel = maxOf(runLevel, peaks.min())
             }
             previousEnd = end
         }
     }
-    return referenceLevel
+    if (runLevel > 0f) referenceLevel = minOf(referenceLevel, runLevel)
+    return if (referenceLevel.isFinite()) referenceLevel else 0f
 }

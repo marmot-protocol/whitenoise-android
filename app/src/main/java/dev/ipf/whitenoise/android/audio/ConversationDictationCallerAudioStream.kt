@@ -154,6 +154,9 @@ internal class ConversationDictationCallerAudioStream(
     /** Checks sealed final ownership without acknowledging or changing retained PCM. */
     fun isFinalChunk(): Boolean = claim.request?.let { buffer.isFinalChunk(it.chunk.chunkId) } == true
 
+    /** Whether ready or actively owned audio remains outside the held-piece list. */
+    fun hasReadyAudio(): Boolean = buffer.hasReadyAudio
+
     /** Returns this generation’s chunk to the front of the queue without duplicating its byte accounting. */
     fun retry(): Boolean = settle(requeue = true)
 
@@ -184,6 +187,7 @@ internal class ConversationDictationCallerAudioStream(
         return true
     }
 
+    /** Releases a covered piece or gives its exact audio back for Retry. */
     fun settleDeferredPiece(
         chunkId: Long,
         covered: Boolean,

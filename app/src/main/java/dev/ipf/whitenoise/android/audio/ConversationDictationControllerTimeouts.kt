@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.audio
 
 import android.os.Handler
 import android.os.Looper
+import dev.ipf.whitenoise.android.audio.ConversationDictationController.Companion.MAX_RETAINED_CALLER_AUDIO_RETRIES
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** Emits elapsed, PII-free provider-readiness diagnostics. */
@@ -56,11 +57,34 @@ internal fun ConversationDictationController.expireRecognition(
                     resolvedFailure(failure)
                 }
             if (generationId != null && owns(sessionId, generationId)) {
-                recoverRecordingOrFail(sessionId, target, reason, stopProvider = true)
+                recoverExpiredRecognition(sessionId, target, session, reason)
             }
         }
     if (reported != true) {
-        recoverRecordingOrFail(sessionId, target, ConversationDictationFailure.TimedOut, stopProvider = true)
+        recoverExpiredRecognition(sessionId, target, session, ConversationDictationFailure.TimedOut)
+    }
+}
+
+/** A live second hearing shares its per-piece budget with attempts ended by the watchdog. */
+private fun ConversationDictationController.recoverExpiredRecognition(
+    sessionId: Long,
+    target: ConversationDictationTarget,
+    session: ConversationDictationRecognitionSession?,
+    failure: ConversationDictationFailure,
+) {
+    val charged = !finishRequested && recognition.secondHearing.inProgress && canRetryWhileRecording(failure)
+    val exhausted =
+        charged &&
+            recognition.recordFailure(
+                session?.callerAudioChunkId(),
+                session?.callerAudioRequestVersion(),
+                failure.hasProviderCapacityBackoff,
+            ) > MAX_RETAINED_CALLER_AUDIO_RETRIES
+    if (exhausted) {
+        clearRecognitionGeneration(cancel = true)
+        failWithRetainedCallerAudio(sessionId, target, failure)
+    } else {
+        recoverRecordingOrFail(sessionId, target, failure, stopProvider = true)
     }
 }
 

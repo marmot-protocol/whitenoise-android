@@ -6,7 +6,7 @@ import dev.ipf.whitenoise.android.audio.ConversationDictationRecognitionCoordina
 internal data class ConversationDictationSecondHearing(
     private val request: Request? = null,
     /** Audio before this sample was already heard in pieces, so it is never split a second time. */
-    private val heardThrough: Long = 0L,
+    private val heardThrough: Long = request?.throughSample ?: 0L,
 ) {
     /** One request that is being recognized again, because its first transcript missed words. */
     internal data class Request(
@@ -18,25 +18,36 @@ internal data class ConversationDictationSecondHearing(
         val gaps: Set<Int> = emptySet(),
         /** A silent piece leaves no span to anchor the next gap. */
         val silentAfter: Int? = null,
-        val deferredPiece: DeferredPiece? = null,
+        val deferredPieces: List<DeferredPiece> = emptyList(),
     )
 
     internal data class DeferredPiece(
         val chunkId: Long,
         val spanIndex: Int,
+        /** Null when the piece waits for transcript alignment. Otherwise it waits for a voice comparison. */
+        val steadyPeak: Float?,
         val retrying: Boolean = false,
     )
 
-    val deferredPiece: DeferredPiece? get() = request?.deferredPiece
+    val deferredPieces: List<DeferredPiece> get() = request?.deferredPieces.orEmpty()
+
+    /** Repositions this hearing when words are inserted back into a preceding request. */
+    fun shiftedAfterInsertion(): ConversationDictationSecondHearing =
+        copy(
+            request =
+                request?.let { active ->
+                    active.copy(
+                        spansBefore = active.spansBefore + 1,
+                        deferredPieces = deferredPieces.map { it.copy(spanIndex = it.spanIndex + 1) },
+                    )
+                },
+        )
 
     /** Whether pieces of a request still wait for an answer. */
     val inProgress: Boolean get() = request != null
 
     /** Whether [chunk] was never split and no other request is being heard again. */
     fun canSplit(chunk: ConversationDictationAudioChunk): Boolean = request == null && chunk.firstSample >= heardThrough
-
-    /** Until the audio of [request] is answered, its first transcript keeps its place in the text. */
-    fun started(request: Request) = ConversationDictationSecondHearing(request, heardThrough = request.throughSample)
 
     /** Whether [chunk] already is a piece, whose limits must stay as they are in every further attempt. */
     fun isPiece(chunk: ConversationDictationAudioChunk): Boolean = chunk.lastSampleExclusive <= heardThrough
@@ -56,36 +67,57 @@ internal data class ConversationDictationSecondHearing(
         return filled?.let { copy(request = missed) }
     }
 
-    /** Keeps one voiced piece until the remaining pieces show whether its words are covered. */
+    /** Keeps the PCM while later pieces establish word coverage or a voice level. */
     fun deferPiece(
         chunkId: Long,
         spanIndex: Int,
-    ): ConversationDictationSecondHearing =
-        copy(
-            request = checkNotNull(request).copy(deferredPiece = DeferredPiece(chunkId, spanIndex)),
-        )
-
-    /** Releases a covered piece, or returns the original chunk to Retry when coverage is uncertain. */
-    fun settleDeferredPiece(
-        spans: List<Span>,
-        session: ConversationDictationRecognitionSession?,
-    ): ConversationDictationSecondHearing? {
-        val active = request ?: return this
-        val piece = active.deferredPiece ?: return this
-        val covered = active.filled(spans, keepAudioForSharedSingleWord = true) != null
-        if (session?.settleDeferredCallerAudioPiece(piece.chunkId, covered) != true) return null
-        return if (covered) this else copy(request = active.copy(deferredPiece = piece.copy(retrying = true)))
+        steadyPeak: Float? = null,
+    ): ConversationDictationSecondHearing {
+        val active = checkNotNull(request)
+        val piece = DeferredPiece(chunkId, spanIndex, steadyPeak)
+        return copy(request = active.copy(deferredPieces = deferredPieces + piece))
     }
 
-    /** The retried piece now has its own words. Keep them alongside words that only the first hearing found. */
-    fun recoveredDeferredPiece(): ConversationDictationSecondHearing {
+    /** Whether the later pieces can account for the original piece's audio. */
+    fun coversDeferredPiece(
+        piece: DeferredPiece,
+        spans: List<Span>,
+        voiceLevel: Float,
+    ): Boolean =
+        piece.steadyPeak?.let { conversationDictationIsRoomNoise(it, voiceLevel) }
+            ?: (request?.filled(spans, keepAudioForSharedSingleWord = true) != null)
+
+    /** Keeps track of the pieces the buffer returned to Retry, in their original order. */
+    fun settledDeferredPiece(
+        piece: DeferredPiece,
+        covered: Boolean,
+    ): ConversationDictationSecondHearing {
         val active = checkNotNull(request)
-        val piece = checkNotNull(active.deferredPiece)
+        val remaining =
+            if (covered) {
+                deferredPieces - piece
+            } else {
+                deferredPieces.map { if (it == piece) it.copy(retrying = true) else it }
+            }
+        return copy(request = active.copy(deferredPieces = remaining))
+    }
+
+    /** The first returned piece now has words. Move later insertion points to make room for its span. */
+    fun recoveredDeferredPiece(piece: DeferredPiece): ConversationDictationSecondHearing {
+        val active = checkNotNull(request)
+        val gap = piece.spanIndex - active.spansBefore
+        val shiftedGaps =
+            active.gaps
+                .filterNot { it == gap && piece.steadyPeak == null }
+                .mapTo(mutableSetOf()) { if (it > gap) it + 1 else it }
+        val followingPieces = deferredPieces.dropWhile { it != piece }.drop(1)
         return copy(
             request =
                 active.copy(
-                    deferredPiece = null,
-                    gaps = active.gaps - (piece.spanIndex - active.spansBefore),
+                    deferredPieces =
+                        deferredPieces.takeWhile { it != piece } +
+                            followingPieces.map { it.copy(spanIndex = it.spanIndex + 1) },
+                    gaps = shiftedGaps,
                     preserveFirstWords = true,
                 ),
         )
@@ -101,7 +133,7 @@ internal data class ConversationDictationSecondHearing(
     fun endsAt(sample: Long): Boolean = request != null && sample >= request.throughSample
 
     /** The second hearing is over, and its audio stays marked as heard. */
-    fun ended() = copy(request = null)
+    val ended get() = copy(request = null)
 
     /**
      * The pieces replace the first transcript of the same audio only when they hold at least as much text, together
@@ -159,6 +191,14 @@ private fun ConversationDictationSecondHearing.Request.filled(
  */
 internal fun ConversationDictationAudioChunk.isSteadyNoise() = conversationDictationVoice(pcm)?.steady == true
 
+/** Measures blank audio eligible for a second hearing as separate requests. */
+internal fun ConversationDictationSecondHearing.hasUnheardVoice(request: ConversationDictationAudioRequest?) =
+    request
+        ?.takeIf { it.allowsSplitting }
+        ?.chunk
+        ?.takeIf { it.isLongEnoughToSplit && canSplit(it) }
+        ?.let { conversationDictationVoice(it.pcm)?.saysMoreThan("") } == true
+
 /** Sends the chunk of [session] again in smaller requests, at most once for any audio. */
 internal fun ConversationDictationRecognitionCoordinator.hearAgainInPieces(
     session: ConversationDictationRecognitionSession,
@@ -168,7 +208,7 @@ internal fun ConversationDictationRecognitionCoordinator.hearAgainInPieces(
     val evidence = session.retryCallerAudioInPieces() ?: return false
     val nearbyPause = evidence == ConversationDictationPauseEvidence.NearbyBackground
     secondHearing =
-        secondHearing.started(
+        ConversationDictationSecondHearing(
             ConversationDictationSecondHearing.Request(
                 firstTranscript,
                 chunk.lastSampleExclusive,

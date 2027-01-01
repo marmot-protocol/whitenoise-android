@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.audio
 
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -45,6 +46,45 @@ class ConversationDictationBriefVoiceTest : ConversationDictationRecordedAudioHa
             val (fixture, expected) = replayAfterBriefWord(room + quietWord + room, mode)
 
             assertEquals(expected, assertKeptForRetry(fixture).retainedTranscript)
+        }
+    }
+
+    /** A 100 ms knock must leave the later unheard word in the queue. */
+    @Test
+    fun aSeparateKnockCannotMakeTheNextQuietWordSoundLikeRoomNoise() {
+        val firstWordAndKnock = dictationPcm(listOf(40, 200, 200, 40, 2_200, 40))
+        val room = dictationPcm(List(30) { 40 })
+        val tail = room + dictationPcm(listOf(170, 170)) + room
+        for (mode in ConversationDictationDeliveryMode.entries) {
+            val (fixture, expected) =
+                replayAfterBriefWord(tail, mode, alreadyHeardPhrase = false, word = firstWordAndKnock)
+
+            assertEquals(expected, assertKeptForRetry(fixture).retainedTranscript)
+            val buffer = checkNotNull(fixture.platform.audioBuffer)
+            val retained = checkNotNull(buffer.peekNext(followingBytes = 0))
+            assertArrayEquals(tail, retained.pcm)
+        }
+    }
+
+    /** A peaked but soft word has a lower RMS than the peak used to identify room noise. */
+    @Test
+    fun aBriefWordWithPeakedSamplesLetsRoomNoiseSettle() {
+        val samplesPerFrame = DICTATION_LEVEL_FRAME_BYTES / 2
+        val samples =
+            ShortArray(5 * samplesPerFrame) { index ->
+                when {
+                    index / samplesPerFrame !in 1..3 -> 40
+                    index % 16 == 0 -> 1_638
+                    index % 16 == 8 -> -1_638
+                    else -> 80
+                }.toShort()
+            }
+        val word = ByteArray(samples.size * 2)
+        conversationDictationEncodePcm16(samples, samples.size, word)
+        val room = dictationPcm(List(70) { if (it % 2 == 0) 80 else 40 })
+        for (mode in ConversationDictationDeliveryMode.entries) {
+            val (fixture, expected) = replayAfterBriefWord(room, mode, alreadyHeardPhrase = false, word = word)
+            assertDelivered(fixture, expected, mode)
         }
     }
 

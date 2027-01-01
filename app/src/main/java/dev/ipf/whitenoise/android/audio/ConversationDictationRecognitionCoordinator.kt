@@ -25,11 +25,13 @@ internal class ConversationDictationRecognitionCoordinator {
         val nextProviderSpanId: Long,
         val secondHearing: ConversationDictationSecondHearing = ConversationDictationSecondHearing(),
         val voiceLevel: Float = 0f,
+        val heldHearings: ConversationDictationHeldHearings = ConversationDictationHeldHearings(),
     )
 
     private val spans = mutableListOf<Span>()
     private var nextProviderSpanId = -1L
     private var retry: Retry? = null
+    private var heldHearings = ConversationDictationHeldHearings()
 
     /** Changes when a request starts over in pieces, and when the last of them is settled. */
     var secondHearing = ConversationDictationSecondHearing()
@@ -47,27 +49,41 @@ internal class ConversationDictationRecognitionCoordinator {
     )
 
     val transcript: String
-        get() = secondHearing.bestOf(spans, nextProviderSpanId).joinedDictation()
+        get() {
+            val current = secondHearing.bestOf(spans, nextProviderSpanId)
+            return heldHearings.render(current, nextProviderSpanId).joinedDictation()
+        }
 
     val recognizedSpans: List<Span> get() = spans
+    val hasDeferredRetry: Boolean get() = heldHearings.hasDeferredRetry
 
-    /** Finishes alignment at the last piece. An unfilled deferred gap returns to Retry before delivery. */
+    /** Whether this exact chunk must survive another blank answer. */
+    fun hasHeldPiece(chunkId: Long): Boolean {
+        val inCurrentHearing = secondHearing.deferredPieces.any { it.chunkId == chunkId }
+        return inCurrentHearing || heldHearings.contains(chunkId)
+    }
+
+    /** Resolves the current hearing and lets ready audio run before exposing held pieces for Retry. */
     fun settledThrough(
         sample: Long,
         session: ConversationDictationRecognitionSession? = null,
     ): Boolean {
-        if (!secondHearing.endsAt(sample)) return true
-        secondHearing = secondHearing.settleDeferredPiece(spans, session) ?: return false
-        val finished = secondHearing.deferredPiece?.retrying != true
-        if (finished) finishSecondHearing()
-        return finished
-    }
-
-    private fun finishSecondHearing() {
-        val best = secondHearing.bestOf(spans, nextProviderSpanId, complete = true).toList()
-        spans.clear()
-        spans.addAll(best)
-        secondHearing = secondHearing.ended()
+        if (secondHearing.endsAt(sample)) {
+            val hearing = secondHearing.releaseCoveredPieces(session, spans, voiceLevel)
+            if (hearing.deferredPieces.isEmpty()) {
+                val best = hearing.bestOf(spans, nextProviderSpanId, complete = true).toList()
+                spans.clear()
+                spans.addAll(best)
+            } else {
+                heldHearings = heldHearings.append(hearing, spans.size)
+            }
+            secondHearing = hearing.ended
+        }
+        if (secondHearing.inProgress || !heldHearings.awaitsRecovery || session?.hasReadyCallerAudio() == true) {
+            return true
+        }
+        heldHearings = heldHearings.requeue(session)
+        return false
     }
 
     /**
@@ -83,7 +99,8 @@ internal class ConversationDictationRecognitionCoordinator {
             if (recognized.isNotBlank()) return recognized
         }
         val retained = if (request?.replacedSpanId == spans.lastOrNull()?.id) spans.dropLast(1) else spans
-        return secondHearing.bestOf(retained + Span(nextProviderSpanId, text), nextProviderSpanId).joinedDictation()
+        val withProvisional = secondHearing.bestOf(retained + Span(nextProviderSpanId, text), nextProviderSpanId)
+        return heldHearings.render(withProvisional, nextProviderSpanId).joinedDictation()
     }
 
     /** Context replaces exactly the last recognized span, including corrections and punctuation. */
@@ -96,12 +113,10 @@ internal class ConversationDictationRecognitionCoordinator {
         if (replacement != null) spans.removeAt(spans.lastIndex)
         val span = Span(settlement.spanId, settlement.transcript)
         retry = null
-        val deferred = secondHearing.deferredPiece
-        if (deferred?.retrying == true && deferred.chunkId == settlement.spanId) {
-            spans.add(deferred.spanIndex, span)
-            secondHearing = secondHearing.recoveredDeferredPiece()
-            finishSecondHearing()
-            return true
+        val recovered = heldHearings.recover(span, spans)
+        if (recovered != null) {
+            heldHearings = recovered
+            return settledThrough(settlement.lastSampleExclusive, session)
         }
         spans += span
         return settledThrough(settlement.lastSampleExclusive, session)
@@ -173,7 +188,7 @@ internal class ConversationDictationRecognitionCoordinator {
     }
 
     /** Everything a retained recording needs to continue where it stopped. */
-    fun snapshot(): Snapshot = Snapshot(spans.toList(), nextProviderSpanId, secondHearing, voiceLevel)
+    fun snapshot(): Snapshot = Snapshot(spans.toList(), nextProviderSpanId, secondHearing, voiceLevel, heldHearings)
 
     /** Continues from [snapshot] with a fresh retry budget. */
     fun restore(snapshot: Snapshot) {
@@ -182,6 +197,7 @@ internal class ConversationDictationRecognitionCoordinator {
         nextProviderSpanId = snapshot.nextProviderSpanId
         secondHearing = snapshot.secondHearing
         voiceLevel = snapshot.voiceLevel
+        heldHearings = snapshot.heldHearings
         retry = null
     }
 
@@ -191,6 +207,7 @@ internal class ConversationDictationRecognitionCoordinator {
         nextProviderSpanId = -1L
         secondHearing = ConversationDictationSecondHearing()
         voiceLevel = 0f
+        heldHearings = ConversationDictationHeldHearings()
         retry = null
     }
 }

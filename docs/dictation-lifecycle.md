@@ -342,14 +342,16 @@ edit.
 When the recorder for a queued recording stops on its own, at the limit or because it
 loses the microphone, that recording finishes at once: the controls stop showing it as
 recording, and another chat can start a recording. When the stopped recording gets its
-turn, its audio is recognized without a Retry. The same applies when the recorder stops
+turn, its audio is recognized without a Retry unless Android silenced the microphone.
+A queued recording that Android silences shows the microphone-in-use message when it gets
+its turn and keeps the audio for Retry, even if Paste or Send was already chosen.
+For other recorder endings, the same automatic recognition applies when the recorder stops
 on its own after the recording gets its turn, including while Android is still starting
 the foreground service. Recognition then begins as soon as that service is ready. For a
 recording that never waited in the queue, if its recorder stops on its own while the
 user is still speaking into it, dictation stops visibly and keeps the audio for Retry.
-Once the user has chosen Paste or Send, or the chosen silence has ended the recording,
-the remaining audio is recognized without a Retry, even if the recorder stopped on its
-own before that. When the recorder stops on its own in any of these cases, the end of
+After Paste, Send, or automatic finish, the remaining audio from these other recorder endings
+is recognized without a Retry. When the recorder stops on its own in any of these cases, the end of
 the message may be missing, so Send does not send it, even after a Retry: the words wait
 in the chat draft. A recording that is set aside keeps only captured audio without a
 result. White Noise wipes recognized audio that served as context for the next request.
@@ -389,7 +391,7 @@ Without reliable timing both can appear. For other cuts, the transcript with mor
 stays, either the first one or the one from the pieces. The request-wide background
 estimate can include quiet speech. A cut using that estimate can lose a first-pass word
 if the longer replacement omits it.
-A piece with no recognized words is released as steady noise if it passes both an RMS
+A piece with no recognized words can be released early as steady noise if it passes both an RMS
 check and a separate individual peak check. The RMS of the full 100 ms windows and the
 25 ms windows, including the final short window, must stay below 1.5 times the room
 level, defined as the 20th-percentile RMS of full 100 ms frames. The peak check includes
@@ -397,8 +399,15 @@ every sample and requires every sample peak to stay below twice the median peak 
 full 100 ms frames (those with RMS at or below the room level). A brief peak reaching
 that limit can keep the piece for retry. Because a longer piece has more opportunities
 for an intermittent noise sample, the peak limit has more margin. Comparing RMS with RMS
-and peaks with peaks helps ordinary steady fan noise settle even when its peaks exceed
-its RMS.
+and peaks with peaks lets ordinary steady fan noise settle right away while recording is open.
+After Paste, Send, or automatic finish, early release for fully fed blanks requires peaks below
+2% of full scale and at least ten times quieter than the recognized voice. A nonfinal steady
+piece failing this room-noise check after three fully fed blank attempts keeps its exact audio
+while the app recognizes the request's remaining pieces. Once the last piece settles, earlier
+steady pieces use the recognized voice for the same check. The app holds unresolved audio while
+processing later captured requests, returning it for explicit Retry after attempting ready
+audio. Retry inserts recovered words in their original positions, including words retained only
+from initial recognition.
 Any other piece that gives no words is tried up to three times within its own limits,
 so the pieces are never joined back into the
 long request. A piece with even one short word counts as spoken. A result with only
@@ -413,12 +422,15 @@ corrections. The comparison recognizes added words after a word join, including 
 the word count stays the same. A change that expands words and changes spelling can
 look like added speech, for example "I'll" becoming "I will." A fresh result with words
 or a replay the comparison judges to add words updates the voice reference.
-For one through six above-threshold 100 ms frames, dictation examines consecutive 25 ms windows
-within those frames. It takes the quietest RMS from each run of four qualifying windows and uses
-the highest of those run levels. This keeps the soft start or end of a word and an isolated click
-from setting the reference. A short recognized word can establish or lower a reference. For seven
-or more qualifying frames, dictation uses the lower median of per-frame PCM peaks after excluding
-the two loudest. An absent estimate has a level of zero.
+For one through six above-threshold 100 ms frames, dictation checks which 25 ms windows
+also pass the RMS threshold. Each stretch of four consecutive qualifying windows uses
+their lowest PCM peak, so the voice reference and the later room-noise check both use
+peaks. Dictation takes the highest such value within a run and the lowest across separate
+runs. This keeps a sustained isolated knock from masking distinct quieter speech and
+keeps a brief click from setting the reference. A short recognized word can establish
+or lower a reference. For seven or more qualifying frames, dictation uses the lower
+median of per-frame PCM peaks after excluding the two loudest. An absent estimate has
+a level of zero.
 
 After capture ends, a replay judged to repeat or revise earlier words without adding new
 ones keeps the new recording and earlier text for Retry when 100 ms of consecutive 25 ms
@@ -435,8 +447,10 @@ after three fully fed attempts keeps the audio available for the next Retry. Dis
 drops that audio and leaves the recognized words in the draft. After a failed Send,
 sending the recovered draft requires a new Send tap. A short, fully fed punctuation-only
 answer can be inserted and can gain a symbol from the next replay. Punctuation alone
-cannot set or replace the voice level used for room-noise decisions. A provider error
-counts toward the overall attempt limit.
+cannot set or replace the voice level used for room-noise decisions. A retryable provider
+error counts toward the overall three-attempt limit for a piece while the microphone remains
+open as well as after finish. If three mixed provider errors and blanks leave the piece unresolved,
+its audio waits for Retry.
 
 A voiced piece can be let go in two cases after three fully fed attempts return no words. In the
 first case, the piece's place in the first transcript appears known, meaning that transcript has at

@@ -138,7 +138,7 @@ internal fun ConversationDictationController.retainUnacceptedSettlement(
         return
     }
     val failure =
-        if (recognition.secondHearing.deferredPiece?.retrying == true) {
+        if (recognition.hasDeferredRetry) {
             ConversationDictationFailure.NoSpeech
         } else {
             ConversationDictationFailure.Unknown
