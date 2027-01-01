@@ -267,6 +267,38 @@ class TranslationEngineDiscoveryTest {
             assertEquals(listOf(waiting.text, "", waiting.target), service.submission)
         }
 
+    /** A bound service that never connects reports a timeout and pauses automatic translation. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    @Config(sdk = [36])
+    fun neverConnectedPerfectProviderPausesAutomaticTranslationWithATimeout() =
+        withScheduledMain { clock, requests ->
+            val binds = AtomicInteger()
+            val client = installedPerfectClient(listOf(null), binds)
+            val session =
+                ConversationTranslationSession(
+                    requests,
+                    { client },
+                    { true },
+                    perfectDeadline = { PerfectTranslationDeadline(clock.timeSource) },
+                )
+            val source = TranslationSource("stalled", "Original message", "es")
+            session.requestAutomatic(listOf(source))
+            clock.pumpIoUntil { binds.get() == 1 }
+            assertTrue(source in session.pendingSources)
+
+            clock.advanceTimeBy(TranslationProvider.PERFECT_OFFLINE_TRANSLATOR.requestTimeoutMs)
+            clock.runCurrent()
+            assertEquals(TranslationFailure.TIMEOUT, session.failure)
+            assertTrue(session.pendingSources.isEmpty())
+            assertNull(session.renditions[source])
+
+            session.requestAutomatic(listOf(TranslationSource("next", "Next message", "es")))
+            clock.runCurrent()
+            assertTrue(session.pendingSources.isEmpty())
+            assertEquals(1, binds.get())
+        }
+
     /** The third message uses its original budget and can retry when it scrolls back into view. */
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
@@ -512,9 +544,9 @@ class TranslationEngineDiscoveryTest {
             clock.pumpIoUntil { session.renditions[next] != null }
         }
 
-    /** Installs the provider metadata and connects each request to a controlled test service. */
+    /** Installs the provider metadata and controls whether and how each bind completes. */
     private fun installedPerfectClient(
-        services: List<BoundPerfectTranslatorRequestTest.TestService>,
+        services: List<BoundPerfectTranslatorRequestTest.TestService?>,
         binds: AtomicInteger,
     ): OfflineTranslatorClient {
         val provider = TranslationProvider.PERFECT_OFFLINE_TRANSLATOR
@@ -553,7 +585,7 @@ class TranslationEngineDiscoveryTest {
 
     /** Bind successive requests to separate callbacks so the test can finish or stall each one independently. */
     private fun bindTestServices(
-        services: List<BoundPerfectTranslatorRequestTest.TestService>,
+        services: List<BoundPerfectTranslatorRequestTest.TestService?>,
         binds: AtomicInteger,
     ): Context =
         object : ContextWrapper(context) {
@@ -562,7 +594,8 @@ class TranslationEngineDiscoveryTest {
                 connection: ServiceConnection,
                 flags: Int,
             ): Boolean {
-                connection.onServiceConnected(checkNotNull(intent.component), services[binds.getAndIncrement()])
+                val service = services[binds.getAndIncrement()]
+                if (service != null) connection.onServiceConnected(checkNotNull(intent.component), service)
                 return true
             }
 

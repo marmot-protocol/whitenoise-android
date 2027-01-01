@@ -153,6 +153,7 @@ internal fun rememberComposerTranslation(
                 edits = edits,
                 selectedProvider = preferences::provider,
                 providerInstallation = context::translationProviderInstallation,
+                providerSelection = preferences::providerSelection,
             )
         }
     LaunchedEffect(state, appState.appLock.screenVisible) { state.invalidate() }

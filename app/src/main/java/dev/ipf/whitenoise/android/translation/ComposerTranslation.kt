@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.ConversationDictationTranslation
 import dev.ipf.whitenoise.android.audio.ConversationDictationTranslationChoice
+import dev.ipf.whitenoise.android.audio.ConversationDictationTranslationProvider
 import dev.ipf.whitenoise.android.state.ConversationUnsavedEdits
 import dev.ipf.whitenoise.android.ui.common.ConfirmDialog
 import kotlinx.coroutines.CancellationException
@@ -73,6 +74,7 @@ internal class ComposerTranslationState(
     private val edits: ConversationUnsavedEdits = ConversationUnsavedEdits(),
     private val selectedProvider: () -> TranslationProvider = { TranslationProvider.OFFLINE_TRANSLATOR },
     private val providerInstallation: (TranslationProvider) -> TranslationProviderInstallation? = { null },
+    private val providerSelection: () -> TranslationProviderSelection? = { null },
 ) {
     /** True while the translation line is shown and Send delivers only its current translation. */
     var active by mutableStateOf(edits.translation?.open == true)
@@ -277,10 +279,14 @@ internal class ComposerTranslationState(
     fun dictationTranslation(originCurrent: () -> Boolean): ConversationDictationTranslation? {
         if (!active) return null
         val chosen = target
+        val provider =
+            providerSelection()?.let {
+                ConversationDictationTranslationProvider(it, providerInstallation(it.provider))
+            }
 
         fun choiceCurrent() = active && target == chosen && noticeAccepted() && ownerCurrent() && originCurrent()
         return ConversationDictationTranslation(
-            choice = ConversationDictationTranslationChoice(chosen, edited = edit != null),
+            choice = ConversationDictationTranslationChoice(chosen, edited = edit != null, provider = provider),
             currentEpoch = { epoch.takeIf { choiceCurrent() } },
             translate = { text -> chosen?.let { translateWithPrivacyGate(engine(), text, "", it) } },
         )

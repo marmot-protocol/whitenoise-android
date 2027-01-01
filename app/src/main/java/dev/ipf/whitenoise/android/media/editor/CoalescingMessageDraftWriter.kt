@@ -132,13 +132,17 @@ internal class CoalescingMessageDraftWriter(
         accountRef: String,
         groupIdHex: String,
         sentGeneration: MessageDraftGeneration,
+        keepAttachments: Boolean = false,
         onClaimed: () -> Unit = {},
     ): MessageDraftGeneration? {
         val key = Key(accountRef, groupIdHex)
         return synchronized(lock) {
             val cleanupGeneration =
-                drafts.coordinated.acceptMutationIfCurrent(accountRef, groupIdHex, sentGeneration)
-                    ?: return@synchronized null
+                if (keepAttachments) {
+                    drafts.coordinated.acceptTextIfCurrent(accountRef, groupIdHex, sentGeneration)
+                } else {
+                    drafts.coordinated.acceptMutationIfCurrent(accountRef, groupIdHex, sentGeneration)
+                } ?: return@synchronized null
             hydrationBlockedGenerations[key] = cleanupGeneration
             onClaimed()
             cleanupGeneration

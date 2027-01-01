@@ -199,8 +199,8 @@ internal class AppConversationDictation(
         val lockGeneration = lock.lockGeneration
 
         val preferences = TranslationPreferences(appContext)
-        val provider = preferences.providerSelection()
-        val installation = appContext.translationProviderInstallation(provider.provider)
+        val captured = choice.provider ?: return null
+        val provider = captured.selection
 
         /** The original account, runtime and provider must also own the translation at dispatch. */
         fun originValid(): Boolean =
@@ -208,7 +208,7 @@ internal class AppConversationDictation(
                 host.currentRuntimeGeneration == runtime &&
                 isTranslationProviderNoticeAccepted(appContext) &&
                 host.canUseAccount(target.accountRef) &&
-                appContext.translationProviderInstallation(provider.provider) == installation &&
+                appContext.translationProviderInstallation(provider.provider) == captured.installation &&
                 !lock.screenVisible &&
                 !lock.evaluationPending &&
                 lock.lockGeneration == lockGeneration

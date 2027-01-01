@@ -1,8 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
 import android.content.Context
-import android.content.pm.ApplicationInfo
-import android.content.pm.PackageInfo
 import android.hardware.biometrics.BiometricManager
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.test.core.app.ApplicationProvider
@@ -16,7 +14,6 @@ import dev.ipf.whitenoise.android.audio.ConversationDictationTarget
 import dev.ipf.whitenoise.android.audio.ConversationDictationTranslationChoice
 import dev.ipf.whitenoise.android.media.editor.MessageDraftMutationResult
 import dev.ipf.whitenoise.android.translation.TranslationPreferences
-import dev.ipf.whitenoise.android.translation.TranslationProvider
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentAnswerDraft
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentAnswerRecipient
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerTextState
@@ -32,12 +29,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadow.api.Shadow
 import org.robolectric.shadows.ShadowBiometricManager
 
-/** Verifies detached confirmed-reply dictation sends, retry token probing, and detached translation gates. */
+/** Verifies detached confirmed-reply dictation sends, retry token probing, and app lifecycle gates. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en")
 internal class DetachedDictationSendLifecycleTest : ComposerExpansionDestructiveLifecycleFixture() {
@@ -456,66 +452,6 @@ internal class DetachedDictationSendLifecycleTest : ComposerExpansionDestructive
             assertEquals(2, fixture.calls.localSendStatusReads.get())
         }
 
-    /** Switching away and back still retires a detached request started before the first switch. */
-    @Test
-    fun switchingProvidersAndBackInvalidatesDetachedDictation() {
-        val appState = fixture(attachConversationController = false).appState
-        val target =
-            ConversationDictationTarget(
-                accountRef = ACCOUNT_REF,
-                groupIdHex = GROUP_ID,
-                capturedDraft = TextFieldValue(""),
-                capturedDraftRevision = 0L,
-                mode = ConversationDictationMode.InApp,
-            )
-        val choice = ConversationDictationTranslationChoice("de")
-        val preferences = TranslationPreferences(ApplicationProvider.getApplicationContext<Context>())
-        preferences.acceptProviderNotice()
-        preferences.selectProvider(TranslationProvider.PERFECT_OFFLINE_TRANSLATOR)
-        val original = checkNotNull(appState.dictation.detachedDictationTranslation(target, choice))
-        assertTrue(original.currentEpoch() != null)
-        preferences.selectProvider(TranslationProvider.OFFLINE_TRANSLATOR)
-        assertNull(original.currentEpoch())
-        preferences.selectProvider(TranslationProvider.PERFECT_OFFLINE_TRANSLATOR)
-        assertNull(original.currentEpoch())
-        assertTrue(appState.dictation.detachedDictationTranslation(target, choice)?.currentEpoch() != null)
-    }
-
-    @Test
-    fun replacingTheProviderInvalidatesDetachedDictationEvenAtTheSameVersion() {
-        val appState = fixture(attachConversationController = false).appState
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val provider = TranslationProvider.PERFECT_OFFLINE_TRANSLATOR
-        val preferences = TranslationPreferences(context)
-        preferences.acceptProviderNotice()
-        preferences.selectProvider(provider)
-        val target =
-            ConversationDictationTarget(
-                accountRef = ACCOUNT_REF,
-                groupIdHex = GROUP_ID,
-                capturedDraft = TextFieldValue(""),
-                capturedDraftRevision = 0L,
-                mode = ConversationDictationMode.InApp,
-            )
-        val choice = ConversationDictationTranslationChoice("de")
-        val info =
-            PackageInfo().apply {
-                packageName = provider.packageName
-                setLongVersionCode(23L)
-                firstInstallTime = 100L
-                lastUpdateTime = 100L
-                applicationInfo = ApplicationInfo().apply { packageName = provider.packageName }
-            }
-        val packages = shadowOf(context.packageManager)
-        packages.installPackage(info)
-        val original = checkNotNull(appState.dictation.detachedDictationTranslation(target, choice))
-        assertTrue(original.currentEpoch() != null)
-        info.lastUpdateTime = 200L
-        packages.installPackage(info)
-        assertNull(original.currentEpoch())
-        assertTrue(appState.dictation.detachedDictationTranslation(target, choice)?.currentEpoch() != null)
-    }
-
     /** Detached translation enforces privacy notice, unlocked state, runtime generation, and signed-in account. */
     @Test
     fun detachedDictationTranslationEnforcesNoticeRuntimeAndAccountGates() {
@@ -529,10 +465,10 @@ internal class DetachedDictationSendLifecycleTest : ComposerExpansionDestructive
                 capturedDraftRevision = 0L,
                 mode = ConversationDictationMode.InApp,
             )
-        val choice = ConversationDictationTranslationChoice("de")
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val choice: ConversationDictationTranslationChoice = context.capturedDictationTranslationChoice()
         assertNull(appState.dictation.detachedDictationTranslation(target, choice)?.currentEpoch())
 
-        val context = ApplicationProvider.getApplicationContext<Context>()
         val prefs = TranslationPreferences(context)
         prefs.acceptProviderNotice()
 

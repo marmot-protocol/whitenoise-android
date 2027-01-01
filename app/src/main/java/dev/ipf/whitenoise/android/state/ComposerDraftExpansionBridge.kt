@@ -184,13 +184,8 @@ internal class ComposerDraftExpansionBridge(
         val sentGeneration = token.generation
         val translation = translations.of(accountRef, groupIdHex)
         translation.settle(token.translationEdit, clearsDraft = false)
-        val current = if (keepAttachments) draftWriter.generation(accountRef, groupIdHex) else sentGeneration
-        if (keepAttachments) {
-            val ownsText = draftRepository.coordinated.isTextCurrent(accountRef, groupIdHex, sentGeneration)
-            if (!ownsText) return
-        }
         val cleanupGeneration =
-            draftWriter.beginSuccessfulSendCleanup(accountRef, groupIdHex, current) {
+            draftWriter.beginSuccessfulSendCleanup(accountRef, groupIdHex, sentGeneration, keepAttachments) {
                 draftStore.set(accountRef, groupIdHex, TextFieldValue(""))
             } ?: return
         translation.settle(token.translationEdit, clearsDraft = true)

@@ -1,6 +1,8 @@
 package dev.ipf.whitenoise.android.audio
 
 import androidx.compose.ui.text.input.TextFieldValue
+import dev.ipf.whitenoise.android.translation.TranslationProviderInstallation
+import dev.ipf.whitenoise.android.translation.TranslationProviderSelection
 
 internal data class ConversationDictationTarget(
     val accountRef: String,
@@ -62,6 +64,13 @@ internal data class ConversationDictationTranslationChoice(
     val target: String?,
     /** The person changed this translation, so dictated text joins the original and waits for their choice. */
     val edited: Boolean = false,
+    val provider: ConversationDictationTranslationProvider? = null,
+)
+
+/** The provider choice and installation captured alongside the language when dictation starts. */
+internal data class ConversationDictationTranslationProvider(
+    val selection: TranslationProviderSelection,
+    val installation: TranslationProviderInstallation?,
 )
 
 internal class ConversationDictationTranslationBinding(

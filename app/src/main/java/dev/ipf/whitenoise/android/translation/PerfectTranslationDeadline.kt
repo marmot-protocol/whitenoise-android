@@ -4,7 +4,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
-import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
@@ -25,16 +24,17 @@ internal class PerfectTranslationDeadline(
                 if (providerTimedOut) TranslationFailure.TIMEOUT else TranslationFailure.REQUEST_DEADLINE,
             )
 
-    /** Only classify an expired request as a provider failure after one call has had its full inference budget. */
+    /** A submitted call gets its full inference budget, while a stalled connection counts from slot admission. */
     suspend fun <T> whileProviderOwnsSlot(call: suspend () -> T): T {
+        val slotAcquiredAt = clock.markNow()
         submittedAt = null
         try {
             return call()
         } finally {
-            val inferenceTime = submittedAt?.elapsedNow() ?: Duration.ZERO
+            val providerTime = (submittedAt ?: slotAcquiredAt).elapsedNow()
             providerTimedOut =
                 expires.hasPassedNow() &&
-                inferenceTime >= PERFECT_INFERENCE_TIMEOUT_MS.milliseconds
+                providerTime >= PERFECT_INFERENCE_TIMEOUT_MS.milliseconds
         }
     }
 
