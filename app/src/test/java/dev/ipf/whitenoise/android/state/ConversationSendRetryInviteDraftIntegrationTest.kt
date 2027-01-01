@@ -1,21 +1,30 @@
 package dev.ipf.whitenoise.android.state
 
+import android.content.Context
+import android.hardware.biometrics.BiometricManager
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.MarmotKitException
+import dev.ipf.marmotkit.MessageDraftAttachmentFfi
 import dev.ipf.whitenoise.android.audio.ConversationDictationSendRequest
 import dev.ipf.whitenoise.android.media.editor.EditorSessionStore
 import dev.ipf.whitenoise.android.media.editor.InMemoryMessageDraftGateway
+import dev.ipf.whitenoise.android.media.editor.MessageDraftMutationResult
 import dev.ipf.whitenoise.android.media.editor.MessageDraftRepository
 import dev.ipf.whitenoise.android.media.editor.NoOpEditorStringStore
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -24,6 +33,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadow.api.Shadow
+import org.robolectric.shadows.ShadowBiometricManager
 
 /** Invite acceptance contention retries and composer draft ownership across durable acceptance (#2016). */
 @RunWith(RobolectricTestRunner::class)
@@ -215,6 +226,118 @@ internal class ConversationSendRetryInviteDraftIntegrationTest : ConversationSen
                     appState.draftFor(ACCOUNT_REF, GROUP_ID),
                 )
             }
+        }
+
+    /** A terminal failure must keep recovery in memory until App Lock releases the draft. */
+    @Test
+    fun rejectedTranslatedDictationWritesItsDraftOnlyAfterUnlock() =
+        runMainFixtureTest { cleanup ->
+            val gateway = InMemoryMessageDraftGateway()
+            val appState = appStateWithNativeDrafts(gateway, StandardTestDispatcher(testScheduler))
+            val gate = SendGate()
+            cleanup.releaseOnCleanup(gate)
+            var rejecting = true
+            val controller =
+                cleanup.track(
+                    textController(appState) { _, _, _, _ ->
+                        if (rejecting) {
+                            gate.pause()
+                            throw MarmotKitException.Publish("relay rejected event")
+                        }
+                        successfulSendSummary()
+                    },
+                )
+            val bridge = appState.composerDraftExpansionBridge
+            val generation = bridge.generation(ACCOUNT_REF, GROUP_ID)
+            val request = ConversationDictationSendRequest(ACCOUNT_REF, GROUP_ID, generation, "", "original words")
+            val send = async { appState.sendMountedDictationText(controller, request.translated("translated words")) }
+            gate.entered.await()
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            Shadow
+                .extract<ShadowBiometricManager>(context.getSystemService(BiometricManager::class.java))
+                .setCanAuthenticate(true)
+            appState.appLock.updateRequired(true)
+            withContext(Dispatchers.Default) {
+                withTimeout(5_000L) { while (!appState.appLock.screenVisible) delay(10L) }
+            }
+            try {
+                gate.open()
+                assertFalse(send.await())
+                bridge.flushText(ACCOUNT_REF, GROUP_ID)
+                assertEquals(MessageStatus.Failed, controller.timeline.single().status)
+                assertNull(appState.draftFor(ACCOUNT_REF, GROUP_ID))
+                assertNull(gateway.current)
+            } finally {
+                appState.appLock.markUnlockSucceeded(dismissRetainedVisibleConversation = false)
+                Snapshot.sendApplyNotifications()
+                runCurrent()
+            }
+            bridge.flushText(ACCOUNT_REF, GROUP_ID)
+            assertEquals("original words", appState.draftFor(ACCOUNT_REF, GROUP_ID))
+            assertEquals("original words", gateway.current?.content)
+
+            rejecting = false
+            controller.retryFailedSend(controller.timeline.single())
+            runCurrent()
+            bridge.flushText(ACCOUNT_REF, GROUP_ID)
+            assertEquals(MessageStatus.Sent, controller.timeline.single().status)
+            assertNull(appState.draftFor(ACCOUNT_REF, GROUP_ID))
+            assertNull(gateway.current)
+        }
+
+    /** Adding a file advances its own revision while the pending send still owns the draft's text. */
+    @Test
+    fun rejectedTranslatedDictationRecoversTextAlongsideANewAttachment() =
+        runMainFixtureTest { cleanup ->
+            val gateway = InMemoryMessageDraftGateway()
+            val appState = appStateWithNativeDrafts(gateway, StandardTestDispatcher(testScheduler))
+            val gate = SendGate()
+            cleanup.releaseOnCleanup(gate)
+            var rejecting = true
+            val controller =
+                cleanup.track(
+                    textController(appState) { _, _, _, _ ->
+                        if (rejecting) {
+                            gate.pause()
+                            throw MarmotKitException.Publish("relay rejected event")
+                        }
+                        successfulSendSummary()
+                    },
+                )
+            val bridge = appState.composerDraftExpansionBridge
+            val generation = bridge.generation(ACCOUNT_REF, GROUP_ID)
+            val request = ConversationDictationSendRequest(ACCOUNT_REF, GROUP_ID, generation, "", "original words")
+            val send = async { appState.sendMountedDictationText(controller, request.translated("translated words")) }
+            gate.entered.await()
+            val file =
+                MessageDraftAttachmentFfi(
+                    "new-file",
+                    "notes.txt",
+                    "text/plain",
+                    byteArrayOf(1),
+                    null,
+                    null,
+                    null,
+                    emptyList(),
+                )
+            val staged = appState.messageDraftRepository.addAttachment(ACCOUNT_REF, GROUP_ID, file)
+            assertTrue(staged is MessageDraftMutationResult.Success)
+
+            gate.open()
+            assertFalse(send.await())
+            bridge.flushText(ACCOUNT_REF, GROUP_ID)
+            assertEquals("original words", appState.draftFor(ACCOUNT_REF, GROUP_ID))
+            assertEquals("original words", gateway.current?.content)
+            assertEquals(listOf(file.id), gateway.current?.mediaAttachments?.map { it.id })
+
+            rejecting = false
+            controller.retryFailedSend(controller.timeline.single())
+            runCurrent()
+            bridge.flushText(ACCOUNT_REF, GROUP_ID)
+            assertEquals(MessageStatus.Sent, controller.timeline.single().status)
+            assertNull(appState.draftFor(ACCOUNT_REF, GROUP_ID))
+            assertEquals("", gateway.current?.content)
+            assertEquals(listOf(file.id), gateway.current?.mediaAttachments?.map { it.id })
         }
 
     /** A successful Retry consumes the restored draft, while edits made during Retry keep their own draft. */

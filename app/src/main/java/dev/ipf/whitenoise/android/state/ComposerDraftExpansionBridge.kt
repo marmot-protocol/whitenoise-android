@@ -134,34 +134,41 @@ internal class ComposerDraftExpansionBridge(
         token: DraftSendClearToken,
         dictationText: String? = null,
     ): DraftSendClearToken {
-        var retryClear = token
-        draftWriter.runIfCurrent(token.accountRef, token.groupIdHex, token.generation) {
+        val accountRef = token.accountRef
+        val groupIdHex = token.groupIdHex
+
+        fun restorePresentation() {
             sentPresentation.restore(token)
-            val original = dictationText ?: token.recoveryDraft?.textFieldValue?.text
-            translations.of(token.accountRef, token.groupIdHex).refuse(token.translationEdit, original.orEmpty())
-            if (dictationText == null) {
-                token.recoveryDraft?.let { draftStore.restoreSnapshot(token.accountRef, token.groupIdHex, it) }
+            val recovered = token.recoveryDraft
+            val original = dictationText ?: recovered?.textFieldValue?.text.orEmpty()
+            translations.of(accountRef, groupIdHex).refuse(token.translationEdit, original)
+            if (dictationText == null && recovered != null) {
+                draftStore.restoreSnapshot(accountRef, groupIdHex, recovered)
             }
             expansionRetention.onSendTerminalFailure(
-                token.accountRef,
-                token.groupIdHex,
+                accountRef,
+                groupIdHex,
                 token.generation.value,
                 token.composerExpansionRevision,
             )
-            if (dictationText != null) {
-                val value = TextFieldValue(dictationText, TextRange(dictationText.length))
-                val generation =
-                    writeDraftIfCurrent(token.accountRef, token.groupIdHex, token.generation.value, value)
-                        ?: return@runIfCurrent
-                retryClear =
-                    token.copy(
-                        generation = MessageDraftGeneration(generation),
-                        recoveryDraft = draftStore.getDraft(token.accountRef, token.groupIdHex),
-                    )
-            }
-            onDraftPresentationChanged(token.accountRef, token.groupIdHex, false)
         }
-        return retryClear
+
+        return if (dictationText == null) {
+            draftWriter.runIfCurrent(accountRef, groupIdHex, token.generation) {
+                restorePresentation()
+                onDraftPresentationChanged(accountRef, groupIdHex, false)
+            }
+            token
+        } else {
+            val generation =
+                draftWriter.submitIfTextCurrent(accountRef, groupIdHex, token.generation, dictationText) ?: return token
+            restorePresentation()
+            draftStore.set(accountRef, groupIdHex, TextFieldValue(dictationText, TextRange(dictationText.length)))
+            sentPresentation.onDraftChanged(accountRef, groupIdHex, generation, dictationText)
+            expansionRetention.onDraftGenerationAdvanced(accountRef, groupIdHex, generation.value)
+            onDraftPresentationChanged(accountRef, groupIdHex, false)
+            token.copy(generation = generation, recoveryDraft = draftStore.getDraft(accountRef, groupIdHex))
+        }
     }
 
     /**

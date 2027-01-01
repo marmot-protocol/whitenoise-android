@@ -1,0 +1,81 @@
+package dev.ipf.whitenoise.android.audio
+
+import dev.ipf.whitenoise.android.translation.translateWhileDictationOriginCurrent
+
+/**
+ * Translate the complete source under the translator's own deadline, then admit the existing
+ * origin-fenced dispatch. The handoff deadline starts with that dispatch, which rechecks the choice.
+ * If the user leaves the conversation or the app before or during translation, falls back to [detachedTranslation]
+ * while failing closed on any explicit choice invalidation or mounted composer mismatch. Behind another app the
+ * composer stays mounted with its choice but may not translate, so only its choice counts there.
+ */
+@Suppress("ReturnCount", "CyclomaticComplexMethod")
+internal suspend fun ConversationDictationController.prepareOutgoingTranslation(
+    sessionId: Long,
+    request: ConversationDictationSendRequest,
+    target: ConversationDictationTarget,
+): ConversationDictationSend? {
+    if (replyInvalidatedFor(sessionId)) return null
+    val choice = target.outgoingTranslation ?: return sendTranscriptIfOriginUnchanged
+    if (translationInvalidatedFor(sessionId)) return null
+    val mountedBinding = composerTranslationBinding?.takeIf { it.matches(target) }
+    if (mountedBinding != null) {
+        if (!mountedBinding.keeps(choice)) return null
+        if (mountedBinding.resolve()?.currentEpoch() != null) {
+            return prepareMountedOutgoingTranslation(sessionId, mountedBinding, request, target, choice)
+        }
+    }
+    val detached = detachedTranslation(target, choice)?.takeIf { it.choice == choice }
+    val epoch = detached?.currentEpoch() ?: return null
+
+    fun originCurrent() = keepsTranslationChoice(sessionId, target, choice) && detached.currentEpoch() == epoch
+    val outgoing = translateWhileDictationOriginCurrent(::originCurrent) { detached.translate(request.payload) }
+    return if (outgoing.isNullOrBlank()) {
+        null
+    } else {
+        sendTranscriptIfOriginUnchanged.withTranslatedPayload(outgoing, ::originCurrent)
+    }
+}
+
+/**
+ * Translates an outgoing transcript through the mounted composer binding while capturing a runtime-generation fence so
+ * a mounted-to-detached transition still fails closed on runtime reset, lock, account switch, or remounted change.
+ * Leaving the app ends the composer's own permission to translate, which that same fence then stands in for.
+ */
+private suspend fun ConversationDictationController.prepareMountedOutgoingTranslation(
+    sessionId: Long,
+    mountedBinding: ConversationDictationTranslationBinding,
+    request: ConversationDictationSendRequest,
+    target: ConversationDictationTarget,
+    choice: ConversationDictationTranslationChoice,
+): ConversationDictationSend? {
+    val translation = mountedBinding.resolve()?.takeIf { it.choice == choice } ?: return null
+    val epoch = translation.currentEpoch() ?: return null
+    val detachedFence = detachedTranslation(target, choice)
+    val detachedEpoch = detachedFence?.currentEpoch()
+
+    fun originCurrent(): Boolean {
+        if (!keepsTranslationChoice(sessionId, target, choice)) return false
+        if (detachedFence != null) return detachedEpoch != null && detachedFence.currentEpoch() == detachedEpoch
+        val currentBinding = composerTranslationBinding
+        return when {
+            currentBinding === mountedBinding -> translation.currentEpoch() == epoch
+            currentBinding?.matches(target) == true -> currentBinding.resolve()?.currentEpoch() != null
+            else -> false
+        }
+    }
+    return translateWhileDictationOriginCurrent(::originCurrent) { translation.translate(request.payload) }
+        ?.takeIf { it.isNotBlank() }
+        ?.let { sendTranscriptIfOriginUnchanged.withTranslatedPayload(it, ::originCurrent) }
+}
+
+/** A departed composer may leave its original Send running. A changed reply or language stops it. */
+private fun ConversationDictationController.keepsTranslationChoice(
+    sessionId: Long,
+    target: ConversationDictationTarget,
+    choice: ConversationDictationTranslationChoice,
+): Boolean =
+    !translationInvalidatedFor(sessionId) &&
+        !replyInvalidatedFor(sessionId) &&
+        targetReplyAvailable(target.accountRef, target.groupIdHex, target.replyToMessageIdHex) != false &&
+        composerTranslationBinding?.takeIf { it.matches(target) }?.keeps(choice) != false

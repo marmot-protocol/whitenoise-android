@@ -1,6 +1,10 @@
 package dev.ipf.whitenoise.android.state
 
+import androidx.compose.runtime.snapshotFlow
 import dev.ipf.whitenoise.android.audio.ConversationDictationSendRequest
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 /**
  * Sends a dictation as the mounted chat's ordinary text; its handover is the frame the message appears.
@@ -43,12 +47,15 @@ internal suspend fun WhiteNoiseAppState.sendConversationText(
     val group = controller.group.groupIdHex
     val pendingClear = captureDraftForSend(account, group)
     var acceptedClear = pendingClear
+    var deferredRecovery: Job? = null
+    val runtime = runtimeGeneration
     val progress = controller.retainedAgentRequestProgress()
     val prompt =
         prepareAgentAddressedComposerPrompt(controller, progress, text, allowAgentFollowUp, composerPrompt)
             ?: return false
     var accepted = false
     var durablyAccepted = false
+
     controller.send(
         text = prompt.text,
         draft = ComposerTextDraftAdmission(pendingClear, claimHandover, composerPrompt?.exactText == true),
@@ -61,6 +68,7 @@ internal suspend fun WhiteNoiseAppState.sendConversationText(
         },
         onDurablyAccepted = {
             durablyAccepted = true
+            deferredRecovery?.cancel()
             prompt.modelChoices.forEach(progress::finishModelPrompt)
             acceptedClear?.let { clearDraftAfterSuccessfulSend(it, textOnly = true) }
             onSendSettled(true)
@@ -68,11 +76,49 @@ internal suspend fun WhiteNoiseAppState.sendConversationText(
         onTerminalFailure = {
             val toRestore = pendingClear.takeIf { accepted && !durablyAccepted }
             if (toRestore != null) {
-                acceptedClear =
-                    composerDraftExpansionBridge.restoreAfterTerminalFailure(toRestore, dictationRecoveryText)
+                deferredRecovery?.cancel()
+                deferredRecovery =
+                    restoreMountedDraftOnFailure(toRestore, dictationRecoveryText, runtime) { acceptedClear = it }
             }
             onSendSettled(false)
         },
     )
     return durablyAccepted
 }
+
+/** Leave original dictation words unwritten until the same account can use its composer again. */
+private fun WhiteNoiseAppState.restoreMountedDraftOnFailure(
+    token: DraftSendClearToken,
+    originalWords: String?,
+    runtime: Int,
+    onRestored: (DraftSendClearToken?) -> Unit,
+): Job? {
+    fun accountCurrent() = dictationDraftRecoveryAccountCurrent(token.accountRef, runtime)
+
+    fun unlocked() = !appLock.screenVisible && !appLock.evaluationPending
+
+    fun restore() = onRestored(composerDraftExpansionBridge.restoreAfterTerminalFailure(token, originalWords))
+
+    return when {
+        originalWords == null -> {
+            restore()
+            null
+        }
+        !accountCurrent() -> null
+        unlocked() -> {
+            restore()
+            null
+        }
+        else ->
+            mutationsScope.launch {
+                snapshotFlow { !accountCurrent() || unlocked() }.first { it }
+                if (accountCurrent() && unlocked()) restore()
+            }
+    }
+}
+
+/** Recheck the account and runtime captured when the pending send began. */
+private fun WhiteNoiseAppState.dictationDraftRecoveryAccountCurrent(
+    accountRef: String,
+    runtime: Int,
+): Boolean = runtime == runtimeGeneration && canUseDictationAccount(accountRef)

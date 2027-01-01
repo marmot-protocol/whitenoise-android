@@ -530,7 +530,7 @@ internal class DetachedDictationSendLifecycleTest : ComposerExpansionDestructive
                 mode = ConversationDictationMode.InApp,
             )
         val choice = ConversationDictationTranslationChoice("de")
-        assertNull(appState.dictation.detachedDictationTranslation(target, choice))
+        assertNull(appState.dictation.detachedDictationTranslation(target, choice)?.currentEpoch())
 
         val context = ApplicationProvider.getApplicationContext<Context>()
         val prefs = TranslationPreferences(context)
@@ -545,7 +545,7 @@ internal class DetachedDictationSendLifecycleTest : ComposerExpansionDestructive
         appState.appLock.updateRequired(true)
         assertTrue(appState.appLock.screenVisible)
         assertNull(translation?.currentEpoch())
-        assertNull(appState.dictation.detachedDictationTranslation(target, choice))
+        assertNull(appState.dictation.detachedDictationTranslation(target, choice)?.currentEpoch())
         appState.appLock.markUnlockSucceeded(dismissRetainedVisibleConversation = false)
         assertFalse(appState.appLock.screenVisible)
         assertTrue(translation?.currentEpoch() != null)
@@ -565,7 +565,8 @@ internal class DetachedDictationSendLifecycleTest : ComposerExpansionDestructive
                 activeAccountRef = ACCOUNT_REF,
                 messageDraftRepository = draftRepository(failDelete = false),
             )
-        assertNull(signedOutState.dictation.detachedDictationTranslation(target, choice))
-        assertNull(appState.dictation.detachedDictationTranslation(target.copy(accountRef = "other-account"), choice))
+        assertNull(signedOutState.dictation.detachedDictationTranslation(target, choice)?.currentEpoch())
+        val otherAccount = target.copy(accountRef = "other-account")
+        assertNull(appState.dictation.detachedDictationTranslation(otherAccount, choice)?.currentEpoch())
     }
 }

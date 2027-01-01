@@ -14,11 +14,15 @@ import android.content.pm.SigningInfo
 import androidx.test.core.app.ApplicationProvider
 import app.offlinetranslator.aidl.ITranslationCallback
 import dev.ipf.whitenoise.android.appModuleFile
+import dev.ipf.whitenoise.android.audio.ConversationDictationControllerHarness.Companion.REPLY_MESSAGE_ID
+import dev.ipf.whitenoise.android.translation.BoundTranslatorRequestTest.FakeTranslator
+import dev.ipf.whitenoise.android.translation.ProviderDictation.ComposerTransition
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
@@ -28,6 +32,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -194,7 +199,7 @@ class TranslationEngineDiscoveryTest {
     @Test
     @Config(sdk = [36])
     fun perfectQueueDeadlineRetriesWhenTheRowReturnsAndFullBudgetTimeoutSurfaces() =
-        runBlocking {
+        withScheduledMain { clock, requests ->
             val provider = TranslationProvider.PERFECT_OFFLINE_TRANSLATOR
             installEngine("1.7.1", 23L, publisherSignature("perfect-translator-public.crt"), provider = provider)
             TranslationPreferences(context).selectProvider(provider)
@@ -223,54 +228,46 @@ class TranslationEngineDiscoveryTest {
                     }
                 }
             val client = OfflineTranslatorClient(boundContext)
-            val clock = TestCoroutineScheduler()
-            val dispatcher = StandardTestDispatcher(clock)
-            val requests = CoroutineScope(SupervisorJob() + dispatcher)
-            val stalledSession = ConversationTranslationSession(requests, { client }, ownerCurrent = { true })
-            val session = ConversationTranslationSession(requests, { client }, ownerCurrent = { true })
+            val deadline = { PerfectTranslationDeadline(clock.timeSource) }
+            val stalledSession =
+                ConversationTranslationSession(requests, { client }, { true }, perfectDeadline = deadline)
+            val session = ConversationTranslationSession(requests, { client }, { true }, perfectDeadline = deadline)
             val first = TranslationSource("first", "First message", "es")
             val waiting = TranslationSource("waiting", "Second message", "es")
             val later = TranslationSource("later", "Third message", "es")
-            Dispatchers.setMain(dispatcher)
-            try {
-                stalledSession.requestAutomatic(listOf(first))
-                clock.pumpIoUntil { binds.get() == 1 }
-                val queuedMs = provider.requestTimeoutMs * 2 / 3
-                clock.advanceTimeBy(queuedMs)
-                session.requestAutomatic(listOf(waiting))
-                clock.runCurrent()
-                assertTrue(waiting in session.pendingSources)
-                assertEquals(1, binds.get())
-                clock.advanceTimeBy(provider.requestTimeoutMs - queuedMs)
-                clock.pumpIoUntil { slowSubmission.get() }
-                assertEquals(TranslationFailure.TIMEOUT, stalledSession.failure)
-                assertEquals(listOf(waiting.text, "", waiting.target), slowService.submission)
+            stalledSession.requestAutomatic(listOf(first))
+            clock.pumpIoUntil { binds.get() == 1 }
+            val queuedMs = provider.requestTimeoutMs * 2 / 3
+            clock.advanceTimeBy(queuedMs)
+            session.requestAutomatic(listOf(waiting))
+            clock.runCurrent()
+            assertTrue(waiting in session.pendingSources)
+            assertEquals(1, binds.get())
+            clock.advanceTimeBy(provider.requestTimeoutMs - queuedMs)
+            clock.pumpIoUntil { slowSubmission.get() }
+            assertEquals(TranslationFailure.TIMEOUT, stalledSession.failure)
+            assertEquals(listOf(waiting.text, "", waiting.target), slowService.submission)
 
-                clock.advanceTimeBy(queuedMs)
-                clock.runCurrent()
-                assertTrue(session.pendingSources.isEmpty())
-                assertEquals(2, binds.get())
-                assertEquals(2, unbinds.get())
-                assertNull(session.failure)
+            clock.advanceTimeBy(queuedMs)
+            clock.runCurrent()
+            assertTrue(session.pendingSources.isEmpty())
+            assertEquals(2, binds.get())
+            assertEquals(2, unbinds.get())
+            assertNull(session.failure)
 
-                session.requestAutomatic(listOf(waiting))
-                session.requestAutomatic(listOf(later))
-                clock.pumpIoUntil { session.renditions[later] != null }
-                assertEquals("你好", session.renditions[later]?.text)
-                assertEquals(listOf(later.text, "", later.target), service.submission)
-                assertNull(session.renditions[waiting])
-                assertEquals(3, binds.get())
+            session.requestAutomatic(listOf(waiting))
+            session.requestAutomatic(listOf(later))
+            clock.pumpIoUntil { session.renditions[later] != null }
+            assertEquals("你好", session.renditions[later]?.text)
+            assertEquals(listOf(later.text, "", later.target), service.submission)
+            assertNull(session.renditions[waiting])
+            assertEquals(3, binds.get())
 
-                session.rowExited(waiting)
-                session.requestAutomatic(listOf(waiting))
-                clock.pumpIoUntil { session.renditions[waiting] != null }
-                assertEquals("你好", session.renditions[waiting]?.text)
-                assertEquals(listOf(waiting.text, "", waiting.target), service.submission)
-            } finally {
-                requests.cancel()
-                clock.runCurrent()
-                Dispatchers.resetMain()
-            }
+            session.rowExited(waiting)
+            session.requestAutomatic(listOf(waiting))
+            clock.pumpIoUntil { session.renditions[waiting] != null }
+            assertEquals("你好", session.renditions[waiting]?.text)
+            assertEquals(listOf(waiting.text, "", waiting.target), service.submission)
         }
 
     /** The third message uses its original budget and can retry when it scrolls back into view. */
@@ -334,6 +331,200 @@ class TranslationEngineDiscoveryTest {
             clock.pumpIoUntil { session.renditions[third] != null }
             assertEquals(4, binds.get())
         }
+
+    /** A dictated message waiting for Perfect's slot must still own its origin at Binder submission. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    @Config(sdk = [36])
+    fun queuedDictationKeepsItsTextWhenTheOriginLocksBeforeSubmission() =
+        withScheduledMain { clock, requests ->
+            val blockerReply = CompletableDeferred<ITranslationCallback>()
+            val blocker = BoundPerfectTranslatorRequestTest.TestService { blockerReply.complete(it) }
+            val service = BoundPerfectTranslatorRequestTest.TestService()
+            val binds = AtomicInteger()
+            val client = installedPerfectClient(listOf(blocker, service), binds)
+            val running = requests.async { client.translate("First", "", "es") }
+            clock.pumpIoUntil { blockerReply.isCompleted }
+            val dictation = ProviderDictation(requests, client)
+            clock.pumpIoUntil { dictation.started }
+            assertEquals(1, binds.get())
+
+            dictation.originCurrent.set(false)
+            blockerReply.getCompleted().onTranslationResult("active", "Uno", "en")
+            clock.pumpIoUntil { dictation.blocked }
+            assertEquals("Uno", running.await())
+            dictation.assertKeptInDraft()
+            assertNull(service.submission)
+        }
+
+    /** A queued Send survives a pause, an unmount, or a remount that still shows the captured translation choice. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    @Config(sdk = [36])
+    fun queuedDictationSendsOnceAfterPauseUnmountOrRemount() =
+        withScheduledMain { clock, requests ->
+            for (transition in ComposerTransition.entries) {
+                val blockerReply = CompletableDeferred<ITranslationCallback>()
+                val blocker = BoundPerfectTranslatorRequestTest.TestService { blockerReply.complete(it) }
+                val service = BoundPerfectTranslatorRequestTest.TestService()
+                val binds = AtomicInteger()
+                val client = installedPerfectClient(listOf(blocker, service), binds)
+                val running = requests.async { client.translate("First", "", "es") }
+                clock.pumpIoUntil { blockerReply.isCompleted }
+                val dictation = ProviderDictation(requests, client, initialReply = REPLY_MESSAGE_ID)
+                clock.pumpIoUntil { dictation.started }
+                assertEquals(1, binds.get())
+
+                dictation.leave(transition)
+                blockerReply.getCompleted().onTranslationResult("active", "Uno", "en")
+                clock.pumpIoUntil { dictation.sent.isNotEmpty() || dictation.blocked }
+                assertEquals("Uno", running.await())
+                assertEquals(transition.name, listOf("你好"), dictation.sent)
+                assertEquals(listOf("Dictation", "", "es"), service.submission)
+                assertEquals(2, binds.get())
+            }
+        }
+
+    /** Dismissing a reply in the mounted composer leaves queued dictation in the draft before Binder submission. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    @Config(sdk = [36])
+    fun queuedDictationKeepsItsTextWhenTheMountedReplyIsDismissed() =
+        withScheduledMain { clock, requests ->
+            val blockerReply = CompletableDeferred<ITranslationCallback>()
+            val blocker = BoundPerfectTranslatorRequestTest.TestService { blockerReply.complete(it) }
+            val submitted = CompletableDeferred<Unit>()
+            val service = BoundPerfectTranslatorRequestTest.TestService { submitted.complete(Unit) }
+            val binds = AtomicInteger()
+            val client = installedPerfectClient(listOf(blocker, service), binds)
+            val running = requests.async { client.translate("First", "", "es") }
+            clock.pumpIoUntil { blockerReply.isCompleted }
+            val dictation = ProviderDictation(requests, client, initialReply = REPLY_MESSAGE_ID)
+            clock.pumpIoUntil { dictation.started }
+            assertEquals(1, binds.get())
+
+            dictation.currentReply.set(null)
+            blockerReply.getCompleted().onTranslationResult("active", "Uno", "en")
+            clock.pumpIoUntil { dictation.blocked || submitted.isCompleted }
+            assertEquals("Uno", running.await())
+            assertFalse("The translator received the abandoned reply", submitted.isCompleted)
+            dictation.assertKeptInDraft()
+        }
+
+    /** The legacy Binder rechecks the detached origin when Android finally connects the service. */
+    @Test
+    @Config(sdk = [36])
+    fun detachedDictationDoesNotSubmitToLegacyProviderAfterOriginChangesDuringBind() =
+        withScheduledMain { clock, requests ->
+            installEngine("0.8.10", 352L)
+            TranslationPreferences(context).selectProvider(TranslationProvider.OFFLINE_TRANSLATOR)
+            val connection = CompletableDeferred<(FakeTranslator) -> Unit>()
+            val client = OfflineTranslatorClient(delayLegacyConnection(connection))
+            val service = FakeTranslator { _, reply -> reply.onTranslationResult("Traducción") }
+            val dictation = ProviderDictation(requests, client, mounted = false)
+            clock.pumpIoUntil { connection.isCompleted }
+
+            dictation.originCurrent.set(false)
+            connection.await()(service)
+            clock.pumpIoUntil { dictation.blocked }
+            dictation.assertKeptInDraft()
+            assertTrue(service.submissions.isEmpty())
+        }
+
+    /** Holds legacy service discovery at the Android connection callback without advancing virtual time. */
+    private fun delayLegacyConnection(pending: CompletableDeferred<(FakeTranslator) -> Unit>): Context =
+        object : ContextWrapper(context) {
+            override fun bindService(
+                intent: Intent,
+                connection: ServiceConnection,
+                flags: Int,
+            ): Boolean {
+                val component = checkNotNull(intent.component)
+                pending.complete { service -> connection.onServiceConnected(component, service) }
+                return true
+            }
+
+            override fun unbindService(connection: ServiceConnection) = Unit
+        }
+
+    /** Brief queueing must not hide an unresponsive provider that held the slot for the full inference budget. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    @Config(sdk = [36])
+    fun silentProviderAfterAShortQueueSurfacesAsATimeout() =
+        withScheduledMain { clock, requests ->
+            val first = CompletableDeferred<ITranslationCallback>()
+            val stalled = CompletableDeferred<ITranslationCallback>()
+            val binds = AtomicInteger()
+            val client =
+                installedPerfectClient(
+                    listOf(
+                        BoundPerfectTranslatorRequestTest.TestService { first.complete(it) },
+                        BoundPerfectTranslatorRequestTest.TestService { stalled.complete(it) },
+                    ),
+                    binds,
+                )
+            val deadline = { PerfectTranslationDeadline(clock.timeSource) }
+            val session = ConversationTranslationSession(requests, { client }, { true }, perfectDeadline = deadline)
+            session.requestAutomatic(listOf(TranslationSource("one", "First", "es")))
+            clock.pumpIoUntil { first.isCompleted }
+            session.requestAutomatic(listOf(TranslationSource("two", "Second", "es")))
+            clock.runCurrent()
+            clock.advanceTimeBy(10_000L)
+            first.getCompleted().onTranslationResult("active", "Uno", "en")
+            clock.pumpIoUntil { stalled.isCompleted }
+
+            clock.advanceTimeBy(140_001L)
+            assertEquals(TranslationFailure.TIMEOUT, session.failure)
+        }
+
+    /** Exhausting the shared budget across multiple calls leaves only the current message untranslated. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    @Config(sdk = [36])
+    fun protectedSpanFallbackCanExpireWithoutStoppingAutomaticTranslation() =
+        withScheduledMain { clock, requests ->
+            val callbacks = List(3) { CompletableDeferred<ITranslationCallback>() }
+            val services =
+                callbacks.map { callback -> BoundPerfectTranslatorRequestTest.TestService { callback.complete(it) } }
+            val client =
+                installedPerfectClient(services + BoundPerfectTranslatorRequestTest.TestService(), AtomicInteger())
+            val session =
+                ConversationTranslationSession(
+                    requests,
+                    { client },
+                    { true },
+                    perfectDeadline = { PerfectTranslationDeadline(clock.timeSource) },
+                )
+            val source = TranslationSource("one", "Visit https://example.com today", "es")
+            session.requestAutomatic(listOf(source))
+            clock.pumpIoUntil { callbacks[0].isCompleted }
+            clock.advanceTimeBy(60_000L)
+            callbacks[0].getCompleted().onTranslationResult("active", "No placeholder", "en")
+            clock.pumpIoUntil { callbacks[1].isCompleted }
+            clock.advanceTimeBy(60_000L)
+            callbacks[1].getCompleted().onTranslationResult("active", "Visita", "en")
+            clock.pumpIoUntil { callbacks[2].isCompleted }
+
+            clock.advanceTimeBy(30_001L)
+            assertTrue(session.pendingSources.isEmpty())
+            assertNull(session.renditions[source])
+            assertNull(session.failure)
+            val next = TranslationSource("two", "Next message", "es")
+            session.requestAutomatic(listOf(next))
+            clock.pumpIoUntil { session.renditions[next] != null }
+        }
+
+    /** Installs the provider metadata and connects each request to a controlled test service. */
+    private fun installedPerfectClient(
+        services: List<BoundPerfectTranslatorRequestTest.TestService>,
+        binds: AtomicInteger,
+    ): OfflineTranslatorClient {
+        val provider = TranslationProvider.PERFECT_OFFLINE_TRANSLATOR
+        installEngine("1.7.1", 23L, publisherSignature("perfect-translator-public.crt"), provider = provider)
+        TranslationPreferences(context).selectProvider(provider)
+        return OfflineTranslatorClient(bindTestServices(services, binds))
+    }
 
     /** Run only the session and its service connection on virtual Main so the Binder workers can make progress. */
     @OptIn(ExperimentalCoroutinesApi::class)

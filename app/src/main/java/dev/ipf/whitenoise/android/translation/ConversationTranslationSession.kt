@@ -15,6 +15,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import java.util.concurrent.TimeUnit
 
 /**
@@ -175,13 +176,13 @@ internal class ConversationTranslationSession(
         from: String,
         current: () -> Boolean,
     ) {
-        slots.withTranslationPermit {
-            if (!current()) return@withTranslationPermit
+        slots.withPermit {
+            if (!current()) return@withPermit
             val translated = translateSource(source, from, current)
-            if (!current()) return@withTranslationPermit
+            if (!current()) return@withPermit
             val language = source.incomingRecordedAt?.let { identifyIncoming(source.text, detectIncoming) }
             currentCoroutineContext().ensureActive()
-            if (!current()) return@withTranslationPermit
+            if (!current()) return@withPermit
             // Read the choice before adding a part can evict the only cached part that records it.
             val showTranslation = messageShowsTranslation(source)
             val rendition =

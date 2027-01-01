@@ -15,9 +15,9 @@ internal class ConversationDictationAsideDelivery(
     val target: ConversationDictationTarget,
     val completion: ConversationDictationCompletionOwner,
     /** The reply of its composer changed, so the send must not go out under the reply it captured. */
-    var replyInvalidated: Boolean,
+    @Volatile var replyInvalidated: Boolean,
     /** The translation choice of its composer changed, so no translated text may go out. */
-    var translationInvalidated: Boolean,
+    @Volatile var translationInvalidated: Boolean,
 ) {
     /** The person lost this chat while the send was beside the slot. */
     var targetRemoved = false

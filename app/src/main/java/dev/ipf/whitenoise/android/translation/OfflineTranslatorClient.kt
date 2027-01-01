@@ -12,6 +12,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.ArrayBlockingQueue
@@ -58,14 +59,12 @@ internal class OfflineTranslatorClient(
         source: String,
         target: String,
     ): String {
+        val deadline = currentCoroutineContext()[PerfectTranslationDeadline]
+        val call = deadline ?: PerfectTranslationDeadline()
         val translate: suspend () -> String = {
-            perfectRequests.withTranslationPermit { translateRequest(text, source, target) }
+            perfectRequests.withPermit { call.whileProviderOwnsSlot { translateRequest(text, source, target) } }
         }
-        return if (currentCoroutineContext()[PerfectTranslationDeadline] != null) {
-            translate()
-        } else {
-            PerfectTranslationDeadline().within(translate)
-        }
+        return if (deadline != null) translate() else call.within(translate)
     }
 
     /** Binds for this request only, submitting nothing the discovered release's own catalog cannot resolve. */
@@ -125,8 +124,13 @@ internal class OfflineTranslatorClient(
         source: String,
         target: String,
         prepareSubmission: suspend (CompletableDeferred<*>) -> Unit,
-    ): String =
-        when (provider) {
+    ): String {
+        val dictationOrigin = currentCoroutineContext()[DictationTranslationOrigin]
+        val beforeTextSubmission: () -> Unit = {
+            verifyProviderSelection()
+            dictationOrigin?.checkCurrent()
+        }
+        return when (provider) {
             TranslationProvider.OFFLINE_TRANSLATOR ->
                 translateOnBoundTranslator(
                     ITranslationService.Stub.asInterface(binder),
@@ -134,7 +138,7 @@ internal class OfflineTranslatorClient(
                     text,
                     source,
                     target,
-                    beforeTextSubmission = ::verifyProviderSelection,
+                    beforeTextSubmission = beforeTextSubmission,
                     prepareSubmission = prepareSubmission,
                 )
             TranslationProvider.PERFECT_OFFLINE_TRANSLATOR ->
@@ -143,10 +147,11 @@ internal class OfflineTranslatorClient(
                     text,
                     source,
                     target,
-                    beforeTextSubmission = ::verifyProviderSelection,
+                    beforeTextSubmission = beforeTextSubmission,
                     prepareSubmission = prepareSubmission,
                 )
         }
+    }
 
     /** Stop before submission or display if the choice or reviewed installed service changed. */
     private suspend fun verifyProvider() {

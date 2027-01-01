@@ -337,6 +337,13 @@ internal class MessageDraftCoordinatedOperations(
             expected = expected,
         )
 
+    /** Claims text recovery against its text fence regardless of attachment-only changes. */
+    fun acceptTextIfCurrent(
+        accountRef: String,
+        groupIdHex: String,
+        expected: MessageDraftGeneration,
+    ): MessageDraftGeneration? = mutationGenerations.advanceIfTextCurrent(DraftKey(accountRef, groupIdHex), expected)
+
     fun generation(
         accountRef: String,
         groupIdHex: String,

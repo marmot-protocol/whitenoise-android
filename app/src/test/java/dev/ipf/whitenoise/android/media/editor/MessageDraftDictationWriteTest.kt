@@ -25,6 +25,7 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -35,6 +36,19 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class MessageDraftDictationWriteTest {
+    /** Recovery accepts attachment-only revisions and stops when the composer owns newer text. */
+    @Test
+    fun recoveredTextClaimsPastAttachmentRevisionsButNotNewerText() {
+        val generations = MessageDraftMutationGenerations()
+        val key = DraftKey(ACCOUNT, GROUP)
+        val send = generations.current(key)
+        repeat(2) { generations.advance(key, fencesText = false) }
+        val recovered = checkNotNull(generations.advanceIfTextCurrent(key, send))
+        assertEquals(generations.current(key), recovered)
+        generations.advance(key)
+        assertNull(generations.advanceIfTextCurrent(key, recovered))
+    }
+
     /** Unchanged empty-field caret and IME updates keep an explicit dictation Send eligible. */
     @Test
     fun emptyPresentationUpdatesKeepDictationSendEligible() =

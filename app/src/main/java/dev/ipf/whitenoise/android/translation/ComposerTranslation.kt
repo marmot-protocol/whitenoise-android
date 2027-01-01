@@ -72,6 +72,7 @@ internal class ComposerTranslationState(
     private val onChoiceInvalidated: () -> Unit = {},
     private val edits: ConversationUnsavedEdits = ConversationUnsavedEdits(),
     private val selectedProvider: () -> TranslationProvider = { TranslationProvider.OFFLINE_TRANSLATOR },
+    private val providerInstallation: (TranslationProvider) -> TranslationProviderInstallation? = { null },
 ) {
     /** True while the translation line is shown and Send delivers only its current translation. */
     var active by mutableStateOf(edits.translation?.open == true)
@@ -106,9 +107,16 @@ internal class ComposerTranslationState(
     var failure by mutableStateOf<TranslationFailure?>(null)
         private set
 
-    /** Recovery for the selected provider. A retained edit still requires confirmation after a switch. */
+    private var installation by mutableStateOf(providerInstallation(selectedProvider()))
+
+    /** Show recovery while the failed attempt's provider, installation and language are still current. */
     val visibleFailure: TranslationFailure?
-        get() = failure ?: edit?.retryFailure?.takeIf { it.provider == selectedProvider() }?.cause
+        get() =
+            failure ?: edit
+                ?.retryFailure
+                ?.takeIf {
+                    it.provider == selectedProvider() && it.installation == installation && it.target == target
+                }?.cause
 
     /** Bumped by every external reset so the composer asks for its current text again. */
     var epoch by mutableLongStateOf(0L)
@@ -176,10 +184,16 @@ internal class ComposerTranslationState(
         epoch += 1
     }
 
+    /** Refresh recovery when the app returns or the installed provider changes. */
+    fun refreshProviderInstallation() {
+        installation = providerInstallation(selectedProvider())
+        invalidate()
+    }
+
     /** Recheck a mounted composer before it asks the new provider for another preview. */
     fun providerChanged() {
         target = (savedTarget ?: target ?: edit?.target)?.takeIf(::supportsTarget)
-        invalidate()
+        refreshProviderInstallation()
     }
 
     private fun supportsTarget(code: String): Boolean =
@@ -263,11 +277,11 @@ internal class ComposerTranslationState(
     fun dictationTranslation(originCurrent: () -> Boolean): ConversationDictationTranslation? {
         if (!active) return null
         val chosen = target
+
+        fun choiceCurrent() = active && target == chosen && noticeAccepted() && ownerCurrent() && originCurrent()
         return ConversationDictationTranslation(
             choice = ConversationDictationTranslationChoice(chosen, edited = edit != null),
-            currentEpoch = {
-                epoch.takeIf { active && target == chosen && noticeAccepted() && ownerCurrent() && originCurrent() }
-            },
+            currentEpoch = { epoch.takeIf { choiceCurrent() } },
             translate = { text -> chosen?.let { translateWithPrivacyGate(engine(), text, "", it) } },
         )
     }
@@ -305,6 +319,7 @@ internal class ComposerTranslationState(
         settle: Long,
     ) {
         val provider = selectedProvider()
+        val requestInstallation = installation
         try {
             delay(settle)
             if (!current(requestGeneration)) return
@@ -322,7 +337,8 @@ internal class ComposerTranslationState(
         } finally {
             if (requestGeneration == generation) {
                 val edited = edit
-                val retryFailure = failure?.let { ComposerTranslationRetryFailure(it, provider) }
+                val retryFailure =
+                    failure?.let { ComposerTranslationRetryFailure(it, provider, chosen, requestInstallation) }
                 if (edited != null && retryFailure != null && edited.retryFailure != retryFailure) {
                     edits.changeTranslation(edited.copy(retryFailure = retryFailure))
                 }

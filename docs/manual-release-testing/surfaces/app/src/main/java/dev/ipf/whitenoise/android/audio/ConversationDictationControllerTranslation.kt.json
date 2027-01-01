@@ -1,0 +1,25 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/ConversationDictationControllerTranslation.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Dictation Send with Translate on finishes a slow translation before the send deadline starts",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/ConversationDictationControllerTranslation.kt",
+        "anchor": "internal suspend fun ConversationDictationController.prepareOutgoingTranslation(",
+        "test_ids": [
+          "DIC-013"
+        ]
+      },
+      {
+        "surface": "Translated Send from the card while its chat stays open behind another app",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/ConversationDictationControllerTranslation.kt",
+        "anchor": "mountedBinding.keeps(choice)",
+        "test_ids": [
+          "DIC-034"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

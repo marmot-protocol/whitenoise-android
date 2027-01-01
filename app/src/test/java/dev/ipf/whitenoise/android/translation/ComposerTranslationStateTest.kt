@@ -499,6 +499,54 @@ class ComposerTranslationStateTest {
             assertEquals("moin", returned.outgoingFor("hello"))
         }
 
+    /** Recovery instructions belong to the failed attempt, while every retained edit still requires confirmation. */
+    @Test
+    fun failedRetryRecoveryTracksTargetAndInstallationAcrossReopen() =
+        runTest {
+            val edits = ConversationUnsavedEdits()
+            var installation = TranslationProviderInstallation(1L, 1L, 30L, enabled = true)
+            var missingModel = false
+
+            fun composer(target: String) =
+                ComposerTranslationState(
+                    scope = backgroundScope,
+                    engine = {
+                        engine { _, _ ->
+                            if (missingModel) throw TranslationException(TranslationFailure.MODEL_MISSING)
+                            "guten Tag"
+                        }
+                    },
+                    ownerCurrent = { true },
+                    initialTarget = target,
+                    settleMillis = SETTLE,
+                    edits = edits,
+                    providerInstallation = { installation },
+                )
+
+            val state = composer("de")
+            translated(state, "hello")
+            state.changeTranslation("moin")
+            missingModel = true
+            state.translateAgain("hello")
+            runCurrent()
+            assertEquals(TranslationFailure.MODEL_MISSING, state.visibleFailure)
+
+            state.selectTarget("es")
+            assertNull(state.visibleFailure)
+            assertNull(state.outgoingFor("hello"))
+            state.selectTarget("de")
+            assertEquals(TranslationFailure.MODEL_MISSING, state.visibleFailure)
+            state.close(userInitiated = false)
+
+            installation = installation.copy(lastUpdateTime = 2L)
+            val returned = composer("de")
+            assertNull(returned.visibleFailure)
+            assertEquals("moin", returned.edit?.text)
+            assertNull(returned.outgoingFor("hello"))
+            returned.keepEdit("hello")
+            assertEquals("moin", returned.outgoingFor("hello"))
+        }
+
     /** A request still running when the person edits, or edits further, cannot replace what they typed. */
     @Test
     fun aLateTranslationDoesNotReplaceAnEdit() =

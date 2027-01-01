@@ -87,8 +87,22 @@ internal class MessageDraftMutationGenerations {
         generation: MessageDraftGeneration,
     ): Boolean =
         synchronized(lock) {
-            generation.value >= (textFences[key] ?: 0L) && generation.value <= lifetime(key).capture()
+            isTextCurrentLocked(key, generation)
         }
+
+    /** Claims a new text write while allowing any attachment-only changes since [expected]. */
+    fun advanceIfTextCurrent(
+        key: DraftKey,
+        expected: MessageDraftGeneration,
+    ): MessageDraftGeneration? =
+        synchronized(lock) {
+            if (isTextCurrentLocked(key, expected)) advance(key) else null
+        }
+
+    private fun isTextCurrentLocked(
+        key: DraftKey,
+        expected: MessageDraftGeneration,
+    ): Boolean = expected.value >= (textFences[key] ?: 0L) && expected.value <= lifetime(key).capture()
 
     /** Returns the single staleness primitive assigned to one draft key. */
     private fun lifetime(key: DraftKey): StalenessGuard = lifetimes.getOrPut(key, ::StalenessGuard)

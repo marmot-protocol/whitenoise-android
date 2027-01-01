@@ -244,13 +244,13 @@ internal class ConversationDictationController internal constructor(
     internal var recoveryDeadlineElapsedMillis: Long? = null
     internal var recoveryProtectionExpired = false
     internal var pendingForegroundRecoverySessionId: Long? = null
-    internal var originReplyInvalidatedSessionId: Long? = null
-    internal var originTranslationInvalidatedSessionId: Long? = null
-    internal var composerTranslationBinding: ConversationDictationTranslationBinding? = null
-        set(value) {
-            field = value
-            syncTranslationBinding(value)
-        }
+
+    @Volatile internal var originReplyInvalidatedSessionId: Long? = null
+
+    @Volatile internal var originTranslationInvalidatedSessionId: Long? = null
+
+    @Volatile internal var translationBinding: ConversationDictationTranslationBinding? = null
+
     internal var microphoneSettingsRecovery: DictationMicrophoneRecovery? = null
     internal var microphoneHostReady: () -> Boolean = { true }
     internal var microphoneOriginValid: () -> Boolean = { true }

@@ -6,7 +6,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.input.TextFieldValue
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.R
@@ -43,7 +42,7 @@ import dev.ipf.whitenoise.android.audio.ConversationDictationTargetValidation as
 
 /** App state that conversation dictation reads at call time. Nothing here is read while it is constructed. */
 internal interface AppConversationDictationHost {
-    val accounts: List<AccountSummaryFfi>
+    val canUseAccount: (String) -> Boolean
     val mutationsScope: CoroutineScope
     val appInForeground: Boolean
     val appLockScreenVisible: Boolean
@@ -142,17 +141,14 @@ internal class AppConversationDictation(
                 completionWrite = ::writeCompletedDictationDraft,
                 mountedEdits = { account, group -> host.newestMatchingController(account, group)?.unsavedEdits },
                 // Chat rows are a refreshable projection, not proof that the immutable origin was removed.
-                targetAvailable = { accountRef, _ ->
-                    host.accounts.any { it.label == accountRef && it.signedOut != true }
-                },
+                targetAvailable = { accountRef, _ -> host.canUseAccount(accountRef) },
                 targetReplyAvailable = { account, group, reply ->
                     host.replyTargetResolution(account, group, reply).available
                 },
                 targetValidator = { account, group ->
                     val cached = host.newestMatchingController(account, group)
                     when {
-                        host.accounts.none { it.label == account && it.signedOut != true } ->
-                            TargetValidation.DefinitelyRemoved
+                        !host.canUseAccount(account) -> TargetValidation.DefinitelyRemoved
                         cached?.membersVerified == true && cached.isSelfMember -> TargetValidation.Available
                         cached?.membersVerified == true -> TargetValidation.DefinitelyRemoved
                         else ->
@@ -196,7 +192,7 @@ internal class AppConversationDictation(
         target: ConversationDictationTarget,
         choice: ConversationDictationTranslationChoice,
     ): ConversationDictationTranslation? {
-        val targetLanguage = choice.target?.takeIf(OfflineTranslatorLanguageCatalog::supportsTarget)
+        val targetLanguage = choice.target?.takeIf(OfflineTranslatorLanguageCatalog::supportsTarget) ?: return null
         val runtime = host.currentRuntimeGeneration
 
         val preferences = TranslationPreferences(appContext)
@@ -207,12 +203,11 @@ internal class AppConversationDictation(
         fun originValid(): Boolean =
             preferences.providerSelection() == provider &&
                 host.currentRuntimeGeneration == runtime &&
-                !host.appLockScreenVisible &&
-                !host.appLockEvaluationPending &&
                 isTranslationProviderNoticeAccepted(appContext) &&
-                host.accounts.any { it.label == target.accountRef && it.signedOut != true } &&
-                appContext.translationProviderInstallation(provider.provider) == installation
-        if (targetLanguage == null || !originValid()) return null
+                host.canUseAccount(target.accountRef) &&
+                appContext.translationProviderInstallation(provider.provider) == installation &&
+                !host.appLockScreenVisible &&
+                !host.appLockEvaluationPending
         return ConversationDictationTranslation(
             choice = choice,
             currentEpoch = { runtime.toLong().takeIf { originValid() } },
@@ -545,6 +540,10 @@ internal fun ConversationController.dictationAwareUnsavedEdits() =
  * Whether the edited message [id] is known to be deleted or expired. A row that merely left the loaded window is not.
  */
 private fun ConversationController.editedMessageDeleted(id: String) = lostReplyTarget(id) || isRetainedRowGone(id)
+
+/** Whether the captured dictation account still exists and is not being removed. */
+internal fun WhiteNoiseAppState.canUseDictationAccount(accountRef: String): Boolean =
+    accounts.any { it.label == accountRef && it.signedOut != true } && !isContactRefBeingCleared(accountRef)
 
 /** Closes the edit with its conversation. Nobody chose to drop what was dictated for it, so that speech is kept. */
 internal fun ConversationController.leaveMessageEdit() {

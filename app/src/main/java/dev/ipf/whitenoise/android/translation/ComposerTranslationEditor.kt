@@ -64,10 +64,12 @@ internal data class ComposerTranslationEdit(
     ): Boolean = source == draft && target == language
 }
 
-/** A failed edit retry keeps the original provider for its recovery message. */
+/** A failed retry holds the edit for review and scopes its recovery to that attempt. */
 internal data class ComposerTranslationRetryFailure(
     val cause: TranslationFailure,
     val provider: TranslationProvider,
+    val target: String,
+    val installation: TranslationProviderInstallation?,
 )
 
 /** The hand-edited text of the top line, null while the engine's own text is shown, and what its controls do. */

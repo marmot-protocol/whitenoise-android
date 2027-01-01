@@ -152,6 +152,7 @@ internal fun rememberComposerTranslation(
                 },
                 edits = edits,
                 selectedProvider = preferences::provider,
+                providerInstallation = context::translationProviderInstallation,
             )
         }
     LaunchedEffect(state, appState.appLock.screenVisible) { state.invalidate() }
@@ -159,7 +160,7 @@ internal fun rememberComposerTranslation(
     LaunchedEffect(state, editOpen) { if (editOpen) state.showReturnedEdit() }
     TranslationOwnerResetEffect(
         state,
-        onReset = state::invalidate,
+        onReset = state::refreshProviderInstallation,
         onDispose = { state.close(userInitiated = false) },
         onProviderChanged = state::providerChanged,
     )
@@ -174,7 +175,10 @@ internal fun WhiteNoiseAppState.translationOwnerCurrent(
 ): Boolean =
     activeAccountRef == account &&
         runtimeGeneration == runtime &&
+        accounts.any { it.label == account && it.signedOut != true } &&
+        !isContactRefBeingCleared(account) &&
         !appLock.screenVisible &&
+        !appLock.evaluationPending &&
         lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
 
 /**

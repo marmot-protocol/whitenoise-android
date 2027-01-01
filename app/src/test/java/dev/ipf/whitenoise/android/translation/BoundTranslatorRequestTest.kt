@@ -287,7 +287,7 @@ class BoundTranslatorRequestTest {
 
     private fun failure(type: Byte): TranslationError = TranslationError().apply { this.type = type }
 
-    private class FakeTranslator(
+    internal class FakeTranslator(
         private val deliver: (List<String?>, ITranslationCallback) -> Unit,
     ) : ITranslationService.Stub() {
         val submissions = CopyOnWriteArrayList<List<String?>>()

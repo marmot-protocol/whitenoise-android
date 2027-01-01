@@ -1,5 +1,13 @@
 package dev.ipf.whitenoise.android.audio
 
+/** Publish the composer choice for the Binder worker and latch a change for any in-progress Send. */
+internal var ConversationDictationController.composerTranslationBinding: ConversationDictationTranslationBinding?
+    get() = translationBinding
+    set(value) {
+        translationBinding = value
+        syncTranslationBinding(value)
+    }
+
 /** Records translation invalidation when a remounted composer's choice no longer matches the captured origin. */
 internal fun ConversationDictationController.syncTranslationBinding(binding: ConversationDictationTranslationBinding?) {
     syncAsideTranslationBinding(binding)
