@@ -269,7 +269,9 @@ internal fun planCollectionOperation(
 internal val AttachmentCollectionOperation.ownedByComposerDraft: Boolean
     get() =
         !sentEarly &&
-            chunks.none { it.state == CollectionChunkState.ACCEPTED || (!it.state.isSettled && it.clientToken != null) } &&
+            chunks.none { chunk ->
+                chunk.state == CollectionChunkState.ACCEPTED || (!chunk.state.isSettled && chunk.clientToken != null)
+            } &&
             items.none { !it.state.isSettled && it.holdsPrivateSource && it.storedDraft?.consumed != false }
 
 /** MDK's answer for each recorded token of an unsettled chunk not queued here; a failed probe is unresolved. */

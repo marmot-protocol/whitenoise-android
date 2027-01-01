@@ -36,6 +36,7 @@ import org.robolectric.annotation.Config
 import java.io.File
 import java.lang.reflect.Proxy
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.FutureTask
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
 import kotlin.coroutines.resumeWithException
@@ -130,14 +131,14 @@ class OutgoingMediaAccountCleanupTest {
         val release = CountDownLatch(1)
         val gate = Thread { onAttachmentCollectionJournal { release.await() } }
         val cleanup =
-            Thread {
+            FutureTask {
                 state.attachmentCollections.withJournaledOriginals { kept ->
                     deleteUnkeptOriginals(checkNotNull(capture.parentFile), checkNotNull(kept))
                 }
             }
         var accepted: Boolean? = null
         val admission = Thread { accepted = state.attachmentCollections.start(send) }
-        val threads = listOf(gate, cleanup, admission)
+        val threads = listOf(gate, Thread(cleanup), admission)
         try {
             threads.forEach {
                 it.start()
@@ -150,6 +151,7 @@ class OutgoingMediaAccountCleanupTest {
         }
 
         assertTrue(threads.none(Thread::isAlive))
+        assertTrue("cleanup must have succeeded before admission", cleanup.get())
         assertEquals(true, accepted)
         assertEquals("late", capture.readText())
         val recorded = AttachmentCollectionJournal(noBackup).read(SURVIVING, "group")
@@ -436,15 +438,18 @@ class OutgoingMediaAccountCleanupTest {
         val readable = survivorRecord.readBytes()
         survivorRecord.writeText("{truncated")
 
-        state.attachmentCollections.invalidateConversation(LEAVING, "group")
+        state.attachmentCollections.invalidateConversation(LEAVING, "group", deleted = true)
         awaitAttachmentCollectionJournal()
         val restarted = AttachmentCollectionJournal(noBackup, draftSources = CollectionDraftSourceFiles(context))
         assertTrue(restarted.read(LEAVING, "group").isEmpty())
         assertGone(leaving.journaled.drop(1))
         assertPresent(leaving.journaled.take(1) + surviving.journaled)
 
+        val next = earlyOutgoingMediaOperation(LEAVING, Uri.parse("content://provider/new"), id = "rejoined")
+        assertTrue(restarted.write(next))
         survivorRecord.writeBytes(readable)
         restarted.sweepExpired()
+        assertEquals(listOf(next.id), restarted.read(LEAVING, "group").map { it.id })
 
         assertGone(leaving.journaled)
         assertPresent(surviving.journaled)

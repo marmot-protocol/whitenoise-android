@@ -477,7 +477,7 @@ class AttachmentCollectionJournalTest {
     @Test
     fun retirementAfterRestartDropsOnlyRecordsWithNothingLeftToSettle() {
         val cache = folder.newFolder("retired-cache")
-        val sources = CollectionDraftSourceFiles(cache)
+        val sources = CollectionDraftSourceFiles(folder.root, cache)
         val journal = AttachmentCollectionJournal(folder.root, clock = { now }, draftSources = sources)
         val early = operation(id = "photo").copy(sentEarly = true)
         val pending = operation(id = "queued").copy(sentEarly = true)

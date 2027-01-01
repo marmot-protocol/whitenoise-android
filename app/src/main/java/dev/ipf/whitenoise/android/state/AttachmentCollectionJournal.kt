@@ -115,7 +115,7 @@ internal class AttachmentCollectionJournal(
             check(temporary.renameTo(target)) { "journal rename failed" }
             if (operation.phase == CollectionOperationPhase.FINISHED) {
                 draftSources?.deleteKey(target.nameWithoutExtension)
-                releaseOriginals(journaledOriginalNames(target).orEmpty(), finished = target)
+                releaseOriginals(draftSources?.ownedOriginals(operation).orEmpty(), finished = target)
             }
         }.isSuccess
     }
@@ -169,7 +169,7 @@ internal class AttachmentCollectionJournal(
         keepOriginals: Boolean = false,
     ): Boolean {
         val file = fileFor(accountRef, groupIdHex, operationId)
-        val released = if (keepOriginals) emptySet() else journaledOriginalNames(file).orEmpty()
+        val released = if (keepOriginals) emptySet() else ownedOriginals(file).orEmpty()
         if (!deleteRecord(file)) return false
         releaseOriginals(released)
         return true
@@ -184,7 +184,11 @@ internal class AttachmentCollectionJournal(
         val directory = conversationDirectory(accountRef, groupIdHex)
         if (!directory.exists()) return
         val marker = File(directory, INVALIDATED_CONVERSATION)
-        if (marker.exists() || marker.createNewFile()) finishInvalidatedConversation(directory)
+        if (marker.exists() || marker.createNewFile()) {
+            // A later invitation to the same chat must get a fresh directory while cleanup is pending.
+            val retired = File(directory.parentFile, "retired-${java.util.UUID.randomUUID()}")
+            finishInvalidatedConversation(if (directory.renameTo(retired)) retired else directory)
+        }
     }
 
     /** Deletes every record of a signed-out account; false when any of them is still on disk. */
@@ -302,12 +306,8 @@ internal class AttachmentCollectionJournal(
         keepMarker: Boolean = false,
     ): Boolean {
         if (!directory.exists()) return true
-        // Over-counting is safe here, so a damaged record of the leaving owner still names what it can.
-        val named = mentionedOriginalNames(directory) ?: return false
-        if (named.isNotEmpty()) {
-            val shared = journaledOriginalNames(root, excluding = directory) ?: return false
-            if (draftSources?.deleteOriginals(named - shared) == false) return false
-        }
+        val originals = ownedOriginals(directory) ?: return false
+        if (!releaseOriginals(originals, finished = directory)) return false
         directory
             .walkBottomUp()
             .filter { it.isFile && (!keepMarker || it.name != INVALIDATED_CONVERSATION) }
@@ -323,14 +323,27 @@ internal class AttachmentCollectionJournal(
         deleteRecordsUnder(directory, keepMarker = true)
     }
 
-    /** Deletes the [released] originals no other record names; keeps them all when another record is unreadable. */
+    /** Filenames in untrusted text can keep a file alive but cannot prove ownership for deletion. */
+    private fun ownedOriginals(directory: File): Set<File>? =
+        runCatching {
+            directory
+                .walkTopDown()
+                .onFail { _, error -> throw error }
+                .filter { it.isFile && it.extension == "json" }
+                .flatMap { file ->
+                    val operation = decodeCollectionOperation(readFileBytes(file))
+                    draftSources?.ownedOriginals(operation).orEmpty()
+                }.toSet()
+        }.getOrNull()
+
+    /** Keep every original if the remaining records cannot prove which files are shared. */
     private fun releaseOriginals(
-        released: Set<String>,
+        released: Set<File>,
         finished: File? = null,
-    ) {
-        if (released.isEmpty()) return
-        val named = journaledOriginalNames(root, excluding = finished) ?: return
-        draftSources?.deleteOriginals(released - named)
+    ): Boolean {
+        if (released.isEmpty()) return true
+        val shared = journaledOriginalNames(root, excluding = finished) ?: return false
+        return draftSources?.deleteOriginals(released, shared) != false
     }
 
     /** The directory that holds one conversation's records, named by hashes rather than raw ids. */

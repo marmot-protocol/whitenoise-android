@@ -25,6 +25,21 @@ class OutgoingMediaUnknownOwnershipTest {
     private val noBackup get() = context.noBackupFilesDir
     private val old = System.currentTimeMillis() - 30 * ATTACHMENT_COLLECTION_JOURNAL_TTL_MS
 
+    /** A matching filename at a different provider is not evidence that this send owns our private capture. */
+    @Test
+    fun discardingAnExternalUriKeepsTheMatchingPrivateOriginal() {
+        val camera = OutgoingMediaDirs.camera(noBackup).apply { mkdirs() }
+        val file = File(camera, "capture_117.jpg").apply { writeText("private draft") }
+        val foreign = sentEarly(Uri.parse("content://external.provider/images/${file.name}"))
+        val journal = AttachmentCollectionJournal(noBackup, draftSources = CollectionDraftSourceFiles(context))
+        check(journal.write(foreign))
+        check(journal.delete(foreign.accountRef, foreign.groupIdHex, foreign.id))
+        assertEquals("private draft", file.readText())
+        check(journal.write(foreign))
+        check(journal.deleteAccount(foreign.accountRef))
+        assertEquals("private draft", file.readText())
+    }
+
     /** A freshly truncated record keeps itself, its copies and the originals it may name. */
     @Test
     fun aRecentMalformedRecordKeepsEveryOutgoingFile() {

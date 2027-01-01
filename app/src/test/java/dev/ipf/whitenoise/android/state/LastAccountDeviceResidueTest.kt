@@ -80,16 +80,9 @@ class LastAccountDeviceResidueTest {
      */
     @Test
     fun preRemovalRefreshPreservesWipeJournalObligationAcrossRestartBeforeAndroidCleanup() =
-        runBlocking {
+        runMainLooperTest {
             val dirs = seedAllDeviceDiagnostics()
-            val beforeCrash =
-                WhiteNoiseAppState(
-                    context = context,
-                    draftStore = DraftStore.forContext(context),
-                    accountIdHexResolver = { null },
-                    accounts = listOf(account("only-account")),
-                    activeAccountRef = "only-account",
-                )
+            val beforeCrash = appStateWithEmptyPostWipeRuntime(listOf(account("only-account")))
             assertTrue(beforeCrash.prepareAccountWipeCleanup("only-account", shareAccount = null, retireSession = true))
             assertEqualsTrue(beforeCrash.readAccountWipeCleanup { pendingFor("only-account")?.deviceResiduePending })
 
@@ -100,8 +93,9 @@ class LastAccountDeviceResidueTest {
             assertEqualsTrue(beforeCrash.readAccountWipeCleanup { pendingFor("only-account")?.deviceResiduePending })
             assertTrue("pre-removal refresh must not delete active diagnostics", dirs.startupFiles.exists())
 
-            // Confirm native removal durably, then restart before the device-residue cleanup ran.
-            beforeCrash.recordWipedAccountDeviceResidueCleanup("only-account")
+            // Stop after the native result returns and before the separate media cache cleanup can run.
+            assertTrue(beforeCrash.wipeAccountAndPurgeVoiceDrafts("only-account").localCleanup.completed)
+            assertEqualsTrue(beforeCrash.readAccountWipeCleanup { pendingFor("only-account")?.removed })
             val restarted =
                 WhiteNoiseAppState(
                     context = context,

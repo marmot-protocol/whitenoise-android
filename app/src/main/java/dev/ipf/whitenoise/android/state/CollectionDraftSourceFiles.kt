@@ -53,8 +53,8 @@ internal class CollectionDraftSourceFiles(
     private fun outgoingFile(uri: String): File? {
         val parsed = Uri.parse(uri).takeIf { it.scheme == "content" && it.authority == fileAuthority } ?: return null
         val segments = parsed.pathSegments
-        val directory = providerRoots[segments.firstOrNull()] ?: return null
-        return File(directory, segments.drop(1).joinToString("/"))
+        val directory = providerRoots[segments.firstOrNull()]
+        return directory?.let { File(it, segments.drop(1).joinToString("/")) }
     }
 
     /** Names the copy so both the collection journal and existing account wipe can release it. */
@@ -80,7 +80,7 @@ internal class CollectionDraftSourceFiles(
             listedAll &&
                 copies.none { (_, owner) -> owner == key } &&
                 originalRoots.all { directory ->
-                    Files.notExists(directory.toPath()) || directory.list()?.isEmpty() == true
+                    Files.notExists(directory.toPath()) || directory.list()?.none(::isOutgoingOriginalName) == true
                 }
         }.getOrDefault(false)
 
@@ -105,12 +105,18 @@ internal class CollectionDraftSourceFiles(
         return listed && owned.none(File::exists)
     }
 
-    /**
-     * Releases camera and paste originals by name, once no reader holds them, for records that are being removed.
-     * False when one is still there.
-     */
-    fun deleteOriginals(names: Set<String>): Boolean {
-        val files = originalRoots.flatMap { directory -> names.map { File(directory, it) } }
+    /** Only a direct child of our own camera or paste provider root can be released by this send. */
+    fun ownedOriginals(operation: AttachmentCollectionOperation): Set<File> =
+        operation.items.mapNotNullTo(mutableSetOf()) { item ->
+            outgoingFile(item.uri)?.takeIf { it.parentFile in originalRoots && isOutgoingOriginalName(it.name) }
+        }
+
+    /** Release only the exact private files this collection used, once no other record names them. */
+    fun deleteOriginals(
+        originals: Set<File>,
+        shared: Set<String>,
+    ): Boolean {
+        val files = originals.filterNot { it.name in shared }
         files.forEach(AttachmentPlaintextCache::deleteNowOrOnRelease)
         return files.none(File::exists)
     }

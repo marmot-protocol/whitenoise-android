@@ -48,7 +48,7 @@
       {
         "surface": "Wipe cleanup retains voice drafts until the native account removal is confirmed",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppStateCaptureOwners.kt",
-        "anchor": "if (outcome.localCleanup.completed) purgeCaptureDrafts(account)",
+        "anchor": "if (outcome.localCleanup.completed) {",
         "test_ids": [
           "ACC-014"
         ]
