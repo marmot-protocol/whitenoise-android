@@ -346,7 +346,7 @@ internal class AgentHistoryRows(
     /** The usable row of turn [name] in session [session], which landed at [at]. */
     fun turn(
         name: String,
-        session: String,
+        session: String?,
         at: Int,
         version: Int = 1,
     ): TimelineMessageRecordFfi =

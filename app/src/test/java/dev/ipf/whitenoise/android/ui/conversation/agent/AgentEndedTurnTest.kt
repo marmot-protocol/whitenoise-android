@@ -67,6 +67,40 @@ class AgentEndedTurnTest : AgentStopRoutesCase() {
         assertTranscriptReplacementStaysEnded(first, replacement)
     }
 
+    @Test
+    fun aNamedSessionReplacesTheSessionlessTranscriptTurnWhileHistoryFails() {
+        val first = claude.turn("n9", null, 20).copy(sourceEpoch = 5uL)
+        val replacement =
+            claude.turn("n1", "new", 8).finished().copy(sourceEpoch = 6uL, retentionExpiresAt = 10uL)
+        assertTranscriptReplacementStaysEnded(first, replacement)
+    }
+
+    /** A chat upgrade can reuse an epoch even though MDK orders the newer turn after the clock rollback. */
+    @Test
+    fun anOrderedTranscriptKeepsTheNewTurnWorkingAfterAnEpochRepeats() {
+        val first = claude.turn("n9", "new", 20).copy(sourceEpoch = 5uL)
+        val replacement = claude.turn("n1", "new", 8).copy(sourceEpoch = 5uL)
+        native.records = sessions + first + replacement
+        native.failingSenders += claude.sender
+        open(loaded = sessions)
+        composeRule.runOnIdle { load(native.records, authoritative = true) }
+        settle()
+
+        val firstItem = checkNotNull(controller.agentTimeline.itemFor(first))
+        val replacementItem = checkNotNull(controller.agentTimeline.itemFor(replacement))
+        assertTrue(firstItem in controller.agentTimeline.sessionReads.over)
+        assertEquals(listOf(replacement.messageIdHex), working.map { it.rowId })
+        composeRule.runOnIdle { activity.show(claude.sender, replacementItem) }
+        settle()
+        assertEquals(1, stops(claude))
+
+        // A later reload without authoritative ranks must keep the order already established.
+        composeRule.runOnIdle { load(native.records) }
+        settle()
+        assertEquals(listOf(replacement.messageIdHex), working.map { it.rowId })
+        assertEquals(1, stops(claude))
+    }
+
     /** The ordered transcript proves the replacement and its expiry cannot restore the earlier turn's Stop. */
     private fun assertTranscriptReplacementStaysEnded(
         first: TimelineMessageRecordFfi,
@@ -105,8 +139,21 @@ class AgentEndedTurnTest : AgentStopRoutesCase() {
     /** A single Activity page proves a cross-epoch replacement without a separate sender-history read. */
     @Test
     fun aCrossEpochActivityReplacementHasNoStopWhileHistoryFails() {
+        assertActivityReplacementHasNoStop(later.copy(sourceEpoch = 6uL))
+    }
+
+    @Test
+    fun anAlreadyExpiredActivityReplacementHasNoStopWhileHistoryFails() {
+        val replacement = later.copy(sourceEpoch = 6uL, retentionExpiresAt = 10uL)
+        val first = assertActivityReplacementHasNoStop(replacement)
+        change { takeFromChat(replacement) }
+        recoverReads(claude)
+        assertOver(first)
+    }
+
+    /** The Activity page proves that the returned turn ended, even if its [replacement] is hidden. */
+    private fun assertActivityReplacementHasNoStop(replacement: TimelineMessageRecordFfi): TimelineMessageRecordFfi {
         val first = left.copy(sourceEpoch = 5uL)
-        val replacement = later.copy(sourceEpoch = 6uL)
         native.records = sessions + first + replacement
         native.failingSenders += claude.sender
         open(loaded = sessions)
@@ -120,11 +167,49 @@ class AgentEndedTurnTest : AgentStopRoutesCase() {
         assertTrue(turn in controller.agentTimeline.sessionReads.over)
         assertEquals(1, composeRule.onAllNodesWithText("Ended ·", substring = true).fetchSemanticsNodes().size)
         assertEquals(0, stops(claude))
+        return first
+    }
+
+    @Test
+    fun aPartialHistoryRefreshKeepsWindowOrderAfterPruning() {
+        val first = left.copy(sourceEpoch = 5uL)
+        val replacement = later.copy(sourceEpoch = 6uL, retentionExpiresAt = 10uL)
+        native.records = sessions + first + replacement
+        native.failingSenders += claude.sender
+        open(loaded = sessions)
+        composeRule.runOnIdle { load(native.records, authoritative = true) }
+        val item = checkNotNull(controller.agentTimeline.itemFor(first))
+        val over = controller.agentTimeline.sessionReads.over
+        await { item in over }
+        composeRule.runOnIdle { load(sessions + first) }
+
+        val history = AgentRowLookup(first.groupIdHex, claude.sender)
+        composeRule.runOnIdle {
+            history.look({ TimelinePageFfi(sessions + replacement, hasMoreBefore = true, hasMoreAfter = false) }) {
+                noting(controller, native.marmot(), listOf(item)) {
+                    assertEquals(replacement.messageIdHex, newest(AGENT_TURN_ITEM)?.messageIdHex)
+                }
+            }
+            assertTrue("History seeing only the successor must keep the known order", item in over)
+        }
+
+        change { takeFromChat(replacement) }
+        recoverReads(claude)
+        assertOver(first)
     }
 
     @Test
     fun aTurnFirstReadAfterItsKnownSameEpochSuccessorExpiresIsOver() {
-        val first = left.copy(sourceEpoch = 5uL)
+        assertFirstReadAfterKnownSuccessorExpires(left.copy(sourceEpoch = 5uL))
+    }
+
+    @Test
+    fun aSessionlessTurnFirstReadAfterItsNamedSuccessorExpiresIsOver() {
+        assertFirstReadAfterKnownSuccessorExpires(claude.turn("n0", null, 8).copy(sourceEpoch = 5uL))
+    }
+
+    /** A later turn retained in memory can end [first] when history reads it for the first time. */
+    private fun assertFirstReadAfterKnownSuccessorExpires(first: TimelineMessageRecordFfi) {
         val replacement = claude.turn("n1", "new", 902).copy(sourceEpoch = 5uL)
         val recent = listOf(claude.session("new", 901), replacement)
         native.records = listOf(first) + claude.messages(800, from = 100) + recent

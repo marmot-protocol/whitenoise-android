@@ -357,7 +357,7 @@ internal class AgentSessionReads {
                 all.filterNot { it.rowId in gone }.map { it.dated(deadlines, expiring) }
             }
         if (known != met) met = known
-        observeSessions(seen.associate { it.rowId to it.sessionTag })
+        observeSessions((seen + orderedTurns).associate { it.rowId to it.sessionTag })
         val learned = latest.mapValues { (agent, read) -> read.learning(met[agent].orEmpty(), newlyGone) }
         val displaced = latest.mapValues { (agent, read) -> read.displacedIn(learned.getValue(agent), newlyGone) }
         lose(displaced)

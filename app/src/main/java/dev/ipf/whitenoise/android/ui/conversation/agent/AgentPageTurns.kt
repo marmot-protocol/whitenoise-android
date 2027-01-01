@@ -52,12 +52,17 @@ internal suspend fun ActivityHistoryWindow.followTurns(
     val pageItems = AgentOverviewPageItems(controller.agentTimeline::itemFor)
     var told = start
     observeOverviewInputs { controller.deletedMessageIds }.collectLatest { shown ->
-        val items = withContext(Dispatchers.Default) { pageItems.items(shown.inputs.orEmpty(), shown.deleted) }
-        if (shown.inputs == null) return@collectLatest
+        val visible = shown.inputs ?: return@collectLatest
+        val (items, ordered) =
+            withContext(Dispatchers.Default) {
+                val inputs = (visible + shown.orderedTurns).distinct()
+                val decoded = pageItems.items(inputs, shown.deleted).associateBy { it.rowId }
+                val turns = shown.orderedTurns.mapNotNull { decoded[it.rowId] }
+                visible.mapNotNull { decoded[it.rowId] } to turns.filter { it.body is AgentItemBody.Turn }
+            }
         val turns = told.next(items, shown.gone + shown.deleted)
         val new = turns.turns - told.turns.toSet()
         told = turns
-        val ordered = items.filter { it.body is AgentItemBody.Turn }
         sessions.learn(new, turns.gone, shown.deadlines, orderedTurns = ordered)
         onPage(turns, items)
     }
@@ -65,13 +70,14 @@ internal suspend fun ActivityHistoryWindow.followTurns(
 
 /**
  * What an activity page gives the overview: its decoder fields, the local deletions, the turn rows now [gone] and the
- * [deadlines] of all that disappear, also of those already left out for that.
+ * [deadlines] of all that disappear. [orderedTurns] includes expired turns while MDK still returns their rows.
  */
 internal data class AgentOverviewPage(
     val inputs: List<AgentItemReader.Input>?,
     val deleted: Set<String>,
     val gone: Set<String> = emptySet(),
     val deadlines: Map<String, ULong> = emptyMap(),
+    val orderedTurns: List<AgentItemReader.Input> = emptyList(),
 )
 
 /**

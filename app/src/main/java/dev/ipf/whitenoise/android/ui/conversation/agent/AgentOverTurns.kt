@@ -16,8 +16,8 @@ import dev.ipf.whitenoise.android.state.runCatchingCancellable
 
 /**
  * The turns of a chat that are over although their own rows still read as open, each with the rows that ended it: the
- * later turns of its session and the closed session. The status, details and Stop use this evidence after a row
- * that ended the turn is pruned. Model prompts use the turn reported by MDK.
+ * later turns of its session (any session for an untagged turn) and the closed session. The status, details and Stop
+ * use this evidence after a row that ended the turn is pruned. Model prompts use the turn reported by MDK.
  *
  * A sender-history read or an ordered window supplies MDK's order, including across epochs and chat upgrades.
  * Across separate reads, [AgentRowMoment] uses timestamps within one epoch. Matching epoch numbers after a chat
@@ -30,6 +30,9 @@ internal class AgentOverTurns {
 
     /** Newer projection copies can arrive while a history read is still processing older rows. */
     private val observed = HashMap<String, AgentSessionTag>()
+
+    /** Earlier rows whose timestamps would put them later, keyed by the later row ID. */
+    private var earlierByOrder = emptyMap<String, Set<String>>()
 
     /** Whether there is evidence that [turn] is over in its currently named session. */
     operator fun contains(turn: AgentItem): Boolean {
@@ -52,19 +55,30 @@ internal class AgentOverTurns {
         turns: List<AgentItem>,
         inProjectionOrder: Boolean = false,
     ) {
-        val current = turns.filterNot { retagged(it.rowId, it.sessionTag) }
+        val current = turns.filterNot { it.firstEventMissing || retagged(it.rowId, it.sessionTag) }
         for ((index, turn) in current.withIndex()) {
-            if (!turn.state.isOpen || turn.firstEventMissing) continue
+            if (inProjectionOrder) {
+                val earlier = current.take(index).filter { it.moment.isAfter(turn.moment) }
+                if (earlier.isNotEmpty()) {
+                    val known = earlierByOrder[turn.rowId].orEmpty() + earlier.map { it.rowId }
+                    if (known != earlierByOrder[turn.rowId]) earlierByOrder = earlierByOrder + (turn.rowId to known)
+                }
+            }
+            if (!turn.state.isOpen) continue
+            val knownEarlier = earlierByOrder[turn.rowId].orEmpty()
             val following =
                 if (inProjectionOrder) {
                     current.drop(index + 1).filter { it.sourceEpoch != null }
                 } else {
                     current.filter { it.moment.isAfter(turn.moment) }
                 }
-            val later = following.filter { it.namedSession == turn.namedSession && !it.firstEventMissing }
+            val later =
+                following.filter {
+                    turn.namedSession.includesTurnIn(it.namedSession) && it.rowId !in knownEarlier
+                }
             val ends =
-                endingRows(turn.rowId, turn.namedSession) +
-                    later.associate { it.rowId to EndingRow(it.timelineAt, it.sessionTag) }
+                (endingRows(turn.rowId, turn.namedSession) - knownEarlier) +
+                    later.associate { it.rowId to EndingRow(it.moment, it.sessionTag) }
             keep(turn.rowId, TurnEndings(turn.namedSession, ends))
         }
     }
@@ -81,12 +95,13 @@ internal class AgentOverTurns {
     ): Boolean {
         val excluded = gone()
         val rows = history.met.filterNot { it.messageIdHex in excluded }
-        val met = rows.mapTo(HashSet()) { it.messageIdHex }
-        val usable =
+        val met = rows.associateBy { it.messageIdHex }
+        val (usable, earlier) =
             synchronized(this) {
-                known.filterNot { it.rowId in excluded || it.firstEventMissing || retagged(it.rowId, it.sessionTag) }
+                known.filterNot { it.rowId in excluded || it.firstEventMissing || retagged(it.rowId, it.sessionTag) } to
+                    earlierByOrder
             }
-        val learned = history.endings(rows, usable, isPruned)
+        val learned = history.endings(rows, usable, earlier, isPruned)
         return synchronized(this) {
             if (rows.any { retagged(it.messageIdHex, it.sessionTag) } ||
                 usable.any { retagged(it.rowId, it.sessionTag) }
@@ -95,7 +110,9 @@ internal class AgentOverTurns {
             }
             val unavailable = gone()
             for ((turn, endings) in learned) {
-                val ends = endingRows(turn, endings.session) - met + endings.rows - unavailable
+                val previous = endingRows(turn, endings.session).stillPossible(met, turn, endings.session)
+                val earlierRows = earlierByOrder[turn].orEmpty()
+                val ends = previous + endings.rows - unavailable - earlierRows
                 keep(turn, endings.copy(rows = ends))
             }
             true
@@ -140,7 +157,7 @@ internal class AgentOverTurns {
         isStored: (rowId: String, at: ULong) -> Boolean,
     ): Boolean {
         val endings = enders[rowId]?.takeIf { it.session == session } ?: return false
-        val over = endings.rows.any { (end, row) -> !isStored(end, row.at) }
+        val over = endings.rows.any { (end, row) -> !isStored(end, row.moment.at) }
         if (!over) synchronized(this) { if (enders[rowId] == endings) enders.remove(rowId) }
         return over
     }
@@ -169,7 +186,7 @@ private data class TurnEndings(
 )
 
 private data class EndingRow(
-    val at: ULong,
+    val moment: AgentRowMoment,
     val tag: AgentSessionTag,
 )
 
@@ -184,7 +201,27 @@ private val AgentRowPlace.sessionTag: AgentSessionTag get() = AgentSessionTag(na
 
 private val AgentItem.moment: AgentRowMoment get() = AgentRowMoment(sourceEpoch, timelineAt)
 
+private val AgentRowPlace.moment: AgentRowMoment get() = AgentRowMoment(epoch, timelineAt)
+
 private val AgentRowPlace.namedSession: String? get() = session?.takeIf(String::isNotBlank)
+
+/** A turn with no session tag yields to any later turn from its sender. */
+private fun String?.includesTurnIn(session: String?): Boolean = this == null || this == session
+
+/** A partial read cannot disprove a turn ending when it only sees the successor at the same place. */
+private fun Map<String, EndingRow>.stillPossible(
+    met: Map<String, AgentRowPlace>,
+    turn: String,
+    session: String?,
+): Map<String, EndingRow> =
+    filter { (id, ending) ->
+        val row = met[id] ?: return@filter true
+        turn !in met &&
+            row.itemType == AGENT_TURN_ITEM &&
+            !row.firstEventMissing &&
+            session.includesTurnIn(row.namedSession) &&
+            row.moment == ending.moment
+    }
 
 /**
  * The rows that ended each open turn met so far and each of the [known] ones, with the second each landed: the later
@@ -195,6 +232,7 @@ private val AgentRowPlace.namedSession: String? get() = session?.takeIf(String::
 private fun AgentRowLookup.endings(
     rows: List<AgentRowPlace>,
     known: List<AgentItem>,
+    earlierByOrder: Map<String, Set<String>>,
     isPruned: (AgentItem) -> Boolean,
 ): Map<String, TurnEndings> {
     val turns = rows.filter { it.itemType == AGENT_TURN_ITEM }
@@ -206,29 +244,34 @@ private fun AgentRowLookup.endings(
     fun List<AgentRowPlace>.ending(session: String?): Map<String, EndingRow> {
         val last = rows.lastOrNull { it.itemType == AGENT_SESSION_ITEM && it.namedSession == session }
         val closed = last?.takeIf { session != null && isClosed(it) }
-        val ends = filter { session == null || it.namedSession == session } + listOfNotNull(closed)
+        val ends = filter { session.includesTurnIn(it.namedSession) } + listOfNotNull(closed)
         return ends
             .filterNot { it.firstEventMissing }
-            .associate { it.messageIdHex to EndingRow(it.timelineAt, it.sessionTag) }
+            .associate { it.messageIdHex to EndingRow(it.moment, it.sessionTag) }
     }
     val unmet =
         absent.filter { it.state.isOpen }.associate { item ->
-            val later = turns.filter { AgentRowMoment(it.epoch, it.timelineAt).isAfter(item.moment) }
+            val earlier = earlierByOrder[item.rowId].orEmpty()
+            val later =
+                turns.filter {
+                    it.messageIdHex !in earlier && it.moment.isAfter(item.moment)
+                }
             item.rowId to TurnEndings(item.namedSession, later.ending(item.namedSession))
         }
     val open =
         turns.withIndex().filterNot { (_, turn) -> isClosed(turn) }.associate { (place, turn) ->
-            val moment = AgentRowMoment(turn.epoch, turn.timelineAt)
+            val earlier = earlierByOrder[turn.messageIdHex].orEmpty()
             val remembered =
                 absent.filter {
                     !turn.firstEventMissing &&
-                        it.namedSession == turn.namedSession &&
-                        it.moment.isAfter(moment) &&
+                        turn.namedSession.includesTurnIn(it.namedSession) &&
+                        it.rowId !in earlier &&
+                        it.moment.isAfter(turn.moment) &&
                         pruned.getOrPut(it.rowId) { isPruned(it) }
                 }
             val ends =
                 turns.drop(place + 1).ending(turn.namedSession) +
-                    remembered.associate { it.rowId to EndingRow(it.timelineAt, it.sessionTag) }
+                    remembered.associate { it.rowId to EndingRow(it.moment, it.sessionTag) }
             turn.messageIdHex to TurnEndings(turn.namedSession, ends)
         }
     return unmet + open

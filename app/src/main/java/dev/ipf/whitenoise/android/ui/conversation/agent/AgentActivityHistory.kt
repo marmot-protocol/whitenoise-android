@@ -32,6 +32,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.TimelineProjector
 import dev.ipf.whitenoise.android.core.agent.AgentItemReader
 import dev.ipf.whitenoise.android.core.agent.isAgentThreadRow
+import dev.ipf.whitenoise.android.state.AGENT_TURN_ITEM
 import dev.ipf.whitenoise.android.state.CONVERSATION_WINDOW_MAX_ROWS
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationTimelineSubscriptionHandle
@@ -41,6 +42,7 @@ import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.TimelinePageOutcome
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.isRetentionExpiredForSearch
+import dev.ipf.whitenoise.android.state.isUsableAgentItem
 import dev.ipf.whitenoise.android.state.isUsableAgentSession
 import dev.ipf.whitenoise.android.state.openTimelineWithFallback
 import dev.ipf.whitenoise.android.state.retryConversationWindowJump
@@ -240,11 +242,18 @@ internal class ActivityHistoryWindow(
     /** Rechecks retention on page or deletion changes and emits only when what the overview takes from them changes. */
     fun observeOverviewInputs(deleted: () -> Set<String>) =
         snapshotFlow {
-            val inputs = overviewInputs()
-            val usable = inputs.orEmpty().mapTo(HashSet()) { it.rowId }
-            val turns = page?.messages.orEmpty().filter(TimelineMessageRecordFfi::isAgentTurn)
-            val unusable = turns.map { it.messageIdHex }.filterNot { it in usable }
-            AgentOverviewPage(inputs, deleted(), removals.gone(unusable, nowMillis()), removals.deadlines)
+            val now = nowMillis()
+            val rows = page?.messages
+            val inputs = rows?.let { agentOverviewInputs(it, now) }
+            val turns = rows.orEmpty().filter(TimelineMessageRecordFfi::isAgentTurn)
+            val (usable, unusable) = turns.partition { it.isUsableAgentItem(AGENT_TURN_ITEM) }
+            AgentOverviewPage(
+                inputs = inputs,
+                deleted = deleted(),
+                gone = removals.gone(emptySet(), now) + unusable.map { it.messageIdHex },
+                deadlines = removals.deadlines,
+                orderedTurns = usable.mapNotNull(AgentItemReader::input),
+            )
         }
 
     /** Request confirmation also needs the ordinary rows that carry settlement tags. */
