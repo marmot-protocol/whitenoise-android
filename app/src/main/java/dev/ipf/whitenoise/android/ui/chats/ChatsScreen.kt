@@ -259,6 +259,7 @@ internal fun ChatsScreen(
             archivedItems = folderArchivedItems,
         )
     val accountFolders = searchFolderContext.folders
+    val chooseFolder = rememberFolderChoice(accountFolders, selectedFolderId, onListNavigation, onSelectFolder)
     val selectedFolder = accountFolders.firstOrNull { it.id == selectedFolderId }
     val selectedFolderRule =
         remember(folderStoreState, appState.activeAccountRef, selectedFolder) {
@@ -358,7 +359,7 @@ internal fun ChatsScreen(
                 onGlobalSearchStateChange(GlobalSearchTransitions::dismissFilterSheet)
             ChatListBackDismissal.CloseSearch ->
                 onGlobalSearchStateChange(GlobalSearchTransitions::closeSearch)
-            ChatListBackDismissal.ClearFolder -> onSelectFolder(null)
+            ChatListBackDismissal.ClearFolder -> chooseFolder(null)
             null -> Unit
         }
     }
@@ -1010,13 +1011,6 @@ internal fun ChatsScreen(
         }
     val folderChipModels =
         rememberChatFolderChipModels(appState, controller, searchFolderContext, folderStoreState, selectedFolderId)
-    // An empty selected folder remains visible and active until the user picks
-    // another chip. Clear only when the configured folder itself is deleted.
-    LaunchedEffect(accountFolders, selectedFolderId) {
-        if (selectedFolderId != null && accountFolders.none { it.id == selectedFolderId }) {
-            onSelectFolder(null)
-        }
-    }
 
     if (showNewChatFlow) {
         CompositionLocalProvider(
@@ -1287,7 +1281,7 @@ internal fun ChatsScreen(
             if (folderAccount != null && !searchOpen) {
                 key(folderAccount, appState.runtimeGeneration) {
                     val selectFolder =
-                        rememberChatFolderAvatarSelection(appState, folderAccount, onSelectFolder) { id ->
+                        rememberChatFolderAvatarSelection(appState, folderAccount, chooseFolder) { id ->
                             val rule = id?.let { appState.chatFolderPreferences.folderRule(folderAccount, it) }
                             val source = chatFolderSource(rule, folderActiveItems, folderArchivedItems)
                             val candidates = restrictToChatIds(source, id?.let { resolveFolderChatIds(it) })

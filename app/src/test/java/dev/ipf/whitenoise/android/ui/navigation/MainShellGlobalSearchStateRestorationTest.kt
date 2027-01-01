@@ -32,6 +32,7 @@ import dev.ipf.whitenoise.android.ui.chats.GlobalSearchRecentsOwner
 import dev.ipf.whitenoise.android.ui.chats.GlobalSearchSelectedResult
 import dev.ipf.whitenoise.android.ui.chats.GlobalSearchSenderFilter
 import dev.ipf.whitenoise.android.ui.chats.GlobalSearchState
+import dev.ipf.whitenoise.android.ui.chats.rememberFolderChoice
 import dev.ipf.whitenoise.android.ui.chats.viewportFilters
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -183,18 +184,23 @@ class MainShellGlobalSearchStateRestorationTest {
     /** Changing the folder does not change the shell route or search revision. */
     @Test fun selectingFolderCancelsOriginLookup() =
         runBlocking {
-            lateinit var actions: ChatListActions
-            val fixture = ReturnFixture(beforeChatListRow = { actions.changed() })
+            lateinit var choose: (String?) -> Unit
+            val fixture = ReturnFixture(beforeChatListRow = { choose("family") })
             fixture.withOffscreenChat(SavedStateHandle()) { shell, chats ->
-                actions = shell.listInput
                 var search: MainShellGlobalSearchStateHolder? = null
+                var folder: String? = null
                 composeRule.setContent {
                     val state = rememberMainShellGlobalSearchState(ConversationTimelineTestIds.ACCOUNT_REF, 1)
-                    SideEffect { search = state }
+                    val select = rememberFolderChoice(emptyList(), null, shell.listInput::changed) { folder = it }
+                    SideEffect {
+                        search = state
+                        choose = select
+                    }
                 }
                 val state = composeRule.runOnIdle { checkNotNull(search) }
                 shell.reopenSearchOrigin(chats, fixture.target.groupIdHex, state, { 1L }) { error("unexpected return") }
-                assertEquals(1L, actions.revision)
+                assertEquals("family", folder)
+                assertEquals(1L, shell.listInput.revision)
             }
         }
 

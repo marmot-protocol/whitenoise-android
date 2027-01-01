@@ -1477,10 +1477,7 @@ internal fun MainShell(
                                         }
                                     },
                                     selectedFolderId = selectedChatListFolderId,
-                                    onSelectFolder = {
-                                        shellStateHolder.listInput.changed()
-                                        selectedChatListFolderId = it
-                                    },
+                                    onSelectFolder = { selectedChatListFolderId = it },
                                     onTtsTransportBodyClick = guardedPlaybackSourceOpen,
                                     showPlaybackTransport = playbackInChatList && !conversationBesideList,
                                     onQuickSwitchAccount = { requestQuickAccountSwitch(it) },

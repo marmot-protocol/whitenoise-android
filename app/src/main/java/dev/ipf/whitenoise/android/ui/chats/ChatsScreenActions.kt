@@ -4,6 +4,7 @@ import android.content.Intent
 import android.content.res.Resources
 import androidx.activity.result.ActivityResultLauncher
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
@@ -37,6 +38,23 @@ internal fun chatListRowId(
     item: ChatListItem,
     searchActive: Boolean,
 ): String = if (searchActive) canonicalChatListGroupId(item.id) else item.id
+
+/** Only Back and folder taps claim navigation. Dropping a deleted folder just reconciles the list. */
+@Composable
+internal fun rememberFolderChoice(
+    folders: List<ChatFolder>,
+    selected: String?,
+    onNavigation: () -> Unit,
+    select: (String?) -> Unit,
+): (String?) -> Unit {
+    LaunchedEffect(folders, selected) {
+        if (selected != null && folders.none { it.id == selected }) select(null)
+    }
+    return { id ->
+        onNavigation()
+        select(id)
+    }
+}
 
 /** Preserve the visible picker while routing selection and activation to the latest callbacks. */
 @Composable

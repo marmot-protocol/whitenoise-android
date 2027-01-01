@@ -14,7 +14,10 @@ import dev.ipf.whitenoise.android.state.noteMaterializedGroupMembershipChanged
 import dev.ipf.whitenoise.android.state.removeChatRow
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.account.ProfileSwitcherSelection
+import dev.ipf.whitenoise.android.ui.chats.GlobalSearchSenderFilter
+import dev.ipf.whitenoise.android.ui.chats.GlobalSearchTransitions
 import dev.ipf.whitenoise.android.ui.chats.rememberChatListAccountSheets
+import dev.ipf.whitenoise.android.ui.chats.rememberFolderChoice
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.runBlocking
@@ -30,6 +33,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 /** Only the navigation that requested a chat can install its asynchronous exact row. */
@@ -64,6 +69,83 @@ class OffscreenChatOwnershipTest {
                 }
                 assertEquals(original, chats.items)
                 assertEquals(2, reads.get())
+            }
+        }
+
+    /** A directory refresh updates the chip while the saved chat is still outside the loaded window. */
+    @Test fun senderRenameDuringSavedLookupKeepsTheRoute() =
+        runBlocking {
+            val owner = ConversationTimelineTestIds.ACCOUNT_REF
+            lateinit var search: MainShellGlobalSearchStateHolder
+            var onInput: () -> Unit = {}
+            composeRule.setContent {
+                val state = rememberMainShellGlobalSearchState(owner, 1, onInput = { onInput() })
+                SideEffect { search = state }
+            }
+            composeRule.runOnIdle {
+                search.update { it.copy(isOpen = true, senderFilters = setOf(GlobalSearchSenderFilter("id", "Old"))) }
+            }
+            val revision = search.navigationRevision()
+            val fixture =
+                ReturnFixture(beforeChatListRow = {
+                    search.update { GlobalSearchTransitions.reconcileLabels(it, emptyMap(), mapOf("id" to "New")) }
+                })
+            val target = fixture.target.groupIdHex
+            fixture.withOffscreenChat(savedRoute(target)) { holder, chats ->
+                onInput = holder.listInput::changed
+                val id = checkNotNull(holder.restoreConversationIfReady(chats, owner))
+                holder.resolveSavedUpgrade(chats, owner, id)
+                assertEquals(setOf(GlobalSearchSenderFilter("id", "New")), search.scopedState().senderFilters)
+                assertEquals(target, holder.selectedChat.value?.id)
+                assertEquals(revision, search.navigationRevision())
+            }
+        }
+
+    /** A two-pane search can return to a folder that was deleted while the conversation stayed open. */
+    @Test fun retiredFolderClearsWithoutCancellingTheOriginRead() =
+        runBlocking {
+            val started = AtomicInteger()
+            val release = CountDownLatch(1)
+            val fixture =
+                ReturnFixture(beforeChatListRow = {
+                    started.incrementAndGet()
+                    check(release.await(15, TimeUnit.SECONDS))
+                })
+            fixture.withOffscreenChat(SavedStateHandle()) { shell, chats ->
+                lateinit var search: MainShellGlobalSearchStateHolder
+                val folder = mutableStateOf<String?>(null)
+                val restored = mutableListOf<String?>()
+                val opened = mutableListOf<String>()
+                composeRule.setContent {
+                    val state = rememberMainShellGlobalSearchState(ConversationTimelineTestIds.ACCOUNT_REF, 1)
+                    SideEffect { search = state }
+                    rememberFolderChoice(emptyList(), folder.value, shell.listInput::changed) { folder.value = it }
+                    shell.ReturnFromChatSearch(chats, state, { 1L }, {
+                        restored += it
+                        folder.value = it
+                    }, { opened += it.id })
+                }
+                try {
+                    composeRule.runOnIdle {
+                        val origin = fixture.target.groupIdHex
+                        assertTrue(search.beginConversationSearch(origin, search.scopedState(), "gone"))
+                    }
+                    composeRule.runOnIdle { search.update { it.copy(isOpen = false) } }
+                    composeRule.waitUntil(timeoutMillis = 5_000) {
+                        shadowOf(Looper.getMainLooper()).idle()
+                        started.get() == 1 && restored.isNotEmpty() && folder.value == null
+                    }
+                    assertEquals(listOf("gone"), restored)
+                    assertEquals(fixture.target.groupIdHex, shell.listInput.pendingReturn?.groupId)
+                } finally {
+                    release.countDown()
+                }
+                composeRule.waitUntil(timeoutMillis = 5_000) {
+                    shadowOf(Looper.getMainLooper()).idle()
+                    opened.isNotEmpty()
+                }
+                assertEquals(listOf(fixture.target.groupIdHex), opened)
+                assertNull(folder.value)
             }
         }
 
