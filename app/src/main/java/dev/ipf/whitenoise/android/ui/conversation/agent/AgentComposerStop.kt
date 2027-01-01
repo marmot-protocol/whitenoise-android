@@ -92,7 +92,9 @@ internal fun rememberWorkingAgentTurns(
     val merged =
         remember(controller, sessions, now) {
             derivedStateOf(structuralEqualityPolicy()) {
-                val windowTurns = controller.agentTimeline.rows.usableTurns()
+                val timeline = controller.agentTimeline
+                val removed = timeline.sessionReads.projectionRemovals
+                val windowTurns = timeline.rows.usableTurns().filterNot { it.rowId in removed }
                 val roster = controller.verifiedAgentRoster()
                 // Turns kept from an earlier read leave with their agent.
                 mergeAgentTurns(windowTurns, sessions.reads, sessions.metTurns, now, sessions.overTurns)

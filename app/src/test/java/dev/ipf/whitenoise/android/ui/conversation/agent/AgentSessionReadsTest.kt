@@ -43,12 +43,15 @@ class AgentSessionReadsTest {
 
         val next = turn("b", AgentItemState.Running)
         val whileLeaving = AgentSelectorRead(null, next, 0uL, serial = reads.begin())
+        reads.projectionRemovals.note(removed = setOf(next.rowId), usable = emptySet(), nextRead = reads.nextSerial)
         reads.learn(emptyList(), left = setOf(next.rowId))
         reads.finish(AGENT, whileLeaving)
         assertEquals(emptyList<AgentItem>(), open())
+        assertTrue(next.rowId in reads.projectionRemovals)
 
         finish(next)
         assertEquals("a later read found the row again", listOf(next), open())
+        assertFalse(next.rowId in reads.projectionRemovals)
     }
 
     /**
@@ -86,6 +89,23 @@ class AgentSessionReadsTest {
         val next = AgentSelectorRead(null, other, 0uL, serial = reads.begin())
         assertFalse(reads.finish(AGENT, next))
         assertEquals(listOf(other), open())
+    }
+
+    /** A session-only fallback keeps the cached turn but leaves retry timing to the failure backoff. */
+    @Test
+    fun aSessionOnlyFallbackDoesNotRepeatTheEndingSearch() {
+        val found = running.copy(timelineAt = 3uL, sourceEpoch = 1uL)
+        val later = turn("b", AgentItemState.Done).copy(timelineAt = 5uL, sourceEpoch = 1uL)
+        val cached = finish(found)
+        reads.over.learn(listOf(found, later))
+        assertTrue(found in reads.over)
+
+        for (activity in 5uL..7uL) {
+            reads.begin()
+            val fallback = cached.withSessionOf(AgentSelectorRead(null, null, activity))
+            assertFalse("a failed turn lookup must keep the retry backoff", reads.finish(AGENT, fallback))
+            assertEquals(activity, reads.latest.getValue(AGENT).activity)
+        }
     }
 
     /** A turn known only from history stays ended when its replacement vanishes during failed reads. */

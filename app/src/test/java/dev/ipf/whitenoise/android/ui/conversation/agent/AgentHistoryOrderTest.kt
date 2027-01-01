@@ -161,7 +161,8 @@ class AgentHistoryOrderTest : AgentStopRoutesCase() {
                 ?.turn
                 ?.rowId == original.messageIdHex
         }
-        settle()
+        composeRule.onNodeWithTag(original.messageIdHex).performClick()
+        await { stops(claude) == 1 }
 
         composeRule.runOnIdle {
             native.put(moved)
@@ -173,6 +174,7 @@ class AgentHistoryOrderTest : AgentStopRoutesCase() {
                 ?.turn
                 ?.namedSession == "other"
         }
+        settle()
 
         composeRule.runOnIdle {
             native.records = listOf(session, original)
@@ -184,7 +186,40 @@ class AgentHistoryOrderTest : AgentStopRoutesCase() {
                 ?.turn
                 ?.namedSession == "new"
         }
+        settle()
         assertEquals(listOf("new"), working.map { it.namedSession })
+        assertEquals("Open details must use the restored session", 1, stops(claude))
+        detailsStop(claude).performClick()
+        assertStopped(original)
+    }
+
+    @Test
+    fun openDetailsRecoverWhenAnInvalidatedTurnReturnsDuringAStreamGap() {
+        val sessions = listOf(claude.session("c", 1))
+        val running = claudeTurn
+        native.records = sessions + running
+        open()
+        await { native.openStreams == 1 && working.singleOrNull()?.rowId == running.messageIdHex }
+        composeRule.onNodeWithTag(running.messageIdHex).performClick()
+        await { stops(claude) == 1 }
+
+        composeRule.runOnIdle {
+            native.remove(running, TimelineRemoveReasonFfi.INVALIDATED)
+            load(sessions)
+        }
+        val reads = controller.agentTimeline.sessionReads
+        await { running.messageIdHex in reads.projectionRemovals && stops(claude) == 0 }
+        val before = reads.latest.getValue(claude.sender).began
+        composeRule.runOnIdle {
+            native.endStreams()
+            native.records = sessions + running
+        }
+        await { native.openStreams == 1 && reads.latest.getValue(claude.sender).began > before }
+        settle()
+        assertEquals(listOf(running.messageIdHex), working.map { it.rowId })
+        assertEquals("Open details must offer Stop after the native read sees the turn again", 1, stops(claude))
+        detailsStop(claude).performClick()
+        assertStopped(running)
     }
 
     @Test
@@ -281,6 +316,25 @@ class AgentHistoryOrderTest : AgentStopRoutesCase() {
         recoverReads(claude)
         detailsStop(claude).performClick()
         assertStopped(earlier)
+    }
+
+    /** A removal takes away the composer Stop while its loaded messages still show the old row. */
+    @Test
+    fun anInvalidatedLoadedTurnDoesNotKeepTheComposerStop() {
+        val sessions = listOf(claude.session("c", 1))
+        val running = claudeTurn
+        native.records = sessions + running
+        open()
+        await { native.openStreams == 1 && working.singleOrNull()?.rowId == running.messageIdHex }
+        composeRule.runOnIdle {
+            native.failingSenders += claude.sender
+            native.remove(running, TimelineRemoveReasonFfi.INVALIDATED)
+        }
+        val timeline = controller.agentTimeline
+        await { running.messageIdHex in timeline.sessionReads.projectionRemovals }
+        settle()
+        assertTrue(timeline.rows.usableTurns().any { it.rowId == running.messageIdHex })
+        assertEquals("An invalidated turn must lose Working and Stop", emptyList<String>(), working.map { it.rowId })
     }
 
     @Test

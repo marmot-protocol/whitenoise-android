@@ -1,11 +1,15 @@
 package dev.ipf.whitenoise.android.ui.conversation.agent
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.marmotkit.TimelineMessageChangeFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelineRemoveReasonFfi
 import dev.ipf.whitenoise.android.core.agent.AgentItem
 import dev.ipf.whitenoise.android.core.agent.AgentItemReader
+import dev.ipf.whitenoise.android.core.agent.newestAgentCopy
 import dev.ipf.whitenoise.android.state.AGENT_TURN_ITEM
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.isUsableAgentItem
@@ -21,6 +25,52 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 private const val AGENT_SESSION_STREAM_RETRY_MS = 5_000L
+
+/** Uses the tapped turn as a fallback display when every current copy was withdrawn. */
+internal fun AgentOverTurns.newestLineCopy(
+    copies: List<AgentItem>,
+    tapped: AgentItem,
+): AgentItem = copies.filter(::accepts).maxWithOrNull(newestAgentCopy) ?: tapped
+
+/** Whether the known order, withdrawal or latest read rules out this turn as running. */
+internal fun AgentOverTurns.hasEndedLineTurn(
+    item: AgentItem,
+    latest: AgentSelectorRead?,
+): Boolean = item in this || !accepts(item) || latest?.hasChecked(item) == true
+
+/** Rows invalidated or deleted by the projection until an upsert or a later native read sees a usable copy. */
+internal class AgentProjectionRemovals {
+    private var firstReadAfterRemoval by mutableStateOf(emptyMap<String, Long>())
+
+    val rows: Set<String> get() = firstReadAfterRemoval.keys
+
+    /** Whether the projection still marks this row as removed. */
+    operator fun contains(rowId: String): Boolean = rowId in firstReadAfterRemoval
+
+    /** Records removals and upserts in the same projection update. */
+    fun note(
+        removed: Set<String>,
+        usable: Set<String>,
+        nextRead: Long,
+    ) {
+        firstReadAfterRemoval = (firstReadAfterRemoval + removed.associateWith { nextRead }) - usable
+    }
+
+    /** Returns the removed rows that a read begun after their removal now sees as usable. */
+    fun restore(
+        read: AgentSelectorRead,
+        over: AgentOverTurns,
+    ): Set<String> {
+        if (firstReadAfterRemoval.isEmpty()) return emptySet()
+        val restored =
+            (read.turns + listOfNotNull(read.turn)).mapNotNullTo(HashSet()) { turn ->
+                val firstRead = firstReadAfterRemoval[turn.rowId] ?: return@mapNotNullTo null
+                turn.rowId.takeIf { firstRead <= read.began && over.accepts(turn) }
+            }
+        firstReadAfterRemoval = firstReadAfterRemoval - restored
+        return restored
+    }
+}
 
 /**
  * Asks for a read on [changes] when the stream opens and whenever the runtime reports a change that could alter an
@@ -88,7 +138,7 @@ private suspend fun ConversationController.noteAgentProjectionChanges(event: Mar
     if (usable.isNotEmpty() || unusable.isNotEmpty()) {
         withContext(Dispatchers.Main.immediate) {
             val reads = agentTimeline.sessionReads
-            reads.projectionRemovals = (reads.projectionRemovals + unusable) - usable
+            reads.projectionRemovals.note(unusable, usable, reads.nextSerial)
             reads.reopen(reads.over.observeSessions(sessions, fromProjection = true))
             reads.learn(retaggedTurns(rows), left = unusable, present = usable)
         }

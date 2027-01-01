@@ -66,7 +66,7 @@ internal class AgentOverTurns {
         }
         for ((index, turn) in current.withIndex()) {
             if (!turn.state.isOpen) continue
-            val knownEarlier = earlierByOrder.predecessorsOf(listOf(turn.rowId))
+            val knownEarlier = earlierByOrder.reachableFrom(listOf(turn.rowId))
             val following =
                 if (inProjectionOrder) {
                     current.drop(index + 1).filter { it.sourceEpoch != null }
@@ -131,7 +131,7 @@ internal class AgentOverTurns {
             earlierByOrder = earlierByOrder.withOrder(currentTurns.filter { it.epoch != null }.map { it.messageIdHex })
             for ((turn, endings) in learned) {
                 val previous = endingRows(turn, endings.session).stillPossible(met, turn, endings.session)
-                val earlierRows = earlierByOrder.predecessorsOf(listOf(turn))
+                val earlierRows = earlierByOrder.reachableFrom(listOf(turn))
                 val ends = previous + endings.rows - unavailable - earlierRows
                 keep(turn, endings.copy(rows = ends))
             }
@@ -143,16 +143,7 @@ internal class AgentOverTurns {
     fun newestAmong(
         turns: List<AgentItem>,
         since: AgentItem? = null,
-    ): AgentItem? {
-        val order = earlierByOrder
-        val start = turns.indexOfFirst { it.rowId == since?.rowId }
-        val candidates =
-            turns.filterIndexed { index, item ->
-                index >= start || (since != null && since.rowId in order.predecessorsOf(listOf(item.rowId)))
-            }
-        val earlier = order.predecessorsOf(candidates.map { it.rowId })
-        return candidates.lastOrNull { it.rowId !in earlier }
-    }
+    ): AgentItem? = newestTurnInOrder(turns, since, earlierByOrder)
 
     /** A move to another session can undo an ending. Returns turns that lost their last ending. */
     @Synchronized
@@ -261,12 +252,35 @@ private fun Map<String, Set<String>>.withOrder(ordered: List<String>): Map<Strin
         }
     }
 
-/** Follows predecessors even when the intermediate rows no longer occur in the displayed window. */
-private fun Map<String, Set<String>>.predecessorsOf(rows: List<String>): Set<String> =
+/** Chooses the newest turn, using retained native order when it contradicts the order of the supplied list. */
+internal fun newestTurnInOrder(
+    turns: List<AgentItem>,
+    since: AgentItem?,
+    earlierByOrder: Map<String, Set<String>>,
+): AgentItem? {
+    val start = turns.indexOfFirst { it.rowId == since?.rowId }
+    val successors =
+        since?.takeIf { start > 0 }?.let { turn -> earlierByOrder.successorsOf(turn.rowId) }.orEmpty()
+    val candidates = turns.filterIndexed { index, turn -> index >= start || turn.rowId in successors }
+    val earlier = earlierByOrder.reachableFrom(candidates.map { it.rowId })
+    return candidates.lastOrNull { it.rowId !in earlier }
+}
+
+/** Finds the native successors of [rowId] in one traversal, including across rows outside the visible window. */
+private fun Map<String, Set<String>>.successorsOf(rowId: String): Set<String> {
+    val following = HashMap<String, MutableList<String>>()
+    for ((later, predecessors) in this) {
+        for (earlier in predecessors) following.getOrPut(earlier, ::ArrayList).add(later)
+    }
+    return following.reachableFrom(listOf(rowId))
+}
+
+/** Follows links between rows even when the intermediate rows no longer occur in the displayed window. */
+private fun Map<String, Collection<String>>.reachableFrom(rows: List<String>): Set<String> =
     buildSet {
         val pending = ArrayDeque(rows)
         while (pending.isNotEmpty()) {
-            for (earlier in this@predecessorsOf[pending.removeFirst()].orEmpty()) {
+            for (earlier in this@reachableFrom[pending.removeFirst()].orEmpty()) {
                 if (add(earlier)) pending.addLast(earlier)
             }
         }
@@ -338,7 +352,7 @@ private fun AgentRowLookup.endings(
     }
     val unmet =
         absent.filter { it.state.isOpen }.associate { item ->
-            val earlier = earlierByOrder.predecessorsOf(listOf(item.rowId))
+            val earlier = earlierByOrder.reachableFrom(listOf(item.rowId))
             val later =
                 turns.filter {
                     it.messageIdHex !in earlier && it.moment.isAfter(item.moment)
@@ -347,7 +361,7 @@ private fun AgentRowLookup.endings(
         }
     val open =
         turns.withIndex().filterNot { (_, turn) -> isClosed(turn) }.associate { (place, turn) ->
-            val earlier = earlierByOrder.predecessorsOf(listOf(turn.messageIdHex))
+            val earlier = earlierByOrder.reachableFrom(listOf(turn.messageIdHex))
             val remembered =
                 absent.filter {
                     !turn.firstEventMissing &&

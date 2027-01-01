@@ -171,6 +171,29 @@ class AgentComposerStopTest {
         assertEquals(listOf(latest), mergeAgentTurns(window, read(latest, checked = window)))
     }
 
+    /** Selecting among out-of-order candidates visits a long retained chain only a bounded number of times. */
+    @Test
+    fun findingANativeSuccessorDoesNotWalkTheChainForEveryCandidate() {
+        val chain = List(2_000) { turn("row-$it", CODEX, AgentItemState.Running) }
+        var visits = 0
+        val order =
+            chain.zipWithNext().associate { (earlier, later) ->
+                val link = setOf(earlier.rowId)
+                later.rowId to
+                    object : Set<String> by link {
+                        override fun iterator(): Iterator<String> {
+                            visits++
+                            return link.iterator()
+                        }
+                    }
+            }
+        val read = chain[1_900]
+        val newest = chain.last()
+        val candidates = chain.subList(1_750, 1_850) + newest + read
+        assertEquals(newest, newestTurnInOrder(candidates, read, order))
+        assertTrue("Visited $visits links for ${chain.size} known rows", visits <= chain.size * 2)
+    }
+
     /**
      * The activity page can hold a turn that the read did not know. An open one that began after the read turn wins.
      * One that ended, began earlier in the same session or was not running for the read does not, until it changes.

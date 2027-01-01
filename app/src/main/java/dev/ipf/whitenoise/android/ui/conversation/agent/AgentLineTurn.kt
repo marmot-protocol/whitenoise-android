@@ -16,7 +16,6 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.core.agent.AgentItem
 import dev.ipf.whitenoise.android.core.agent.AgentItemState
-import dev.ipf.whitenoise.android.core.agent.newestAgentCopy
 import dev.ipf.whitenoise.android.state.AGENT_TURN_ITEM
 import dev.ipf.whitenoise.android.state.AgentTimelineRow
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -80,18 +79,20 @@ internal fun rememberAgentLineTurn(
     val known = latest.allTurns() + sessions.metTurns[agent.lowercase()].orEmpty()
     val knownCopies = known.filter { it.rowId == tapped.rowId }
     val seen = remember(tapped.rowId) { mutableStateOf(tapped) }
+    val overTurns = sessions.overTurns
     // Of equal copies the first counts, and those on the screen are the ones that change.
     val copies = listOfNotNull(row?.item, pageCopy) + knownCopies
-    val shown = (copies + seen.value).maxWith(newestAgentCopy)
+    val shown = overTurns.newestLineCopy(copies + seen.value, tapped)
+    val canRead = !invalidated && overTurns.accepts(shown)
     val read by key(shown.rowId, shown.session, shown.turn, reads.reopened[shown.rowId]) {
-        produceState(AgentTurnRead(shown, running = true), latest, shown, row?.source, left, invalidated) {
-            if (!invalidated) controller.readTurn(shown, left)?.let { value = it }
+        produceState(AgentTurnRead(shown, running = true), latest, shown, row?.source, left, canRead) {
+            if (canRead) controller.readTurn(shown, left)?.let { value = it }
         }
     }
-    val item = (copies + listOfNotNull(read.item, seen.value)).maxWith(newestAgentCopy)
+    val item = overTurns.newestLineCopy(copies + listOfNotNull(read.item, seen.value), tapped)
     if (item != seen.value) SideEffect { seen.value = item }
     val gone = rememberLineTurnGone(item, row != null, left, read)
-    val over = item in sessions.overTurns || gone || invalidated || latest?.hasChecked(item) == true
+    val over = overTurns.hasEndedLineTurn(item, latest) || gone || invalidated
     val running = read.running && item.state.isOpen && !over
     return AgentLineTurn(
         item = item,

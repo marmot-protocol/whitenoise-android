@@ -62,6 +62,15 @@ internal data class AgentSelectorRead(
     /** Whether this read tells anything about [item]. */
     fun knows(item: AgentItem): Boolean = hasChecked(item) || turns.any { it.rowId == item.rowId }
 
+    /** A full read can learn that an open turn ended after its search behind that turn already ran. */
+    fun endingsLearnedWhileReading(
+        left: Set<String>,
+        over: AgentOverTurns,
+    ): List<AgentItem> {
+        if (began <= 0L || serial != began) return emptyList()
+        return turns.filter { it.state.isOpen && it in over && it.rowId !in left }
+    }
+
     /**
      * This read with what the agent's turns [seen] elsewhere, oldest first, tell about its own: their newest copies,
      * and the later turns that replaced them in their sessions. Those now [gone] from the chat no longer count.
@@ -202,8 +211,7 @@ internal class AgentSessionReads {
     @Volatile
     private var gone = emptyMap<String, Long>()
 
-    /** Rows the projection explicitly invalidated or deleted, until it publishes a usable copy. */
-    var projectionRemovals by mutableStateOf(emptySet<String>())
+    val projectionRemovals = AgentProjectionRemovals()
 
     /** The serial that invalidates a cached negative read for each restored turn. */
     var reopened by mutableStateOf(emptyMap<String, Long>())
@@ -305,11 +313,14 @@ internal class AgentSessionReads {
         val key = agent.lowercase()
         var displaced = emptyList<AgentItem>()
         if (finished != null) {
+            val restored = projectionRemovals.restore(finished, over)
+            gone = gone - restored
+            reopen(restored)
             val invalidated = reopened.filterValues { it > finished.began }.keys
             val read = finished.copy(checked = finished.checked - invalidated)
             val previous = latest[key]
             val last = previous?.takeIf { it.serial == read.serial }
-            val left = gone.filterValues { it > read.began }.keys + projectionRemovals
+            val left = gone.filterValues { it > read.began }.keys + projectionRemovals.rows
             val seen = met[key].orEmpty().filter(over::accepts)
             val result =
                 when {
@@ -322,13 +333,7 @@ internal class AgentSessionReads {
                 met = met + (key to seen.filter { it.state.isOpen || !result.knows(it) })
                 lost = lost + (key to lost[key].orEmpty().filter { it.rowId in left || it in over })
             }
-            // History can prove a turn ended during the lookup, after its search behind that turn already ran.
-            val newlyEnded =
-                if (read.began > 0L && read.serial == read.began) {
-                    read.turns.filter { it.state.isOpen && it in over && it.rowId !in left }
-                } else {
-                    emptyList()
-                }
+            val newlyEnded = if (last == null) read.endingsLearnedWhileReading(left, over) else emptyList()
             displaced = (read.displacedIn(result, left) + newlyEnded).distinctBy { it.rowId }
             val ended = previous?.displacedIn(result, left).orEmpty().filter { it in over }
             lost = lost.withLostTurns(mapOf(key to displaced + ended))
@@ -357,7 +362,7 @@ internal class AgentSessionReads {
         learnWindow(
             seen.filter { it.rowId !in projectionRemovals && over.accepts(it) },
             left,
-            expiring - projectionRemovals,
+            expiring - projectionRemovals.rows,
             present,
             orderedTurns.filter { it.rowId !in projectionRemovals && over.accepts(it) },
         )
