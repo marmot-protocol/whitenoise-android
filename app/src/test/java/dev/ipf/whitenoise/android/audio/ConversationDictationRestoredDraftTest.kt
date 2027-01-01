@@ -76,7 +76,7 @@ class ConversationDictationRestoredDraftTest {
     @Test
     fun aSendBesideTheSlotKeepsRestoredTextWhileMembershipIsPending() {
         val membership = CompletableDeferred<ConversationDictationTargetValidation>()
-        val fixture = earlierSendFinishedFixture(membership)
+        val fixture = restoreFixture(membership)
         val controller = fixture.controller
         assertTrue(controller.queueDictation("account", "bob", null))
         controller.paste()
@@ -93,7 +93,7 @@ class ConversationDictationRestoredDraftTest {
     }
 
     /** The earlier Send has left the slot, but its composer can still restore the draft. */
-    private fun earlierSendFinishedFixture(membership: CompletableDeferred<ConversationDictationTargetValidation>? = null) =
+    private fun restoreFixture(membership: CompletableDeferred<ConversationDictationTargetValidation>? = null) =
         DictationFollowUpFixture(
             sendScope = CoroutineScope(Dispatchers.Unconfined),
             membership = membership,
@@ -105,7 +105,7 @@ class ConversationDictationRestoredDraftTest {
 
     /** Another chat occupies the recognizer while the later recording waits. */
     private fun waitingFixture() =
-        earlierSendFinishedFixture().apply {
+        restoreFixture().apply {
             assertTrue(controller.queueDictation("account", "bob", null))
         }
 
