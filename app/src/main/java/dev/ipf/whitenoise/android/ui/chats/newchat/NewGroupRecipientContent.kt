@@ -116,7 +116,7 @@ internal fun NewGroupRecipientContent(
                         browseRows,
                         selectedIds,
                         actions,
-                        nameSearch = query.text.isNotBlank() && recipientAddressDomain(query.text.toString()) == null,
+                        nameSearch = isPlainNameQuery(query.text.toString()) { null },
                     )
                     if (query.text.isNotBlank()) {
                         item { RecipientLookupSection(lookup, actions.lookup, browseRows.isEmpty(), enabled = true) }
