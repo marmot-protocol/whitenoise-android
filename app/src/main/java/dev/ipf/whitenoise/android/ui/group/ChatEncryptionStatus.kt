@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
@@ -252,7 +253,10 @@ internal fun ChatEncryptionStatusSection(
                                 Text(stringResource(R.string.chat_encryption_relay_hint))
                                 TextButton(
                                     onClick = openRelays,
-                                    modifier = Modifier.testTag("chat_info.open_relays"),
+                                    modifier =
+                                        Modifier
+                                            .heightIn(min = 48.dp)
+                                            .testTag("chat_info.open_relays"),
                                 ) {
                                     Text(stringResource(R.string.support_open_relays))
                                 }
