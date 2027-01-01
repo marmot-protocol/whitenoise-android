@@ -578,6 +578,28 @@ class ConversationDictationHalfHeardRequestCoverageTest : ConversationDictationR
         assertDelivered(f, dictationWords(105))
     }
 
+    @Test
+    fun anUnfinishedSecondHearingKeepsTheFilledFirstPieceInOrder() {
+        val f = recording(dictationSpeech(60))
+        val first = "The early sentence belongs before the rest."
+        val second = "A later thought is entirely different."
+        val third = "Finally we reach the conclusion."
+        f.controller.paste()
+        f.platform.listener.onResult(first)
+        answerPieces(f, null, null, null, second)
+        repeat(4) {
+            f.scheduler.advanceBy(RESTART_MILLIS)
+            f.platform.listener.onError(ConversationDictationFailure.Unknown)
+        }
+
+        assertEquals("$first $second", assertKeptForRetry(f).retainedTranscript)
+        assertEquals("$first $second", f.drafts.getValue(key()).text)
+        f.controller.retry()
+        answerPieces(f, third)
+
+        assertDelivered(f, "$first $second $third")
+    }
+
     /** Another attempt at a piece must not glue the pieces together to the request that already failed. */
     @Test
     fun aPieceWithoutWordsIsTriedAgainWithinItsOwnLimits() {

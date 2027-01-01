@@ -42,6 +42,7 @@ private fun ConversationDictationController.resolveSpeechModel(
     readiness: OfflineSpeechModelReadiness,
 ) {
     if (pendingProviderQuestionId != questionId || state.sessionId != sessionId) return
+    if (abortUnavailableFreshReplyRetry(sessionId, target)) return
     pendingProviderQuestionId = null
     val waited = state is ConversationDictationState.CheckingProvider
     if (waited) {

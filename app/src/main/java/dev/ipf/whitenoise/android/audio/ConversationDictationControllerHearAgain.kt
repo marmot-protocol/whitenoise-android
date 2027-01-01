@@ -16,6 +16,7 @@ internal fun ConversationDictationController.hearAgainWhenThin(
     target: ConversationDictationTarget,
     recognized: String,
 ): Boolean {
+    if (conversationDictationLetterCount(recognized) == 0f) return false
     val session = generation.session
     val request = session?.callerAudioRequest() ?: return false
     val pcm = request.chunk.pcm
@@ -28,12 +29,7 @@ internal fun ConversationDictationController.hearAgainWhenThin(
     val replay = previous?.let { compareConversationDictationReplayWords(it, recognized) }
     if (replay == ConversationDictationReplayWords.Unchanged) return false
     // A correction alone can come from older audio. A longer reading can include newly quiet speech.
-    val updateVoiceLevel =
-        when {
-            voice.level > 0f -> true
-            replay == null -> conversationDictationLetterCount(recognized) > 0f
-            else -> replay == ConversationDictationReplayWords.Extended
-        }
+    val updateVoiceLevel = voice.level > 0f || replay == null || replay == ConversationDictationReplayWords.Extended
     if (updateVoiceLevel) recognition.voiceLevel = voice.level
     if (!voice.saysMoreThan(recognized)) return false
     val milliseconds = pcm.size / 2L * MILLIS_PER_SECOND / CALLER_AUDIO_SAMPLE_RATE_HZ
@@ -50,24 +46,41 @@ internal fun ConversationDictationController.hearAgainWhenThin(
     return requeued
 }
 
-/** A replay that repeats only the earlier words cannot settle newer audio that may contain speech. */
+/** Retains new audio that remains above the room-noise limit when a replay brings no new words. */
+@Suppress("ReturnCount")
 internal fun ConversationDictationController.retainUnheardReplay(
     sessionId: Long,
     target: ConversationDictationTarget,
     recognized: String,
 ): Boolean {
     if (!finishRequested) return false
-    val request = generation.session?.callerAudioRequest() ?: return false
+    val session = generation.session ?: return false
+    val request = session.callerAudioRequest() ?: return false
     val previous = recognition.recognizedSpans.lastOrNull()?.takeIf { it.id == request.replacedSpanId }
     if (previous == null || conversationDictationLetterCount(previous.text) == 0f) return false
-    val repeatsWords =
-        compareConversationDictationReplayWords(previous.text, recognized) == ConversationDictationReplayWords.Unchanged
-    val peak = conversationDictationPcm16Peak(request.chunk.pcm)
-    if (!repeatsWords || conversationDictationIsRoomNoise(peak, recognition.voiceLevel)) return false
+    val replay = compareConversationDictationReplayWords(previous.text, recognized)
+    if (replay == ConversationDictationReplayWords.Extended) return false
+    if (!hasAboveRoomReplayAudio(request.chunk.pcm, recognition.voiceLevel)) return false
     generation.markProviderEnded()
+    // Retry should hear the unresolved audio with what came next, without repeating the earlier words.
+    if (session.callerAudioFullyFed()) session.retryCallerAudioWithFollowingAudio()
     failWithRetainedCallerAudio(sessionId, target, ConversationDictationFailure.NoSpeech)
     return true
 }
+
+/** Measures new audio against the recognized voice. A short tail can consist entirely of speech. */
+private fun hasAboveRoomReplayAudio(
+    pcm: ByteArray,
+    voiceLevel: Float,
+): Boolean =
+    (pcm.indices step DICTATION_LEVEL_FRAME_BYTES)
+        .asSequence()
+        .filter { start ->
+            val end = minOf(start + DICTATION_LEVEL_FRAME_BYTES, pcm.size)
+            val peak = conversationDictationPcm16Peak(pcm, start, end)
+            !conversationDictationIsRoomNoise(peak, voiceLevel)
+        }.take(MINIMUM_ABOVE_ROOM_REPLAY_FRAMES)
+        .count() == MINIMUM_ABOVE_ROOM_REPLAY_FRAMES
 
 /**
  * Whether [recognized] is no text. Punctuation alone is none where words must be in the audio: in a piece, in a request
@@ -113,3 +126,6 @@ internal fun ConversationDictationController.goOnAfterResult(
 }
 
 private const val MILLIS_PER_SECOND = 1_000L
+
+/** A short click can touch two adjacent 100 ms frames. */
+private const val MINIMUM_ABOVE_ROOM_REPLAY_FRAMES = 3

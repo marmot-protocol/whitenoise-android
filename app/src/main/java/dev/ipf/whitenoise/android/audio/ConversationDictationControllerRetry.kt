@@ -13,6 +13,8 @@ internal fun ConversationDictationController.failureToRetry(): ConversationDicta
     val failed = state as? ConversationDictationState.Failed ?: return null
     if (leaveDeletedEdit(failed.target)) return state as? ConversationDictationState.Failed
     if (retryRefusal(failed) != null) return failed
+    // A fresh start validates against the mounted composer, which can still show the deleted reply.
+    if (failed.retainedTranscript.isNullOrBlank() && !callerAudioHasPendingOr(true)) return failed
     val reachable = reachableTarget(failed.sessionId, failed.target)
     if (reachable == failed.target) return failed
     return failed.copy(target = reachable, reason = failed.reason.forRecoveryTarget(changed = true)).also { state = it }

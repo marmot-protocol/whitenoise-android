@@ -51,6 +51,7 @@ internal data class ConversationDictationSecondHearing(
     private fun Request.filled(
         spans: List<Span>,
         endNeedsWords: Boolean = false,
+        preserveBothReadings: Boolean = preserveFirstWords,
     ): String? {
         val pieces = spans.drop(spansBefore).map(Span::text)
         return fillConversationDictationGaps(
@@ -58,7 +59,7 @@ internal data class ConversationDictationSecondHearing(
             pieces,
             gaps,
             endNeedsWords,
-            preserveBothReadings = preserveFirstWords,
+            preserveBothReadings = preserveBothReadings,
         )
     }
 
@@ -87,15 +88,17 @@ internal data class ConversationDictationSecondHearing(
         if (request == null) return spans
         val before = spans.take(request.spansBefore)
         val pieces = spans.drop(request.spansBefore)
-        val filled = if (request.gaps.isEmpty()) null else request.filled(spans)
+        val keepBothReadings = !complete || request.preserveFirstWords
+        val filled =
+            request.takeIf { it.gaps.isNotEmpty() }?.filled(spans, preserveBothReadings = keepBothReadings)
         val text = filled ?: pieces.joinedDictation()
         val first = Span(pieces.lastOrNull()?.id ?: unusedSpanId, request.firstTranscript)
         val shorter = conversationDictationLetterCount(text) < conversationDictationLetterCount(first.text)
         val unresolvedGap = request.gaps.isNotEmpty() && (filled == null || shorter)
         return when {
-            !complete || unresolvedGap || request.preserveFirstWords -> {
+            keepBothReadings || unresolvedGap -> {
                 val kept =
-                    filled?.takeIf { request.preserveFirstWords }
+                    filled?.takeIf { keepBothReadings }
                         ?: preserveConversationDictationWords(first.text, pieces.joinedDictation())
                 before + first.copy(text = kept)
             }

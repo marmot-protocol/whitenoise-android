@@ -146,6 +146,7 @@ internal fun ConversationDictationController.acceptPendingDisclosure(
 ) {
     val pending = expected ?: return
     if (state !== pending) return
+    if (abortUnavailableFreshReplyRetry(pending.sessionId, pending.target)) return
     if (pending.usesOfflineSpeechToText) {
         markOfflineDisclosureAccepted()
     } else {

@@ -15,11 +15,15 @@ import dev.ipf.whitenoise.android.state.resolveConversationDictationReplyTarget
 import dev.ipf.whitenoise.android.state.timelineAppMessage
 import dev.ipf.whitenoise.android.state.timelineRecord
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerTextState
+import dev.ipf.whitenoise.android.ui.conversation.composer.ConversationDictationRecovery
+import dev.ipf.whitenoise.android.ui.conversation.composer.dictationFailureRecovery
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.conversationAppState
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -30,6 +34,216 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class ConversationDictationDeletedReplyRecoveryTest : ConversationDictationRecordedAudioHarness() {
+    /** A failure before capture can start again while the old reply is still selected or after it is cleared. */
+    @Test
+    fun retryOfAnEmptyFailureRestartsAfterTheReplyIsDeleted() {
+        for (replyCleared in listOf(false, true)) {
+            val chat = mountedTarget(editing = false)
+            val f = failedReplyDictation(chat)
+            val sessionsBefore = f.platform.sessions.size
+            if (replyCleared) {
+                val capturesBefore = f.platform.captureSessionsStarted
+                chat.replyingTo = timelineAppMessage("cd".repeat(32))
+                f.controller.retry()
+                assertTrue(f.controller.state is ConversationDictationState.Failed)
+                assertEquals(capturesBefore, f.platform.captureSessionsStarted)
+            }
+            chat.replyingTo = if (replyCleared) null else timelineAppMessage(REPLY_MESSAGE_ID)
+
+            f.controller.retry()
+
+            val starting = f.controller.state
+            assertTrue("replyCleared=$replyCleared, state=$starting", starting is ConversationDictationState.Starting)
+            assertEquals(chat.replyingTo?.messageIdHex, starting.target?.replyToMessageIdHex)
+            f.scheduler.advanceBy(RESTART_MILLIS - 1)
+            assertEquals(sessionsBefore, f.platform.sessions.size)
+            f.scheduler.advanceBy(1)
+            assertEquals(sessionsBefore + 1, f.platform.sessions.size)
+            pasteRecoveredWords(f)
+            chat.onCleared()
+        }
+    }
+
+    /** Clearing the old reply during startup leaves Retry available in the plain composer. */
+    @Test
+    fun clearingADeletedReplyWhileRetryStartsKeepsTheFailure() {
+        val chat = mountedTarget(editing = false)
+        var microphoneStarts = 0
+        val f = failedReplyDictation(chat, onBeforeRecognition = { microphoneStarts++ })
+        chat.replyingTo = timelineAppMessage(REPLY_MESSAGE_ID)
+        val sessionsBefore = f.platform.sessions.size
+        val capturesBefore = microphoneStarts
+
+        f.controller.retry()
+        assertTrue(f.controller.state is ConversationDictationState.Starting)
+        f.scheduler.advanceBy(RESTART_MILLIS - 1)
+        assertEquals(sessionsBefore, f.platform.sessions.size)
+        chat.replyingTo = null
+        f.scheduler.advanceBy(1)
+
+        val failed = f.controller.state as ConversationDictationState.Failed
+        assertEquals(ConversationDictationFailure.Unknown, failed.reason)
+        assertEquals(sessionsBefore, f.platform.sessions.size)
+        assertEquals(capturesBefore, microphoneStarts)
+        f.controller.retry()
+        assertEquals(sessionsBefore + 1, f.platform.sessions.size)
+        assertNull(
+            f.controller.state.target
+                ?.replyToMessageIdHex,
+        )
+        pasteRecoveredWords(f)
+        chat.onCleared()
+    }
+
+    /** A reply cleared before leaving the screen cannot come back after a delayed model answer. */
+    @Test
+    fun detachingAfterClearingTheReplyKeepsRetryWhenTheModelAnswers() {
+        for (answer in listOf(OfflineSpeechModelReadiness.Ready, OfflineSpeechModelReadiness.SetupNeeded)) {
+            val chat = mountedTarget(editing = false)
+            val mounted = mutableListOf(chat)
+            val f = failedReplyDictation(chat, mounted = mounted)
+            chat.replyingTo = timelineAppMessage(REPLY_MESSAGE_ID)
+            f.platform.speechModel = null
+            val sessionsBefore = f.platform.sessions.size
+
+            f.controller.retry()
+            assertTrue(f.controller.state is ConversationDictationState.CheckingProvider)
+            chat.replyingTo = null
+            f.controller.noteMountedOriginDetaching(ACCOUNT, GROUP, null, null)
+            mounted.clear()
+            f.platform.speechModelQuestions.last()(answer)
+            f.scheduler.advanceBy(RESTART_MILLIS)
+
+            val failed = f.controller.state as ConversationDictationState.Failed
+            assertEquals(ConversationDictationFailure.Unknown, failed.reason)
+            assertEquals(sessionsBefore, f.platform.sessions.size)
+            chat.onCleared()
+        }
+    }
+
+    /** Clearing the reply during readiness or before the Android launch claim keeps the original Retry. */
+    @Test
+    fun clearingTheReplyPreventsProviderActivityLaunch() {
+        for (clearBeforeReady in listOf(false, true)) {
+            val chat = mountedTarget(editing = false)
+            val platform = FakePlatform(deferActivityReadiness = true)
+            val f = failedReplyDictation(chat, platform = platform)
+            chat.replyingTo = timelineAppMessage(REPLY_MESSAGE_ID)
+            platform.callerAudio = ConversationDictationCallerAudioRequirement.Unsupported
+
+            f.controller.retry()
+            assertTrue(f.controller.state is ConversationDictationState.CheckingProvider)
+            if (clearBeforeReady) chat.replyingTo = null
+            platform.activityReadinessCallback(true)
+            if (!clearBeforeReady) {
+                assertTrue(f.controller.state is ConversationDictationState.ProviderActivityRequired)
+                chat.replyingTo = null
+            }
+
+            assertFalse(f.controller.beginProviderActivityLaunch(f.controller.providerActivityRequestId))
+            val failed = f.controller.state as ConversationDictationState.Failed
+            assertEquals(ConversationDictationFailure.Unknown, failed.reason)
+            chat.onCleared()
+        }
+    }
+
+    /** Deferred provider discovery must not arm a microphone retry after the reply was cleared. */
+    @Test
+    fun clearingTheReplyWhileDiscoveringAMutedProviderKeepsRetry() {
+        val chat = mountedTarget(editing = false)
+        var deferPreparation = false
+        var prepared: ((Boolean) -> Unit)? = null
+        val platform =
+            object : FakePlatform(nativeUnblockSupported = true) {
+                override fun prepareProviderSelectionAsync(onPrepared: (Boolean) -> Unit) =
+                    if (deferPreparation) {
+                        prepared = onPrepared
+                        ConversationDictationTimeoutHandle {}
+                    } else {
+                        super.prepareProviderSelectionAsync(onPrepared)
+                    }
+            }
+        val f = failedReplyDictation(chat, platform = platform)
+        chat.replyingTo = timelineAppMessage(REPLY_MESSAGE_ID)
+        deferPreparation = true
+        platform.microphoneAccessOverride = ConversationDictationMicrophoneAccess.MicrophoneMuted
+        val sessionsBefore = platform.sessions.size
+
+        f.controller.retry()
+        assertTrue(f.controller.state is ConversationDictationState.CheckingProvider)
+        chat.replyingTo = null
+        checkNotNull(prepared)(true)
+        platform.microphoneAccessOverride = ConversationDictationMicrophoneAccess.Granted
+        platform.nativeChanged?.invoke()
+        f.scheduler.advanceBy(RESTART_MILLIS)
+
+        assertEquals(0, platform.nativeRequests)
+        assertEquals(sessionsBefore, platform.sessions.size)
+        val failed = f.controller.state as ConversationDictationState.Failed
+        assertEquals(ConversationDictationFailure.Unknown, failed.reason)
+        chat.onCleared()
+    }
+
+    /** Unmuting after the originating reply was cleared leaves capture up to another Retry tap. */
+    @Test
+    fun unmutingAfterClearingTheReplyDoesNotStartCapture() {
+        val chat = mountedTarget(editing = false)
+        val platform = FakePlatform(nativeUnblockSupported = true)
+        val f = failedReplyDictation(chat, platform = platform)
+        chat.replyingTo = timelineAppMessage(REPLY_MESSAGE_ID)
+        platform.microphoneAccessOverride = ConversationDictationMicrophoneAccess.MicrophoneMuted
+        val sessionsBefore = platform.sessions.size
+
+        f.controller.retry()
+        assertEquals(1, platform.nativeRequests)
+        chat.replyingTo = null
+        platform.microphoneAccessOverride = ConversationDictationMicrophoneAccess.Granted
+        checkNotNull(platform.nativeChanged)()
+        f.scheduler.advanceBy(RESTART_MILLIS)
+
+        assertEquals(sessionsBefore, platform.sessions.size)
+        assertTrue(f.controller.state is ConversationDictationState.Failed)
+        f.controller.retry()
+        assertEquals(sessionsBefore + 1, platform.sessions.size)
+        pasteRecoveredWords(f)
+        chat.onCleared()
+    }
+
+    private fun failedReplyDictation(
+        chat: ConversationController,
+        platform: FakePlatform = FakePlatform(),
+        mounted: List<ConversationController> = listOf(chat),
+        onBeforeRecognition: (ConversationDictationTarget) -> Unit = {},
+    ): Fixture {
+        val draft = TextFieldValue("Draft", TextRange(5))
+        val f =
+            fixture(
+                draft = draft,
+                platform = platform,
+                onBeforeRecognition = onBeforeRecognition,
+                targetReplyAvailable = { reply ->
+                    resolveConversationDictationReplyTarget(mounted, ACCOUNT, GROUP, reply).available
+                },
+                targetReplyDeleted = chat::lostReplyTarget,
+            )
+        assertTrue(f.controller.requestStart(ACCOUNT, GROUP, draft, REPLY_MESSAGE_ID))
+        f.platform.listener.onError(ConversationDictationFailure.Unknown)
+        val failed = f.controller.state as ConversationDictationState.Failed
+        assertNull(failed.retainedTranscript)
+        assertEquals(ConversationDictationRecovery.Retry, dictationFailureRecovery(failed.reason))
+        removeMountedMessage(chat)
+        return f
+    }
+
+    private fun pasteRecoveredWords(f: Fixture) {
+        f.platform.listener.onReady()
+        f.controller.paste()
+        f.platform.listener.onResult("hello")
+        assertEquals("Draft hello", f.drafts.getValue(key()).text)
+        assertEquals(1, f.writes)
+        assertTrue(f.controller.state is ConversationDictationState.Idle)
+    }
+
     /** Deleting the reply while the last piece is still playing leaves the next chunk for Retry. */
     @Test
     fun deletingTheReplyDuringTheLastPieceLeavesLaterAudioForRetry() {

@@ -112,8 +112,8 @@ chunk can be retried with its immediately preceding recognized span when the
 whole request fits the 30-second provider limit. The provider's positive full
 result replaces that span, including corrections or punctuation changes; a
 blank result or NoMatch does not resolve any of the rejected samples. An exactly
-unchanged positive replay retains the earlier context and releases the newly
-covered quiet chunk, with its noncontiguous sample provenance kept explicit.
+unchanged positive replay that settles its new audio retains the earlier context,
+with its noncontiguous sample provenance kept explicit.
 Recognized context counts toward the 10-minute volatile PCM limit, but is not unresolved audio. If context does not fit, is unavailable, or cannot be decoded,
 Retry retains every unresolved sample and does not open a new microphone. A
 foreground return after Android destroyed the service
@@ -397,16 +397,31 @@ so the pieces are never joined back into the
 long request. A piece with even one short word counts as spoken. A result with only
 punctuation counts as no words for a piece and for a request with at least 8 seconds of
 voice. It also counts as no words when it would replace words already recognized from
-the same audio (the replay of a pause together with the words before it). A context replay
-with the same words leaves the voice reference unchanged even when punctuation or
-capitalization changes. Below the voice floor, a replay with corrections alone also
-keeps that reference. Changing only word spacing (bookshop to book shop) counts as a
-correction. A replay that adds spoken words, including one with earlier corrections, or
-a fresh result with words updates the reference so a later quiet word keeps its audio
-for Retry. A short replay
-of a span containing only punctuation can add a symbol, such as an emoji after a
-question mark. A provider error counts toward the overall attempt limit. A voiced
-piece can be let go in two cases after three fully fed attempts return no words. In the first case, the
+the same audio (the replay of a pause together with the words before it). When the
+recognizer replays older words along with new audio, a repeat with identical normalized
+words keeps the established voice reference even if capitalization or punctuation
+changes. Below the old voice floor, a replay judged to be a correction also keeps that
+reference. Pure changes in word spacing ("bookshop" becoming "book shop") count as
+corrections. The comparison recognizes added words after a word join, including when
+the word count stays the same. A change that expands words and changes spelling can
+look like added speech, for example "I'll" becoming "I will." A fresh result with words
+or a replay the comparison judges to add words updates the voice reference.
+
+After capture ends, a replay judged to repeat or revise earlier words without adding
+new ones can settle a click that spans two 100 ms frames. Three frames that fail the
+room-noise check against earlier recognized voice in the same recording keep the new
+audio and earlier text for Retry. A correction can appear in the final text when the
+replay settles.
+
+For Retry, the unresolved chunk may join contiguous following samples up to the
+normal request limit. The earlier recognized span stays in place. Retry reads the
+sealed recording and recovers to the draft. After a failed Send, sending the recovered
+draft requires a new Send tap. A short, fully fed punctuation-only answer can be
+inserted and can gain a symbol from the next replay, but punctuation alone cannot set or
+replace the voice level used for room-noise decisions. A provider error counts toward
+the overall attempt limit.
+
+A voiced piece can be let go in two cases after three fully fed attempts return no words. In the first case, the
 first transcript has words and the piece's place in it is known. The place is known only
 if the first transcript has at least one word left for the piece, and either the piece
 is the first one or both transcripts have the same words directly before it. Letters

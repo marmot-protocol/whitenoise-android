@@ -10,6 +10,14 @@
         "test_ids": [
           "DIC-043"
         ]
+      },
+      {
+        "surface": "After capture ends, a replay judged to repeat or revise earlier words keeps new audio for Retry when it fails the room-noise check",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/ConversationDictationControllerHearAgain.kt",
+        "anchor": "internal fun ConversationDictationController.retainUnheardReplay(",
+        "test_ids": [
+          "DIC-045"
+        ]
       }
     ]
   },

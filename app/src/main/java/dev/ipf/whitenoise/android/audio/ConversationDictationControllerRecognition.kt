@@ -23,6 +23,8 @@ internal fun ConversationDictationController.startRecognition(
     if (finishRequested && stopForSilencedCapture(sessionId, target, takeCaptureEnd(sessionId))) return
     if (!ensureDurableSession(sessionId, target)) return
     if (deferRecognitionUntilTeardownSettles(sessionId, target)) return
+    if (abortUnavailableFreshReplyRetry(sessionId, target)) return
+    restart.freshReplyRetryFailure = null
     if (!finishRequested && microphone.heldByOtherSession(sessionId)) {
         // A replaced session's asynchronous recorder close has not returned yet.
         // Never reuse its microphone or focus lease for a different target. A drain generation

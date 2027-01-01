@@ -1,7 +1,9 @@
 package dev.ipf.whitenoise.android.audio
 
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -376,6 +378,133 @@ class ConversationDictationRoomNoiseTailTest : ConversationDictationRecordedAudi
 
             assertEquals(words, assertKeptForRetry(f).retainedTranscript)
             assertTrue(f.platform.audioBuffer!!.hasPending)
+        }
+
+    @Test
+    fun aClickAcrossTwoFramesLetsAnUnchangedReplaySettle() =
+        withPasteAndSend { mode ->
+            val f = recording(dictationSpeech(12), anchoredBuffer())
+            val click = dictationPcm(listOf(DOOR)).copyOf(DICTATION_LEVEL_FRAME_BYTES / 5)
+            val pause = room(9)
+            val halfwayAcrossFrameEdge = 4 * PCM_BYTES_PER_SECOND - click.size / 2
+            click.copyInto(pause, destinationOffset = halfwayAcrossFrameEdge)
+            capture(f, pause)
+            finish(f, mode)
+            val words = dictationWords(18)
+            f.platform.listener.onResult(words)
+
+            answerPieces(f, null, words)
+
+            assertDelivered(f, words, mode)
+        }
+
+    /** Three frames above the room-noise limit are enough to retain new audio for Retry. */
+    @Test
+    fun threeFramesAboveRoomNoiseStayForRetry() {
+        val tail = room(4) + dictationPcm(List(3) { MURMUR }) + room(5)
+        assertReplayKeepsTheUnheardAudio("Erin", "Erin", tail)
+    }
+
+    /** Retry hears new and following audio in one request, with the original words kept in the recovered draft. */
+    @Test
+    fun retryHearsTheUnresolvedWordWithTheAudioThatFollows() =
+        withPasteAndSend { mode ->
+            val f = recording(dictationSpeech(12), anchoredBuffer())
+            f.platform.useRealFollowingAudioRetry = true
+            val tail = room(4) + murmur() + room(5)
+            val later = dictationSpeech(4)
+            capture(f, tail)
+            assertTrue(f.platform.audioBuffer!!.sealCurrentIfAtLeast(2))
+            capture(f, later)
+            finish(f, mode)
+            val words = dictationWords(18)
+            f.platform.listener.onResult(words)
+            answerPieces(f, null)
+            f.scheduler.advanceBy(RESTART_MILLIS)
+            val replay = f.platform.session
+            val replayRequest = checkNotNull(replay.callerAudioRequest())
+            assertTrue(replayRequest.replacedSpanId != null)
+            assertArrayEquals(tail, replayRequest.chunk.pcm)
+            f.platform.listener.onResult(words)
+            assertEquals(words, assertKeptForRetry(f).retainedTranscript)
+            assertEquals(1, replay.retriedCallerAudioWithFollowingAudio)
+
+            val sessionsBeforeRetry = f.platform.sessions.size
+            f.controller.retry()
+            f.scheduler.advanceBy(RESTART_MILLIS)
+            assertEquals(sessionsBeforeRetry + 1, f.platform.sessions.size)
+            val retried = checkNotNull(f.platform.session.callerAudioRequest())
+            assertNull(retried.replacedSpanId)
+            assertArrayEquals(tail + later, retried.chunk.pcm)
+            val recovered = "quiet word and the next sentence"
+            f.platform.listener.onResult(recovered)
+
+            // A failed Send returns to the composer so Retry cannot submit the draft.
+            assertDelivered(f, "$words $recovered")
+        }
+
+    @Test
+    fun aSpacingOnlyReplayKeepsTheMutteredAudioForRetry() {
+        assertReplayKeepsTheUnheardAudio("bookshop", "book shop")
+    }
+
+    @Test
+    fun aCorrectionOnlyReplayKeepsTheMutteredAudioForRetry() {
+        assertReplayKeepsTheUnheardAudio("Erin", "Aaron")
+    }
+
+    /** A quiet word can occupy the entire tail and still be louder than a pause in the same recording. */
+    @Test
+    fun aUniformMutterWithoutAPauseStaysForRetry() {
+        assertReplayKeepsTheUnheardAudio("Erin", "Erin", tail = murmur())
+    }
+
+    /** Correcting a name does not settle new audio that remains at speech level throughout the tail. */
+    @Test
+    fun aUniformSpokenTailStaysForRetryAfterAnEarlierCorrection() {
+        val tail = dictationPcm(List(10) { SPEECH_LEVEL })
+        assertReplayKeepsTheUnheardAudio("Erin", "Aaron", tail)
+    }
+
+    private fun assertReplayKeepsTheUnheardAudio(
+        original: String,
+        correction: String,
+        tail: ByteArray = room(4) + murmur() + room(5),
+    ) = withPasteAndSend { mode ->
+        val f = recording(dictationSpeech(12), anchoredBuffer())
+        f.platform.useRealFollowingAudioRetry = true
+        capture(f, tail)
+        finish(f, mode)
+        val words = dictationWords(18).replace("w100007", original)
+        f.platform.listener.onResult(words)
+
+        answerPieces(f, null, words.replace(original, correction))
+
+        assertEquals(words, assertKeptForRetry(f).retainedTranscript)
+        val sessionsBeforeRetry = f.platform.sessions.size
+        f.controller.retry()
+        f.scheduler.advanceBy(RESTART_MILLIS)
+        assertEquals(sessionsBeforeRetry + 1, f.platform.sessions.size)
+        val request = checkNotNull(f.platform.session.callerAudioRequest())
+        assertNull(request.replacedSpanId)
+        assertArrayEquals(tail, request.chunk.pcm)
+    }
+
+    @Test
+    fun punctuationAloneCannotMakeTheNextQuietWordSoundLikeRoomNoise() =
+        withPasteAndSend { mode ->
+            val f = recording(dictationSpeech(6, voice = LOUD_VOICE), anchoredBuffer())
+            capture(f, room(4) + murmur() + room(5))
+            finish(f, mode)
+            f.platform.listener.onResult("?")
+            answerPieces(f, null)
+            f.scheduler.advanceBy(RESTART_MILLIS)
+            val replay = f.platform.session.callerAudioRequest()
+            assertTrue(replay?.replacedSpanId != null)
+
+            untilItEnds(f) { f.platform.listener.onError(ConversationDictationFailure.NoMatch) }
+
+            assertEquals("?", assertKeptForRetry(f).retainedTranscript)
         }
 
     /** Next to a quiet voice the same room is no longer clearly below it. */
