@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.screenshot
 
+import android.os.SystemClock
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
@@ -17,6 +18,7 @@ import dev.ipf.whitenoise.android.ui.conversation.composer.COMPOSER_TIMESTAMP_DA
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerTimestampPickerContent
 import org.junit.Test
 import org.robolectric.annotation.Config
+import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.util.Locale
@@ -35,6 +37,8 @@ class ComposerTimestampPickerScreenshotTest : ShotsComposeTest() {
 
     /** The native calendar uses the app's AMOLED selection tint. */
     @Test fun expandedCalendarAmoled() {
+        // The native calendar highlights the current year independently of the selected date.
+        check(SystemClock.setCurrentTimeMillis(Instant.parse("2026-01-01T12:00:00Z").toEpochMilli()))
         render(ShotsLook.Amoled)
         // Invoke the accessible actions directly so the snapshots exclude transient touch ripples.
         composeRule.onNodeWithTag(COMPOSER_TIMESTAMP_DATE_BUTTON_TAG).performSemanticsAction(SemanticsActions.OnClick)
