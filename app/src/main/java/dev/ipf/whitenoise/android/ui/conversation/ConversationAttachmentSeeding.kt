@@ -7,6 +7,7 @@ import dev.ipf.whitenoise.android.state.PendingAttachment
 import dev.ipf.whitenoise.android.state.RetainedMediaUpload
 import dev.ipf.whitenoise.android.state.clearDraftAfterSuccessfulSend
 import dev.ipf.whitenoise.android.state.consumeAcceptedReplyDraft
+import dev.ipf.whitenoise.android.state.keepDictatedCaption
 import dev.ipf.whitenoise.android.state.optimisticSendIsMdkOwnedOrUnknown
 import dev.ipf.whitenoise.android.state.rollbackTransformedReplyDraft
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
@@ -78,6 +79,7 @@ internal suspend fun ConversationMediaSender.seedPreparedAttachments(
             admission,
         )?.let(seeded::add)
     }
+    seeded.firstOrNull()?.let { controller.keepDictatedCaption(it, admission.handover.originalWords) }
     seeded.forEach { send -> send.trackComposerAttachmentPrompt(controller, composerSelection = true) }
     return seeded
 }

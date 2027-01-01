@@ -56,6 +56,7 @@ internal class RetainedMediaUpload(
     @Volatile private var ended = false
     private var stagedReplyCanRollback: Boolean = stagedReplyDraft != null
     var draftHandling: RetainedDraftHandling = RetainedDraftHandling.LEGACY
+    var dictatedCaption: MountedDictatedCaption? = null
     var detachedAlbum: DetachedAlbumDestination? = null
 
     /** A staged composer send must check for a newer agent model choice before publishing, including on Retry. */
@@ -323,6 +324,7 @@ internal class RetainedMediaUpload(
         sourceRelease = null
         ended = true
         clearTransferProgress()
+        dictatedCaption = null
         try {
             release?.invoke()
         } finally {
