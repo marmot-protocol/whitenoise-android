@@ -54,6 +54,31 @@ class AgentSessionReadsTest {
         assertFalse(next.rowId in reads.projectionRemovals)
     }
 
+    /** Restoring a row keeps the same read's evidence that its session no longer has a running turn. */
+    @Test
+    fun aRestoringReadKeepsEvidenceThatTheSessionClosed() {
+        finish(running)
+        val id = running.rowId
+        reads.projectionRemovals.note(removed = setOf(id), usable = emptySet(), nextRead = reads.nextSerial)
+        reads.learn(emptyList(), left = setOf(id))
+        assertTrue(id in reads.projectionRemovals)
+        assertEquals(emptyList<AgentItem>(), open())
+
+        val restored =
+            AgentSelectorRead(
+                session = null,
+                turn = running,
+                activity = 0uL,
+                turns = emptyList(),
+                checked = mapOf(id to running.version),
+                serial = reads.begin(),
+            )
+        reads.finish(AGENT, restored)
+        assertFalse(id in reads.projectionRemovals)
+        assertEquals(emptyList<AgentItem>(), mergeAgentTurns(emptyList(), reads.latest, reads.met, over = reads.over))
+        assertTrue(reads.latest.getValue(AGENT).hasChecked(running))
+    }
+
     /**
      * A turn that ends in the same moment and sorts after the running one hides it until a read has ordered them, so
      * another read is asked for, whether it is met after a read or during one.

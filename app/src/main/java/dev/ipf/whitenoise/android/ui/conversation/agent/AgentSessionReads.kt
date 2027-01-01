@@ -313,10 +313,10 @@ internal class AgentSessionReads {
         val key = agent.lowercase()
         var displaced = emptyList<AgentItem>()
         if (finished != null) {
+            val invalidated = reopened.filterValues { it > finished.began }.keys
             val restored = projectionRemovals.restore(finished, over)
             gone = gone - restored
             reopen(restored)
-            val invalidated = reopened.filterValues { it > finished.began }.keys
             val read = finished.copy(checked = finished.checked - invalidated)
             val previous = latest[key]
             val last = previous?.takeIf { it.serial == read.serial }
@@ -511,7 +511,7 @@ internal suspend fun ConversationController.readAgentSessionAndTurn(
 ): AgentSelectorRead? {
     val known = agentTimeline.sessionReads.turnsToCheck(agent, agentTimeline.rows.usableTurns())
     val since = unixSecondsNow()
-    return lookUpAgentRows(agent, known) { native ->
+    return lookUpAgentRows(agent, known, began = serial) { native ->
         val session = currentSession()
         runCatchingCancellable {
             val turn = shownTurn(session?.let { row -> ownTurn(row) }) { newest(AGENT_TURN_ITEM) }
@@ -557,6 +557,7 @@ private fun shownTurn(
 internal suspend fun <T : Any> ConversationController.lookUpAgentRows(
     agent: String,
     known: List<AgentItem>,
+    began: Long = 0L,
     read: AgentRowLookup.Look.(MarmotInterface) -> T,
 ): T? {
     val account = conversationAccountRef ?: return null
@@ -564,7 +565,7 @@ internal suspend fun <T : Any> ConversationController.lookUpAgentRows(
         appState.marmotIo {
             val native = this
             appState.lookUpAgent(native, account, group.groupIdHex, agent) {
-                noting(this@lookUpAgentRows, native, known) { read(native) }
+                noting(this@lookUpAgentRows, native, known, began) { read(native) }
             }
         }
     }.getOrNull()

@@ -241,6 +241,16 @@ abstract class AgentStopRoutesCase {
         pinned: Boolean = true,
         loaded: List<TimelineMessageRecordFfi> = native.records,
     ) {
+        prepareConversation(loaded, pinned)
+        composeRule.setContent { ShotsTheme(darkTheme = true, amoled = true) { Chat() } }
+        composeRule.waitForIdle()
+    }
+
+    /** Sets up the real controller without starting the composer's background reads. */
+    internal fun prepareConversation(
+        loaded: List<TimelineMessageRecordFfi>,
+        pinned: Boolean = true,
+    ) {
         state = harness.appState("Claude", marmot(), moreNames = mapOf(codex.sender to "Codex"))
         if (!pinned) {
             val withoutAgent = ComposerToolbarSettings(listOf(ComposerShortcut.More, ComposerShortcut.Camera))
@@ -249,8 +259,6 @@ abstract class AgentStopRoutesCase {
         controller =
             harness.controller(state, group = true, moreAgents = listOf(codex.sender), events = native::openEvents)
         load(loaded)
-        composeRule.setContent { ShotsTheme(darkTheme = true, amoled = true) { Chat() } }
-        composeRule.waitForIdle()
     }
 
     @Composable

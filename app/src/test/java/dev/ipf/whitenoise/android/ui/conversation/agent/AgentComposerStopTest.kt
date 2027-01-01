@@ -175,9 +175,15 @@ class AgentComposerStopTest {
     @Test
     fun findingANativeSuccessorDoesNotWalkTheChainForEveryCandidate() {
         val chain = List(2_000) { turn("row-$it", CODEX, AgentItemState.Running) }
+        val otherSessions =
+            List(3) { session ->
+                List(2) { row ->
+                    turn("other-$session-$row", CODEX, AgentItemState.Running).copy(session = "other-$session")
+                }
+            }
         var visits = 0
-        val order =
-            chain.zipWithNext().associate { (earlier, later) ->
+        val edges =
+            (chain.zipWithNext() + otherSessions.flatMap { it.zipWithNext() }).associate { (earlier, later) ->
                 val link = setOf(earlier.rowId)
                 later.rowId to
                     object : Set<String> by link {
@@ -190,8 +196,15 @@ class AgentComposerStopTest {
         val read = chain[1_900]
         val newest = chain.last()
         val candidates = chain.subList(1_750, 1_850) + newest + read
-        assertEquals(newest, newestTurnInOrder(candidates, read, order))
-        assertTrue("Visited $visits links for ${chain.size} known rows", visits <= chain.size * 2)
+        val order = AgentTurnOrder(edges)
+        assertEquals(newest, order.newest(candidates, read))
+        assertTrue("Visited $visits links for ${chain.size} known rows", visits <= edges.size * 2 + 2)
+
+        visits = 0
+        for ((previous, current) in otherSessions) {
+            assertEquals(current, order.newest(listOf(current, previous), previous))
+        }
+        assertTrue("Visited $visits links across the three other sessions", visits <= otherSessions.size * 2)
     }
 
     /**

@@ -56,16 +56,19 @@ internal class AgentProjectionRemovals {
         firstReadAfterRemoval = (firstReadAfterRemoval + removed.associateWith { nextRead }) - usable
     }
 
+    /** Rows that a fresh sender read begun at [began] can confirm are usable again. */
+    fun awaitingRead(began: Long): Set<String> = firstReadAfterRemoval.filterValues { it <= began }.keys
+
     /** Returns the removed rows that a read begun after their removal now sees as usable. */
     fun restore(
         read: AgentSelectorRead,
         over: AgentOverTurns,
     ): Set<String> {
         if (firstReadAfterRemoval.isEmpty()) return emptySet()
+        val eligible = awaitingRead(read.began)
         val restored =
             (read.turns + listOfNotNull(read.turn)).mapNotNullTo(HashSet()) { turn ->
-                val firstRead = firstReadAfterRemoval[turn.rowId] ?: return@mapNotNullTo null
-                turn.rowId.takeIf { firstRead <= read.began && over.accepts(turn) }
+                turn.rowId.takeIf { it in eligible && over.accepts(turn) }
             }
         firstReadAfterRemoval = firstReadAfterRemoval - restored
         return restored
@@ -139,7 +142,9 @@ private suspend fun ConversationController.noteAgentProjectionChanges(event: Mar
         withContext(Dispatchers.Main.immediate) {
             val reads = agentTimeline.sessionReads
             reads.projectionRemovals.note(unusable, usable, reads.nextSerial)
-            reads.reopen(reads.over.observeSessions(sessions, fromProjection = true))
+            // A fresh history might have used a still-withdrawn row before the read reaches the UI.
+            val alreadyRemoved = unusable.intersect(reads.absentRows)
+            reads.reopen(reads.over.observeSessions(sessions, fromProjection = true) + reads.over.drop(alreadyRemoved))
             reads.learn(retaggedTurns(rows), left = unusable, present = usable)
         }
     }

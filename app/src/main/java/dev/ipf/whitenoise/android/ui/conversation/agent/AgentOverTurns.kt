@@ -45,8 +45,8 @@ internal class AgentOverTurns {
     /** Whether a cached turn survived the latest native history correction. */
     fun accepts(item: AgentItem): Boolean = !withdrawnVersions.containsVersion(item.rowId, item.version)
 
-    /** Predecessors from adjacent stable rows in the native windows, keyed by the later row ID. */
-    private var earlierByOrder by mutableStateOf(emptyMap<String, Set<String>>())
+    /** Order from adjacent stable rows in the native windows. */
+    private var order by mutableStateOf(AgentTurnOrder(emptyMap()))
 
     /** Whether there is evidence that [turn] is over in its currently named session. */
     operator fun contains(turn: AgentItem): Boolean {
@@ -62,11 +62,11 @@ internal class AgentOverTurns {
     ) {
         val current = turns.filterNot { it.firstEventMissing || retagged(it.rowId, it.sessionTag) }
         if (inProjectionOrder) {
-            earlierByOrder = earlierByOrder.withOrder(current.filter { it.sourceEpoch != null }.map { it.rowId })
+            order = order.withWindow(current.filter { it.sourceEpoch != null }.map { it.rowId })
         }
         for ((index, turn) in current.withIndex()) {
             if (!turn.state.isOpen) continue
-            val knownEarlier = earlierByOrder.reachableFrom(listOf(turn.rowId))
+            val knownEarlier = order.earlier.reachableFrom(listOf(turn.rowId))
             val following =
                 if (inProjectionOrder) {
                     current.drop(index + 1).filter { it.sourceEpoch != null }
@@ -101,7 +101,7 @@ internal class AgentOverTurns {
         val (usable, earlier) =
             synchronized(this) {
                 known.filterNot { it.rowId in excluded || it.firstEventMissing || retagged(it.rowId, it.sessionTag) } to
-                    earlierByOrder
+                    order.earlier
             }
         val learned = history.endings(rows, usable, earlier, isPruned)
         return synchronized(this) {
@@ -128,10 +128,10 @@ internal class AgentOverTurns {
                 rows.filter {
                     it.itemType == AGENT_TURN_ITEM && !it.firstEventMissing && it.messageIdHex !in unavailable
                 }
-            earlierByOrder = earlierByOrder.withOrder(currentTurns.filter { it.epoch != null }.map { it.messageIdHex })
+            order = order.withWindow(currentTurns.filter { it.epoch != null }.map { it.messageIdHex })
             for ((turn, endings) in learned) {
                 val previous = endingRows(turn, endings.session).stillPossible(met, turn, endings.session)
-                val earlierRows = earlierByOrder.reachableFrom(listOf(turn))
+                val earlierRows = order.earlier.reachableFrom(listOf(turn))
                 val ends = previous + endings.rows - unavailable - earlierRows
                 keep(turn, endings.copy(rows = ends))
             }
@@ -143,7 +143,7 @@ internal class AgentOverTurns {
     fun newestAmong(
         turns: List<AgentItem>,
         since: AgentItem? = null,
-    ): AgentItem? = newestTurnInOrder(turns, since, earlierByOrder)
+    ): AgentItem? = order.newest(turns, since)
 
     /** A move to another session can undo an ending. Returns turns that lost their last ending. */
     @Synchronized
@@ -243,36 +243,41 @@ private data class TurnEndings(
     val rows: Map<String, EndingRow>,
 )
 
-/** Adjacent rows suffice because overlapping native windows connect the rest of their order. */
-private fun Map<String, Set<String>>.withOrder(ordered: List<String>): Map<String, Set<String>> =
-    buildMap {
-        putAll(this@withOrder)
-        for ((earlier, later) in ordered.zipWithNext()) {
-            put(later, get(later).orEmpty() + earlier)
+/** Native predecessors with a successor index shared by all session selections until the order changes. */
+internal data class AgentTurnOrder(
+    val earlier: Map<String, Set<String>>,
+) {
+    private val later by lazy {
+        val following = HashMap<String, MutableList<String>>()
+        for ((later, predecessors) in earlier) {
+            for (row in predecessors) following.getOrPut(row, ::ArrayList).add(later)
         }
+        following
     }
 
-/** Chooses the newest turn, using retained native order when it contradicts the order of the supplied list. */
-internal fun newestTurnInOrder(
-    turns: List<AgentItem>,
-    since: AgentItem?,
-    earlierByOrder: Map<String, Set<String>>,
-): AgentItem? {
-    val start = turns.indexOfFirst { it.rowId == since?.rowId }
-    val successors =
-        since?.takeIf { start > 0 }?.let { turn -> earlierByOrder.successorsOf(turn.rowId) }.orEmpty()
-    val candidates = turns.filterIndexed { index, turn -> index >= start || turn.rowId in successors }
-    val earlier = earlierByOrder.reachableFrom(candidates.map { it.rowId })
-    return candidates.lastOrNull { it.rowId !in earlier }
-}
-
-/** Finds the native successors of [rowId] in one traversal, including across rows outside the visible window. */
-private fun Map<String, Set<String>>.successorsOf(rowId: String): Set<String> {
-    val following = HashMap<String, MutableList<String>>()
-    for ((later, predecessors) in this) {
-        for (earlier in predecessors) following.getOrPut(earlier, ::ArrayList).add(later)
+    /** Records adjacent rows because overlapping native windows connect the rest of their order. */
+    fun withWindow(ordered: List<String>): AgentTurnOrder {
+        val edges =
+            buildMap {
+                putAll(earlier)
+                for ((before, after) in ordered.zipWithNext()) {
+                    put(after, get(after).orEmpty() + before)
+                }
+            }
+        return AgentTurnOrder(edges)
     }
-    return following.reachableFrom(listOf(rowId))
+
+    /** Chooses the newest turn if the native order contradicts the order of the candidate list. */
+    fun newest(
+        turns: List<AgentItem>,
+        since: AgentItem?,
+    ): AgentItem? {
+        val start = turns.indexOfFirst { it.rowId == since?.rowId }
+        val successors = since?.takeIf { start > 0 }?.let { later.reachableFrom(listOf(it.rowId)) }.orEmpty()
+        val candidates = turns.filterIndexed { index, turn -> index >= start || turn.rowId in successors }
+        val superseded = earlier.reachableFrom(candidates.map { it.rowId })
+        return candidates.lastOrNull { it.rowId !in superseded }
+    }
 }
 
 /** Follows links between rows even when the intermediate rows no longer occur in the displayed window. */
@@ -381,11 +386,13 @@ private fun AgentRowLookup.endings(
 /**
  * Runs [read] and then notes which open turns have ended, by the rows the look met: these and the [known] ones. It does
  * so for a read that fails too, since a row that it did meet can be gone at the next look.
+ * Only a full selector read supplies its serial as [began] and can confirm a projection removal was reversed.
  */
 internal fun <T> AgentRowLookup.Look.noting(
     controller: ConversationController,
     native: MarmotInterface,
     known: List<AgentItem>,
+    began: Long = 0L,
     read: AgentRowLookup.Look.() -> T,
 ): T {
     val account = controller.conversationAccountRef ?: return read()
@@ -409,7 +416,13 @@ internal fun <T> AgentRowLookup.Look.noting(
                     }
                 }
                 val rebuiltAt = observation.takeUnless { resumed }
-                current = reads.over.learn(history, known, isPruned, rebuiltAt) { reads.absentRows }
+                current =
+                    reads.over.learn(history, known, isPruned, rebuiltAt) {
+                        // A rebuilt native window can establish endings before the UI publishes its restored rows.
+                        val eligible =
+                            if (rebuiltAt != null) reads.projectionRemovals.awaitingRead(began) else emptySet()
+                        reads.absentRows - eligible
+                    }
                 if (!current) startOver()
             }
         }

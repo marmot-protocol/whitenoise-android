@@ -222,6 +222,57 @@ class AgentHistoryOrderTest : AgentStopRoutesCase() {
         assertStopped(running)
     }
 
+    /** A restored successor from a different epoch still ends its predecessor once native history prunes it. */
+    @Test
+    fun aSuccessorRestoredDuringAStreamGapStillEndsItsPredecessorAfterPruning() {
+        val session = claude.session("c", 1)
+        val predecessor = claude.turn("n9", "c", 20).copy(sourceEpoch = 40uL)
+        val successor = claude.turn("n1", "c", 25).copy(sourceEpoch = 1uL)
+        native.records = listOf(session, successor)
+        prepareConversation(native.records)
+        val reads = controller.agentTimeline.sessionReads
+        val account = checkNotNull(controller.conversationAccountRef)
+        val history = state.retainedConversationStates.agentHistory(account, session.groupIdHex)
+        history.streamOpened()
+        val initial =
+            runBlocking {
+                controller.readAgentSessionAndTurn(claude.sender, AgentSelectorRead(null, null, 0uL), reads.begin())
+            }
+        assertEquals(successor.messageIdHex, initial?.turn?.rowId)
+        reads.finish(claude.sender, initial)
+
+        val removed = setOf(successor.messageIdHex)
+        reads.projectionRemovals.note(removed, emptySet(), reads.nextSerial)
+        reads.learn(emptyList(), left = removed)
+        load(listOf(session))
+        history.streamClosed()
+        native.records = listOf(session, predecessor, successor)
+        history.streamOpened()
+
+        val restoring =
+            runBlocking {
+                controller.readAgentSessionAndTurn(claude.sender, checkNotNull(initial), reads.begin())
+            }
+        val old = checkNotNull(controller.agentTimeline.itemFor(predecessor))
+        assertEquals(successor.messageIdHex, restoring?.turn?.rowId)
+        assertTrue(successor.messageIdHex in reads.projectionRemovals)
+        assertTrue("The restoring read must record the successor as ending its predecessor", old in reads.over)
+        reads.finish(claude.sender, restoring)
+
+        native.remove(successor)
+        load(listOf(session, predecessor))
+        val afterPruning =
+            runBlocking {
+                controller.readAgentSessionAndTurn(claude.sender, checkNotNull(restoring), reads.begin())
+            }
+        reads.finish(claude.sender, afterPruning)
+        assertTrue(old in reads.over)
+        assertTrue(mergeAgentTurns(listOf(old), reads.latest, reads.met, over = reads.over).isEmpty())
+        val sent = runBlocking { controller.sendAgentRequest(old, AgentRequest.Interrupt(words = "Stop"), "token") }
+        assertNull(sent)
+        assertStopped()
+    }
+
     @Test
     fun loadedDeadlineOnlyUpdateSurvivesWhenTheTurnLeavesTheTranscript() {
         val session = claude.session("new", 1)
