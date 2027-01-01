@@ -1181,6 +1181,9 @@
     <string name="media_upload_body_known">已上傳 %1$s，共 %2$s</string>
     <string name="media_upload_preparing">正在準備</string>
     <string name="media_upload_encrypting">正在加密</string>
+    <string name="media_upload_mirroring">正在鏡像同步</string>
+    <string name="media_upload_mirroring_body">正在鏡像同步 %1$s，共 %2$s</string>
+    <string name="media_upload_finishing">正在完成</string>
     <string name="media_upload_bytes">已上傳 %1$s，共 %2$s</string>
     <string name="media_verifying_download">正在驗證下載</string>
     <string name="media_decrypting_download">正在解密下載</string>

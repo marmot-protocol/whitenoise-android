@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.MediaFileTransferControlFfi
+import dev.ipf.marmotkit.MediaFileTransferProgressFfi
 import dev.ipf.marmotkit.MediaFileUploadAttachmentRequestFfi
 import dev.ipf.marmotkit.MediaFileUploadRequestFfi
 import dev.ipf.marmotkit.MediaUploadResultFfi
@@ -111,7 +112,7 @@ internal suspend fun <T> withFileUploadRequest(
     }
 }
 
-// How often a running native transfer's byte counter is read for display.
+// How often a running native transfer's phase snapshot is read for display.
 private const val TRANSFER_PROGRESS_POLL_MILLIS = 200L
 
 /**
@@ -119,12 +120,12 @@ private const val TRANSFER_PROGRESS_POLL_MILLIS = 200L
  * Cancel action while the call runs, and may apply a Cancel recorded earlier at once; it is cleared
  * before the control is released. Cancelling the calling coroutine (an account switch) also cancels
  * the control, so MDK stops at its next check unless admission has already started, which is not
- * interruptible. When [onProgress] is given, it hears the control's byte counter every 200 ms while
+ * interruptible. When [onProgress] is given, it hears the control's phase snapshot every 200 ms while
  * the call runs and once more as it ends, and never after the control is released.
  */
 internal suspend fun <T> withNativeTransferControl(
     register: ((() -> Unit)?) -> Unit,
-    onProgress: ((Long) -> Unit)? = null,
+    onProgress: ((MediaFileTransferProgressFfi) -> Unit)? = null,
     newControl: () -> MediaFileTransferControlFfi = ::MediaFileTransferControlFfi,
     upload: suspend (MediaFileTransferControlFfi) -> T,
 ): T {
@@ -134,7 +135,7 @@ internal suspend fun <T> withNativeTransferControl(
         register(control::cancel)
         if (onProgress == null) return upload(control)
         return coroutineScope {
-            // Reading the counter is a binding call, so it stays off Main. The scope waits for the reader
+            // Reading progress is a binding call, so it stays off Main. The scope waits for the reader
             // to stop before the control is released below.
             // ATOMIC: a reader cancelled before it is dispatched still runs, so its final read is never skipped.
             val reader =
@@ -157,17 +158,17 @@ internal suspend fun <T> withNativeTransferControl(
 }
 
 /**
- * Reports [control]'s byte counter to [onProgress] until cancelled, then once more with its final value.
+ * Reports [control]'s phase snapshot to [onProgress] until cancelled, then once more with its final value.
  * Progress is display only, so a failed read stops the reports and never fails the transfer itself.
  */
 private suspend fun reportTransferProgress(
     control: MediaFileTransferControlFfi,
-    onProgress: (Long) -> Unit,
+    onProgress: (MediaFileTransferProgressFfi) -> Unit,
 ) {
     var readable = true
     val report = {
-        // A read that fails once is not retried, so a broken counter cannot flood the log or the screen.
-        readable = readable && runCatching { onProgress(control.processedBytes().toLong()) }.isSuccess
+        // A read that fails once is not retried, so a broken reader cannot flood the log or the screen.
+        readable = readable && runCatching { onProgress(control.progress()) }.isSuccess
     }
     try {
         while (readable) {

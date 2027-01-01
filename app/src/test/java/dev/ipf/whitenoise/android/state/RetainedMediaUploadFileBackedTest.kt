@@ -1,8 +1,12 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.marmotkit.MediaFileTransferControlFfi
+import dev.ipf.marmotkit.MediaFileTransferProgressFfi
+import dev.ipf.marmotkit.NoPointer
 import dev.ipf.whitenoise.android.ui.conversation.media.StagedDocumentRead
 import dev.ipf.whitenoise.android.ui.conversation.media.StagedUploadSource
 import dev.ipf.whitenoise.android.ui.conversation.media.readStagedDocument
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -81,7 +85,34 @@ class RetainedMediaUploadFileBackedTest {
         assertEquals("a consumed request does not stop a later transfer", 2, cancels)
     }
 
-    /** A single staged file follows MDK's counter monotonically and forgets its bytes when the attempt fails. */
+    /** A server refused the whole body, so the new attempt starts at zero despite the high-water mark. */
+    @Test
+    fun aSecondServerResetsTheFileProgress() =
+        runBlocking {
+            val source = stagedSource(ByteArray(100))
+            try {
+                val file = PendingAttachment(ByteArray(0), "application/pdf", "big.pdf", sourceFile = source)
+                val upload = RetainedMediaUpload(attachments = listOf(file), caption = null)
+                val retry = MediaFileTransferProgressFfi(FileUploadPhase.UPLOADING, 0uL, 116uL, 2u)
+                val control =
+                    object : MediaFileTransferControlFfi(NoPointer) {
+                        override fun processedBytes(): ULong = 348uL
+
+                        override fun progress() = retry
+                    }
+                withNativeTransferControl(
+                    upload::attachTransferCancel,
+                    upload::reportTransferProgress,
+                    { control },
+                ) { Unit }
+                assertEquals(FileUploadPhase.UPLOADING, upload.uploadProgress.value?.phase)
+                assertEquals(0L, upload.uploadProgress.value?.phaseBytes)
+            } finally {
+                source.close()
+            }
+        }
+
+    /** A retry or a new encryption pass replaces a completed attempt, even if polling skipped the pause. */
     @Test
     fun aSingleStagedFileReportsProgressUntilItsAttemptIsCleared() {
         val source = stagedSource(ByteArray(100))
@@ -93,12 +124,32 @@ class RetainedMediaUploadFileBackedTest {
                     caption = null,
                 )
             assertNull(upload.uploadProgress.value)
-            upload.reportTransferProgress(150L)
-            assertEquals(FileUploadPhase.ENCRYPTING, upload.uploadProgress.value?.phase)
-            assertEquals(50L, upload.uploadProgress.value?.phaseBytes)
-            upload.reportTransferProgress(120L)
-            assertEquals("a lower reading never moves the ring back", 50L, upload.uploadProgress.value?.phaseBytes)
+
+            fun report(
+                phase: FileUploadPhase,
+                count: ULong,
+                total: ULong,
+                attempt: UInt,
+            ) {
+                upload.reportTransferProgress(MediaFileTransferProgressFfi(phase, count, total, attempt))
+                val expected = FileUploadProgress(phase, count.toLong(), total.toLong(), attempt)
+                assertEquals(expected, upload.uploadProgress.value)
+            }
+
+            report(FileUploadPhase.UPLOADING, 116uL, 116uL, 1u)
+            report(FileUploadPhase.RETRYING, 0uL, 0uL, 1u)
+            report(FileUploadPhase.UPLOADING, 0uL, 116uL, 2u)
+            report(FileUploadPhase.UPLOADING, 116uL, 116uL, 2u)
+            report(FileUploadPhase.UPLOADING, 0uL, 116uL, 3u)
+            report(FileUploadPhase.ENCRYPTING, 1uL, 100uL, 0u)
+            report(FileUploadPhase.MIRRORING, 10uL, 116uL, 1u)
+            report(FileUploadPhase.FINISHING, 0uL, 0uL, 0u)
             upload.clearTransferProgress()
+            assertNull(upload.uploadProgress.value)
+            report(FileUploadPhase.UPLOADING, 35uL, 116uL, 1u)
+            upload.requestTransferCancel()
+            assertNull(upload.uploadProgress.value)
+            upload.reportTransferProgress(MediaFileTransferProgressFfi(FileUploadPhase.UPLOADING, 40uL, 116uL, 1u))
             assertNull(upload.uploadProgress.value)
         } finally {
             source.close()
@@ -121,8 +172,9 @@ class RetainedMediaUploadFileBackedTest {
                 )
             val inMemory =
                 RetainedMediaUpload(listOf(PendingAttachment(byteArrayOf(1, 2), "text/plain", "a.txt")), null)
-            album.reportTransferProgress(50L)
-            inMemory.reportTransferProgress(1L)
+            val snapshot = MediaFileTransferProgressFfi(FileUploadPhase.UPLOADING, 1uL, 100uL, 1u)
+            album.reportTransferProgress(snapshot)
+            inMemory.reportTransferProgress(snapshot)
             assertNull(album.uploadProgress.value)
             assertNull(inMemory.uploadProgress.value)
         } finally {

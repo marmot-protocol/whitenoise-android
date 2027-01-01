@@ -58,7 +58,7 @@ private const val TIMEOUT_MILLIS = 20L * 60L * 1000L
  * host checker judges the run, including the fixture's own upload ledger.
  *
  * - A file at the per-file ceiling (512 MiB less the 16-byte tag, or `fixtureLargeSendBytes`) sends with
- *   bounded heap, exact plaintext, monotonic progress through every step, and its staged copy deleted.
+ *   bounded heap, exact plaintext, monotonic progress within each step and attempt, and its staged copy deleted.
  * - A large send cancelled while MDK works on it publishes nothing and deletes its staged copy.
  * - A send whose media server is unreachable fails, keeps its staged copy, and Retry publishes it.
  */
@@ -136,6 +136,11 @@ class FileBackedLargeSendDeviceTest {
         val elapsed = SystemClock.elapsedRealtime() - started
         val peak = sampler.stop()
         val samples = progress.stop()
+        val monotonicWithinSteps =
+            samples.zipWithNext().all { (earlier, later) ->
+                val newStep = earlier.phase != later.phase || earlier.attempt != later.attempt
+                newStep || later.phaseBytes >= earlier.phaseBytes
+            }
         report(
             JSONObject()
                 .put("scenario", "large-send")
@@ -150,7 +155,7 @@ class FileBackedLargeSendDeviceTest {
                 .put("native_baseline_bytes", baseline.native)
                 .put("native_peak_bytes", peak.native)
                 .put("phases", JSONArray(samples.map { it.phase.name }.distinct()))
-                .put("monotonic", samples.zipWithNext().all { (earlier, later) -> later.fraction >= earlier.fraction })
+                .put("monotonic", monotonicWithinSteps)
                 .put("final_phase", samples.lastOrNull()?.phase?.name ?: JSONObject.NULL)
                 .put("snapshot_deleted", awaitDeleted(staged.file)),
         )
