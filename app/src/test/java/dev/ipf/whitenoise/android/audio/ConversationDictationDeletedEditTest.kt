@@ -312,7 +312,13 @@ class ConversationDictationDeletedEditTest : ConversationDictationControllerHarn
 
     /** The app lets go of the chat before it closes the edit. The words must not depend on asking the chat again. */
     @Test
-    fun wordsReachTheDraftWhenTheChatWithTheDeletedEditCloses() {
+    fun wordsReachTheDraftWhenTheChatWithTheDeletedEditCloses() = checkCopiedSpeech(retry = false)
+
+    /** Retry must append only the new words, even after the recording was set aside. */
+    @Test
+    fun retryExtendsTheCopiedEditOnce() = checkCopiedSpeech(retry = true)
+
+    private fun checkCopiedSpeech(retry: Boolean) {
         for (setAside in listOf(true, false)) {
             val name = "set aside: $setAside"
             deleted = false
@@ -330,12 +336,21 @@ class ConversationDictationDeletedEditTest : ConversationDictationControllerHarn
             if (setAside) assertTrue(fixture.controller.settleCurrentFailure())
             conversation.apply(TimelineMessageChangeFfi.Remove(MESSAGE, TimelineRemoveReasonFfi.PRUNED))
 
+            val prefix = "Hello world first words"
+            assertEquals(name, prefix, conversation.appState.draftFor(ACCOUNT, group))
+            if (retry) {
+                fixture.controller.retryComposerAudio(fixture.controller.composerAccess(ACCOUNT, group))
+                fixture.scheduler.advanceBy(500L)
+                fixture.platform.pendingCallerAudio = false
+                fixture.platform.listener.onResult("last words")
+                assertEquals(name, ConversationDictationState.Idle, fixture.controller.state)
+            }
             mounted = false
             conversation.onCleared()
 
             val draft = conversation.appState.draftFor(ACCOUNT, group)
-            assertEquals(name, "Hello world first words", draft)
-            assertEquals(name, 0, fixture.platform.discardedCallerAudio)
+            assertEquals(name, if (retry) "$prefix last words" else prefix, draft)
+            if (!retry) assertEquals(name, 0, fixture.platform.discardedCallerAudio)
         }
     }
 

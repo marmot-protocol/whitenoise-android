@@ -3,13 +3,16 @@ package dev.ipf.whitenoise.android.audio
 import androidx.compose.ui.text.input.TextFieldValue
 import dev.ipf.whitenoise.android.audio.ConversationDictationFollowUpOwner.Phase
 
+/** Only the copied edit transfers the original recording's saved prefix along with its text. */
+internal enum class EditDisposition { Closed, Deleted, Copied }
+
 /**
  * Points the waiting recordings of an ended edit at the chat's draft, unless the person dropped a running one.
  * A kept one that still records stops here: once promoted it would be an ordinary recording that a pause can send.
  */
 internal fun ConversationDictationController.keepFinishedEditRecordings(
     endedByUser: Boolean,
-    messageDeleted: Boolean,
+    disposition: EditDisposition,
     ended: (ConversationDictationTarget) -> Boolean,
 ) {
     val newestBefore = followUp.pending
@@ -29,7 +32,7 @@ internal fun ConversationDictationController.keepFinishedEditRecordings(
         sealFollowUp(ConversationDictationDeliveryMode.PasteIntoDraft)
     }
     parkedRecoveries.replaceAll { parked ->
-        if (ended(parked.failure.target)) withoutEdit(parked, messageDeleted) else parked
+        if (ended(parked.failure.target)) withoutEdit(parked, disposition) else parked
     }
 }
 
@@ -39,11 +42,12 @@ internal fun ConversationDictationController.keepFinishedEditRecordings(
  */
 private fun ConversationDictationController.withoutEdit(
     parked: ParkedRecovery,
-    messageDeleted: Boolean,
+    disposition: EditDisposition,
 ): ParkedRecovery {
     val edit = parked.failure.target
     val draft = draftOf(edit)
-    val words = parked.failure.retainedTranscript?.takeIf { it.isNotBlank() && messageDeleted }
+    if (disposition == EditDisposition.Copied) parked.draft.carryCopiedPrefix(parked.failure.sessionId, edit, draft)
+    val words = parked.failure.retainedTranscript?.takeIf { it.isNotBlank() && disposition != EditDisposition.Closed }
     val kept = parked.failure.copy(target = draft, retainedTranscript = words)
     if (words == null) return parked.copy(failure = kept)
     val saved = parked.draft.recover(kept.sessionId, draft, words)
@@ -54,28 +58,31 @@ private fun ConversationDictationController.withoutEdit(
 /** Ends the current dictation of an edit that is gone and keeps its audio and unsaved words for the chat's draft. */
 internal fun ConversationDictationController.keepEndedEditSpeech(
     edit: ConversationDictationTarget,
-    messageDeleted: Boolean,
+    disposition: EditDisposition,
 ) {
     val sessionId = state.sessionId ?: return
+    val draft = draftOf(edit)
+    if (disposition == EditDisposition.Copied) completion.draftRecovery.carryCopiedPrefix(sessionId, edit, draft)
     val words =
         (state as? ConversationDictationState.Failed)
             ?.retainedTranscript
             .orEmpty()
             .ifBlank { accumulatedTranscript.trim().ifBlank { completion.transcript.trim() } }
-    // Words that already stood in the edit were saved or dropped with it, unless its message was deleted and the edit
-    // can do neither. Retry still writes the whole recording.
-    val settled = !messageDeleted && completion.draftRecovery.hasSavedTranscript(sessionId, edit, words)
+    // Only a normal close settles the edit. A deleted message needs draft recovery, which uses the
+    // transferred receipt to avoid repeating words already present in the copied revision.
+    val settled =
+        disposition == EditDisposition.Closed && completion.draftRecovery.hasSavedTranscript(sessionId, edit, words)
     val unsaved = if (settled) "" else words
     val failure = retainedAudioFailure ?: ConversationDictationFailure.Unknown
     completion.intent.reset()
     completion.intent.choose(ConversationDictationDeliveryMode.PasteIntoDraft)
     when {
         callerAudioHasPendingOr(false) ->
-            failWithRetainedCallerAudio(sessionId, draftOf(edit), failure, recognizedTranscript = unsaved)
+            failWithRetainedCallerAudio(sessionId, draft, failure, recognizedTranscript = unsaved)
         unsaved.isNotBlank() ->
             fail(
                 sessionId,
-                draftOf(edit),
+                draft,
                 failure,
                 captureEnd = DictationFailureCapture.Cancel,
                 retainedTranscript = unsaved,

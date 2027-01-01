@@ -529,8 +529,8 @@ internal fun ConversationController.dictationAwareUnsavedEdits() =
                 group.groupIdHex,
                 edit.messageId,
                 endedByUser = !deleted,
-                // A copied revision carries any words already pasted into the editor. Only recover unsaved speech.
-                messageDeleted = deleted && !edit.copiedToDraft,
+                messageDeleted = deleted,
+                copiedToDraft = edit.copiedToDraft,
             )
     }
 
