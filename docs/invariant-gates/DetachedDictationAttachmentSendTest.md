@@ -1,0 +1,11 @@
+# DetachedDictationAttachmentSendTest
+
+[Test](../../app/src/test/java/dev/ipf/whitenoise/android/ui/conversation/DetachedDictationAttachmentSendTest.kt)
+
+## Invariant
+
+A dictated send that finishes with no composer shown leaves once, with every attachment its chat's saved draft holds, through the composer's own attachment send: one photo, several, a document and a reply. It sends nothing and removes nothing when the draft cannot be sent as the person left it: the composer closed over a pick the draft never stored, a PDF needs an answer about its metadata, one of several attachments cannot be prepared for sending, the chat's agent target changed, a composer of the chat was shown since the send began, the attachments need more than one message, or the account changed. Several photos leave as a collection of one message that stays whole: when it is dropped before MDK accepts the message with the words, after an account switch or because its own preparation lost a file, nothing is published and the words go back into the draft beside the attachments. They go back as dictated, never as the translation made for the send, and not at all when the chat or its account was removed meanwhile by Leave and Delete, sign-out or a wipe, which reaches the words even when the chat's draft read returns from before the deletion. For a permanently retired chat the terminal notice offers Show text, Copy and Discard instead of writing to a hidden composer. A new composer visit before the first text claim prevents a text-only send, while an existing token can still recover its result. Returned words go ahead of newer typing even when that typing contains them, an open composer of the chat reloads them and its earlier writes cannot replace them, and a draft that already starts with them is left alone with no notice: `DetachedDictationDraftRecoveryTest` holds those cases. While the send owns the saved attachments and after it is accepted, a composer that opens is not offered them again.
+
+## Owning primitive or boundary
+
+`ui/conversation/DetachedStagedAttachments.kt` `DetachedStagedAttachmentSends.send`, `ui/conversation/DetachedCollectionSends.kt` `DetachedCollectionSends` and `state/DraftSend.kt` `sendDetachedDictationText`

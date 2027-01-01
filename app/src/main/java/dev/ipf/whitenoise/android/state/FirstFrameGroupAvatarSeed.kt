@@ -5,6 +5,7 @@ import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.GroupAvatarImageLoader
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.core.encryptedGroupAvatarCacheKey
+import dev.ipf.whitenoise.android.core.withholdsPictures
 
 /** The ordered, authoritative display sources remain identifiable after their decoded bytes are evicted. */
 internal fun firstFrameGroupAvatarSources(
@@ -13,7 +14,7 @@ internal fun firstFrameGroupAvatarSources(
     avatarUrl: (String) -> String?,
 ): Sequence<Pair<ChatListAvatarSource, String>> =
     sequence {
-        if (item.group.pendingConfirmation) return@sequence
+        if (item.group.withholdsPictures) return@sequence
         item.selectedAvatarAsset?.let { asset ->
             val key = accountRef?.let { asset.takeIf { it.isRenderable() }?.cacheKey(it) }
             if (key != null) yield(ChatListAvatarSource.DURABLE to key)

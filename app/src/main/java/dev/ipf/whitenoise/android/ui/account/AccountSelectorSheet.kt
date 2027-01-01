@@ -109,13 +109,14 @@ internal fun AccountSelectorSheet(
     onDismiss: () -> Unit,
     onAddAccount: () -> Unit,
     onAccountSwitched: () -> Unit,
+    onSwitchAccepted: () -> Unit = {},
     onSettings: (() -> Unit)? = null,
     onAddAccountOrigin: (Rect?) -> Unit = {},
     onAddAccountContour: (SettingsContour?) -> Unit = {},
 ) {
     val runtime = appState.runtimeGeneration
     val sourceAccount = appState.activeAccountRef
-    val selection = rememberProfileSwitcherSelection(appState, runtime, sourceAccount)
+    val selection = rememberProfileSwitcherSelection(appState, runtime, sourceAccount, onSwitchAccepted)
     val dismiss by rememberUpdatedState(onDismiss)
     val switched by rememberUpdatedState(onAccountSwitched)
     val add by rememberUpdatedState(onAddAccount)
@@ -216,8 +217,10 @@ private fun rememberProfileSwitcherSelection(
     appState: WhiteNoiseAppState,
     runtime: Int,
     sourceAccount: String?,
+    onAccepted: () -> Unit,
 ): ProfileSwitcherSelection {
-    val selection = remember(appState, runtime, sourceAccount) { ProfileSwitcherSelection() }
+    val accepted by rememberUpdatedState(onAccepted)
+    val selection = remember(appState, runtime, sourceAccount) { ProfileSwitcherSelection { accepted() } }
     DisposableEffect(selection) {
         onDispose {
             selection.detach(

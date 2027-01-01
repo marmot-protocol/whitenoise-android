@@ -155,6 +155,88 @@ class LocalGroupFieldAuthorityTest {
         assertEquals("Old", authority.reconcile(GROUP, "Old"))
     }
 
+    /** Once the stream delivered an edit before it returned, its next value is current, even the replaced one. */
+    @Test
+    fun streamedEditLetsTheStreamChangeItBack() {
+        val authority = LocalGroupFieldAuthority()
+        authority.reconcile(GROUP, "Old")
+        authority.reconcile(GROUP, "New")
+        authority.recordAfterStream(GROUP, previous = "Old", committed = "New")
+
+        assertEquals("Old", authority.reconcile(GROUP, "Old"))
+        assertEquals("Old", authority.reconcileRecord(GROUP, "Old"))
+    }
+
+    /** A point read from before the edit can still finish late, and must not bring the old value back. */
+    @Test
+    fun streamedEditStillOutranksALatePointRead() {
+        val authority = LocalGroupFieldAuthority()
+        authority.reconcile(GROUP, "New")
+        authority.recordAfterStream(GROUP, previous = "Old", committed = "New")
+
+        assertEquals("New", authority.reconcileRecord(GROUP, "Old"))
+        assertEquals("Old", authority.reconcile(GROUP, "Old"))
+    }
+
+    /** An edit the stream has not delivered yet keeps its fence against an older queued value. */
+    @Test
+    fun undeliveredEditIsStillFencedOnTheStream() {
+        val authority = LocalGroupFieldAuthority()
+        authority.reconcile(GROUP, "Old")
+        authority.recordAfterStream(GROUP, previous = "Old", committed = "New")
+
+        assertEquals("New", authority.reconcile(GROUP, "Old"))
+    }
+
+    /** An agreeing point read is not a delivery: the stream may still have the old value queued. */
+    @Test
+    fun agreeingPointReadDoesNotCountAsDelivered() {
+        val authority = LocalGroupFieldAuthority()
+        authority.reconcileRecord(GROUP, "New")
+        authority.recordAfterStream(GROUP, previous = "Old", committed = "New")
+
+        assertEquals("New", authority.reconcile(GROUP, "Old"))
+    }
+
+    /** A value streamed before a differing point read is older than the edit made from that read. */
+    @Test
+    fun valueStreamedBeforeADifferingPointReadDoesNotCountAsDelivered() {
+        val authority = LocalGroupFieldAuthority()
+        authority.reconcile(GROUP, "New")
+        authority.reconcileRecord(GROUP, "Old")
+        authority.recordAfterStream(GROUP, previous = "Old", committed = "New")
+
+        assertEquals("New", authority.reconcile(GROUP, "Old"))
+    }
+
+    /** Changing back while the first edit is still fenced does not take its stale value for a delivery. */
+    @Test
+    fun staleValueDuringAChangeBackDoesNotCountAsDelivered() {
+        val authority = LocalGroupFieldAuthority()
+        authority.recordAfterStream(GROUP, previous = "A", committed = "B")
+        assertEquals("B", authority.reconcile(GROUP, "A"))
+        authority.recordAfterStream(GROUP, previous = "B", committed = "A")
+
+        assertEquals("A", authority.reconcile(GROUP, "B"))
+        assertEquals("A", authority.reconcile(GROUP, "A"))
+        assertEquals("B", authority.reconcile(GROUP, "B"))
+    }
+
+    /** A stale point read arriving during an in-flight edit must not drop the stream delivery of that edit. */
+    @Test
+    fun stalePointReadDuringInFlightEditKeepsStreamDelivery() {
+        val authority = LocalGroupFieldAuthority()
+        authority.reconcile(GROUP, "Old")
+        authority.beginEdit(GROUP)
+        authority.reconcile(GROUP, "New")
+        authority.reconcileRecord(GROUP, "Old")
+        authority.recordAfterStream(GROUP, previous = "Old", committed = "New")
+        authority.endEdit(GROUP)
+
+        assertEquals("Old", authority.reconcile(GROUP, "Old"))
+        assertEquals("Old", authority.reconcileRecord(GROUP, "Old"))
+    }
+
     private companion object {
         const val GROUP = "ab" + "cd"
     }

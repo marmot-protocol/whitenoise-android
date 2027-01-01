@@ -32,6 +32,7 @@ import dev.ipf.whitenoise.android.audio.ConversationDictationSendRequest
 import dev.ipf.whitenoise.android.audio.VoiceDraftStore
 import dev.ipf.whitenoise.android.audio.VoiceNoteKey
 import dev.ipf.whitenoise.android.audio.minimalCleanM4aBytes
+import dev.ipf.whitenoise.android.core.EMPTY_MARKDOWN_DOCUMENT
 import dev.ipf.whitenoise.android.media.editor.EditorSessionStore
 import dev.ipf.whitenoise.android.media.editor.EditorStringStore
 import dev.ipf.whitenoise.android.media.editor.MessageDraftGateway
@@ -155,16 +156,16 @@ internal abstract class ComposerExpansionDestructiveLifecycleFixture : Lifecycle
         leaveResultHook: () -> Unit = {},
         groupRecord: AppGroupRecordFfi = group(),
         missingProjection: MissingProjection = MissingProjection.NONE,
+        drafts: MessageDraftRepository = draftRepository(failDraftDelete),
     ): LifecycleFixture {
-        val context = ApplicationProvider.getApplicationContext<Context>()
         val appState =
             WhiteNoiseAppState(
-                context = context,
+                context = ApplicationProvider.getApplicationContext<Context>(),
                 draftStore = DraftStore(LifecycleDraftPersistence),
                 accountIdHexResolver = { ACCOUNT_ID },
                 accounts = listOf(account()),
                 activeAccountRef = ACCOUNT_REF,
-                messageDraftRepository = draftRepository(failDraftDelete),
+                messageDraftRepository = drafts,
                 appLockPersistenceDispatcher = Dispatchers.Unconfined,
             ).joinedByMainLoop()
         val calls = LifecycleCalls()
@@ -235,7 +236,7 @@ internal abstract class ComposerExpansionDestructiveLifecycleFixture : Lifecycle
         ) { proxy, method, arguments ->
             when (method.name.substringBefore('-')) {
                 "recordHostTiming" -> ProductRecordResultFfi.IGNORED_DISABLED
-                "selectedMessageDraft" -> SelectedMessageDraftFfi(emptyDraftRevision, calls.selectedDraft)
+                "selectedMessageDraft" -> SelectedMessageDraftFfi(emptyDraftRevision, calls.readSelectedDraft())
                 "localSendStatus" -> readLocalSendStatus(calls, arguments)
                 "sendTextWithClientToken" -> tokenTextSend(arguments, calls, sendResult)
                 "replyToMessageWithClientToken" -> tokenReplySend(arguments, calls, sendResult)
@@ -281,7 +282,7 @@ internal abstract class ComposerExpansionDestructiveLifecycleFixture : Lifecycle
                 "toString" -> "ComposerExpansionLifecycleMarmotFake"
                 "hashCode" -> System.identityHashCode(proxy)
                 "equals" -> proxy === arguments?.firstOrNull()
-                else -> throw UnsupportedOperationException("Unexpected Marmot call: ${method.name}")
+                else -> scriptedMarkdown(method.name, calls)
             }
         } as MarmotInterface
     }
@@ -362,6 +363,18 @@ internal abstract class ComposerExpansionDestructiveLifecycleFixture : Lifecycle
                     leaveBlocked = projection.group.leaveBlocked,
                 )
         }
+    }
+
+    /** Reads a prompt without any mentions once a test scripts it, and refuses every other native call. */
+    private fun scriptedMarkdown(
+        method: String,
+        calls: LifecycleCalls,
+    ): Any {
+        val onParse =
+            calls.onParseMarkdown?.takeIf { method.startsWith("parseMarkdown") }
+                ?: throw UnsupportedOperationException("Unexpected Marmot call: $method")
+        onParse()
+        return EMPTY_MARKDOWN_DOCUMENT
     }
 
     protected fun acceptedTextSend(
@@ -577,9 +590,11 @@ internal abstract class ComposerExpansionDestructiveLifecycleFixture : Lifecycle
     /** Counts authoritative native mutations so false results cannot pass via an earlier guard. */
     protected class LifecycleCalls {
         var selectedDraft: SelectedMessageDraftContentFfi? = null
+        var onSelectedDraftRead: () -> Unit = {}
         var onChatListRow: () -> Unit = {}
         var onDeleteAttempt: () -> Unit = {}
         var onTokenSendAttempt: () -> Unit = {}
+        var onParseMarkdown: (() -> Unit)? = null
         var localSendStatus: (String?) -> LocalSendStatusFfi? = { null }
         val order = mutableListOf<String>()
         val send = AtomicInteger()
@@ -593,6 +608,12 @@ internal abstract class ComposerExpansionDestructiveLifecycleFixture : Lifecycle
         val delete = AtomicInteger()
         val chatList = AtomicInteger()
         val chatListRow = AtomicInteger()
+
+        /** Names the saved draft after a test has done what must happen just before that read. */
+        fun readSelectedDraft(): SelectedMessageDraftContentFfi? {
+            onSelectedDraftRead()
+            return selectedDraft
+        }
     }
 
     protected companion object {

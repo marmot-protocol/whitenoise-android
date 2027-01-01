@@ -2,13 +2,40 @@
   "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/TerminalGroupComposerNotice.kt",
   "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
   "categories": {
+    "source_coverage": [
+      {
+        "surface": "Recheck a detached reply when its original chat retires or its successor joins",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/TerminalGroupComposerNotice.kt",
+        "anchor": "app.checkRefusedReply(refusal)",
+        "test_ids": [
+          "DIC-008"
+        ]
+      }
+    ],
     "composable_surfaces": [
+      {
+        "surface": "RetiredDictationActions",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/TerminalGroupComposerNotice.kt",
+        "anchor": "fun RetiredDictationActions(",
+        "test_ids": [
+          "DIC-008"
+        ]
+      },
+      {
+        "surface": "SuccessorDictationNotice",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/TerminalGroupComposerNotice.kt",
+        "anchor": "fun SuccessorDictationNotice(",
+        "test_ids": [
+          "DIC-008"
+        ]
+      },
       {
         "surface": "TerminalGroupComposerNotice",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/TerminalGroupComposerNotice.kt",
         "anchor": "fun TerminalGroupComposerNotice(",
         "test_ids": [
-          "GRP-057"
+          "GRP-057",
+          "SET-138"
         ]
       },
       {
@@ -21,6 +48,54 @@
       }
     ],
     "settings_controls": [
+      {
+        "surface": "string:dictation_unsaved_changed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/TerminalGroupComposerNotice.kt",
+        "anchor": "R.string.dictation_unsaved_changed",
+        "test_ids": [
+          "DIC-008"
+        ]
+      },
+      {
+        "surface": "string:dictation_unsaved_text",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/TerminalGroupComposerNotice.kt",
+        "anchor": "R.string.dictation_unsaved_text",
+        "test_ids": [
+          "DIC-008"
+        ]
+      },
+      {
+        "surface": "string:dictation_unsaved_upgraded",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/TerminalGroupComposerNotice.kt",
+        "anchor": "R.string.dictation_unsaved_upgraded",
+        "test_ids": [
+          "DIC-008"
+        ]
+      },
+      {
+        "surface": "Retired chat — Show the unsent words",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/TerminalGroupComposerNotice.kt",
+        "anchor": "R.string.dictation_unsaved_show",
+        "test_ids": [
+          "DIC-008"
+        ]
+      },
+      {
+        "surface": "Retired chat — Identify the unsaved dictation",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/TerminalGroupComposerNotice.kt",
+        "anchor": "R.string.dictation_unsaved_title",
+        "test_ids": [
+          "DIC-008"
+        ]
+      },
+      {
+        "surface": "Retired chat — Discard the unsent words",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/TerminalGroupComposerNotice.kt",
+        "anchor": "R.string.discard",
+        "test_ids": [
+          "DIC-008"
+        ]
+      },
       {
         "surface": "Chat upgrade — group upgrade dismiss message",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/TerminalGroupComposerNotice.kt",
@@ -46,6 +121,22 @@
         ]
       },
       {
+        "surface": "Chat upgrade — group upgrade dismissed notice",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/TerminalGroupComposerNotice.kt",
+        "anchor": "R.string.group_upgrade_dismissed_notice",
+        "test_ids": [
+          "GRP-057"
+        ]
+      },
+      {
+        "surface": "Chat upgrade — group upgrade missing title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/TerminalGroupComposerNotice.kt",
+        "anchor": "R.string.group_upgrade_missing_title",
+        "test_ids": [
+          "GRP-057"
+        ]
+      },
+      {
         "surface": "Chat upgrade — group upgrade missing",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/TerminalGroupComposerNotice.kt",
         "anchor": "R.string.group_upgrade_missing",
@@ -66,7 +157,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/TerminalGroupComposerNotice.kt",
         "anchor": "R.string.group_upgrade_stop_waiting",
         "test_ids": [
-          "GRP-057"
+          "GRP-057",
+          "SET-138"
         ]
       }
     ]

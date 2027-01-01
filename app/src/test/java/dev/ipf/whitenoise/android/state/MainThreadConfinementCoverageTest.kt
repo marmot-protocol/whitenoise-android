@@ -164,7 +164,12 @@ class MainThreadConfinementCoverageTest {
         assertTrue("persisted profile reads must stay on marmotIo", "marmotIo" in persistedProfileRead)
         val refresh = profiles.functionSection("refreshProfile")
         assertTrue("profile refresh reads must stay on marmotIo", "marmotIo" in refresh)
-        assertTrue("profile refresh publication must resume on Main", "withContext(Dispatchers.Main.immediate)" in refresh)
+        assertTrue("use the shared publisher", "publishRefresh(accountIdHex, owner, profile)" in refresh)
+        val publisher = profiles.functionSection("publishRefresh")
+        val main = publisher.indexOf("withContext(Dispatchers.Main.immediate)")
+        val guard = publisher.indexOf("if (isCurrentRefresh(owner)) {")
+        val apply = publisher.indexOf("applyProfilePresentation(")
+        assertTrue("publish the current profile on Main", main >= 0 && guard > main && apply > guard)
     }
 
     /** Each widget store access hops to IO, except the blocking account cleanup that already runs there. */
@@ -379,6 +384,25 @@ class MainThreadConfinementCoverageTest {
         assertFalse("ttsSentenceAccessibilityActions(leafId" in body)
     }
 
+    /** A long plain text is annotated and cut into all of its slices off Main, and only for its own text (#6475). */
+    @Test
+    fun longPlainTextReaderPreparesItsSlicesOffMain() {
+        val source = mainSourceFile("ui/conversation/messages/ReaderPlainTextDocument.kt").readText()
+        val prepare = source.functionSection("rememberReaderSlices")
+        val worker = prepare.substringAfter("withContext(dispatcher) {\n", "").substringBefore("\n            }\n")
+        assertTrue("EmojiShortcodes.annotate" in worker)
+        assertTrue("readerTextSlices(text).toList()" in worker)
+        assertTrue("the block ends before the opening slices", "val opening" !in worker)
+        val dispatcher =
+            mainSourceFile("ui/conversation/messages/ReaderTextSelection.kt")
+                .readText()
+                .substringAfter("val LocalReaderPreparationDispatcher =", "")
+                .substringBefore("\n\n")
+        assertTrue("Dispatchers.Default" in dispatcher)
+        assertTrue("it.text == text" in prepare)
+        assertFalse("EmojiShortcodes.annotate" in source.functionSection("ReaderPlainTextDocument"))
+    }
+
     /** Account-wide Smart Folder pending-send FFI reads stay off Main (#5968). */
     @Test
     fun smartFolderSummaryFfiReadsStayOffMain() {
@@ -395,6 +419,54 @@ class MainThreadConfinementCoverageTest {
         val readBody = summary.functionSection("readFactsOffMain")
         assertTrue("readFactsOffMain must dispatch to ioDispatcher", "withContext(ioDispatcher)" in readBody)
     }
+
+    /**
+     * Folder counts over loaded rows run on Default, and no Settings or chip source evaluates one itself (#6474). Only
+     * an account's first page may be counted by the caller, which is bounded.
+     */
+    @Test
+    fun loadedFolderCountsAreEvaluatedOffMain() {
+        val store = sourceFile("LoadedFolderCounts.kt").readText()
+        assertTrue("counts must default to Default", "dispatcher: CoroutineDispatcher = Dispatchers.Default" in store)
+        val update = store.functionSection("update")
+        val offMain = update.indexOf("withContext(dispatcher)")
+        val evaluated = update.indexOf("input.count(")
+        val current = update.indexOf("currentRequest()")
+        val publication = update.indexOf("published =")
+        assertTrue("a round must leave the caller's thread", offMain >= 0)
+        assertTrue("folders must be evaluated inside that switch", evaluated > offMain)
+        assertTrue(
+            "publication must recheck the caller's current request after counting",
+            current > evaluated && publication > current,
+        )
+        val firstPage = store.functionSection("firstPageCount")
+        val bound = firstPage.indexOf("input.rows.firstPage(FIRST_PAGE_ROWS)")
+        assertTrue("the caller's thread may only count a bounded page", bound >= 0)
+        assertTrue("the bound comes before the count", firstPage.indexOf(".count(displayTitle)") > bound)
+        assertTrue("a page is two windows of 50 rows", "FIRST_PAGE_ROWS = 100" in store)
+        val readers =
+            listOf(
+                "ui/settings/ChatFolderCounts.kt",
+                "ui/chats/ChatFolderChipModel.kt",
+                "ui/chats/ChatFolderCountReader.kt",
+            )
+        assertEquals(emptyList<String>(), readers.filter { evaluatesFolderRows(mainSource(it)) })
+        val chips = mainSource("ui/chats/ChatFolderChipModel.kt")
+        val bypass = chips.replace("countOf = counts::count", "countOf = { folderContext.resolveChatIds(it) }")
+        assertTrue("a resolver call in composition must be caught", evaluatesFolderRows(bypass))
+    }
+
+    /** Whether [source] matches or counts a folder's rows itself instead of reading the evaluated counts. */
+    private fun evaluatesFolderRows(source: String): Boolean =
+        listOf(
+            "chatFolderChatIds(",
+            "resolveChatIds",
+            "smartFolderMatches(",
+            "heldRowCountIsLowerBound(",
+            "memberBasedFolderPending(",
+            "engineMuted(",
+            "input.count(",
+        ).any(source::contains)
 
     private fun appStateSource(): File = sourceFile("AppState.kt")
 

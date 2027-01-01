@@ -11,12 +11,11 @@ import dev.ipf.whitenoise.android.audio.VoiceRecorder
 import dev.ipf.whitenoise.android.media.VideoMetadataScrubber
 import dev.ipf.whitenoise.android.share.PrivateShareSendLease
 import dev.ipf.whitenoise.android.state.ATTACHMENT_CHUNK_MAX_ITEMS
-import dev.ipf.whitenoise.android.state.AgentModelPromptChoices
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.PendingAttachment
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.canSendWithSeededMembership
-import dev.ipf.whitenoise.android.state.captureDraftForSend
+import dev.ipf.whitenoise.android.state.draftToClear
 import dev.ipf.whitenoise.android.state.withSafeUploadFileName
 import dev.ipf.whitenoise.android.ui.conversation.media.ComposerPdfMetadataChoices
 import dev.ipf.whitenoise.android.ui.conversation.media.DEFAULT_PROVIDER_READ_TIMEOUT_MS
@@ -208,7 +207,6 @@ internal class ConversationMediaSender(
         onSettled: (lateSettlement: Boolean) -> Unit = {},
         onAfterSend: () -> Unit = {},
         keepPdfMetadata: Set<android.net.Uri> = emptySet(),
-        releasedModelChoices: AgentModelPromptChoices? = null,
         unpreparedPhotos: Map<String, String> = emptyMap(),
         admission: StagedSendAdmission = StagedSendAdmission(),
     ) {
@@ -221,24 +219,23 @@ internal class ConversationMediaSender(
             if (replyTooLarge) appState.present(R.string.media_album_too_large)
             return completion.reject()
         }
-        val pendingDraftClear = appState.captureDraftForSend(controller.boundAccountRef, controller.group.groupIdHex)
-        val trimmedCaption = caption.trim().takeIf { it.isNotBlank() }
+        val pendingDraftClear = controller.draftToClear(admission.tappedDraft)
+        val outgoingCaption = admission.publishedCaption(caption).takeIf { it.isNotBlank() }
         val sendDrafts = controller.beginOutgoingSend(imageSlots.map { it.id } + documentUris.map { it.toString() })
         val pickCount = imageSlots.size + documentUris.size
-        if (replyTarget == null && sendsAsCollection(pickCount, unpreparedPhotos.keys)) {
-            // Several picks become one ordered collection operation, sent as bounded chunks (#2576).
+        if (replyTarget == null && sendsAsCollection(pickCount, unpreparedPhotos.keys, admission.detached)) {
+            // A detached send needs the collection’s original-chat guard and caption recovery even for one pick.
             val request =
                 CollectionSendRequest(
                     imageSlots,
                     documentUris,
-                    trimmedCaption,
+                    outgoingCaption,
                     preparedImageAttachments,
                     preparedDocumentAttachments,
                     pendingDraftClear,
                     keepPdfMetadata,
-                    releasedModelChoices,
                     unpreparedPhotos,
-                    admission.canQueue,
+                    admission,
                 )
             return startCollectionSend(request, completion, onAfterSend, sendDrafts)
         }
@@ -268,11 +265,10 @@ internal class ConversationMediaSender(
                 val seeded =
                     seedPreparedAttachments(
                         prepared,
-                        trimmedCaption,
+                        outgoingCaption,
                         outboundVisibleStartedAtElapsedMs,
                         replyTarget,
                         replyVersion,
-                        releasedModelChoices = releasedModelChoices,
                         admission = admission.copy(draftCaption = admission.draftCaption ?: caption),
                     )
                 adoptedSources = adoptedStagedSources(controller, seeded)

@@ -1,18 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="quantum_safe_ready">Atualizado para segurança quântica</string>
+    <string name="quantum_safe_ready">Pronto para conversas com segurança quântica</string>
     <string name="quantum_safe_ready_details">Este dispositivo concluiu a atualização. Novas conversas podem ter segurança quântica quando todos os membros também a tiverem concluído.</string>
     <string name="quantum_safe_badge">Segurança quântica</string>
-    <string name="classical_badge">Clássico</string>
+    <string name="classical_badge">Padrão</string>
     <string name="key_package_current_slots">Este dispositivo</string>
     <string name="key_package_device_checking">Verificando este dispositivo…</string>
-    <string name="key_package_device_ready_detail">Novas conversas podem ter segurança quântica quando todos os membros tiverem concluído a atualização.</string>
+    <string name="key_package_device_ready_detail">As conversas são atualizadas assim que todos atualizarem cada dispositivo.</string>
     <string name="key_package_device_not_published">Ainda não atualizado para segurança quântica</string>
     <string name="key_package_device_not_published_detail">Mantenha o White Noise aberto e online enquanto este dispositivo é atualizado.</string>
     <string name="key_package_device_unavailable">Status do dispositivo indisponível</string>
     <string name="key_package_device_failed">Não foi possível verificar este dispositivo</string>
     <string name="key_package_device_refresh_detail">Atualize para verificar de novo.</string>
-    <string name="key_package_device_help">Os pacotes de chaves são usados apenas para novos convites. Para ver se uma conversa tem segurança quântica, abra-a e toque no nome dela.</string>
     <string name="key_package_other_relay">Outros pacotes de chaves</string>
     <string name="key_package_status_published">Publicado</string>
     <string name="key_package_status_not_published">Não publicado</string>

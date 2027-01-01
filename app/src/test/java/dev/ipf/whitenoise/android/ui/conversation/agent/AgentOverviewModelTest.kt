@@ -106,6 +106,21 @@ class AgentOverviewModelTest {
         assertFalse(promptOnly.allowsChange(model, viewerPubkeyHex = null))
     }
 
+    /** Joined and ended sessions keep sessionCanSend false for own actions while rights still govern settings. */
+    @Test
+    fun joinedAndEndedSessionsGateOwnActionsWithoutBlockingSettingRights() {
+        val base = sessionItem(events = Int.MAX_VALUE)
+        val joined = base.copy(state = AgentItemState.Done, session = null)
+        val ended = base.copy(state = AgentItemState.Done)
+        assertFalse(joined.sessionCanSend)
+        assertFalse(ended.sessionCanSend)
+        val body = joined.body as AgentItemBody.Session
+        val model = body.settings.single { it.id == "model" }
+        val rights = AgentSessionRights(prompt = members(VIEWER_ID), approve = members(OTHER_ID))
+        assertTrue(rights.allowsChange(model, VIEWER_ID))
+        assertFalse(rights.allowsChange(model, OTHER_ID))
+    }
+
     /** The holders read compactly: the viewer first as You, others by name, Everyone and No one as words. */
     @Test
     fun rightHoldersNameTheViewerFirst() {
@@ -220,11 +235,11 @@ class AgentOverviewModelTest {
 
         assertEquals(
             AgentOverviewSelection.Unavailable(OTHER_ID),
-            resolveAgentOverviewSelection(listOf(agentA), selectedHex = OTHER_ID, displayedHex = null),
+            resolveAgentOverviewSelection(listOf(agentA), selectedHex = OTHER_ID),
         )
         assertEquals(
             AgentOverviewSelection.Unavailable(OTHER_ID),
-            resolveAgentOverviewSelection(listOf(agentA, agentC), selectedHex = OTHER_ID, displayedHex = null),
+            resolveAgentOverviewSelection(listOf(agentA, agentC), selectedHex = OTHER_ID),
         )
         val agentB =
             agentA.copy(
@@ -235,65 +250,60 @@ class AgentOverviewModelTest {
             resolveAgentOverviewSelection(
                 listOf(agentA, agentB),
                 selectedHex = OTHER_ID.uppercase(),
-                displayedHex = null,
             ),
         )
     }
 
-    /**
-     * When no agent was explicitly requested, or an already-displayed agent disappears, selection falls back cleanly.
-     */
+    /** Without a choice the overview opens on the first agent, or on one that works while it cannot be read. */
     @Test
-    fun displayedAgentDisappearingFallsBackToRemainingOverview() {
+    fun theOverviewOpensOnAnAgentItCanStop() {
         val agentA = overview(events = Int.MAX_VALUE)
-        val agentB =
-            agentA.copy(
-                session = agentA.session.copy(rowId = "session-b", agentPubkeyHex = OTHER_ID),
-            )
+        val agentB = agentA.copy(session = agentA.session.copy(rowId = "session-b", agentPubkeyHex = OTHER_ID))
+        val turn = agentB.session.copy(rowId = "turn-b")
 
         assertEquals(
             AgentOverviewSelection.Overview(agentA),
-            resolveAgentOverviewSelection(listOf(agentA, agentB), selectedHex = null, displayedHex = null),
+            resolveAgentOverviewSelection(listOf(agentA, agentB), selectedHex = null),
         )
+        assertEquals(listOf(OTHER_ID), workingWithoutOverview(listOf(turn), listOf(agentA)))
+        assertEquals(emptyList<String>(), workingWithoutOverview(listOf(turn), listOf(agentA, agentB)))
         assertEquals(
-            AgentOverviewSelection.Overview(agentA),
-            resolveAgentOverviewSelection(listOf(agentA), selectedHex = OTHER_ID, displayedHex = OTHER_ID.uppercase()),
+            AgentOverviewSelection.Unavailable(OTHER_ID),
+            resolveAgentOverviewSelection(emptyList(), selectedHex = null, working = listOf(OTHER_ID)),
         )
+        assertEquals(null, resolveAgentOverviewSelection(emptyList(), selectedHex = null))
     }
 
     /**
-     * Opened from an agent's More settings, the overview stays on that agent: shown while it has a session, and
-     * unavailable rather than another agent's after it leaves, also when no agent is left.
+     * The overview stays on the agent it shows: that agent becomes unavailable once its overview is missing, also when
+     * no other agent has one, because another agent's page would put its Stop in the same place.
      */
     @Test
-    fun pinnedAgentThatLeavesStaysUnavailableInsteadOfFallingBack() {
+    fun aShownAgentWithoutAnOverviewIsUnavailableInsteadOfFallingBack() {
         val agentA = overview(events = Int.MAX_VALUE)
-        val agentB =
-            agentA.copy(
-                session = agentA.session.copy(rowId = "session-b", agentPubkeyHex = OTHER_ID),
-            )
+        val agentB = agentA.copy(session = agentA.session.copy(rowId = "session-b", agentPubkeyHex = OTHER_ID))
 
         assertEquals(
             AgentOverviewSelection.Overview(agentB),
-            resolveAgentOverviewSelection(listOf(agentA, agentB), OTHER_ID, displayedHex = null, pinned = true),
+            resolveAgentOverviewSelection(listOf(agentA, agentB), OTHER_ID),
         )
         assertEquals(
             AgentOverviewSelection.Unavailable(OTHER_ID),
-            resolveAgentOverviewSelection(listOf(agentA), OTHER_ID, displayedHex = OTHER_ID, pinned = true),
+            resolveAgentOverviewSelection(listOf(agentA), OTHER_ID, working = listOf(agentA.agentPubkeyHex)),
         )
         assertEquals(
             AgentOverviewSelection.Unavailable(OTHER_ID),
-            resolveAgentOverviewSelection(emptyList(), OTHER_ID, displayedHex = OTHER_ID, pinned = true),
+            resolveAgentOverviewSelection(emptyList(), OTHER_ID),
         )
-        // Switching agents explicitly moves the pin to the agent the person picked.
+        assertEquals(
+            "a new order keeps the shown agent",
+            AgentOverviewSelection.Overview(agentA),
+            resolveAgentOverviewSelection(listOf(agentB, agentA), agentA.agentPubkeyHex),
+        )
+        // Switching agents shows the one the person picked.
         assertEquals(
             AgentOverviewSelection.Overview(agentA),
-            resolveAgentOverviewSelection(listOf(agentA), agentA.agentPubkeyHex, OTHER_ID, pinned = true),
-        )
-        // The general overview, opened without an agent, still shows the first one.
-        assertEquals(
-            AgentOverviewSelection.Overview(agentA),
-            resolveAgentOverviewSelection(listOf(agentA), selectedHex = null, displayedHex = null, pinned = false),
+            resolveAgentOverviewSelection(listOf(agentA), agentA.agentPubkeyHex),
         )
     }
 }

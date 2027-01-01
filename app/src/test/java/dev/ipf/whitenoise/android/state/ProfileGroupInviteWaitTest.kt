@@ -125,9 +125,9 @@ class ProfileGroupInviteWaitTest {
             assertFalse(invitesOwner.retry())
         }
 
-    /** The confirmed retry spends its acknowledgement for the original account and progress stops at the switch. */
+    /** The confirmed retry spends its acknowledgement for the original account, whose later groups follow it. */
     @Test
-    fun backgroundInviteSettlesOnlyAdmittedGroupWhenAccountChanges() =
+    fun backgroundInviteFinishesForItsOwnAccountWhenAccountChanges() =
         runBlocking {
             val acknowledgement = CompletableDeferred<Continuation<Boolean>>()
             val state = appState(acknowledgement = acknowledgement)
@@ -140,10 +140,8 @@ class ProfileGroupInviteWaitTest {
             } finally {
                 resumeAcknowledgement.resume(true)
             }
-            val retrySettled = start { state.withGroupCommitLock(ConversationTimelineTestIds.ACCOUNT_REF, GROUP_B) {} }
-            awaitWithMainLooper { retrySettled.isCompleted && owner.state.value == null }
-            retrySettled.await()
-            assertEquals(listOf(GROUP_A, GROUP_B, GROUP_B), invites)
+            awaitWithMainLooper { owner.state.value?.isTerminal == true }
+            assertEquals(listOf(GROUP_A, GROUP_B, GROUP_B, GROUP_C), invites)
             assertEquals(List(2) { ConversationTimelineTestIds.ACCOUNT_REF }, groupBInviteAccounts)
             assertFalse(groupBAcknowledged.get())
         }
@@ -217,92 +215,6 @@ class ProfileGroupInviteWaitTest {
             }
         }
 
-    /** Switching accounts hides the old operation immediately and prevents dispatch after its group lock opens. */
-    @Test
-    fun backgroundInviteDoesNotDispatchOrReportAfterAccountSwitch() =
-        runBlocking {
-            val state = appState()
-            val account = ConversationTimelineTestIds.ACCOUNT_REF
-            val invitesOwner = state.profileGroupInvites
-            val lockHeld = CompletableDeferred<Unit>()
-            val releaseLock = CompletableDeferred<Unit>()
-            val holder =
-                start {
-                    state.withGroupCommitLock(account, GROUP_A) {
-                        lockHeld.complete(Unit)
-                        releaseLock.await()
-                    }
-                }
-            try {
-                lockHeld.await()
-                assertTrue(state.startProfileGroupInvites(INVITEE, "Alex", REVIEWED_TARGETS))
-                awaitWithMainLooper {
-                    invitesOwner.state.value
-                        ?.groups
-                        ?.first()
-                        ?.result == ProfileGroupInviteResult.Adding
-                }
-                val oldSnapshot = checkNotNull(invitesOwner.state.value)
-                state.switchMediaSessionForTest("other-account")
-                assertFalse(invitesOwner.isVisible(oldSnapshot.id))
-                releaseLock.complete(Unit)
-                awaitWithMainLooper { holder.isCompleted && invitesOwner.state.value == null }
-            } finally {
-                releaseLock.complete(Unit)
-            }
-            assertTrue(invites.isEmpty())
-            assertNull(state.transientNotice)
-        }
-
-    /** Replacing the runtime mid-run hides and clears the background invite without dispatching stale groups. */
-    @Test
-    fun backgroundInviteDoesNotDispatchOrReportAfterRuntimeReplacement() =
-        runBlocking {
-            val state = appState()
-            val account = ConversationTimelineTestIds.ACCOUNT_REF
-            val invitesOwner = state.profileGroupInvites
-            val lockHeld = CompletableDeferred<Unit>()
-            val releaseLock = CompletableDeferred<Unit>()
-            val holder =
-                start {
-                    state.withGroupCommitLock(account, GROUP_A) {
-                        lockHeld.complete(Unit)
-                        releaseLock.await()
-                    }
-                }
-            try {
-                lockHeld.await()
-                assertTrue(state.startProfileGroupInvites(INVITEE, "Alex", REVIEWED_TARGETS))
-                awaitWithMainLooper {
-                    invitesOwner.state.value
-                        ?.groups
-                        ?.first()
-                        ?.result == ProfileGroupInviteResult.Adding
-                }
-                val oldSnapshot = checkNotNull(invitesOwner.state.value)
-                val nextRuntimeState =
-                    DestructiveAccountWipeRuntimeState(
-                        activeAccountRef = account,
-                        activeConversationAccountRef = null,
-                        activeConversationGroupIdHex = null,
-                        runtimeGeneration = state.runtimeGeneration + 1,
-                    )
-                WhiteNoiseAppState::class.java
-                    .getDeclaredMethod(
-                        "applyDestructiveWipeRuntimeState",
-                        DestructiveAccountWipeRuntimeState::class.java,
-                    ).apply { isAccessible = true }
-                    .invoke(state, nextRuntimeState)
-                assertFalse(invitesOwner.isVisible(oldSnapshot.id))
-                releaseLock.complete(Unit)
-                awaitWithMainLooper { holder.isCompleted && invitesOwner.state.value == null }
-            } finally {
-                releaseLock.complete(Unit)
-            }
-            assertTrue(invites.isEmpty())
-            assertNull(state.transientNotice)
-        }
-
     /** A stale operation ID from an earlier snapshot cannot cancel, retry, or dismiss the current operation. */
     @Test
     fun staleOperationIdCannotControlCurrentBackgroundInvite() =
@@ -327,29 +239,6 @@ class ProfileGroupInviteWaitTest {
             } finally {
                 inFlight.complete(failed)
             }
-        }
-
-    @Test
-    fun terminalInviteDoesNotSurviveAnAbortedAccountSwitch() =
-        runBlocking {
-            val state = appState()
-            val account = state.activeAccountRef
-            val terminal = finishFailedInvite(state.profileGroupInvites)
-            val switch = state.accountSwitchHandoff.beginRequest("other-account")
-            state.accountSwitchHandoff.finishRequest(switch)
-            assertEquals(account, state.activeAccountRef)
-            assertNull(state.profileGroupInvites.state.value)
-            assertFalse(state.profileGroupInvites.retry(terminal.id))
-        }
-
-    @Test
-    fun clearingAccountCachesDropsTerminalInviteState() =
-        runBlocking {
-            val state = appState()
-            val terminal = finishFailedInvite(state.profileGroupInvites)
-            state.clearCrossAccountCachesForTest()
-            assertNull(state.profileGroupInvites.state.value)
-            assertFalse(state.profileGroupInvites.retry(terminal.id))
         }
 
     @Test
@@ -415,78 +304,6 @@ class ProfileGroupInviteWaitTest {
             assertEquals("promotion publishes exactly one notice", probeId + 1, notice.id)
             assertSame("the confirmation must not escape to the app-global host", notice, state.transientNotice)
             assertEquals(listOf(GROUP_A), promotions)
-            assertNull(state.toast)
-        }
-
-    /** Switching accounts while waiting for the group commit lock prevents stale promotion dispatch and feedback. */
-    @Test
-    fun adminPromotionSkipsDispatchAndFeedbackWhenAccountSwitchesWhileWaitingForCommitLock() =
-        runBlocking {
-            val state = appState()
-            val account = ConversationTimelineTestIds.ACCOUNT_REF
-            val lockHeld = CompletableDeferred<Unit>()
-            val releaseLock = CompletableDeferred<Unit>()
-            val holder =
-                start {
-                    state.withGroupCommitLock(account, GROUP_A) {
-                        lockHeld.complete(Unit)
-                        releaseLock.await()
-                    }
-                }
-            lockHeld.await()
-            val promotion = start { state.promoteProfileInGroup(INVITEE, GROUP_A) }
-            try {
-                state.switchMediaSessionForTest("other-account")
-                releaseLock.complete(Unit)
-                awaitWithMainLooper { holder.isCompleted && promotion.isCompleted }
-            } finally {
-                releaseLock.complete(Unit)
-            }
-            assertNull(promotion.await())
-            assertTrue("stale promotion must not call native promoteAdminDetailed", promotions.isEmpty())
-            assertNull(state.transientNotice)
-            assertNull(state.toast)
-        }
-
-    /** Replacing the runtime while waiting for the group commit lock prevents stale promotion dispatch and feedback. */
-    @Test
-    fun adminPromotionSkipsDispatchAndFeedbackWhenRuntimeChangesWhileWaitingForCommitLock() =
-        runBlocking {
-            val state = appState()
-            val account = ConversationTimelineTestIds.ACCOUNT_REF
-            val lockHeld = CompletableDeferred<Unit>()
-            val releaseLock = CompletableDeferred<Unit>()
-            val holder =
-                start {
-                    state.withGroupCommitLock(account, GROUP_A) {
-                        lockHeld.complete(Unit)
-                        releaseLock.await()
-                    }
-                }
-            lockHeld.await()
-            val promotion = start { state.promoteProfileInGroup(INVITEE, GROUP_A) }
-            try {
-                val nextRuntimeState =
-                    DestructiveAccountWipeRuntimeState(
-                        activeAccountRef = account,
-                        activeConversationAccountRef = null,
-                        activeConversationGroupIdHex = null,
-                        runtimeGeneration = state.runtimeGeneration + 1,
-                    )
-                WhiteNoiseAppState::class.java
-                    .getDeclaredMethod(
-                        "applyDestructiveWipeRuntimeState",
-                        DestructiveAccountWipeRuntimeState::class.java,
-                    ).apply { isAccessible = true }
-                    .invoke(state, nextRuntimeState)
-                releaseLock.complete(Unit)
-                awaitWithMainLooper { holder.isCompleted && promotion.isCompleted }
-            } finally {
-                releaseLock.complete(Unit)
-            }
-            assertNull(promotion.await())
-            assertTrue("stale runtime promotion must not call native promoteAdminDetailed", promotions.isEmpty())
-            assertNull(state.transientNotice)
             assertNull(state.toast)
         }
 

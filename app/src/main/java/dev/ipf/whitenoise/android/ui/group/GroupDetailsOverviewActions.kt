@@ -20,6 +20,7 @@ import androidx.compose.ui.res.stringResource
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.ChatLink
 import dev.ipf.whitenoise.android.core.RecipientSearch
+import dev.ipf.whitenoise.android.state.openingProfile
 import dev.ipf.whitenoise.android.state.setArchived
 import dev.ipf.whitenoise.android.state.settingForChat
 import dev.ipf.whitenoise.android.state.updateMessageRetention
@@ -286,12 +287,14 @@ private fun DmGroupsRoute(
         addingDmPeerToGroups = addingDmPeerToGroups,
         onGroupsInCommon = { origin, contour ->
             peerNpub?.let { npub ->
-                inputs.sheets.appState.presentProfileWithContour(
-                    npub,
-                    groupsInCommon = true,
-                    origin = origin,
-                    contour = contour,
-                )
+                inputs.sheets.controller.openingProfile {
+                    inputs.sheets.appState.presentProfileWithContour(
+                        npub,
+                        groupsInCommon = true,
+                        origin = origin,
+                        contour = contour,
+                    )
+                }
             }
         },
         onAddToGroup = { showDmAddToGroups = true },

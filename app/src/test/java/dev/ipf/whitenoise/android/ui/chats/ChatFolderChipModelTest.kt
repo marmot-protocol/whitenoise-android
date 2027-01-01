@@ -1,11 +1,18 @@
 package dev.ipf.whitenoise.android.ui.chats
 
-import dev.ipf.whitenoise.android.core.chatFolderChatIds
+import dev.ipf.whitenoise.android.core.SmartFolderAccountFacts
 import dev.ipf.whitenoise.android.state.ChatFolder
 import dev.ipf.whitenoise.android.state.ChatFolderPreferences
 import dev.ipf.whitenoise.android.state.ChatFolderRule
 import dev.ipf.whitenoise.android.state.ChatListItem
+import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
+import dev.ipf.whitenoise.android.state.LoadedFolderCount
+import dev.ipf.whitenoise.android.state.LoadedFolderInput
+import dev.ipf.whitenoise.android.state.LoadedFolderRows
+import dev.ipf.whitenoise.android.state.StateRecords
 import dev.ipf.whitenoise.android.state.SystemFolderKind
+import dev.ipf.whitenoise.android.state.count
+import dev.ipf.whitenoise.android.state.memberBasedFolderPending
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -66,12 +73,23 @@ class ChatFolderChipModelTest {
                 folders = listOf(memberFolder),
                 activeItems = unresolvedItems,
                 rules = mapOf(memberFolder.id to rule),
-                pendingFolderIds = setOf(memberFolder.id),
             )
         assertTrue(memberBasedFolderPending(rule, unresolvedItems))
         assertEquals(listOf(memberFolder.id), chips.map { it.folderId })
         assertTrue(chips.single().pending)
         assertEquals(0, chips.single().trailingCount)
+    }
+
+    /** A folder that only filters loaded rows keeps its chip while those rows may be missing its chats (#6387). */
+    @Test fun loadedRowFolderStaysVisibleWhileHeldRowsMayMissItsChats() {
+        val people = ChatFolder("people", "People", "", order = 0, systemKind = null)
+        val rules = mapOf(people.id to ChatFolderRule(includeMemberPubkeys = setOf("peer")))
+        val roster = GroupMemberSnapshot(listOf(StateRecords.groupMember("other")))
+        val loaded = listOf(item("g1", unread = false, members = 2).copy(memberSnapshot = roster))
+        val partial = chips(listOf(people), loaded, rules = rules, partialFolderIds = setOf(people.id))
+        assertEquals(listOf(people.id), partial.map { it.folderId })
+        val complete = chips(listOf(people), loaded, rules = rules)
+        assertTrue("every chat is held, so the empty folder hides", complete.isEmpty())
     }
 
     @Test fun archivedChipCountsItsUnread() {
@@ -115,37 +133,96 @@ class ChatFolderChipModelTest {
         assertEquals(1, chips.first { it.systemKind == SystemFolderKind.GROUPS }.trailingCount)
     }
 
-    // Wires the real rule evaluator in as the membership resolver, per folder
-    // and against that folder's own source list — the same shape ChatsScreen
-    // hands to the chip row.
+    /** A folder nobody counted yet stays out of the row, unless it shows while empty, is selected or may miss chats. */
+    @Test fun uncountedFoldersNeverShowOnlyToLeave() {
+        val plain = ChatFolder("plain", "Plain", "", order = 0, systemKind = null)
+        val kept = ChatFolder("kept", "Kept", "", order = 1, systemKind = null, showWhenEmpty = true)
+        val folders = listOf(plain, kept)
+        val shown = { selected: String?, partial: Set<String> ->
+            chatFolderChipModels(
+                folders = folders,
+                activeChatsHeld = true,
+                ruleOf = { null },
+                countOf = { null },
+                selectedFolderId = selected,
+                partialFolderIds = partial,
+            ).map { it.folderId }
+        }
+        assertEquals(listOf("kept"), shown(null, emptySet()))
+        assertEquals(listOf("plain", "kept"), shown("plain", emptySet()))
+        assertEquals(listOf("plain", "kept"), shown(null, setOf("plain")))
+    }
+
+    /** A first page without the folder's chats proves nothing about the rest, a whole count without them does. */
+    @Test fun aFolderStaysWhileOnlyTheFirstPageIsCounted() {
+        val folder = ChatFolder("people", "People", "", order = 0, systemKind = null)
+        val shown = { count: LoadedFolderCount ->
+            chatFolderChipModels(listOf(folder), activeChatsHeld = true, ruleOf = { null }, countOf = { count })
+        }
+        assertEquals(1, shown(LoadedFolderCount(0, 0, lowerBound = true, firstPageOnly = true)).size)
+        assertTrue(shown(LoadedFolderCount(0, 0)).isEmpty())
+    }
+
+    /** The unfiltered Chats folder holds every active chat, so its chip needs no count to show on the first frame. */
+    @Test fun unfilteredChatsFolderShowsBeforeItsFirstCount() {
+        val rules = defaultRules()
+        val shown = { activeChatsHeld: Boolean ->
+            chatFolderChipModels(
+                folders = ChatFolderPreferences.systemFolders().map { it.copy(showWhenEmpty = false) },
+                activeChatsHeld = activeChatsHeld,
+                ruleOf = { rules[it] },
+                countOf = { null },
+            ).map { it.systemKind }
+        }
+        assertEquals(listOf(SystemFolderKind.CHATS), shown(true))
+        assertTrue(shown(false).isEmpty())
+    }
+
+    /** MarmotKit's count stands as it is, whatever the loaded rows hold. */
+    @Test fun nativeCountIgnoresLoadedRows() {
+        val native = LoadedFolderCount(chats = 300, unread = 7)
+        val rows = LoadedFolderRows(listOf(item("g1", unread = true, members = 2)), emptyList(), accountIdHex = null)
+        val input = input(rows, ChatFolderRule(includeAll = true), emptySet()).copy(native = native)
+        assertEquals(native, input.count { "" })
+    }
+
+    /** Rows the unread filter narrowed decide which chats match, and only those among the held rows are counted. */
+    @Test fun narrowedRowsCountOnlyTheirMatchesAmongHeldRows() {
+        val unread = item("g1", unread = true, members = 2)
+        val held = listOf(unread, item("g2", unread = false, members = 2))
+        val narrowed = listOf(unread, item("off-window", unread = true, members = 2))
+        val rows = LoadedFolderRows(narrowed, emptyList(), null, countedActive = held, countedArchived = emptyList())
+        val count = input(rows, ChatFolderRule(includeAll = true), emptySet()).count { "" }
+        assertEquals(LoadedFolderCount(chats = 1, unread = 1), count)
+    }
+
+    /** The chips over loaded rows, each folder counted by the evaluator the worker runs. */
     private fun chips(
         folders: List<ChatFolder>,
         activeItems: List<ChatListItem> = emptyList(),
         archivedItems: List<ChatListItem> = emptyList(),
         rules: Map<String, ChatFolderRule> = defaultRules(),
         manual: Map<String, Set<String>> = emptyMap(),
-        pendingFolderIds: Set<String> = emptySet(),
         selectedFolderId: String? = null,
-    ) = chatFolderChipModels(
-        folders = folders,
-        activeItems = activeItems,
-        archivedItems = archivedItems,
-        activeAccountIdHex = null,
-        ruleOf = { rules[it] },
-        membershipOf = { folderId ->
-            val rule = rules[folderId]
-            chatFolderChatIds(
-                items = if (rule?.archivedOnly == true) archivedItems else activeItems,
-                manualChatIds = manual[folderId].orEmpty(),
-                rule = rule,
-                activeAccountIdHex = null,
-                isMuted = { false },
-                displayTitle = { "" },
-            )
-        },
-        pendingFolderIds = pendingFolderIds,
-        selectedFolderId = selectedFolderId,
-    )
+        partialFolderIds: Set<String> = emptySet(),
+    ): List<ChatFolderChipModel> {
+        val rows = LoadedFolderRows(activeItems, archivedItems, accountIdHex = null)
+        return chatFolderChipModels(
+            folders = folders,
+            activeChatsHeld = activeItems.isNotEmpty(),
+            ruleOf = { rules[it] },
+            countOf = { id -> input(rows, rules[id], manual[id].orEmpty()).count { "" } },
+            selectedFolderId = selectedFolderId,
+            partialFolderIds = partialFolderIds,
+        )
+    }
+
+    /** One folder's captured inputs over [rows]. */
+    private fun input(
+        rows: LoadedFolderRows,
+        rule: ChatFolderRule?,
+        manualChatIds: Set<String>,
+    ) = LoadedFolderInput(rows, rule, manualChatIds, emptySet(), SmartFolderAccountFacts.UNKNOWN)
 
     private fun defaultRules(): Map<String, ChatFolderRule> =
         ChatFolderPreferences.systemFolders().associate { folder ->

@@ -27,6 +27,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.GroupRecoveryStatusFfi
 import dev.ipf.marmotkit.GroupRejoinInvitationFfi
+import dev.ipf.marmotkit.SiblingChatRecoveryStateFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -145,27 +146,26 @@ internal fun GroupRecoveryCard(
     modifier: Modifier = Modifier,
 ) {
     if (!hasVisibleGroupRecoveryCard(status, readFailed, convergence.parked, refusal.refusedRelays.isNotEmpty())) return
-    var selectedInvitation by remember(status?.groupIdHex) { mutableStateOf<GroupRejoinInvitationFfi?>(null) }
-    RecoveryNoticeSurface(modifier) {
+    val showRecoveryTitle =
+        readFailed ||
+            status != null &&
+            (
+                status.automaticRecoveryFailed ||
+                    status.pendingReinvites > 0u ||
+                    status.failedReinvites > 0u ||
+                    status.rejoinInvitations.isNotEmpty()
+            )
+    RecoveryNoticeSurface(
+        modifier = modifier,
+        title = stringResource(R.string.group_recovery_title).takeIf { showRecoveryTitle },
+    ) {
         GroupConvergenceParkedNotice(convergence, busy, onRetryConvergence)
         GroupCommitRefusalNotice(refusal, busy, onDismissCommitRefusal)
         RecoveryStatusLine(R.string.group_recovery_automatic_failed, status?.automaticRecoveryFailed == true)
         RecoveryStatusLine(R.string.group_recovery_pending_reinvites, (status?.pendingReinvites ?: 0u) > 0u)
         RecoveryStatusLine(R.string.group_recovery_failed_reinvites, (status?.failedReinvites ?: 0u) > 0u)
         GroupHistoryNotice(status, historyRejoined, busy, onDismissHistoryNotices)
-        status?.rejoinInvitations.orEmpty().forEach { invitation ->
-            WhiteNoiseOutlinedButton(
-                onClick = { selectedInvitation = invitation },
-                enabled = !busy,
-            ) {
-                Text(
-                    stringResource(
-                        R.string.group_recovery_review_invitation_from,
-                        inviterName(invitation.welcomerAccountIdHex),
-                    ),
-                )
-            }
-        }
+        GroupRejoinInvitations(status, busy, inviterName, inviterIdentity, onConfirm, onDecline)
         if (readFailed) {
             Text(
                 stringResource(R.string.group_recovery_check_failed),
@@ -176,10 +176,46 @@ internal fun GroupRecoveryCard(
             }
         }
     }
+}
 
+/** A repair can leave delivery uncertain even when MDK cannot identify individual missing sends. */
+internal val GroupRecoveryStatusFfi?.ownDeliveryAtRisk: Boolean
+    get() =
+        this?.siblingRecovery?.let {
+            it.deliveryUnverified || it.confirmedMissingOwnMessageIds.isNotEmpty()
+        } == true
+
+/** One review button per rejoin invitation in [status]. Nothing is replaced until the user confirms in its dialog. */
+@Composable
+@Suppress("FunctionNaming", "LongParameterList")
+internal fun GroupRejoinInvitations(
+    status: GroupRecoveryStatusFfi?,
+    busy: Boolean,
+    inviterName: (String) -> String,
+    inviterIdentity: (String) -> String,
+    onConfirm: (GroupRejoinInvitationFfi) -> Unit,
+    onDecline: (GroupRejoinInvitationFfi) -> Unit,
+) {
+    var selectedInvitation by remember(status?.groupIdHex) { mutableStateOf<GroupRejoinInvitationFfi?>(null) }
+    status?.rejoinInvitations.orEmpty().forEach { invitation ->
+        WhiteNoiseOutlinedButton(
+            onClick = { selectedInvitation = invitation },
+            enabled = !busy,
+        ) {
+            Text(
+                stringResource(
+                    R.string.group_recovery_review_invitation_from,
+                    inviterName(invitation.welcomerAccountIdHex),
+                ),
+            )
+        }
+    }
     selectedInvitation?.takeIf { it in status?.rejoinInvitations.orEmpty() }?.let { invitation ->
         GroupRejoinInvitationDialog(
             invitation = invitation,
+            warnAboutDelivery =
+                status?.siblingRecovery?.state == SiblingChatRecoveryStateFfi.AWAITING_CONFIRMATION &&
+                    status.ownDeliveryAtRisk,
             busy = busy,
             inviterName = inviterName(invitation.welcomerAccountIdHex),
             inviterIdentity = inviterIdentity(invitation.welcomerAccountIdHex),
@@ -263,21 +299,25 @@ private fun GroupHistoryNotice(
     }
 }
 
-/** Gives the callout the timeline's section spacing above and below adjacent rows. */
+/** Gives the callout the timeline's notice inset above and below adjacent rows. */
 @Composable
 @Suppress("FunctionNaming")
 private fun RecoveryNoticeSurface(
     modifier: Modifier,
+    title: String? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Box(
         modifier =
             modifier
                 .fillMaxWidth()
-                .padding(horizontal = WhiteNoiseSpacing.NoticeHorizontalInset, vertical = WhiteNoiseSpacing.Section),
+                .padding(
+                    horizontal = WhiteNoiseSpacing.NoticeHorizontalInset,
+                    vertical = WhiteNoiseSpacing.NoticeVerticalInset,
+                ),
         contentAlignment = Alignment.Center,
     ) {
-        WhiteNoiseCallout(modifier = Modifier.widthIn(max = 440.dp), content = content)
+        WhiteNoiseCallout(modifier = Modifier.widthIn(max = 440.dp), title = title, content = content)
     }
 }
 
@@ -286,6 +326,7 @@ private fun RecoveryNoticeSurface(
 @Suppress("FunctionNaming")
 private fun GroupRejoinInvitationDialog(
     invitation: GroupRejoinInvitationFfi,
+    warnAboutDelivery: Boolean,
     busy: Boolean,
     inviterName: String,
     inviterIdentity: String,
@@ -300,15 +341,16 @@ private fun GroupRejoinInvitationDialog(
     val currentOnConfirm = rememberUpdatedState(onConfirm)
     val currentOnDecline = rememberUpdatedState(onDecline)
     val canConfirm = !busy && inviterIdentity.isNotBlank()
-    key(invitation, busy) {
+    key(invitation, busy, warnAboutDelivery) {
         WhiteNoiseAlertDialog(
             onDismissRequest = { if (!busy) onDismiss() },
             dismissEnabled = { !busy },
             title = { Text(stringResource(R.string.group_rejoin_title)) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.fadingVerticalScroll(), Arrangement.spacedBy(8.dp)) {
                     EmojiLabel(stringResource(R.string.group_rejoin_invited_by, inviterName, inviterIdentity))
                     Text(stringResource(R.string.group_rejoin_replaces_state))
+                    if (warnAboutDelivery) Text(stringResource(R.string.chat_repair_messages_missing))
                     Text(stringResource(R.string.group_rejoin_trust_warning))
                 }
             },

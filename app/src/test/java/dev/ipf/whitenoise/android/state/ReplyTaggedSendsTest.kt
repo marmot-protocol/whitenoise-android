@@ -5,7 +5,6 @@ import dev.ipf.marmotkit.LocalSendAcceptanceFfi
 import dev.ipf.marmotkit.LocalSendStatusFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarmotKitException
-import dev.ipf.marmotkit.PollTypeFfi
 import dev.ipf.marmotkit.StickerFfi
 import dev.ipf.marmotkit.StickerRefFfi
 import dev.ipf.whitenoise.android.R
@@ -15,7 +14,7 @@ import dev.ipf.whitenoise.android.state.ConversationActionFixtures.TARGET_REF
 import dev.ipf.whitenoise.android.state.ConversationActionFixtures.appState
 import dev.ipf.whitenoise.android.state.ConversationActionFixtures.controller
 import dev.ipf.whitenoise.android.state.ConversationActionFixtures.native
-import dev.ipf.whitenoise.android.state.ConversationActionFixtures.summary
+import dev.ipf.whitenoise.android.ui.conversation.PollDraft
 import dev.ipf.whitenoise.android.ui.conversation.createPollAction
 import dev.ipf.whitenoise.android.ui.conversation.stickerSheetAction
 import kotlinx.coroutines.CancellationException
@@ -66,9 +65,10 @@ class ReplyTaggedSendsTest {
             controller.replyingTo = record(MESSAGE_ID)
             assertTrue(controller.createLunchPoll())
             val (name, args) = recorder.sends.single()
-            assertEquals("createTaggedPoll", name)
+            assertEquals("submitTaggedPoll", name)
             assertEquals(listOf(TARGET_REF, GROUP_ID, "Lunch?", listOf("Soup", "Salad")), args.take(4))
-            assertEquals(REPLY_TAGS, args.last())
+            assertEquals(REPLY_TAGS, args[POLL_TAGS_INDEX])
+            assertTrue((args.last() as String).isNotBlank())
             assertNull(controller.replyingTo)
         }
 
@@ -216,11 +216,11 @@ class ReplyTaggedSendsTest {
             assertNotNull(state.toast)
         }
 
-    /** When a relay may already have the sticker, it stays Pending, because sending it again could show it twice. */
+    /** When MDK can't say whether it took the sticker, it stays Pending, because another send could show it twice. */
     @Test
     fun aStickerOfUnknownDeliveryStaysPending() =
         runTest {
-            val recorder = SendRecorder(failure = MarmotKitException.Runtime("send event timed out"))
+            val recorder = SendRecorder(MarmotKitException.Runtime("lost answer")) { error("status unavailable") }
             val state = appState(recorder.engine)
             val controller = controller(state)
             controller.replyingTo = record(MESSAGE_ID)
@@ -452,7 +452,7 @@ class ReplyTaggedSendsTest {
 
     /** Creates the two-option lunch poll, replying to whatever the composer has selected. */
     private suspend fun ConversationController.createLunchPoll(): Boolean =
-        createPoll("Lunch?", listOf("Soup", "Salad"), PollTypeFfi.SINGLE_CHOICE, null, snapshotReply())
+        startPoll(PollDraft("Lunch?", listOf("Soup", "Salad")), snapshotReply())?.invoke() ?: false
 
     /** MDK's projection of the user's own send [id], admitted under [clientToken]. */
     private fun projected(
@@ -495,9 +495,10 @@ class ReplyTaggedSendsTest {
         holder.join()
     }
 
-    /** Records poll and sticker sends and answers them with [failure] or success; background reads fail. */
+    /** Records poll and sticker sends and answers them with [failure] or success, and then with [status]. */
     private class SendRecorder(
         private val failure: Throwable? = null,
+        private val status: () -> LocalSendStatusFfi? = { null },
     ) {
         /** Recorded on the native thread and read on the test thread, so copy-on-write. */
         val sends = CopyOnWriteArrayList<Pair<String, List<Any?>>>()
@@ -506,26 +507,21 @@ class ReplyTaggedSendsTest {
         var onSend: () -> Unit = {}
         val engine =
             native { name, args ->
+                if (name == "localSendStatus") return@native status()
                 if (name !in SEND_CALLS) throw UnsupportedOperationException("Unused native test call: $name")
                 sends += name to args.dropLast(1)
                 onSend()
                 failure?.let { throw it }
-                if (name == "submitTaggedSticker") {
-                    LocalSendAcceptanceFfi(args[4] as String, OTHER_ID)
-                } else {
-                    summary()
-                }
+                LocalSendAcceptanceFfi(args[args.lastIndex - 1] as String, OTHER_ID)
             }
 
-        /** The tags argument of the only recorded send, before the token for a sticker. */
-        fun onlyTags(): Any? {
-            val (name, args) = sends.single()
-            return if (name == "submitTaggedSticker") args[3] else args.last()
-        }
+        /** The tags argument of the only recorded send, which both calls take right before the token. */
+        fun onlyTags(): Any? = sends.single().second.let { it[it.lastIndex - 1] }
     }
 
     private companion object {
-        val SEND_CALLS = setOf("createTaggedPoll", "submitTaggedSticker")
+        val SEND_CALLS = setOf("submitTaggedPoll", "submitTaggedSticker")
+        const val POLL_TAGS_INDEX = 6
         val OPEN: () -> Unit = {}
         val OTHER_ID = "d4".repeat(32)
         const val ANSWER_WAIT_SECONDS = 10L

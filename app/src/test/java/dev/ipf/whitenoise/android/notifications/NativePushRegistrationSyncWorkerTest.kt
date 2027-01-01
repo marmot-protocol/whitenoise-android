@@ -46,7 +46,7 @@ import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Verifies [NativePushRegistrationSyncWorker] and [NativePushRegistrationSyncScheduler]
- * end-to-end across cold bootstrap, transient failures, exhausted backoff replacement,
+ * end-to-end across cold bootstrap, transient failures, older-generation replacement,
  * latest-token acknowledgement, passive-recovery guards, and WorkManager bursts.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -183,7 +183,7 @@ class NativePushRegistrationSyncWorkerTest {
 
     /**
      * Real registration path: if token B rotates while token A's upsert is in flight, token A's completion
-     * cannot clear the pending marker; the worker retries and upserts token B before clearing it.
+     * cannot clear the pending marker; it hands over to a request for token B, which upserts B before clearing it.
      */
     @Test
     fun latestTokenBAcknowledgementPreservesPendingWhileTokenAIsInFlight() =
@@ -223,7 +223,10 @@ class NativePushRegistrationSyncWorkerTest {
                 assertTrue(store.recordRotatedTokenAndPendingSync("token-B"))
                 releaseTokenA.complete(Unit)
 
-                assertEquals(Result.retry(), firstRun.await())
+                assertEquals("token-A's work ends, token-B has its own", Result.success(), firstRun.await())
+                val tokenBTag = nativePushRegistrationSyncGenerationTag(store.nativePushRegistrationSyncGeneration())
+                val waiting = syncWorkInfos(WorkManager.getInstance(app)).filterNot { it.state.isFinished }
+                assertTrue(waiting.any { tokenBTag in it.tags })
                 assertTrue(
                     "token-A must not acknowledge token-B's pending sync",
                     store.nativePushRegistrationSyncPending(),
@@ -238,68 +241,29 @@ class NativePushRegistrationSyncWorkerTest {
                 assertFalse(store.nativePushRegistrationSyncPending())
             } finally {
                 releaseTokenA.complete(Unit)
+                workManagerInitialized = true
                 fixture.close()
             }
         }
 
-    /** Final failed attempt returns Result.success() (never Result.retry()) so WorkManager drops exhausted work. */
-    @Test
-    fun finalFailedAttemptReturnsSuccessAndPreservesPendingMarker() =
-        runTest {
-            val store = PushTokenStore.create(app)
-            assertTrue(store.recordRotatedTokenAndPendingSync("exhausted-token"))
-            repeat(NATIVE_PUSH_REGISTRATION_SYNC_MAX_ATTEMPTS - 1) { attempt ->
-                assertEquals(
-                    Result.retry(),
-                    executeNativePushRegistrationSyncWork(
-                        runAttemptCount = attempt,
-                        loadStore = { store },
-                        syncRegistration = { throw IOException("network error") },
-                    ),
-                )
-            }
-            assertEquals(
-                Result.success(),
-                executeNativePushRegistrationSyncWork(
-                    runAttemptCount = NATIVE_PUSH_REGISTRATION_SYNC_MAX_ATTEMPTS - 1,
-                    loadStore = { store },
-                    syncRegistration = { throw IOException("final failure") },
-                ),
-            )
-            assertEquals(NATIVE_PUSH_REGISTRATION_SYNC_MAX_ATTEMPTS, store.nativePushRegistrationSyncAttempts())
-            assertTrue(store.nativePushRegistrationSyncPending())
-
-            assertEquals(
-                Result.success(),
-                executeNativePushRegistrationSyncWork(
-                    runAttemptCount = NATIVE_PUSH_REGISTRATION_SYNC_MAX_ATTEMPTS - 1,
-                    loadStore = { throw IOException("final storage failure") },
-                    syncRegistration = { error("must not sync") },
-                ),
-            )
-        }
-
     /**
-     * Datawav #5465 regression: rotating to token B while token A's final attempt (runAttemptCount = 3)
-     * is queued in backoff must replace the older-generation request with a fresh runAttemptCount = 0
-     * request so token B's first transient failure returns Result.retry() instead of exhausting.
+     * Rotating to token B while token A waits out a grown retry interval must replace the older-generation
+     * request with a fresh one, so token B starts again from the shortest interval (#5465).
      */
     @Test
-    fun rotationDuringFinalBackoffReplacesOlderGenerationAndPreservesRetryForNewToken() =
+    fun rotationDuringBackoffReplacesOlderGenerationAndPreservesRetryForNewToken() =
         runBlocking {
             val store = PushTokenStore.create(app)
             assertTrue(store.recordRotatedTokenAndPendingSync("token-A"))
             val genA = store.nativePushRegistrationSyncGeneration()
-            repeat(NATIVE_PUSH_REGISTRATION_SYNC_MAX_ATTEMPTS - 1) {
-                store.recordNativePushRegistrationSyncAttempt()
-            }
+            repeat(GROWN_BACKOFF_ATTEMPTS) { store.recordNativePushRegistrationSyncAttempt() }
 
-            // Simulate token A's 4th attempt (runAttemptCount = 3) queued in backoff under generation A.
+            // Simulate token A's next attempt queued in a grown backoff under generation A.
             val staleQueued =
                 listOf(
                     NativePushSyncWorkSnapshot(
                         state = WorkInfo.State.ENQUEUED,
-                        runAttemptCount = NATIVE_PUSH_REGISTRATION_SYNC_MAX_ATTEMPTS - 1,
+                        runAttemptCount = GROWN_BACKOFF_ATTEMPTS,
                         tags = setOf(nativePushRegistrationSyncGenerationTag(genA)),
                     ),
                 )
@@ -379,30 +343,24 @@ class NativePushRegistrationSyncWorkerTest {
         }
     }
 
-    /** Exhausted queued work is replaced, while passive startup recovery skips an active RUNNING worker. */
+    /** Queued work for the current token keeps its growing interval, and passive recovery skips a RUNNING worker. */
     @Test
-    fun schedulerReplacesExhaustedBackoffAndSkipsRunningOnPassiveRecovery() {
+    fun schedulerKeepsCurrentBackoffAndSkipsRunningOnPassiveRecovery() {
         val store = PushTokenStore.create(app)
         assertTrue(store.recordRotatedTokenAndPendingSync("fresh-token"))
         val currentTag = nativePushRegistrationSyncGenerationTag(store.nativePushRegistrationSyncGeneration())
-        var chosenPolicy: ExistingWorkPolicy? = null
-        val exhaustedQueued =
-            listOf(
-                NativePushSyncWorkSnapshot(
-                    WorkInfo.State.ENQUEUED,
-                    NATIVE_PUSH_REGISTRATION_SYNC_MAX_ATTEMPTS,
-                    setOf(currentTag),
-                ),
-            )
+        var enqueues = 0
+        val waiting =
+            listOf(NativePushSyncWorkSnapshot(WorkInfo.State.ENQUEUED, GROWN_BACKOFF_ATTEMPTS, setOf(currentTag)))
 
         assertTrue(
             NativePushRegistrationSyncScheduler.schedule(
                 store = store,
-                work = { exhaustedQueued },
-                enqueue = { policy, _ -> chosenPolicy = policy },
+                work = { waiting },
+                enqueue = { _, _ -> enqueues++ },
             ),
         )
-        assertEquals(ExistingWorkPolicy.REPLACE, chosenPolicy)
+        assertEquals("a restarted interval would never grow to its maximum", 0, enqueues)
 
         var passiveEnqueues = 0
         val running = listOf(NativePushSyncWorkSnapshot(WorkInfo.State.RUNNING, 0, setOf(currentTag)))
@@ -417,45 +375,79 @@ class NativePushRegistrationSyncWorkerTest {
         assertEquals("passive startup scan must skip RUNNING worker", 0, passiveEnqueues)
     }
 
-    /** Missing notification permission and exhausted durable attempts refuse enqueue until reset by a new rotation. */
+    /** A missing notification permission refuses enqueue, and earlier failed attempts never do. */
     @Test
-    fun schedulerRefusesMissingPermissionAndExhaustedBudgetUntilNextRotation() {
+    fun schedulerRefusesOnlyMissingPermission() {
         val store = PushTokenStore.create(app)
         assertTrue(store.recordRotatedTokenAndPendingSync("fresh-token"))
-
-        var deniedPermissionEnqueues = 0
-        assertFalse(
+        repeat(GROWN_BACKOFF_ATTEMPTS) { store.recordNativePushRegistrationSyncAttempt() }
+        var enqueues = 0
+        val schedule = { allowed: Boolean ->
             NativePushRegistrationSyncScheduler.schedule(
                 store = store,
-                canPostNotifications = { false },
+                canPostNotifications = { allowed },
                 work = { emptyList() },
-                enqueue = { _, _ -> deniedPermissionEnqueues++ },
-            ),
-        )
-        assertEquals("missing POST_NOTIFICATIONS must not enqueue", 0, deniedPermissionEnqueues)
+                enqueue = { _, _ -> enqueues++ },
+            )
+        }
 
-        repeat(NATIVE_PUSH_REGISTRATION_SYNC_MAX_ATTEMPTS) { store.recordNativePushRegistrationSyncAttempt() }
-        var exhaustedBudgetEnqueues = 0
-        assertFalse(
-            NativePushRegistrationSyncScheduler.schedule(
-                store = store,
-                work = { emptyList() },
-                enqueue = { _, _ -> exhaustedBudgetEnqueues++ },
-            ),
-        )
-        assertEquals("exhausted durable budget must not enqueue", 0, exhaustedBudgetEnqueues)
+        assertFalse(schedule(false))
+        assertEquals("missing POST_NOTIFICATIONS must not enqueue", 0, enqueues)
+        assertTrue(schedule(true))
+        assertEquals(1, enqueues)
+    }
 
-        assertTrue(store.recordRotatedTokenAndPendingSync("newer-token"))
-        assertEquals(0, store.nativePushRegistrationSyncAttempts())
-        var freshEnqueues = 0
+    /** A new token never waits behind an old token's retry interval (#6353). */
+    @Test
+    fun schedulerReplacesASuccessorHeldUpByAnOldRetry() {
+        val store = PushTokenStore.create(app)
+        assertTrue(store.recordRotatedTokenAndPendingSync("token-A"))
+        val oldTag = nativePushRegistrationSyncGenerationTag(store.nativePushRegistrationSyncGeneration())
+        assertTrue(store.recordRotatedTokenAndPendingSync("token-B"))
+        val newTag = nativePushRegistrationSyncGenerationTag(store.nativePushRegistrationSyncGeneration())
+        val chosen = mutableListOf<ExistingWorkPolicy>()
+
         assertTrue(
             NativePushRegistrationSyncScheduler.schedule(
                 store = store,
-                work = { emptyList() },
-                enqueue = { _, _ -> freshEnqueues++ },
+                work = {
+                    listOf(
+                        NativePushSyncWorkSnapshot(WorkInfo.State.ENQUEUED, GROWN_BACKOFF_ATTEMPTS, setOf(oldTag)),
+                        NativePushSyncWorkSnapshot(WorkInfo.State.BLOCKED, 0, setOf(newTag)),
+                    )
+                },
+                enqueue = { policy, _ -> chosen += policy },
             ),
         )
-        assertEquals(1, freshEnqueues)
+        assertEquals(listOf(ExistingWorkPolicy.REPLACE), chosen)
+    }
+
+    /** A slowed-down retry that outlives the sync it was for never holds back the next one (#6353). */
+    @Test
+    fun schedulerReplacesARetryLeftByAFinishedSync() {
+        val store = PushTokenStore.create(app)
+        val finishes =
+            listOf<() -> Unit>(
+                { assertTrue(store.completeRegistrationSyncIfCurrent { true }) },
+                { store.clearPendingNativePushRegistrationSync() },
+            )
+        finishes.forEach { finish ->
+            assertTrue(store.recordRotatedTokenAndPendingSync("token-A"))
+            val oldTag = nativePushRegistrationSyncGenerationTag(store.nativePushRegistrationSyncGeneration())
+            val leftover = NativePushSyncWorkSnapshot(WorkInfo.State.ENQUEUED, GROWN_BACKOFF_ATTEMPTS, setOf(oldTag))
+            finish()
+            store.recordPendingNativePushRegistrationSync()
+            val chosen = mutableListOf<ExistingWorkPolicy>()
+
+            assertTrue(
+                NativePushRegistrationSyncScheduler.schedule(
+                    store = store,
+                    work = { listOf(leftover) },
+                    enqueue = { policy, _ -> chosen += policy },
+                ),
+            )
+            assertEquals(listOf(ExistingWorkPolicy.REPLACE), chosen)
+        }
     }
 
     /** Cancellation propagates back to WorkManager rather than converting into retry or success. */
@@ -465,7 +457,6 @@ class NativePushRegistrationSyncWorkerTest {
             val store = PushTokenStore.create(app)
             assertTrue(store.recordRotatedTokenAndPendingSync("cancelled-token"))
             executeNativePushRegistrationSyncWork(
-                runAttemptCount = 0,
                 loadStore = { store },
                 syncRegistration = { throw CancellationException("cancelled") },
             )
@@ -477,7 +468,6 @@ class NativePushRegistrationSyncWorkerTest {
     fun fatalErrorPropagates() =
         runTest {
             executeNativePushRegistrationSyncWork(
-                runAttemptCount = 0,
                 loadStore = { throw AssertionError("fatal") },
                 syncRegistration = { },
             )
@@ -605,4 +595,8 @@ class NativePushRegistrationSyncWorkerTest {
                     .get()
             },
         )
+
+    private companion object {
+        const val GROWN_BACKOFF_ATTEMPTS = 9
+    }
 }

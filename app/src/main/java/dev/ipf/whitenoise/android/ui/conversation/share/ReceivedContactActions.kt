@@ -36,7 +36,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
-private enum class ReceivedContactAction { View, Add }
+internal enum class ReceivedContactAction { View, Add }
 
 /**
  * Saves the card's VCF to the user's document destination. [launchAttachmentSave] owns the save, so it finishes and
@@ -196,7 +196,7 @@ internal fun ReceivedContactActions(
     )
 }
 
-private data class ReceivedContactActionLabels(
+internal data class ReceivedContactActionLabels(
     val unavailable: String,
     val invalid: String,
     val failed: String,
@@ -245,7 +245,7 @@ private suspend fun executeReceivedContactAction(
             val parsed = withContext(Dispatchers.IO) { validatedReceivedVCard(file) }
             if (!ownerCurrent()) return null
             if (parsed == null) return labels.invalid
-            dispatchReceivedContactViewOrAdd(action, context, file, parsed, labels)
+            dispatchReceivedContactViewOrAdd(action, context, file, reference, parsed, labels, ownerCurrent)
         } finally {
             file.releaseHandoffIfUndispatched()
         }
@@ -260,15 +260,27 @@ private suspend fun executeReceivedContactAction(
     }
 }
 
-/** Resolves the handoff or FileProvider URI for a validated vCard and launches the view/add intent. */
-private fun dispatchReceivedContactViewOrAdd(
+/**
+ * Resolves the handoff or FileProvider URI for a validated vCard and launches the view/add intent, unless
+ * [ownerCurrent] says the card's screen changed meanwhile.
+ */
+@Suppress("LongParameterList") // One launch needs the file, its attachment, the parsed card and the outcome labels.
+internal suspend fun dispatchReceivedContactViewOrAdd(
     action: ReceivedContactAction,
     context: Context,
     file: File,
+    reference: MediaAttachmentReferenceFfi,
     parsed: SharedContact,
     labels: ReceivedContactActionLabels,
+    ownerCurrent: () -> Boolean,
 ): String? {
-    val uri = openAttachmentContentUri(context, file) ?: return labels.unavailable
+    // The link keeps the attachment's own type, as any other open of this file records it. Recording it reads the disk.
+    val uri =
+        withContext(Dispatchers.IO) {
+            openAttachmentContentUri(context, file, reference.fileName, reference.mediaType)
+        }
+    if (!ownerCurrent()) return null
+    if (uri == null) return labels.unavailable
     val intent =
         if (action == ReceivedContactAction.View) {
             viewReceivedContactIntent(uri)

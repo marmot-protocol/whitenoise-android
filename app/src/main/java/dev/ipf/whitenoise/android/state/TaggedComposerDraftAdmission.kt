@@ -205,11 +205,33 @@ internal suspend fun ConversationController.publishTaggedComposerText(
         }.also { appState.completeTaggedComposerDraft(token) }
 }
 
-/** The draft revision and the optional model recovery bound to the same text send. */
+/** The draft revision and the final say of the draft's owner for one text send. */
 internal data class ComposerTextDraftAdmission(
     val draft: DraftSendClearToken?,
-    val releasedModelChoices: AgentModelPromptChoices?,
+    /** Asked once, with nothing left to wait for before the pending message appears; false sends nothing. */
+    val claimHandover: () -> Boolean = { true },
+    /** The person edited this text to go out as it is, so its ends are not trimmed. */
+    val exactText: Boolean = false,
 )
+
+/** What a send publishes for [text]. Only text the person edited for sending keeps the white space at its ends. */
+internal fun ComposerTextDraftAdmission?.publishedText(text: String): String {
+    val exact = this?.exactText == true
+    return if (exact) text else text.trim()
+}
+
+/**
+ * The reply this text send publishes, resolved together with the owner's handover so both still hold in the
+ * frame the pending message is added. A failure sends nothing and keeps the composer as it is.
+ */
+internal fun ConversationController.replyTargetForHandover(
+    consumeReply: Boolean,
+    draft: ComposerTextDraftAdmission?,
+): Result<String?> =
+    replyTargetForSend(replyingTo?.messageIdHex?.takeIf { consumeReply }).mapCatching { target ->
+        check(draft == null || draft.claimHandover()) { "the draft was taken back before the handover" }
+        target
+    }
 
 /** The next send stage: already accepted, or the artwork needed for a new submission. */
 internal data class ComposerSendInput(

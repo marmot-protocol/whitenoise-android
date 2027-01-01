@@ -204,7 +204,9 @@ class NotificationStartupOrderingTest {
 
     @Test
     fun appLockAtTheFinalWriteBoundaryRejectsUnredactedLateCorrection() =
-        runBlocking { assertLateCorrectionRejected { it.appState.setAppLockScreenVisibleForTest(true) } }
+        runBlocking {
+            assertLateCorrectionRejected(inForeground = true) { it.appState.setAppLockScreenVisibleForTest(true) }
+        }
 
     @Test
     fun accountTeardownAtTheFinalWriteBoundaryRejectsLateCorrection() =
@@ -494,6 +496,7 @@ class NotificationStartupOrderingTest {
                 context = context,
                 notificationUsersHaveDisplayNames = usersHaveDisplayNames,
                 previewText = previewText,
+                keepFirstPostContentDeadline = true,
                 onDisplayName = { _, _ ->
                     releaseFirstRead.await(5, TimeUnit.SECONDS)
                     "Alice"
@@ -552,6 +555,7 @@ class NotificationStartupOrderingTest {
             messageIdHex = id,
             groupIdHex = id,
             accounts = listOf(stateBAccount("account-a", "self")),
+            keepFirstPostContentDeadline = true,
             // Only the sender's reads wait; the account's own name seed must not sit out the latch.
             onDisplayName = { call, _ ->
                 if (call > 0) releaseFirstRead.await(RACE_HANG_GUARD_MS, TimeUnit.MILLISECONDS)
@@ -561,10 +565,14 @@ class NotificationStartupOrderingTest {
     }
 
     /** Holds a late writer at its final gate, applies invalidation, then releases it. */
-    private suspend fun assertLateCorrectionRejected(invalidate: suspend (NotificationBootstrapTestFixture) -> Unit) {
+    private suspend fun assertLateCorrectionRejected(
+        inForeground: Boolean = false,
+        invalidate: suspend (NotificationBootstrapTestFixture) -> Unit,
+    ) {
         grantPostNotifications()
         val releaseFirstRead = CountDownLatch(1)
         val fixture = lateCorrectionFixture(releaseFirstRead)
+        fixture.appState.setAppInForeground(inForeground)
         val barrier = LateCorrectionBarrier(fixture)
         try {
             withCardTestHook(barrier) {

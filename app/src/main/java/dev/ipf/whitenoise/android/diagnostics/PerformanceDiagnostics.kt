@@ -162,13 +162,29 @@ internal class PerformanceDiagnosticOutput(
  */
 internal class PerformanceDiagnosticEmitter(
     private val available: Boolean,
-    appRevision: String,
+    appRevisionProvider: () -> String,
     mdkRevision: String,
     private val nowMs: () -> Long,
     sink: (String) -> Unit,
     private val onSessionStart: () -> Unit = {},
 ) {
-    private val appRevision = sanitizePerformanceRevision(appRevision)
+    constructor(
+        available: Boolean,
+        appRevision: String,
+        mdkRevision: String,
+        nowMs: () -> Long,
+        sink: (String) -> Unit,
+        onSessionStart: () -> Unit = {},
+    ) : this(
+        available = available,
+        appRevisionProvider = { appRevision },
+        mdkRevision = mdkRevision,
+        nowMs = nowMs,
+        sink = sink,
+        onSessionStart = onSessionStart,
+    )
+
+    private val appRevision: String by lazy { sanitizePerformanceRevision(appRevisionProvider()) }
     private val mdkRevision = sanitizePerformanceRevision(mdkRevision)
     internal val output = PerformanceDiagnosticOutput(sink)
 
@@ -438,7 +454,7 @@ internal object PerformanceDiagnostics {
     internal val emitter =
         PerformanceDiagnosticEmitter(
             available = BuildConfig.ENABLE_LOCAL_PERFORMANCE_DIAGNOSTICS,
-            appRevision = AppRevision.SHORT_SHA,
+            appRevisionProvider = { AppRevision.SHORT_SHA },
             mdkRevision = BuildConfig.MDK_SHORT_SHA,
             nowMs = SystemClock::elapsedRealtime,
             sink = { line ->

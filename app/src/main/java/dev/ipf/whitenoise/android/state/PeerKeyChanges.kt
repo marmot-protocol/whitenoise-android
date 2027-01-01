@@ -198,6 +198,13 @@ internal fun WhiteNoiseAppState.peerKeyOwner(label: String?): PeerKeyOwner? {
         ?.let { PeerKeyOwner(label, it.accountIdHex, runtimeGeneration) }
 }
 
+/** Whether [owner]'s identity is still signed in and no account has been wiped since, active or not. */
+private fun WhiteNoiseAppState.peerKeyOwnerSignedIn(owner: PeerKeyOwner): Boolean =
+    runtimeGeneration == owner.generation &&
+        accounts.any {
+            it.label == owner.label && it.accountIdHex == owner.id && it.isSignedInSigningAccount()
+        }
+
 /** A Welcome or Commit alert can outlive its contact's pins. Only a current pin can conflict with the invite. */
 internal fun PeerPqKeyAlertFfi.blocksInvite(group: String): Boolean = groupIdHex == group && pinnedPqKeyHashHex != null
 
@@ -300,16 +307,22 @@ internal suspend fun WhiteNoiseAppState.peerKeyNoticeFromAlerts(
         notice to identity
     }
 
-/** Use one runtime for both calls and never retry a trust decision on a replacement runtime. */
+/**
+ * Applies a choice made on the active account. Admission needs [owner] to be active at the tap. Later checks need only
+ * the same signed-in identity on the same runtime, so switching accounts still finishes the choice while signing out
+ * or wiping blocks the write. Both calls use one runtime and a trust decision never retries on a replacement.
+ */
 internal suspend fun WhiteNoiseAppState.resolvePeerKey(
     owner: PeerKeyOwner,
     notice: PeerKeyNotice,
     choice: PeerKeyDecision,
-): Boolean =
-    marmotIo {
+): Boolean {
+    if (peerKeyOwner(owner.label) != owner) return false
+    val runtime = marmotOrNull() ?: return false
+    return marmotIo {
         notice.decide(
             choice,
-            stillOwns = { peerKeyOwner(owner.label) == owner },
+            stillOwns = { this === runtime && marmotOrNull() === runtime && peerKeyOwnerSignedIn(owner) },
             read = { peerPqKeyAlerts(owner.label) },
             joined = { id -> !groupDetails(owner.label, id).group.pendingConfirmation },
             write = { peer, hash ->
@@ -320,3 +333,4 @@ internal suspend fun WhiteNoiseAppState.resolvePeerKey(
             },
         )
     }
+}

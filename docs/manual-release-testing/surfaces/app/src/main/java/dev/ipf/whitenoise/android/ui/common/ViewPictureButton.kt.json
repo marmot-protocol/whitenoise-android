@@ -1,0 +1,39 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/ViewPictureButton.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "Modifier.viewPictureButton",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/ViewPictureButton.kt",
+        "anchor": "fun Modifier.viewPictureButton(",
+        "test_ids": [
+          "GRP-001",
+          "AXY-025"
+        ]
+      },
+      {
+        "surface": "Modifier.viewPictureName",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/ViewPictureButton.kt",
+        "anchor": "fun Modifier.viewPictureName(",
+        "test_ids": [
+          "PRO-001",
+          "AXY-025"
+        ]
+      }
+    ],
+    "settings_controls": [
+      {
+        "surface": "string:profile_view_picture",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/ViewPictureButton.kt",
+        "anchor": "R.string.profile_view_picture",
+        "test_ids": [
+          "GRP-001",
+          "PRO-001",
+          "AXY-025"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

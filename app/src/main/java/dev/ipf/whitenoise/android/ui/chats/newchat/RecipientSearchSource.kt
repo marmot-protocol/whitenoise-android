@@ -88,6 +88,6 @@ private class MarmotRecipientSearchSource(
     override suspend fun resolveAddress(address: String): String? = Nip05Resolver.resolve(address)
 }
 
-private const val DEVICE_SEARCH_LIMIT: UInt = 100u
+internal const val DEVICE_SEARCH_LIMIT: UInt = 100u
 private const val USER_SEARCH_RADIUS_START: UByte = 1u
 private const val USER_SEARCH_RADIUS_END: UByte = 2u

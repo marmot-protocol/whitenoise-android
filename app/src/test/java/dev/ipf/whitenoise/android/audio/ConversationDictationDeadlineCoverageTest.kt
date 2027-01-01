@@ -44,12 +44,12 @@ class ConversationDictationDeadlineCoverageTest : ConversationDictationControlle
                 f.controller.requestStart(ACCOUNT, GROUP, f.drafts.getValue(key()))
                 platform.listener.onReady()
                 if (alreadyProcessing) platform.listener.onEndOfSpeech()
-                val processingSchedules = if (alreadyProcessing) 1 else 0
-                assertEquals(processingSchedules, f.scheduler.scheduledTaskCount(20_000L))
+                // The drain limit starts with Send. The end of speech alone keeps the limit of the open recording.
+                assertEquals(0, f.scheduler.scheduledTaskCount(90_000L))
                 f.controller.send()
                 assertEquals(1, f.scheduler.scheduledTaskCount(90_000L))
-                assertEquals(processingSchedules, f.scheduler.scheduledTaskCount(20_000L))
-                assertEquals(0, f.scheduler.liveTaskCount(20_000L))
+                assertEquals(1, f.scheduler.liveTaskCount(90_000L))
+                assertEquals(0, f.scheduler.scheduledTaskCount(20_000L))
                 f.controller.onAppBackgrounded()
                 f.edit(other, TextFieldValue("edited in another chat"))
                 // Simulate a slow 30-second caller-audio chunk after the accepted Send.
@@ -61,9 +61,10 @@ class ConversationDictationDeadlineCoverageTest : ConversationDictationControlle
                 f.scheduler.runDelay(50L)
                 platform.listener.onReady()
                 platform.listener.onEndOfSpeech()
-                assertEquals(1, f.scheduler.scheduledTaskCount(90_000L))
-                assertEquals(processingSchedules, f.scheduler.scheduledTaskCount(20_000L))
-                assertEquals(0, f.scheduler.liveTaskCount(20_000L))
+                // The recognized chunk renewed the drain, which still is the only limit that runs.
+                assertEquals(2, f.scheduler.scheduledTaskCount(90_000L))
+                assertEquals(1, f.scheduler.liveTaskCount(90_000L))
+                assertEquals(0, f.scheduler.scheduledTaskCount(20_000L))
                 f.scheduler.advanceBy(30_000L)
                 assertTrue(sent.isEmpty())
                 platform.pendingCallerAudio = false
@@ -100,7 +101,7 @@ class ConversationDictationDeadlineCoverageTest : ConversationDictationControlle
         assertTrue(controller.contains("recognitionDeadlines.armGeneration(sessionId, phase)"))
         assertTrue(controller.contains("recognitionDeadlines.beginCallerAudioDrain(sessionId)"))
         assertTrue(controller.contains("recognitionDeadlines.finishCallerAudioDrain(sessionId)"))
-        assertTrue(controller.contains("ConversationDictationGenerationOwner(recognitionDeadlines::cancelGeneration)"))
+        assertTrue(controller.contains("ConversationDictationGenerationOwner(recognitionDeadlines)"))
         assertFalse(controller.contains("sessionTimeoutHandle"))
         assertFalse(generation.contains("ConversationDictationTimeoutHandle"))
     }

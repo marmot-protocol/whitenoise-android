@@ -75,7 +75,10 @@ private fun MaestroMessageTranslationPresentation(fixture: MaestroPresentationFi
             if (state.noticeOpen) {
                 MessageTranslationNotice(onAccept = state::acceptNotice, onDismiss = state::dismissNotice)
             }
-            MessageTranslationToggle(state.translated, Modifier.size(MessageTranslationToggleSlotWidth))
+            MessageTranslationToggle(
+                listOfNotNull(state.translated),
+                Modifier.size(MessageTranslationToggleSlotWidth),
+            )
             if (state.failure != null && state.session.failure != null) {
                 Text(stringResource(recoveryNotice(state.session.failure)))
                 Button(onClick = state::finishNotice) { Text("Finish notice check") }

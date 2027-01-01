@@ -1,0 +1,28 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MediaCaptionContent.kt",
+  "legacy_sha256": "c42281a24564f02174626a88bd8f4e4118239a2e96e9ca52263a232df64b8174",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "MediaCaptionContent",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MediaCaptionContent.kt",
+        "anchor": "fun MediaCaptionContent(",
+        "test_ids": [
+          "MED-003",
+          "MED-007",
+          "CON-011",
+          "SET-005"
+        ]
+      },
+      {
+        "surface": "TakeCaptionGap",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MediaCaptionContent.kt",
+        "anchor": "fun TakeCaptionGap(",
+        "test_ids": [
+          "MED-133"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

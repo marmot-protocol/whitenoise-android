@@ -24,6 +24,8 @@
     <string name="agent_turn_failed">Didn\'t finish</string>
     <!-- Status line when someone stopped an AI agent's work on a request. -->
     <string name="agent_turn_stopped">Stopped</string>
+    <!-- Status line, before a time, for an AI agent's work that is over although the agent never said how it went. -->
+    <string name="agent_turn_ended">Ended</string>
     <!-- Button that stops an AI agent's current work in this chat. -->
     <string name="agent_turn_stop">Stop</string>
     <!-- Accessibility label for the Stop button. %1$s is the agent's name. -->
@@ -43,7 +45,10 @@
     <!-- The folder a command ran in. %1$s is the path. -->
     <string name="agent_tool_cwd">In %1$s</string>
     <!-- The agent shortened a command's output. %1$d is the full number of characters. -->
-    <string name="agent_tool_output_cut">Output shortened. Full length: %1$d characters.</string>
+    <plurals name="agent_tool_output_cut">
+        <item quantity="one">Output shortened. Full length: %1$d character.</item>
+        <item quantity="other">Output shortened. Full length: %1$d characters.</item>
+    </plurals>
     <!-- The agent left out some file changes because the update was too large. -->
     <plurals name="agent_tool_diffs_cut">
         <item quantity="one">%1$d more file left out</item>
@@ -89,17 +94,6 @@
         <item quantity="one">%1$d request needs you</item>
         <item quantity="other">%1$d requests need you</item>
     </plurals>
-    <!-- Row above the composer while two agents work, e.g. "Codex and Claude working". -->
-    <string name="agent_working_two">%1$s and %2$s working</string>
-    <!-- Same row when the two names do not fit or more than two agents work. -->
-    <plurals name="agent_working_many">
-        <item quantity="one">%1$d agent working</item>
-        <item quantity="other">%1$d agents working</item>
-    </plurals>
-    <!-- Screen reader action on that row: it opens a list with a Stop for each working agent. -->
-    <string name="agent_working_show_stops">Show the stop button for each agent</string>
-    <!-- Screen reader description of that row, listing the working agents' names. -->
-    <string name="agent_working_description">Working: %1$s</string>
     <!-- Button that scrolls the chat to the oldest waiting approval or question. -->
     <string name="agent_needs_you_review">Review</string>
     <!-- Accessibility name of that button. %1$s is the agent's name. -->
@@ -172,8 +166,6 @@
     <string name="agent_selector_description_waiting">%1$s, waiting for an answer. Agent options</string>
     <!-- Opens the AI agent's overview from the composer's agent menu. -->
     <string name="agent_selector_details">Agent details</string>
-    <!-- Opens the AI agent's overview at that agent's other settings, from one agent's page in the composer's agent menu. -->
-    <string name="agent_selector_more_settings">More settings</string>
     <!-- The agent menu's status line while the agent's session is still being read. -->
     <string name="agent_selector_loading">Loading…</string>
     <!-- In the agent menu, where the agent's exact model name goes, when the agent has not named one yet. -->
@@ -210,7 +202,5 @@
     <string name="agent_model_follow_up">Follow up in current turn</string>
     <!-- Uses the current model that the agent reported. %1$s is the model name. -->
     <string name="agent_model_use_current">Use %1$s</string>
-    <!-- Accepts the model the agent reported and sends the draft held for it. %1$s is the model name. -->
-    <string name="agent_model_send_with_current">Send with %1$s</string>
     <string name="agent_model_send_wait">Check the agent’s model before sending</string>
 </resources>

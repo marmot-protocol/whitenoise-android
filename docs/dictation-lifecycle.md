@@ -14,8 +14,9 @@ ownership on Main, leaves a queued microphone start alone, and is fenced by
 newer connection requests; an old User toggle cannot bootstrap after it was
 disabled while the host was still being created.
 
-The ongoing notification retains ID 1001. Active capture and final transcription
-show dictation controls; failed recovery shows only Open app. After successful
+The dictation card has ID 1003 and its own channel; the connection card keeps
+ID 1001. Active capture and final transcription
+show dictation controls; failed recovery shows Open app, Retry and Discard. After successful
 completion, dismissal or recovery expiry, it shows the ordinary connection card,
 or is removed if no foreground work remains. Every promotion and removal uses
 this same service record on Android's main thread. Connection refreshes do not
@@ -28,8 +29,8 @@ and [foreground-service types](https://developer.android.com/develop/background-
 `ConversationDictationCompletionIntent` distinguishes an automatic endpoint
 choice from an explicit gesture and a committed delivery. Silence seals capture
 and selects the configured default. Until delivery commits, the first explicit
-Paste or Send overrides that default; another explicit gesture cannot change
-it. The controller owns the capture lease and facade; the recognition coordinator
+Paste or Send overrides that default. A committed Send can still be replaced by
+Paste or Cancel until its handover, described below. The controller owns the capture lease and facade; the recognition coordinator
 owns generation fences, replay provenance, transcript spans and bounded retries.
 The completion owner owns validation, conditional draft writes and one dispatch claim.
 The foreground card and in-app controls read that
@@ -38,6 +39,28 @@ without owning lifecycle or recognition.
 
 Paste writes the transcript to the draft. Send follows the existing immutable
 origin payload, reply, account, target and semantic draft-generation fences.
+
+A Send has two steps inside its one dispatch claim. Reserving sets the captured
+draft aside and stays reversible through translation, recipient lookup, earlier
+sends and the group lock. The handover is the point of no return: adding the
+pending message when the chat is open, or the first MDK send call when it is not.
+Handover and take-back compete for the claim on the main thread. When Paste or
+Cancel wins, no MDK send call is made, the captured draft returns, a pending agent
+model choice stays unused, and Paste inserts the original transcript rather than a
+partial translation. When the handover wins, every control closes and stays closed
+through retries. Text typed in the meantime is kept beside the returned draft.
+
+Send translates through the open composer while the app is in front. Android keeps
+that composer when another app opens, but it may not translate there, so a Send from
+the card translates without it. The composer's language choice still counts: a
+changed or switched-off translation sends nothing. App Lock, a restarted engine and
+a signed-out account end the permission to translate in every case. A send that is
+refused while the app is not in front, or that App Lock turns into Paste, also posts
+a silent notification, because the card is gone by then. It says that nothing was
+sent and which chat to look in, without naming the words, the chat or the account.
+Transcription may still run or fail at that point, so it promises the dictation and
+not its text. The next dictation removes it.
+
 A pre-transport rejection becomes `SendBlocked`, retaining the transcript and
 original draft separately. Retry explicitly submits the retained transcript
 against the unchanged origin without recording again. If the composer has changed,
@@ -66,18 +89,24 @@ The account, conversation, reply and captured text remain the original payload.
 
 Capture, processing and recovery are separate phases of one logical foreground
 lease. The microphone type is removed only after native recorder closure is
-acknowledged. A failed transcription retains its bounded volatile PCM and text
-under non-microphone `specialUse` protection for up to 30 minutes, showing only
-“Dictation needs attention” and Open app. Recovery never leaves recording
-Cancel/Paste/Send controls behind. Explicit dismissal, successful delivery,
-Paste recovery after all audio is resolved, or expiry ends that lease and wipes remaining PCM. Expiry leaves
-one ordinary dismissible notice. The recovery deadline uses elapsed time, including
+acknowledged. Only then can a waiting recording or a Send running alongside
+it take the slot. It reuses the foreground service registration only if the
+service is active and has confirmed readiness. If the service never confirmed
+startup or rejected it, the next recording or returning Send requests a new registration.
+
+A failed transcription retains its bounded volatile PCM and text
+under non-microphone `specialUse` protection for up to 30 minutes, showing
+“Dictation needs attention” with Open app, Retry and Discard. Retry and Discard
+need an unlocked device. Recovery never leaves recording
+Cancel/Paste/Send controls behind. Discard, successful delivery or Paste recovery
+after all audio is resolved ends that lease and wipes remaining PCM. Expiry ends the
+lease and leaves one ordinary dismissible notice, but the recording stays offered in
+its chat while the process lives. The recovery deadline uses elapsed time, including
 deep sleep. Timer delivery, foreground return, native closure and recovery actions
 check that deadline before reattaching or accessing retained data. Cleanup runs
 when a callback executes; no wake lock or exact-alarm permission is added.
-The deadline limits recovery access, rather than promising an exact-time memory
-wipe while the CPU is asleep. Data cleanup and notification expiry run on the next
-callback after wake; expired data can never be used in that interval.
+The deadline bounds foreground protection. Notification expiry runs on the next
+callback after wake.
 Fresh caller-owned chunks contain at most 15 seconds of PCM. A rejected nonzero
 chunk can be retried with its immediately preceding recognized span when the
 whole request fits the 30-second provider limit. The provider's positive full
@@ -85,8 +114,7 @@ result replaces that span, including corrections or punctuation changes; a
 blank result or NoMatch does not resolve any of the rejected samples. An exactly
 unchanged positive replay retains the earlier context and releases the newly
 covered quiet chunk, with its noncontiguous sample provenance kept explicit.
-Recognized context counts toward the 90-second volatile PCM limit, but is not
-unresolved audio. If context does not fit, is unavailable, or cannot be decoded,
+Recognized context counts toward the 10-minute volatile PCM limit, but is not unresolved audio. If context does not fit, is unavailable, or cannot be decoded,
 Retry retains every unresolved sample and does not open a new microphone. A
 foreground return after Android destroyed the service
 can reattach recovery; a rejected reattach preserves the existing failure/data. Every native closure acknowledgment uses the same logical-session fence. Returning before closure defers recovery reattachment and leaves the watchdog armed; leaving the foreground cancels that deferred request.
@@ -113,6 +141,215 @@ Android's foreground-service Task Manager Stop action, which stops the process
 without callbacks. See [Android 14 notification dismissal](https://developer.android.com/about/versions/14/behavior-changes-all#non-dismissable-notifications)
 and [Task Manager Stop](https://developer.android.com/develop/background-work/services/fgs/handle-user-stopping).
 
+The origin chat shows the same recording above its composer, with the reason,
+Retry and Discard. That notice is not modal, so typing, attachments and Send stay
+usable, and it needs no notification permission. An answered call, lost audio
+focus and a recorder failure end in the same place as unrecognized speech: known
+words are already in the draft and the recording waits. Pause other audio holds
+exclusive audio focus while a dictation records inside White Noise. Android then
+plays no notification sounds, unless the maker of the phone decided otherwise. A
+ringtone depends on the version: late Android 15 and 16 keep it silent and the
+dictation goes on, while earlier versions and 17 ring aloud, take the focus and so
+end the dictation at the first ring. With the setting off no focus is requested, and
+only White Noise read-aloud and voice messages pause and resume, as they do with it on.
+When the chosen provider cannot use audio from White Noise and records on its own
+screen, the setting has no effect: White Noise asks for no focus and pauses nothing,
+not even its own speech, and that provider and the phone decide what is heard. When the
+app is in front
+but another part of it is open, one top notice says that a recording waits in its
+original chat. When the app is not in front, that is said on the next return, once
+for every recording that still waits. The shell reports the screen the person lands
+on, and until it has settled there nothing is said: not behind App Lock, not while a
+notification, a link or an account switch still changes the screen. Landing in the
+chat that shows the recording needs no notice. The composer of that chat reports a
+recording as seen once the card with its own Retry and Discard has been drawn in front
+of the person for a second. A shorter look does not count, and leaving starts the
+second again, so whoever only passes through still gets the notice in the next place.
+With a screen reader it takes ten seconds, because the card is read after the name of
+the chat, and a longer reading time from the system settings counts for everyone.
+
+Only the card of exactly that recording counts. A new dictation in the same chat, a
+Retry that runs, the controls of words that are not saved yet, a voice note and the
+card of a newer recording take its place, so they keep its notice for the next screen.
+So does a search, chat info, a new group or another page that replaces the composer.
+A composer that still fades in does not count either, nor does a window that is too
+short to show the card with both buttons. While another window has the focus, such as a
+profile, a chat picker, a sheet or a dialog, nothing is said, because a notice
+underneath would be over before that window closes. The same goes for a message menu or
+a sheet that leaves the focus and the keyboard where they are. Whoever is in doubt
+about a look gets one notice too many, never one too few.
+
+The notice comes before the recording is set aside for a dictation
+that is already queued, so a queue does not swallow it.
+
+A new dictation never destroys a waiting recording. It sets the recording aside
+under its own chat, records at once and offers the older recording again
+afterwards. At most four recordings wait at a time. When there is no room, or a
+recording cannot be set aside because its text is not saved yet, the new dictation
+is refused and the waiting one is shown. Retry on a recording that was set aside
+runs before dictations that are queued. Only a finished Retry, Discard, or the end
+of its account or chat removes a recording from a running app. Recordings that were set aside hold no
+foreground lease, so Android may still end the process and lose them.
+
+The end of a chat removes its audio at once, whether the recording waits, is being
+retried, is queued or was set aside. Words that are already in the draft go with the
+chat. Words that never reached a draft are the only copy left, so they outlive the
+chat as text without audio. The same goes for a Send that finds that the person is no
+longer in the chat. The controls then say “Dictation not saved” and offer Show text
+and Discard. Show text opens the words to read and copy. Retry, Paste and Send are
+gone, and nothing else writes, sends or records for that chat: no return to the app,
+no unlock, no button on a card and no late answer. Until the words are discarded a
+new dictation is refused, and a notice says why.
+
+App Lock never destroys a recording. When the lock screen appears during a
+dictation that still records or that silence completed, the dictation ends as an
+answered call ends it: the microphone closes, nothing is sent, and the recording
+waits with Retry. A Paste or Send that was tapped before the lock is still
+transcribed. A Send leaves only if it had already set the captured draft aside,
+otherwise it is not sent and its words wait like those of Paste. A dictation that
+waits its turn is sealed and kept, and a failed one is left alone. While the app is
+locked, no draft is written: recognized words wait in the process and reach the
+draft after the unlock, also those of a Retry tapped on the card. A Retry never
+sends. The card and the notices show the same generic text as always.
+
+A voice note that records keeps its own card and its microphone type in the shared
+foreground service. A dictation recording that waits underneath gets its card back
+when the voice note ends.
+
+Silence does not end a manual dictation. A provider that hears only room noise answers with
+no words, again and again. Retrying or keeping that audio would use up the retry budget or
+fill the 10-minute buffer, and either would end the recording. While the microphone is open,
+a chunk that never reached the level the app counts as speech is therefore released once the
+provider has finished it without a word. When the words before it are still at hand, it is
+first heard once more together with them. When the buffer is full, White Noise leaves out
+only digital silence (samples that are all zero). Any other sound, even a quiet one, may be
+speech, so dictation ends visibly at that point and keeps its captured audio. White Noise
+never releases audible speech without a result. After Paste, Send or automatic completion
+nothing is released this way, because the last part may be a quiet word. The 65-minute limit
+of one dictation still applies.
+
+While recording with White Noise's own microphone, capture continues when the speech
+service falls behind or hits a retryable failure (network, disconnect, busy, no answer
+in time, or unknown server error). Audio stays queued while the request is repeated
+after 0.5, 1, 2, 4, 8, 15, and 30 seconds. A started request that does not answer ends
+after 390 seconds and counts as a timeout. A speech service that stops reading its audio
+for 30 seconds during a recording also counts as a timeout, even if the service then
+closes its end of the audio pipe. After a timeout, the request is repeated at most
+twice. Any accepted answer resets the count, and after those seven attempts or the third
+timeout, the recording ends visibly with all audio kept for Retry.
+
+White Noise retries a server error even before the first text, because a cold or
+restarting speech service may report one. A problem that only the user can solve ends
+the recording at once: a missing or replaced speech service, a language that the service
+does not support, or a missing speech model that the service names. Paste and Send stay
+available in the composer and in the notification during waits between attempts.
+Choosing either starts the next attempt at once. A speech service that is already
+reading the audio may report readiness late. In that case, the 30-second start limit
+does not end the request, and the 390-second answer limit applies. Neither a late
+readiness report nor an end-of-speech report without a result restarts or shortens the
+390-second limit. "Reading the audio" means the service has taken more than 128 KB
+(about four seconds) from the pipe, since the pipe itself holds the first part. The
+verified offline speech service receives audio only after it reports readiness, so the
+30-second start limit always applies to that service.
+
+Memory for the 10-minute volatile buffer is taken as audio arrives rather than up front,
+bounded by a pool shared across all recordings in the process. In that pool, every
+recording is guaranteed 90 seconds, and the rest is borrowed. Reaching the limit still
+ends the recording visibly and keeps all audio for Retry. Borrowed audio also needs free
+app memory. If growing the buffer would leave less than 7.68 MB of the app's heap free,
+the recording ends the same way as at the limit. A read that completes a one-minute
+segment needs 1.92 MB of free heap for the copy of that segment, in addition to the 7.68
+MB. This check never applies to the first 90 seconds. If memory is short when a
+recording closes, its last segment stays in the buffer. While a request for the audio is
+open, White Noise repeats the copy about every 50 milliseconds, and the request
+completes once memory is free. After 20 refused repetitions, the request fails and
+counts as a failed attempt, and the audio is kept for the next request, for example on
+Retry. For services that receive short pieces of audio instead of one-minute segments, a
+pause in speech can close a piece after any read. Every read for those services includes
+the copy of its piece in the free-heap check. If a copy still fails at any point in a
+recording, the recording ends visibly as it does at the limit and keeps all audio stored
+so far. If a copy fails while audio is sent to the speech service, the audio stays in
+the buffer and the request is repeated. When White Noise records audio itself and its
+own microphone fails, dictation never falls back to the speech service's microphone; it
+fails visibly as "microphone in use". White Noise records audio itself for a speech
+service known to read app audio, and for one whose support for app audio is not yet
+known unless that service can record for itself. A speech service can record for itself
+if it is the one selected in Android settings or is preinstalled. Such a service uses
+its own microphone unless it is known to read app audio.
+
+If the reply or edit target disappears while audio is still pending, dictation stops
+visibly and keeps the text and the remaining audio. It does not continue on its own.
+Retry then recognizes that audio and writes the text into the chat draft. Retry in the
+composer works for the current recording and for one that was set aside. When a queued
+recording's reply target is gone, White Noise recognizes it into the chat draft. If the
+user chose Send for it, White Noise sends nothing, and the words wait in the chat draft
+with a notice. The same happens when the chat's composer shows another reply by the time
+the recording gets its turn, even if it is still running then. It also happens when the
+composer shows another reply at the moment the chat closes. If the chat itself was
+removed, White Noise discards the audio with it as before; only words that are not in
+any draft stay readable.
+
+If another person deletes the replied-to message while that chat is open and a dictation
+runs, the recording and Paste continue. White Noise refuses Send because the reply would
+point to a message that is gone; instead, the words stay in the draft with the existing
+notice. White Noise checks once more after preparing the attachments for that Send. If
+the open chat still has a record of the deletion at that moment, the same applies, and
+the attachments stay in the composer as well. Otherwise, Send goes out as that reply,
+like a typed reply, which has no such check. When the chat is not open, White Noise does
+not know about the deletion, and Send still goes out as that reply.
+
+During dictation into the edit of a sent message, if the user cancels, saves, or replaces
+the edit while still recording, White Noise discards the recording. If the user ends the
+edit after choosing Paste, or after dictation has failed, White Noise keeps the remaining
+audio and unsaved words. Retry writes them into the chat draft, never into another edit.
+The same holds for a running recording when the edit ends without the user ending it, for
+example because the conversation closes. White Noise keeps queued recordings for that edit
+in the same way, except one that is still recording when the user ends the edit. If the
+edit ends without the user ending it while a queued recording for that edit is still open,
+the recording stops there, and its words go into the chat draft even if the recording is
+set to send automatically after silence. White Noise never sends these words
+automatically.
+
+The edited message can also be deleted or expire while its edit is still open in the
+chat. That edit can no longer be saved, so White Noise does not write into it anymore.
+When the dictation finishes, its words go into the chat draft. When it fails, the words
+recognized so far go into the chat draft at once, before Retry. If a recording has
+already been set aside, its recognized words go into the chat draft when the edit closes
+or when the user discards its audio, whichever comes first. The same holds for a failed
+recording that was not set aside: discarding its audio never discards its recognized
+words. Audio that is not yet recognized waits for Retry, which also writes into the chat
+draft. White Noise never sends these words automatically. If the message is no longer
+loaded in the open chat, its deletion is not known, and the words still go into the
+edit.
+
+When the recorder for a queued recording stops on its own, at the limit or because it
+loses the microphone, that recording finishes at once: the controls stop showing it as
+recording, and another chat can start a recording. When the stopped recording gets its
+turn, its audio is recognized without a Retry. The same applies when the recorder stops
+on its own after the recording gets its turn, including while Android is still starting
+the foreground service. Recognition then begins as soon as that service is ready. For a
+recording that never waited in the queue, if its recorder stops on its own while the
+user is still speaking into it, dictation stops visibly and keeps the audio for Retry.
+Once the user has chosen Paste or Send, or the chosen silence has ended the recording,
+the remaining audio is recognized without a Retry, even if the recorder stopped on its
+own before that. When the recorder stops on its own in any of these cases, the end of
+the message may be missing, so Send does not send it, even after a Retry: the words wait
+in the chat draft. A recording that is set aside keeps only captured audio without a
+result. White Noise wipes recognized audio that served as context for the next request.
+
+Android hides notifications of silent channels on the lock screen by default. The
+card's channel therefore has default importance, so that Cancel stays in reach while
+the microphone is on. It has no sound, vibration, light or badge, which would also
+end up in the recording. The card carries generic text only. Cancel works while
+locked; Paste, Send, Retry and Discard need an unlocked device. An app cannot raise
+an existing channel, so this one replaces the earlier `composer_dictation` channel
+the first time it is needed unless its importance was customized. A channel that
+was turned off, minimized or set to Silent stays in use under its original ID.
+This keeps Android's user lock when the foreground service starts. Android ignores a lock screen
+visibility that an app sets on a new channel, so someone who hid the old category on
+the lock screen has to choose that again. The connection card stays on its own
+low-importance channel.
+
 Recovery is volatile and never writes raw audio to disk. Force-stop, reboot,
 Android Task Manager Stop or exceptional process termination can lose it; foreground
 protection does not promise persistence across those operations. Removing the
@@ -131,7 +368,10 @@ Native discard, normal finish and forced closure deliver callbacks on the main
 looper. A separate capture generation fences closure during the replacement
 window before its new logical target is published.
 Discard clears PCM immediately but retains the closing recorder's identity until
-native acknowledgment; stop and release run off the main looper. Transcript-only
+native acknowledgment. Stop and release run off the main looper. If a cancelled
+caller-audio recorder still holds the service after one second, the controller
+requests one more forced close for that capture generation. A timeout, exception
+or absent recorder cannot hand the slot to another recording. Transcript-only
 recovery uses the same closure watchdog, and a closure exception cannot count as
 acknowledgment.
 Disposal exceptions still release app audio ownership after recognizer teardown;

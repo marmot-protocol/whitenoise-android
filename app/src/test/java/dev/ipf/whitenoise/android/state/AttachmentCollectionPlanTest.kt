@@ -106,18 +106,42 @@ class AttachmentCollectionPlanTest {
         assertEquals(3, operation.total)
     }
 
-    /** A failed chunk blocks the operation; skipping it lets the next chunk run. */
+    /** A failed chunk is set aside for the next one, and the send waits once only failed chunks are left. */
     @Test
-    fun failedChunkBlocksUntilSkipped() {
+    fun failedChunkIsSetAsideAndTheSendWaitsOnlyWhenNothingElseIsLeft() {
         var operation = operation()
         val second = operation.chunks[1]
         val first = operation.chunks[0].id
         operation = operation.withChunkState(first, CollectionChunkState.ACCEPTED, CollectionItemState.PUBLISHED, 1L)
         operation = operation.withChunkState(second.id, CollectionChunkState.FAILED, CollectionItemState.FAILED, 2L)
-        assertEquals(CollectionOperationPhase.BLOCKED, operation.phase)
-        operation = operation.skipItems(second.itemIds.toSet(), 3L)
         assertEquals(CollectionOperationPhase.RUNNING, operation.phase)
         assertEquals(operation.chunks[2].id, operation.nextChunk?.id)
+        assertEquals(listOf(second.id), operation.failedChunks.map { it.id })
+        val last = operation.chunks[2].id
+        val ended = operation.withChunkState(last, CollectionChunkState.ACCEPTED, CollectionItemState.PUBLISHED, 3L)
+        assertEquals(CollectionOperationPhase.BLOCKED, ended.phase)
+        assertEquals(null, ended.nextChunk)
+        assertEquals(second.itemIds.size, ended.failed)
+        assertEquals(CollectionOperationPhase.FINISHED, ended.skipItems(second.itemIds.toSet(), 4L).phase)
+        val retried = ended.withFailedRequeued(4L)
+        assertEquals(CollectionOperationPhase.RUNNING, retried.phase)
+        assertEquals(second.id, retried.nextChunk?.id)
+        assertEquals(0, retried.failed)
+    }
+
+    /** A chunk queued again for Retry waits for the chunk already in flight, so two never upload at once. */
+    @Test
+    fun aRequeuedChunkWaitsForTheChunkInFlight() {
+        var operation = operation()
+        val (first, second, third) = operation.chunks.map { it.id }
+        operation = operation.withChunkState(first, CollectionChunkState.FAILED, CollectionItemState.FAILED, 1L)
+        operation = operation.withChunkState(second, CollectionChunkState.UPLOADING, CollectionItemState.UPLOADING, 2L)
+        operation = operation.withFailedRequeued(3L)
+        assertEquals(second, operation.nextChunk?.id)
+        operation = operation.withChunkState(second, CollectionChunkState.ACCEPTED, CollectionItemState.PUBLISHED, 4L)
+        assertEquals(first, operation.nextChunk?.id)
+        operation = operation.withChunkState(first, CollectionChunkState.ACCEPTED, CollectionItemState.PUBLISHED, 5L)
+        assertEquals(third, operation.nextChunk?.id)
     }
 
     /** Cancellation stops unaccepted chunks, but a chunk MDK accepts afterwards settles as sent. */
@@ -213,5 +237,34 @@ class AttachmentCollectionPlanTest {
             accepted.items.map { it.state },
         )
         assertEquals(2, accepted.published)
+    }
+
+    /** Follow-up agent mentions normalize, deduplicate, and survive chunk transitions including overflow splits. */
+    @Test
+    fun followUpAgentMentionsFormatAndSurviveTransitions() {
+        val base = operation()
+        assertEquals(null, base.followUpCaption)
+
+        val addressed =
+            base.copy(
+                followUpAgentMentions =
+                    listOf(
+                        "npub1agentaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                        "@npub1agentbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                        "npub1agentaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                        " ",
+                    ),
+            )
+        assertEquals(
+            "@npub1agentaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa " +
+                "@npub1agentbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            addressed.followUpCaption,
+        )
+        val skipped = addressed.skipItems(setOf("d0"), 1L)
+        assertEquals(addressed.followUpAgentMentions, skipped.followUpAgentMentions)
+        val resumed = addressed.copy(paused = true).resumedWithout(setOf("d1"), generation = 1, nowMs = 2L)
+        assertEquals(addressed.followUpAgentMentions, resumed.followUpAgentMentions)
+        val replanned = addressed.replanned(addressed.chunks[1].id, 3L)
+        assertEquals(addressed.followUpAgentMentions, replanned.followUpAgentMentions)
     }
 }

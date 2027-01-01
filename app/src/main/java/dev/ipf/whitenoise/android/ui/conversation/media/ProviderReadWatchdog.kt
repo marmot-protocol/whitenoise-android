@@ -25,7 +25,6 @@ import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
-import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -36,7 +35,8 @@ internal const val DEFAULT_PROVIDER_READ_TIMEOUT_MS: Long = 15_000L
 /**
  * How many idle limits the composer waits for a pick's open and first byte. Some cloud providers download the whole
  * file inside `openDocument` and deliver nothing until it is done, so only a stream that stops after it has started
- * is held to the idle limit. Removing the pick frees Send at once, so the longer wait never locks it.
+ * is held to the idle limit. One read shares this wait over all of its opens. Removing the pick frees Send at once, so
+ * the longer wait never locks it.
  */
 internal const val PROVIDER_FIRST_BYTE_TIMEOUT_MULTIPLIER: Long = 8L
 
@@ -117,9 +117,7 @@ internal class ProviderReadHandle(
     private val lock = Any()
 
     @Volatile private var abortedFlag = false
-    private val lastProgress = AtomicLong(System.nanoTime())
-
-    @Volatile private var awaitingFirstByte = false
+    private val progress = ProviderReadProgress()
     private var runningThread: Thread? = null
     private var interruptedByAbort = false
     private val closeables = mutableListOf<AutoCloseable>()
@@ -136,27 +134,19 @@ internal class ProviderReadHandle(
     }
 
     /** Extends the idle stall watchdog when a large provider stream makes forward progress. */
-    fun touchProgress() {
-        lastProgress.set(System.nanoTime())
-    }
+    fun touchProgress() = progress.touched()
 
-    /** Starts an open, which may wait the first-byte limit until [markByteRead] reports the stream's first byte. */
-    internal fun beginOpen() {
-        lastProgress.set(System.nanoTime())
-        awaitingFirstByte = true
-    }
+    /**
+     * Starts an open, which may wait until [markByteRead] reports the stream's first byte. All opens of one read share
+     * the first-byte limit.
+     */
+    internal fun beginOpen() = progress.opened()
 
     /** Records bytes from the provider, ending any first-byte wait so a later stall is held to the idle limit. */
-    internal fun markByteRead() {
-        lastProgress.set(System.nanoTime())
-        awaitingFirstByte = false
-    }
+    internal fun markByteRead() = progress.byteRead()
 
-    /** Whether an open began and its stream has not yet delivered a byte. */
-    internal fun isAwaitingFirstByte(): Boolean = awaitingFirstByte
-
-    /** Timestamp of the most recent forward-progress signal in [System.nanoTime] units. */
-    internal fun lastProgressNanos(): Long = lastProgress.get()
+    /** How long the read may still go without progress under [limits]. Zero or less means that it has stalled. */
+    internal fun idleRemainingNanos(limits: WatchdogLimits): Long = progress.remainingNanos(limits)
 
     /** Registers an open provider stream or descriptor so abort closes it on the untrusted abort pool. */
     fun registerCloseable(closeable: AutoCloseable?) {
@@ -467,11 +457,10 @@ private fun <T> scheduleProviderWatchdog(
     continuation: CancellableContinuation<ProviderReadResult<T>>,
 ) {
     if (settled.get()) return
-    val now = System.nanoTime()
-    val idleRemaining = limits.idleNanos(handle.isAwaitingFirstByte()) - (now - handle.lastProgressNanos())
-    val totalRemaining = hardDeadlineNanos - now
+    val idleRemaining = handle.idleRemainingNanos(limits)
+    val totalRemaining = hardDeadlineNanos - System.nanoTime()
     // Wakes at least once per idle limit, so a stream that starts during a first-byte wait is held to it promptly.
-    val nextDelay = minOf(idleRemaining, totalRemaining, limits.idleNanos(waiting = false))
+    val nextDelay = minOf(idleRemaining, totalRemaining, TimeUnit.MILLISECONDS.toNanos(limits.idleMs))
     if (nextDelay <= 0L) {
         timerRef.set(null)
         if (settled.compareAndSet(false, true)) {
@@ -497,15 +486,6 @@ private fun <T> scheduleProviderWatchdog(
         timerRef.getAndSet(scheduled)?.cancel(false)
         if (settled.get()) timerRef.getAndSet(null)?.cancel(false)
     }
-}
-
-/** The idle limit for a started stream, [idleMs], and the longer wait for the open and first byte, [firstByteMs]. */
-private class WatchdogLimits(
-    val idleMs: Long,
-    val firstByteMs: Long,
-) {
-    /** The idle limit in nanoseconds, or the longer first-byte wait while [waiting] for a first byte. */
-    fun idleNanos(waiting: Boolean): Long = TimeUnit.MILLISECONDS.toNanos(if (waiting) firstByteMs else idleMs)
 }
 
 /** Runs [block] on a worker thread, settling [continuation] once or cleaning up late results via [onAbandoned]. */

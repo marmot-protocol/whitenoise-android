@@ -4,7 +4,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -31,10 +30,9 @@ internal class ComposerTextState(
     initial: TextFieldValue,
     internal val answerWrites: AgentAnswerWrites = AgentAnswerWrites(),
     internal val captureAnswerDraft: (String) -> () -> Boolean = { { true } },
-    private val unsavedEdits: ConversationUnsavedEdits = ConversationUnsavedEdits(),
+    internal val unsavedEdits: ConversationUnsavedEdits = ConversationUnsavedEdits(),
 ) : MessageRevisionEditor {
-    // Snapshot state, so a held Send's owner sees an edit even when the text returns to the same value in one frame.
-    private var contentRevision by mutableLongStateOf(0L)
+    private var contentRevision = 0L
     override val contentGeneration: Long get() = contentRevision
 
     /** Keep both composer surfaces in step with dictation while a tapped option is being addressed. */
@@ -61,15 +59,16 @@ internal class ComposerTextState(
     ) {
         if (editOwnerId == id) return
         if (preEditState.value == null) preEditState.value = valueState.value
-        updateValue(unsavedEdits.continueMessageRevision(id, this) ?: TextFieldValue(text, TextRange(text.length)))
+        val revision = unsavedEdits.continueMessageRevision(id, this, text)
+        updateValue(revision ?: TextFieldValue(text, TextRange(text.length)))
         editOwnerId = id
         focusRequestedForEdit = false
     }
 
-    /** Restore the original selection even after switching directly between two edits. */
-    fun finishEdit() {
+    /** Keep a removed target's typed revision through the exit effect. Normal cancellation restores the old draft. */
+    override fun finishEdit(keepRevision: Boolean) {
         editOwnerId = null
-        preEditState.value?.let(::updateValue)
+        if (!keepRevision) preEditState.value?.let(::updateValue)
         preEditState.value = null
         focusRequestedForEdit = false
     }
@@ -110,6 +109,8 @@ internal class ComposerTextState(
             text = valueState.value.text,
             source = this,
             contentRevision = contentRevision,
+            translationEdit = unsavedEdits.translation,
+            translationRevision = unsavedEdits.translations.revision,
         )
 
     /**
@@ -150,10 +151,12 @@ internal class ComposerTextState(
         return textChanged
     }
 
-    /** Clears an accepted send only while its exact text generation still owns the field. */
+    /** Clears an accepted send only while its exact text and translation generation still owns the field. */
     fun clearAccepted(token: ComposerAcceptanceToken): Boolean {
-        if (!token.isCurrentFor(this, valueState.value.text, contentRevision)) return false
+        val translationRevision = unsavedEdits.translations.revision
+        if (!token.isCurrentFor(this, valueState.value.text, contentRevision, translationRevision)) return false
         updateValue(TextFieldValue(""))
+        unsavedEdits.translations.accept(token.translationEdit, from = this)
         animatedSendCollapse = false
         collapseFlight = null
         collapsedBySend = true
@@ -169,7 +172,10 @@ internal fun rememberComposerTextState(
     externalRevision: Any? = 0,
 ): ComposerTextState = remember(draftKey, externalRevision) { ComposerTextState(initialDraft) }
 
-/** Bind option taps to the mounted owner, including draft writes that arrive before recomposition. */
+/**
+ * Bind option taps to the mounted owner, including draft writes that arrive before recomposition. A draft that returns
+ * after a refused send, or in a reopened chat, brings its edited translation with it.
+ */
 @Composable
 internal fun ConversationController.rememberConversationComposerTextState(
     initialDraft: TextFieldValue,
@@ -179,6 +185,7 @@ internal fun ConversationController.rememberConversationComposerTextState(
     val groupId = group.groupIdHex
     return remember(this, composerDraftOwnerKey(account, groupId), externalRevision) {
         ComposerTextState(initialDraft, agentAnswerWrites(), ::captureAnswerDraft, unsavedEdits)
+            .also { unsavedEdits.translations.open(it, initialDraft.text) }
     }
 }
 

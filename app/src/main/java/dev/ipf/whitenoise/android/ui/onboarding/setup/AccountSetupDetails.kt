@@ -19,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -30,9 +31,9 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.OnboardingActionFfi
 import dev.ipf.marmotkit.OnboardingFindingFfi
-import dev.ipf.marmotkit.OnboardingIssueFfi
 import dev.ipf.marmotkit.OnboardingRelayRepairModeFfi
 import dev.ipf.marmotkit.OnboardingRepairProposalFfi
+import dev.ipf.marmotkit.OnboardingStatusFfi
 import dev.ipf.marmotkit.OnboardingStepFfi
 import dev.ipf.marmotkit.OnboardingStepStateFfi
 import dev.ipf.whitenoise.android.R
@@ -43,16 +44,27 @@ import dev.ipf.whitenoise.android.ui.icons.outlined.Security
 import dev.ipf.whitenoise.android.ui.icons.outlined.Smartphone
 import dev.ipf.whitenoise.android.ui.theme.Dimens
 
+/** Resolves the decision heading resource for [state], or null when no current step is active. */
+internal fun setupDecisionHeadingTitleRes(state: AccountSetupState): Int? {
+    val step = state.currentStep ?: return null
+    val proposal = state.snapshot?.proposal?.takeIf { it.step == step.step }
+    val isOptionalProfile =
+        step.step == OnboardingStepFfi.PROFILE &&
+            proposal == null &&
+            OnboardingActionFfi.CONTINUE_WITHOUT in step.actions
+    return setupPendingHeadingTitle(state, step, proposal) ?: when {
+        state.focusesRelayTimeout() -> R.string.setup_relay_timeout_title
+        isOptionalProfile -> R.string.setup_profile_optional_title
+        step.hasSingleRetiredEndpointOnly() -> R.string.setup_relay_retired_title
+        step.step == OnboardingStepFfi.SINGLE_DEVICE -> R.string.setup_chats_on_this_device
+        else -> setupStepTitle(step.step)
+    }
+}
+
 /** Titles are tied to the current native state, never to an invented setup policy. */
 @Composable
 internal fun SetupDecisionHeading(state: AccountSetupState) {
-    val step = state.currentStep ?: return
-    val proposal = state.snapshot?.proposal?.takeIf { it.step == step.step }
-    val title =
-        setupPendingHeadingTitle(state, step, proposal) ?: when {
-            state.focusesRelayTimeout() -> R.string.setup_relay_timeout_title
-            else -> setupDefaultHeadingTitle(step, proposal)
-        }
+    val title = setupDecisionHeadingTitleRes(state) ?: return
     Text(stringResource(title), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
 }
 
@@ -66,7 +78,7 @@ private fun setupPendingHeadingTitle(
         proposal != null &&
             proposal.relayRepair?.mode != OnboardingRelayRepairModeFfi.MANUAL_REVIEW &&
             OnboardingActionFfi.APPROVE_REPAIR !in step.actions -> R.string.setup_approved_pending_title
-        step.status == dev.ipf.marmotkit.OnboardingStatusFfi.WAITING_FOR_SIGNER -> R.string.setup_signer_title
+        step.status == OnboardingStatusFfi.WAITING_FOR_SIGNER -> R.string.setup_signer_title
         proposal?.profile != null && OnboardingActionFfi.APPROVE_REPAIR in step.actions ->
             R.string.setup_profile_review_title
         proposal?.relayRepair != null && OnboardingActionFfi.APPROVE_REPAIR in step.actions ->
@@ -74,55 +86,41 @@ private fun setupPendingHeadingTitle(
         else -> null
     }
 
-/** The heading for [step] when no pending operation or review overrides it; the device step names what it covers. */
-private fun setupDefaultHeadingTitle(
-    step: OnboardingStepStateFfi,
-    proposal: OnboardingRepairProposalFfi?,
-): Int =
-    when {
-        step.step == OnboardingStepFfi.PROFILE &&
-            proposal == null &&
-            OnboardingActionFfi.CONTINUE_WITHOUT in step.actions -> R.string.setup_profile_optional_title
-        step.findings.any { it.issue == OnboardingIssueFfi.RETIRED_RELAY } -> R.string.setup_relay_retired_title
-        step.step == OnboardingStepFfi.SINGLE_DEVICE -> R.string.setup_chats_on_this_device
-        else -> setupStepTitle(step.step)
-    }
-
 /** A snapshot-only stage count with TalkBack language in stages rather than percentages. */
 @Composable
 internal fun SetupStageProgress(state: AccountSetupState) {
-    val steps = state.snapshot?.steps.orEmpty()
-    val total = steps.size
-    val current = state.currentStep
-    val completed = state.completedSteps
-    val currentIndex = current?.let { selected -> steps.indexOfFirst { it.step == selected.step } + 1 } ?: 0
-    val completedLabel = if (total > 0) stringResource(R.string.setup_stage_completed, completed, total) else null
-    val stageLabel =
-        if (currentIndex > 0 && current != null) {
-            stringResource(
-                R.string.setup_stage_label,
-                currentIndex,
-                total,
-                stringResource(setupStepTitle(current.step)),
-            )
+    val summary = resolveStageProgress(state)
+    val completedLabel =
+        if (summary.total > 0) {
+            pluralStringResource(R.plurals.setup_stage_completed, summary.total, summary.completed, summary.total)
         } else {
             null
         }
-    val statusLabel = current?.let { stringResource(setupStatusTitle(it.status)) }
+    val stageLabel =
+        summary.current?.takeIf { summary.currentIndex > 0 }?.let {
+            stringResource(
+                R.string.setup_stage_label,
+                summary.currentIndex,
+                summary.total,
+                stringResource(setupStepTitle(it.step)),
+            )
+        }
+    val statusLabel = summary.current?.let { stringResource(setupStatusTitle(it.status)) }
     val stopped = state.error || state.disconnected || state.staleDecision
     val description =
-        if (total > 0) {
+        if (summary.total > 0) {
             listOfNotNull(completedLabel, stageLabel, statusLabel).joinToString(". ")
         } else {
             stringResource(if (stopped) R.string.setup_stage_unavailable else R.string.setup_working)
         }
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.spaceXs)) {
-        SetupStageProgressBar(total, completed, stopped, description)
+        SetupStageProgressBar(summary.total, summary.completed, stopped, description)
         stageLabel?.let {
             Text(it, style = MaterialTheme.typography.labelMedium, modifier = Modifier.clearAndSetSemantics {})
         }
         // A review can revisit a passed stage, so the count can differ from the stage position.
-        completedLabel?.takeUnless { currentIndex == completed + 1 || state.focusesRelayTimeout() }?.let {
+        val showCompleted = summary.currentIndex != summary.completed + 1 && !state.focusesRelayTimeout()
+        completedLabel?.takeIf { showCompleted }?.let {
             Text(
                 it,
                 style = MaterialTheme.typography.bodySmall,
@@ -212,13 +210,28 @@ internal fun SetupDetails(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.spaceMd)) {
         state.snapshot?.let { snapshot ->
-            snapshot.proposal?.takeIf { it.step == state.currentStep?.step }?.relayRepair?.let { repair ->
-                SetupRelayRepairDetails(repair, state.currentStep?.findings.orEmpty())
+            val currentStep = state.currentStep?.step
+            val currentProposal = snapshot.proposal?.takeIf { it.step == currentStep }
+            val repair = currentProposal?.relayRepair
+            val stepFindings = state.currentStep?.findings.orEmpty()
+            val stagedFindings =
+                snapshot.steps
+                    .flatMap { stepState -> stepState.findings.map { stepState.step to it } }
+                    .distinct()
+            if (repair != null) {
+                SetupRelayRepairDetails(repair, stepFindings, stagedFindings)
+            } else {
+                SetupTechnicalDetailsSection(null, stagedFindings, currentProposal)
             }
             Text(stringResource(R.string.setup_checks), style = MaterialTheme.typography.titleMedium)
             EmojiLabel(state.accountLabel, style = MaterialTheme.typography.labelMedium)
-            state.currentStep?.findings?.forEach { finding ->
-                SetupFindingContent(finding, showTitle = !snapshot.deviceNoticeCovers(state.currentStep?.step, finding))
+            stepFindings.forEach { finding ->
+                SetupFindingContent(
+                    finding,
+                    showTitle = !snapshot.deviceNoticeCovers(state.currentStep?.step, finding),
+                    step = state.currentStep?.step,
+                    showFullEndpoint = true,
+                )
             }
             SetupChecklist(state, onAction, onEdit)
         }
@@ -233,6 +246,9 @@ internal fun SetupDetails(
 internal fun SetupFindingContent(
     finding: OnboardingFindingFfi,
     showTitle: Boolean = true,
+    step: OnboardingStepFfi? = null,
+    showFullEndpoint: Boolean = false,
+    displayLabels: Map<String, String> = emptyMap(),
 ) {
     if (!showTitle && finding.endpoint.isNullOrBlank() && !finding.hasDiagnosticEvidence()) return
     Row(
@@ -243,14 +259,14 @@ internal fun SetupFindingContent(
         Column(verticalArrangement = Arrangement.spacedBy(Dimens.spaceXs)) {
             finding.endpoint?.takeIf { it.isNotBlank() }?.let {
                 Text(
-                    it,
+                    if (showFullEndpoint) it else displayLabels[it] ?: setupRelayDisplayName(it),
                     style =
                         MaterialTheme.typography.bodyMedium.copy(
                             textDirection = TextDirection.Ltr,
                         ),
                 )
             }
-            SetupFindingEvidence(finding)
+            SetupFindingEvidence(finding, step)
             if (showTitle && !finding.isRepairDeclarationRefusal) {
                 Text(
                     stringResource(setupFindingTitle(finding.issue)),
@@ -262,16 +278,17 @@ internal fun SetupFindingContent(
     }
 }
 
-/** Preserves each native check's provenance; legacy unknown records do not acquire invented evidence. */
+/** Preserves each native check's provenance in plain English; legacy unknown records stay quiet. */
 @Composable
-internal fun SetupFindingEvidence(finding: OnboardingFindingFfi) {
+internal fun SetupFindingEvidence(
+    finding: OnboardingFindingFfi,
+    step: OnboardingStepFfi? = null,
+) {
     if (!finding.hasDiagnosticEvidence()) return
     Text(
         stringResource(
-            R.string.setup_finding_check,
-            stringResource(setupFindingContextTitle(finding.context)),
-            stringResource(setupFindingPurposeTitle(finding.purpose)),
-            stringResource(setupFindingOutcomeTitle(finding.outcome)),
+            setupFindingSummaryFormat(finding.outcome),
+            stringResource(setupFindingCheckLabel(finding.context, finding.purpose, step)),
         ),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,

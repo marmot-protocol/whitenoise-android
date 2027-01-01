@@ -65,12 +65,7 @@ internal fun ProfileKeysDialogs(
 ) {
     val exportTitle: @Composable (Int) -> Unit = { title ->
         val titleText = stringResource(title)
-        val notice =
-            if (ui.exportScreenLockRequired) {
-                stringResource(R.string.toast_app_lock_screen_lock_required)
-            } else {
-                null
-            }
+        val notice = ui.exportUnlockFailure?.let { stringResource(it) }
         // Updating the description sends an Android content-change event from this live region.
         Column(
             modifier =

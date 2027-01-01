@@ -84,7 +84,7 @@ internal fun WhiteNoiseAppState.shouldPostNotification(
                     boundChats(visibility.activeConversationAccountRef)?.upgrades?.verified?.get(id) ?: id
                 },
             activeConversationAccountRef = visibility.activeConversationAccountRef,
-            appLockScreenVisible = appLock.screenVisible,
+            appLockCoversApp = appLock.coversApp,
             conversationNotifyMode = chatMutePreferences::mode,
             engineMuted = engineMuted,
             senderMutedInGroup = memberMutePreferences::isMuted,

@@ -16,6 +16,7 @@
     <string name="agent_turn_finished">Fertig</string>
     <string name="agent_turn_failed">Nicht abgeschlossen</string>
     <string name="agent_turn_stopped">Gestoppt</string>
+    <string name="agent_turn_ended">Beendet</string>
     <string name="agent_turn_stop">Stopp</string>
     <string name="agent_turn_stop_description">%1$s stoppen</string>
     <string name="agent_turn_stopping">Wird gestoppt…</string>
@@ -25,7 +26,10 @@
     <string name="agent_tool_exit_code">Exit-Code %1$d</string>
     <string name="agent_item_running">Läuft</string>
     <string name="agent_tool_cwd">Ordner: %1$s</string>
-    <string name="agent_tool_output_cut">Ausgabe gekürzt. Volle Länge: %1$d Zeichen.</string>
+    <plurals name="agent_tool_output_cut">
+        <item quantity="one">Ausgabe gekürzt. Volle Länge: %1$d Zeichen.</item>
+        <item quantity="other">Ausgabe gekürzt. Volle Länge: %1$d Zeichen.</item>
+    </plurals>
     <string name="agent_tool_input">Eingabe</string>
     <string name="agent_tool_output">Ausgabe</string>
     <string name="agent_approval_answered">Beantwortet: %1$s</string>
@@ -77,7 +81,6 @@
     <string name="agent_selector_description_waiting_for_you">%1$s, wartet auf dich. Agent-Optionen</string>
     <string name="agent_selector_description_waiting">%1$s, wartet auf eine Antwort. Agent-Optionen</string>
     <string name="agent_selector_details">Agent-Details</string>
-    <string name="agent_selector_more_settings">Weitere Einstellungen</string>
     <string name="agent_selector_loading">Wird geladen…</string>
     <string name="agent_selector_model_not_reported">Modell noch nicht gemeldet</string>
     <string name="agent_selector_description_unknown">%1$s. Agent-Optionen</string>
@@ -92,13 +95,6 @@
         <item quantity="one">%1$d Anfrage braucht dich</item>
         <item quantity="other">%1$d Anfragen brauchen dich</item>
     </plurals>
-    <string name="agent_working_two">%1$s und %2$s arbeiten</string>
-    <plurals name="agent_working_many">
-        <item quantity="one">%1$d Agent arbeitet</item>
-        <item quantity="other">%1$d Agenten arbeiten</item>
-    </plurals>
-    <string name="agent_working_show_stops">Die Stopp-Schaltfläche für jeden Agenten anzeigen</string>
-    <string name="agent_working_description">Arbeiten: %1$s</string>
     <string name="agent_needs_you_review">Ansehen</string>
     <string name="agent_needs_you_review_description">Anfrage von %1$s ansehen</string>
     <string name="agent_selector_description_several">%1$d Agenten in diesem Chat. Agent-Optionen</string>
@@ -120,6 +116,5 @@
     <string name="agent_model_follow_up_selected">Beim Senden wird die Nachricht in der laufenden Runde an %1$s gesendet. %2$s gilt für die nächste Runde.</string>
     <string name="agent_model_follow_up">In dieser Runde nachfragen</string>
     <string name="agent_model_use_current">%1$s verwenden</string>
-    <string name="agent_model_send_with_current">Mit %1$s senden</string>
     <string name="agent_model_send_wait">Prüfe vor dem Senden das Modell des Agenten</string>
 </resources>

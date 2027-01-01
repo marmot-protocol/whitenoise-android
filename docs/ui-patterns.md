@@ -49,6 +49,13 @@ Nostr event reader, video player and linked image, and the photo editor.
   edge-to-edge media it is the themed background under a heavy scrim, so the
   media still runs to the screen edges and the chrome pads itself clear of the
   status bar and side cutouts.
+- Controls drawn over a viewer's black area use a black or transparent
+  container, a thin outline, and white content in every theme (light, dark,
+  AMOLED), including while pressed, disabled, or busy. Never take their
+  colours from the light or dark colour scheme.
+- A viewer adds no row, notice, or button above its content. What is missing or
+  can be loaded shows in its own place in the content, as media that is not
+  downloaded yet does in a chat.
 
 ## Back arrow or X
 
@@ -244,7 +251,9 @@ pages and lists (#4095), destructive confirmation (#4097), action menus (#4098)
 and viewers (attachment viewer chrome). Actions on several selected items use a
 selection bar in place of the top bar (`ChatListSelectionBar`,
 `MessageSelectionBar`), or in place of the filter chips in shared media
-(`SharedPhotoSelectionBar`). Media, emoji, GIF and sticker pickers
+(`SharedPhotoSelectionBar`). Members keeps its page top bar, with the count as
+its title and Close as its navigation, and pins Remove below the list as the
+chat list does (`GroupMemberSelectionBar`). Media, emoji, GIF and sticker pickers
 are sheets over the draft or field they fill (#4096), and Gallery opens the
 system photo picker. Gallery and Files (the system document picker) stage
 attachments for Send. Contact opens the system contact picker, then a preview

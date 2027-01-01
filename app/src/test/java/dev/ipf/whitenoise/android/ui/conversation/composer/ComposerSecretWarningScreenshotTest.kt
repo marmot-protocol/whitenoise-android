@@ -82,7 +82,16 @@ class ComposerSecretWarningScreenshotTest : ShotsComposeTest() {
             } else {
                 "Encrypted private key detected"
             }
+        val expectedBodySnippet =
+            if (kind == OutgoingSecretKind.PrivateKey) {
+                "your private key can take over your account"
+            } else {
+                "your encrypted key backup can try to unlock your account"
+            }
         composeRule.onNodeWithText(expectedTitle).assertIsDisplayed()
+        composeRule.onNodeWithText(expectedBodySnippet, substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("nsec", substring = true, ignoreCase = true).assertDoesNotExist()
+        composeRule.onNodeWithText("ncryptsec", substring = true, ignoreCase = true).assertDoesNotExist()
         composeRule
             .onNodeWithTag(COMPOSER_SECRET_BANNER_TAG)
             .captureRoboImage("src/test/snapshots/composer_secret_banner_$name.png")
@@ -117,11 +126,20 @@ class ComposerSecretWarningScreenshotTest : ShotsComposeTest() {
         }
         val expectedTitle =
             if (kind == OutgoingSecretKind.PrivateKey) {
-                "Send private key?"
+                "Message contains a private key"
             } else {
-                "Send encrypted private key?"
+                "Message contains an encrypted key"
+            }
+        val expectedBodySnippet =
+            if (kind == OutgoingSecretKind.PrivateKey) {
+                "receives your private key"
+            } else {
+                "receives your encrypted key backup"
             }
         composeRule.onNodeWithText(expectedTitle).assertIsDisplayed()
+        composeRule.onNodeWithText(expectedBodySnippet, substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("nsec", substring = true, ignoreCase = true).assertDoesNotExist()
+        composeRule.onNodeWithText("ncryptsec", substring = true, ignoreCase = true).assertDoesNotExist()
         composeRule
             .onNode(isDialog())
             .captureRoboImage("src/test/snapshots/composer_secret_dialog_$name.png")

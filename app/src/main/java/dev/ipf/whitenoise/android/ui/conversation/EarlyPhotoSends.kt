@@ -8,7 +8,6 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.media.SharedPlaintextWrite
 import dev.ipf.whitenoise.android.media.editor.InlineBodies
 import dev.ipf.whitenoise.android.media.editor.stagedPhotoAttachmentId
-import dev.ipf.whitenoise.android.media.sharedPlaintextSuffix
 import dev.ipf.whitenoise.android.media.withSharedPlaintextWrite
 import dev.ipf.whitenoise.android.state.AttachmentCollectionOperation
 import dev.ipf.whitenoise.android.state.CollectionDraftSourceFiles
@@ -31,15 +30,17 @@ import dev.ipf.whitenoise.android.ui.conversation.media.openBoundedInputStream
 import dev.ipf.whitenoise.android.ui.conversation.media.prepareStagingDirectory
 import dev.ipf.whitenoise.android.ui.conversation.media.releaseUnadoptedStagedSources
 import dev.ipf.whitenoise.android.ui.conversation.media.runBoundedProviderRead
+import dev.ipf.whitenoise.android.ui.conversation.media.sharedPlaintextSuffix
 import dev.ipf.whitenoise.android.ui.conversation.media.usableSpaceFor
 import java.io.File
 import java.io.IOException
 
-/** Whether a send that is no reply becomes a journaled collection: several picks, or a photo nobody prepared yet. */
+/** Whether a send that is no reply becomes a journaled collection for recovery or for multiple or unprepared picks. */
 internal fun sendsAsCollection(
     pickCount: Int,
     unpreparedPhotoIds: Set<String>,
-): Boolean = pickCount > 1 || unpreparedPhotoIds.isNotEmpty()
+    detached: Boolean = false,
+): Boolean = detached || pickCount > 1 || unpreparedPhotoIds.isNotEmpty()
 
 /**
  * How large an unprepared photo of [sourceBytes] and [mediaType] may be once prepared at [quality], for planning

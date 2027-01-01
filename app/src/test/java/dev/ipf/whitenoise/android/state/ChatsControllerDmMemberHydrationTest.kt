@@ -39,6 +39,7 @@ class ChatsControllerDmMemberHydrationTest {
         boundControllers.clear()
     }
 
+    /** Binds a chat-list controller holding one direct chat, whose member roster comes from [loader]. */
     private fun bindDmController(
         selfMembership: SelfMembershipFfi = SelfMembershipFfi.MEMBER,
         conversationKind: ChatConversationKindFfi = ChatConversationKindFfi.UNKNOWN,
@@ -59,12 +60,13 @@ class ChatsControllerDmMemberHydrationTest {
         return controller
     }
 
+    /** A cached member snapshot keeps the resolved direct-chat title while the roster hydrates. */
     @Test
     fun cachedMemberSnapshotKeepsResolvedTitleWhileRosterHydrates() {
         val copy =
             GroupTitleCopy(
                 inviteFromFormat = "Invite from %1\$s",
-                groupOfPeopleFormat = "Group of %1\$d people",
+                peopleCount = { count -> "Group of $count people" },
                 unknownTitle = "Unknown",
             )
         val appState = testAppState()
@@ -453,6 +455,7 @@ class ChatsControllerDmMemberHydrationTest {
         }
     }
 
+    /** A chat the account was removed from loads its empty roster once and does not keep retrying. */
     @Test
     fun terminalRemovedEmptyRosterDoesNotRetryForever() {
         var attempts = 0
@@ -465,12 +468,13 @@ class ChatsControllerDmMemberHydrationTest {
         assertEquals(1, attempts)
     }
 
+    /** A direct chat reads Unknown until its peer snapshot arrives, then shows the peer's name. */
     @Test
     fun displayTitleLeavesUnknownUntilPeerSnapshotThenResolves() {
         val copy =
             GroupTitleCopy(
                 inviteFromFormat = "Invite from %1\$s",
-                groupOfPeopleFormat = "Group of %1\$d people",
+                peopleCount = { count -> "Group of $count people" },
                 unknownTitle = "Unknown",
             )
         var releaseRoster = false

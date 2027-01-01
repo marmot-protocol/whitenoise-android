@@ -145,8 +145,8 @@ internal fun ConversationDictationController.probeCallerAudioSupport(
     sessionId: Long,
     target: ConversationDictationTarget,
 ) {
-    val probeId = ++nextCallerAudioProbeId
-    pendingCallerAudioProbeId = probeId
+    val probeId = ++nextProviderQuestionId
+    pendingProviderQuestionId = probeId
     beginProviderCheck(sessionId, target)
     conversationDictationDiagnostic("event=caller_audio_probe_start")
     armSessionTimeout(sessionId, CALLER_AUDIO_PROBE_TIMEOUT_MILLIS, "caller_audio_probe") {
@@ -169,11 +169,11 @@ internal fun ConversationDictationController.probeCallerAudioSupport(
         }
     // A synchronous answer has already routed this session, and that routing can own a
     // readiness handle of its own, so only a still-pending probe adopts this one.
-    if (pendingCallerAudioProbeId == probeId) readinessHandle = handle else handle.cancel()
+    if (pendingProviderQuestionId == probeId) readinessHandle = handle else handle.cancel()
 }
 
 /** Enters the provider-check state for [target] and reports the readiness phase. */
-private fun ConversationDictationController.beginProviderCheck(
+internal fun ConversationDictationController.beginProviderCheck(
     sessionId: Long,
     target: ConversationDictationTarget,
 ) {
@@ -196,10 +196,10 @@ internal fun ConversationDictationController.resolveCallerAudioProbe(
     target: ConversationDictationTarget,
     requirement: ConversationDictationCallerAudioRequirement,
 ) {
-    if (pendingCallerAudioProbeId != probeId) return
+    if (pendingProviderQuestionId != probeId) return
     val checking = state as? ConversationDictationState.CheckingProvider
     if (checking?.sessionId != sessionId) return
-    pendingCallerAudioProbeId = null
+    pendingProviderQuestionId = null
     recognitionDeadlines.clearSession()
     readinessHandle?.cancel()
     readinessHandle = null
@@ -286,7 +286,7 @@ internal fun ConversationDictationController.startWhenProviderAvailable(
     val available = platform.recognitionAvailable()
     conversationDictationDiagnostic("event=recognition_available available=$available")
     if (available) {
-        startRecognition(sessionId, target)
+        startWhenModelReady(sessionId, target)
     } else {
         fail(sessionId, target, ConversationDictationFailure.ProviderUnavailable)
     }
@@ -319,16 +319,17 @@ internal fun ConversationDictationController.ensureDurableSession(
     return false
 }
 
-/** A rejected retry promotion cannot discard the sealed recording it was asked to transcribe. */
+/** A service that does not start cannot discard a recording that is already there, sealed or still going on. */
 internal fun ConversationDictationController.failDurableSessionStart(
     sessionId: Long,
     target: ConversationDictationTarget,
     failure: ConversationDictationFailure,
 ) {
     releaseDurableSessionLease()
-    // A foreground recovery reattach must not replace or erase the retained failure.
-    if (state is ConversationDictationState.Failed) return
-    if (finishRequested && runCatching(platform::callerAudioHasPending).getOrDefault(false)) {
+    // A foreground recovery reattach must not replace or erase the retained failure, and a send that came back to
+    // the slot goes on without the service.
+    if (leaseOnlyProtects) return
+    if (runCatching(platform::callerAudioHasPending).getOrDefault(false)) {
         failWithRetainedCallerAudio(sessionId, target, failure)
     } else {
         fail(sessionId, target, failure)

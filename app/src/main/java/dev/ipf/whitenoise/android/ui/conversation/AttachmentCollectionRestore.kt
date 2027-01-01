@@ -136,9 +136,9 @@ private suspend fun WhiteNoiseAppState.restoreCollectionOperation(
         if (!registry.adopt(restored, admission)) return
         when {
             reconciled.needsStoredDraftCleanup -> finishCollectionDraftCleanup(reconciled.id)
-            !unresolved && (reconciled.ownedByComposerDraft || reconciled.nextChunk == null) -> {
-                registry.discard(reconciled.id)
-                if (journaled.items.any { it.storedDraft != null }) {
+            !unresolved && (reconciled.ownedByComposerDraft || reconciled.isFinished) -> {
+                val refreshed = registry.discard(reconciled.id)
+                if (!refreshed && journaled.items.any { it.storedDraft != null }) {
                     retainedConversationStates.recordNativeComposerCleanup(journaled.accountRef, journaled.groupIdHex)
                 }
             }
@@ -185,8 +185,12 @@ internal suspend fun seedPreparedChunk(
                 imageOverflowed = false,
                 visualFailureToast = visualFailureToast,
             )
-        val caption = run.caption.takeIf { chunk.carriesCaption }
-        val choices = run.releasedModelChoices.takeIf { chunk.carriesCaption }
+        val caption =
+            if (chunk.carriesCaption) {
+                run.caption ?: operation.followUpCaption
+            } else {
+                operation.followUpCaption
+            }
         seeded =
             sender
                 .seedPreparedAttachments(
@@ -196,13 +200,20 @@ internal suspend fun seedPreparedChunk(
                     replyTarget = null,
                     replyVersion = 0L,
                     presentationId = operation.presentationId(chunk),
-                    releasedModelChoices = choices,
                 ).singleOrNull()
+        seeded?.let { queued ->
+            val uploads = sender.controller.retainedMediaUploads
+            uploads.get(queued.key)?.detachedAlbum = operation.liveCaption?.destination
+        }
     } finally {
         withContext(NonCancellable) {
             val adopted = adoptedStagedSources(sender.controller, listOfNotNull(seeded))
             releaseUnadoptedStagedSources(prepared.staged, adopted)
         }
+    }
+    if (seeded == null) {
+        val collections = sender.appState.detachedStagedSends.collections
+        collections.releaseUnqueued(sender.appState, operation)
     }
     return seeded
 }

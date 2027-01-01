@@ -18,8 +18,8 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.DeviceLinkPromptFfi
 import dev.ipf.marmotkit.DeviceLinkPromptStateFfi
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.ui.devices.DEVICE_LINK_DID_NOT_START_TAG
-import dev.ipf.whitenoise.android.ui.devices.DEVICE_LINK_SOMEONE_ASKED_TAG
+import dev.ipf.whitenoise.android.ui.devices.DEVICE_LINK_CONSENT_FAILED_TAG
+import dev.ipf.whitenoise.android.ui.devices.DEVICE_LINK_DECLINE_TAG
 import dev.ipf.whitenoise.android.ui.devices.DEVICE_LINK_WITH_ME_TAG
 import dev.ipf.whitenoise.android.ui.devices.DeviceLinkConsentGate
 import dev.ipf.whitenoise.android.ui.devices.DeviceLinkConsentPage
@@ -65,7 +65,7 @@ class DeviceLinkConsentScreenshotTest : ShotsComposeTest() {
         composeRule.onNodeWithText("Comparison").assertIsDisplayed()
     }
 
-    /** Both reasons reject the request without starting authentication or showing the emoji. */
+    /** Decline rejects the request without starting authentication or showing the emoji. */
     @Test fun beforeCredential() {
         var reports = 0
         composeRule.setContent {
@@ -83,10 +83,8 @@ class DeviceLinkConsentScreenshotTest : ShotsComposeTest() {
             }
         }
         composeRule.onRoot().captureRoboImage("src/test/snapshots/device_link_consent_light.png")
-        composeRule.onNodeWithTag(DEVICE_LINK_DID_NOT_START_TAG).assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag(DEVICE_LINK_DECLINE_TAG).assertIsDisplayed().performClick()
         composeRule.runOnIdle { assertEquals(1, reports) }
-        composeRule.onNodeWithTag(DEVICE_LINK_SOMEONE_ASKED_TAG).assertIsDisplayed().performClick()
-        composeRule.runOnIdle { assertEquals(2, reports) }
     }
 
     @Test
@@ -109,6 +107,7 @@ class DeviceLinkConsentScreenshotTest : ShotsComposeTest() {
         composeRule.onRoot().captureRoboImage("src/test/snapshots/device_link_consent_amoled.png")
     }
 
+    /** An unlock interrupted during the prompt names its reason above the actions on true-black surfaces. */
     @Test
     fun authErrorAmoled() {
         composeRule.setContent {
@@ -118,7 +117,7 @@ class DeviceLinkConsentScreenshotTest : ShotsComposeTest() {
                     time = "2:18 PM",
                     onCall = false,
                     canContinue = true,
-                    error = R.string.link_device_action_failed,
+                    error = R.string.device_unlock_interrupted,
                     onContinue = {},
                     onClose = {},
                     onReport = {},
@@ -126,7 +125,35 @@ class DeviceLinkConsentScreenshotTest : ShotsComposeTest() {
             }
         }
         composeRule.onNodeWithTag(DEVICE_LINK_WITH_ME_TAG).assertIsDisplayed()
+        composeRule.onNodeWithTag(DEVICE_LINK_CONSENT_FAILED_TAG).assertIsDisplayed()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/device_link_consent_error_amoled.png")
+    }
+
+    /** The note that leaving the app locked the request again wraps in RTL at a large font in dark theme. */
+    @Test
+    @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h2200dp-mdpi")
+    fun relockedDarkRtlAtLargeFont() {
+        composeRule.setContent {
+            WhiteNoiseTheme(darkTheme = true) {
+                CompositionLocalProvider(
+                    LocalDensity provides Density(1f, fontScale = 1.8f),
+                    LocalLayoutDirection provides LayoutDirection.Rtl,
+                ) {
+                    DeviceLinkConsentPage(
+                        profile = DeviceLinkConsentProfile("Work profile", "work", null),
+                        time = "2:18 PM",
+                        onCall = false,
+                        canContinue = true,
+                        error = R.string.link_consent_relocked,
+                        onContinue = {},
+                        onClose = {},
+                        onReport = {},
+                    )
+                }
+            }
+        }
+        composeRule.onNodeWithTag(DEVICE_LINK_CONSENT_FAILED_TAG).assertIsDisplayed()
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/device_link_consent_relocked_dark_rtl_large_font.png")
     }
 
     @Test
@@ -143,6 +170,7 @@ class DeviceLinkConsentScreenshotTest : ShotsComposeTest() {
                         time = "2:18 PM",
                         onCall = true,
                         canContinue = false,
+                        countdownSeconds = 7,
                         error = null,
                         onContinue = {},
                         onClose = {},
@@ -152,8 +180,7 @@ class DeviceLinkConsentScreenshotTest : ShotsComposeTest() {
             }
         }
         composeRule.onNodeWithTag(DEVICE_LINK_WITH_ME_TAG).assertIsDisplayed().assertIsNotEnabled()
-        composeRule.onNodeWithTag(DEVICE_LINK_DID_NOT_START_TAG).assertIsDisplayed()
-        composeRule.onNodeWithTag(DEVICE_LINK_SOMEONE_ASKED_TAG).assertIsDisplayed()
+        composeRule.onNodeWithTag(DEVICE_LINK_DECLINE_TAG).assertIsDisplayed()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/device_link_consent_dark_rtl_large_font.png")
     }
 }

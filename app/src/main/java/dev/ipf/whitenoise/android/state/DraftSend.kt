@@ -13,7 +13,8 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.ConversationDictationSendRequest
 import dev.ipf.whitenoise.android.core.exceedsOutgoingMessageLimit
 import dev.ipf.whitenoise.android.core.isMediaReferenceRefusal
-import java.util.UUID
+import dev.ipf.whitenoise.android.ui.conversation.detachedStagedSends
+import dev.ipf.whitenoise.android.ui.conversation.sendDetachedAttachments
 
 /**
  * Publishes the composer's text with one engine call, the way the app sent before 0.10.0.
@@ -42,15 +43,19 @@ internal suspend fun MarmotInterface.sendComposerText(
     }
 
 /**
- * Admits a detached dictation to MDK's durable send queue only when the native draft has no staged
- * attachments. Like the mounted composer's send, admission returns before relay publication: the
- * pending row exists once it returns, so the dictation controls release with it instead of waiting
+ * Sends a detached dictation. A saved draft that holds attachments goes with them, through the composer's own
+ * attachment send ([sendDetachedAttachments]). The text alone is admitted to MDK's durable send queue only
+ * when the native draft has no staged attachments. Like the mounted composer's send, admission returns before relay
+ * publication: the pending row exists once it returns, so the dictation controls release with it instead of waiting
  * for relays. One token covers the logical send, so a retried admission probes MDK before sending.
+ * Paste and Cancel can still take the text back until the first MDK send call claims the handover.
  */
 @Suppress("ReturnCount")
 internal suspend fun WhiteNoiseAppState.sendDetachedDictationText(request: ConversationDictationSendRequest): Boolean {
     val replyTarget = request.replyToMessageIdHex?.takeIf(String::isNotBlank)
     if (replyTarget != null && !isPublishableReplyTarget(replyTarget)) return request.rejectDetachedSend()
+    val origin = CollectionRecoveryTarget(request.accountRef, request.groupIdHex, attachmentCollections.admissions)
+    val guarded = detachedStagedSends.guardClaim(request)
     val pendingClear = captureDraftForSend(request.accountRef, request.groupIdHex)
     val target = savedAgentMessageTarget(request.accountRef, request.groupIdHex)
     val targetStillCurrent = { savedAgentMessageTarget(request.accountRef, request.groupIdHex) == target }
@@ -61,7 +66,8 @@ internal suspend fun WhiteNoiseAppState.sendDetachedDictationText(request: Conve
         present(R.string.toast_message_too_long)
         return request.rejectDetachedSend()
     }
-    val clientToken = UUID.randomUUID().toString()
+    sendDetachedAttachments(guarded, origin, targetStillCurrent)?.let { return it }
+    val handover = DetachedDictationHandover.of(guarded)
     val progress = retainedConversationStates.agentRequestProgress(request.accountRef, request.groupIdHex)
     var consumedModels = emptyList<AgentModelChange>()
     val summary =
@@ -91,7 +97,7 @@ internal suspend fun WhiteNoiseAppState.sendDetachedDictationText(request: Conve
                             ) ?: return@withGroupCommitLock null
                     }
                     marmotIo(MarmotTraceSection.TEXT_SEND) {
-                        admitDetachedDictationText(request, addressed, clientToken, attempt > 1) {
+                        admitDetachedDictationText(handover, addressed) {
                             detachedAgentAddressIsCurrent(target, targetStillCurrent, resolveAddress, addressed)
                         }
                     }

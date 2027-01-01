@@ -5,17 +5,12 @@ import android.media.AudioAttributes
 import android.speech.tts.TextToSpeech
 import android.speech.tts.Voice
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.asExecutor
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
 import java.util.concurrent.Executor
-import kotlin.coroutines.resume
 
 enum class EngineTrust {
     Local,
@@ -162,6 +157,10 @@ class TtsEngineResolver(
     private val initTimeoutMs: Long = TTS_INIT_TIMEOUT_MS,
     private val selectedVoice: (String) -> TtsVoiceKey? = { null },
     private val bindableEngines: (() -> Set<String>)? = null,
+    /** Where engines are connected and set up, never on the main thread Android reports their start on. */
+    private val setupOn: Executor = Dispatchers.IO.asExecutor(),
+    /** Where engine shutdowns run, off the caller's thread, as [TtsEngineHandle.release] does. */
+    private val shutdownOn: Executor = playbackShutdownExecutor,
 ) {
     private val effectiveBindableEngines: () -> Set<String> =
         bindableEngines ?: { androidBindableEnginePackages(appContext) }
@@ -177,103 +176,47 @@ class TtsEngineResolver(
     /**
      * Initializes one engine and returns its package information and offline voices.
      * Only the initialization deadline becomes an unusable result; caller cancellation propagates.
+     * A timed-out or cancelled attempt shuts its engine down once, off the caller's thread, and frees the next attempt
+     * at once, even while an engine call it started is still blocked (#6386).
      */
     suspend fun resolve(enginePackage: String? = null): TtsResolutionResult =
         resolutionMutex.withLock {
+            val connection = TtsEngineConnection(shutdownOn)
             try {
-                withTimeout(initTimeoutMs) {
-                    suspendCancellableCoroutine { cont ->
-                        val initLock = Any()
-                        var created: TextToSpeech? = null
-                        var pendingStatus: Int? = null
-                        var callbackHandled = false
-                        var cancelled = false
-                        // Read before the connection exists: Android picks the engine it binds while connecting.
-                        val providerRoute = TtsProviderRoute(appContext, bindableEngines, enginePackage)
-
-                        fun completeInit(
-                            tts: TextToSpeech,
-                            status: Int,
-                        ) {
-                            val result =
-                                runCatching {
-                                    if (status != TextToSpeech.SUCCESS) {
-                                        tts.shutdown()
-                                        unusableResolution(status)
-                                    } else {
-                                        buildResolution(tts, status, enginePackage, providerRoute)
-                                    }
-                                }.getOrElse {
-                                    tts.shutdown()
-                                    unusableResolution(TextToSpeech.ERROR)
-                                }
-                            if (cont.isActive) {
-                                cont.resume(result)
-                            } else {
-                                result.handle?.release()
-                            }
-                        }
-
-                        val listener =
-                            TextToSpeech.OnInitListener { status ->
-                                val candidate =
-                                    synchronized(initLock) {
-                                        when {
-                                            cancelled || callbackHandled -> null
-                                            created == null -> {
-                                                if (pendingStatus == null) pendingStatus = status
-                                                null
-                                            }
-                                            else -> {
-                                                callbackHandled = true
-                                                created
-                                            }
-                                        }
-                                    }
-                                candidate?.let { completeInit(it, status) }
-                            }
-
-                        cont.invokeOnCancellation {
-                            val candidate =
-                                synchronized(initLock) {
-                                    cancelled = true
-                                    created
-                                }
-                            candidate?.shutdown()
-                        }
-
-                        val candidate =
-                            try {
-                                ttsFactory.create(appContext.applicationContext, listener, enginePackage)
-                            } catch (_: Throwable) {
-                                if (cont.isActive) cont.resume(unusableResolution(TextToSpeech.ERROR))
-                                return@suspendCancellableCoroutine
-                            }
-
-                        val (cancelledAfterCreate, statusAfterCreate) =
-                            synchronized(initLock) {
-                                created = candidate
-                                val status =
-                                    if (!cancelled && !callbackHandled && pendingStatus != null) {
-                                        callbackHandled = true
-                                        pendingStatus
-                                    } else {
-                                        null
-                                    }
-                                cancelled to status
-                            }
-                        if (cancelledAfterCreate) {
-                            candidate.shutdown()
-                        } else {
-                            statusAfterCreate?.let { completeInit(candidate, it) }
-                        }
-                    }
-                }
-            } catch (_: TimeoutCancellationException) {
-                currentCoroutineContext().ensureActive()
-                unusableResolution(TextToSpeech.ERROR)
+                // Adopted outside the deadline: a deadline can fire after its block returned, dropping the result.
+                val result = withTimeoutOrNull(initTimeoutMs) { connectAndSetUp(connection, enginePackage) }
+                if (result?.handle != null) connection.adopt()
+                result ?: unusableResolution(TextToSpeech.ERROR)
+            } finally {
+                // Without an adopted handle, no engine outlives the attempt.
+                connection.close()
             }
         }
+
+    /**
+     * Starts [enginePackage] on [connection] and reads its engines and voices. Android reports the start on the main
+     * thread, so its callback only hands the status back. Connecting and the voice reads and choices run on [setupOn].
+     */
+    private suspend fun connectAndSetUp(
+        connection: TtsEngineConnection,
+        enginePackage: String?,
+    ): TtsResolutionResult {
+        val (providerRoute, tts) =
+            runAbandonably(setupOn) {
+                // Read before the connection exists: Android picks the engine it binds while connecting.
+                val route = TtsProviderRoute(appContext, bindableEngines, enginePackage)
+                route to connection.open { ttsFactory.create(appContext.applicationContext, it, enginePackage) }
+            }
+        val status = if (tts == null) TextToSpeech.ERROR else connection.awaitStart()
+        return if (tts == null || status != TextToSpeech.SUCCESS) {
+            unusableResolution(status)
+        } else {
+            runAbandonably(setupOn) {
+                runCatching { buildResolution(tts, status, enginePackage, providerRoute) }
+                    .getOrElse { unusableResolution(TextToSpeech.ERROR) }
+            }
+        }
+    }
 
     /**
      * Connects to [enginePackage] without starting any other engine, or returns null when it is not installed. When
@@ -341,8 +284,8 @@ class TtsEngineResolver(
                 ?.let { active -> configureResolvedEngine(tts, locale, active, selectedVoice(active)) }
         val voiceResolution = configured?.first
         val reportedCatalogue = configured?.second == true
+        // Without a handle, the resolving connection shuts the engine down.
         if (activePackage == null || voiceResolution == null) {
-            tts.shutdown()
             return TtsResolutionResult(status, engines, defaultEnginePackage, handle = null)
         }
         // Without a verified package, the playback connection reached activePackage only if Android could bind no
@@ -375,6 +318,7 @@ class TtsEngineResolver(
                     connectedPackageVerified = verifiedPackage != null,
                     providerRouteIsCurrent = providerRoute::isCurrent,
                     openVoiceCatalogue = catalogueOpener,
+                    shutdownOn = shutdownOn,
                     reportedVoiceCatalogue = reportedCatalogue,
                 ),
         )

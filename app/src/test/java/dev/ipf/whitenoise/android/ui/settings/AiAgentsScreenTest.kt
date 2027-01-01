@@ -1,7 +1,12 @@
 package dev.ipf.whitenoise.android.ui.settings
 
+import android.app.Application
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.content.pm.ApplicationInfo
+import android.content.pm.ResolveInfo
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -26,18 +31,23 @@ import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.MemberRefFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.WhiteNoiseUrls
+import dev.ipf.whitenoise.android.state.AgentPromptAction
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * Contract of AI agents: the one setup prompt carries only the active public key, the harness list is
@@ -50,6 +60,7 @@ class AiAgentsScreenTest {
     val composeRule = createComposeRule()
     private val app = ApplicationProvider.getApplicationContext<Context>()
     private val copies = mutableListOf<Pair<String, String>>()
+    private val shares = mutableListOf<String>()
     private var documentationOpens = true
     private var documentationHandOffs = 0
     private var backCount = 0
@@ -94,12 +105,13 @@ class AiAgentsScreenTest {
                 else -> null
             }
         }
+        val valid = AgentKeyCheck.Valid(TEST_NPUB, "agent")
         assertEquals(AgentKeyCheck.OwnKey, checkAgentKey(TEST_NPUB, "own", normalize))
         assertEquals(AgentKeyCheck.Invalid, checkAgentKey("nsec1secret", "own", normalize))
         assertEquals(AgentKeyCheck.Invalid, checkAgentKey(hex, "own", normalize))
         assertEquals(AgentKeyCheck.Invalid, checkAgentKey("marmot://profile/$hex", "own", normalize))
-        assertEquals(AgentKeyCheck.Valid(TEST_NPUB), checkAgentKey(" NOSTR:nprofile1agent ", "own", normalize))
-        assertEquals(AgentKeyCheck.Valid(TEST_NPUB), checkAgentKey("marmot://profile/nprofile1agent", "own", normalize))
+        assertEquals(valid, checkAgentKey(" NOSTR:nprofile1agent ", "own", normalize))
+        assertEquals(valid, checkAgentKey("marmot://profile/nprofile1agent", "own", normalize))
     }
 
     /** The primary button copies the one setup prompt, carrying the complete active public key, and announces it. */
@@ -111,6 +123,85 @@ class AiAgentsScreenTest {
         composeRule.runOnIdle { assertEquals(listOf(app.getString(R.string.ai_agents) to prompt), copies) }
         composeRule.onNodeWithTag("ai_agents.feedback").assertExists()
         composeRule.onNodeWithText(app.getString(R.string.ai_agents_prompt_copied)).assertExists()
+    }
+
+    /** Share hands out exactly the text Copy writes, from a labeled button beside it. */
+    @Test fun shareOffersTheCopiedPrompt() {
+        render()
+        composeRule.onNodeWithTag("ai_agents.copy_setup_prompt").performClick()
+        composeRule
+            .onNodeWithContentDescription(app.getString(R.string.ai_agents_share_setup_prompt))
+            .assertIsEnabled()
+            .performClick()
+        composeRule.runOnIdle { assertEquals(copies.map { it.second }, shares) }
+        val copy = composeRule.onNodeWithTag("ai_agents.copy_setup_prompt").getUnclippedBoundsInRoot()
+        val share = composeRule.onNodeWithTag("ai_agents.share_setup_prompt").getUnclippedBoundsInRoot()
+        assertTrue("$copy beside $share", copy.right <= share.left)
+        assertTrue("$copy level with $share", copy.top < share.bottom && share.top < copy.bottom)
+    }
+
+    /** The Android share sheet carries the active account's prompt as plain text. */
+    @Test fun screenOpensTheShareSheetWithThePrompt() {
+        addShareTarget()
+        composeRule.setUiOtherContent {
+            AiAgentsScreen(appState = appStateWithNpub(TEST_NPUB), onBack = {}, onReviewKey = {})
+        }
+        composeRule.onNodeWithTag("ai_agents.share_setup_prompt").performClick()
+        composeRule.waitForIdle()
+        assertEquals(setupPrompt(), sharedText())
+    }
+
+    /** The Copy tap that created the account ends in one copy; the next visit copies nothing. */
+    @Test fun theCopyThatCreatedTheAccountFinishesOnce() {
+        clearClipboard()
+        val state = appStateWithNpub(TEST_NPUB)
+        runBlocking { state.firstRunChats.recordCreated(ACCOUNT_REF, "Cedar Wren") }
+        state.firstRunChats.queue(null, prompt = AgentPromptAction.Copy)
+        composeRule.setUiOtherContent { AiAgentsScreen(appState = state, onBack = {}, onReviewKey = {}) }
+        composeRule.waitForIdle()
+        assertEquals(setupPrompt(), clipboardText())
+        composeRule.onNodeWithText(app.getString(R.string.ai_agents_prompt_copied)).assertExists()
+        assertNull(state.firstRunChats.promptTap.action)
+    }
+
+    /** In a short window at 200% text the automatic copy scrolls to its confirmation, which starts below the list. */
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(sdk = [36], qualifiers = "en-w360dp-h500dp-mdpi")
+    fun theAutomaticCopyShowsItsConfirmationInAShortWindow() {
+        clearClipboard()
+        val state = appStateWithNpub(TEST_NPUB)
+        runBlocking { state.firstRunChats.recordCreated(ACCOUNT_REF, "Cedar Wren") }
+        state.firstRunChats.queue(null, prompt = AgentPromptAction.Copy)
+        composeRule.setUiOtherContent(fontScale = 2f) {
+            AiAgentsScreen(appState = state, onBack = {}, onReviewKey = {})
+        }
+        composeRule.waitForIdle()
+        assertEquals(setupPrompt(), clipboardText())
+        composeRule.onNodeWithTag("ai_agents.feedback").assertIsDisplayed()
+    }
+
+    /** The Share tap that created the account opens the share sheet. */
+    @Test fun theShareThatCreatedTheAccountFinishes() {
+        addShareTarget()
+        visitWithShareTapFor(ACCOUNT_REF)
+        assertEquals(setupPrompt(), sharedText())
+    }
+
+    /** An account that setup did not create never opens the share sheet for the waiting tap. */
+    @Test fun aWaitingShareNeverRunsForAnotherAccount() {
+        addShareTarget()
+        visitWithShareTapFor("created-account")
+        assertNull(shadowOf(app as Application).nextStartedActivity)
+    }
+
+    /** Opens the page of [ACCOUNT_REF] with a Share tap waiting for the account setup [created]. */
+    private fun visitWithShareTapFor(created: String) {
+        val state = appStateWithNpub(TEST_NPUB)
+        runBlocking { state.firstRunChats.recordCreated(created, "Cedar Wren") }
+        state.firstRunChats.queue(null, prompt = AgentPromptAction.Share)
+        composeRule.setUiOtherContent { AiAgentsScreen(appState = state, onBack = {}, onReviewKey = {}) }
+        composeRule.waitForIdle()
     }
 
     /** A refused retry clears the earlier Copied label while still attempting the copy. */
@@ -144,6 +235,32 @@ class AiAgentsScreenTest {
         composeRule.onNodeWithTag("ai_agents.copy_public_key").performClick()
         composeRule.runOnIdle { assertEquals(listOf(app.getString(R.string.public_key) to TEST_NPUB), copies) }
         composeRule.onNodeWithText(app.getString(R.string.public_key_copied)).assertExists()
+    }
+
+    /**
+     * On a narrow screen at font scale 2.0 the setup prompt, its disclosure, then Review agent key come before
+     * the separate copy-my-key row and the provider grid, and the two copy actions keep distinct labels.
+     */
+    @Test
+    @Config(qualifiers = "en-w360dp-h2400dp-mdpi")
+    fun reviewAgentKeyFollowsTheDisclosureBeforeCopyKeyAndGridAtLargeText() {
+        render(fontScale = 2f)
+        val prompt = composeRule.onNodeWithTag("ai_agents.copy_setup_prompt").getUnclippedBoundsInRoot()
+        val disclosure =
+            composeRule
+                .onNodeWithText(app.getString(R.string.ai_agents_setup_prompt_disclosure))
+                .getUnclippedBoundsInRoot()
+        val review = composeRule.onNodeWithTag("ai_agents.review_key").getUnclippedBoundsInRoot()
+        val copyKey = composeRule.onNodeWithTag("ai_agents.copy_public_key").getUnclippedBoundsInRoot()
+        val grid = composeRule.onNodeWithTag("ai_agents.works_with").getUnclippedBoundsInRoot()
+        assertTrue("prompt above disclosure", prompt.top < disclosure.top)
+        assertTrue("disclosure above review", disclosure.bottom <= review.top)
+        assertTrue("review above copy-my-key", review.top < copyKey.top)
+        assertTrue("copy-my-key above provider grid", copyKey.top < grid.top)
+        composeRule.onNodeWithText(app.getString(R.string.ai_agents_copy_setup_prompt)).assertExists()
+        composeRule.onNodeWithText(app.getString(R.string.ai_agents_copy_my_public_key)).assertExists()
+        // The generic label belongs to other screens; this screen names its own-key copy distinctly.
+        composeRule.onNodeWithText(app.getString(R.string.copy_public_key)).assertDoesNotExist()
     }
 
     /** Works with names all nine harnesses on a quiet surface that offers no action. */
@@ -242,14 +359,19 @@ class AiAgentsScreenTest {
         composeRule.onNodeWithTag("ai_agents.public_key_unavailable").assertExists()
         composeRule.onNodeWithText(app.getString(R.string.ai_agents_public_key_unavailable)).assertExists()
         composeRule.onNodeWithTag("ai_agents.copy_setup_prompt").assertIsNotEnabled().performClick()
+        composeRule.onNodeWithTag("ai_agents.share_setup_prompt").assertIsNotEnabled().performClick()
         composeRule.onNodeWithTag("settings.list").performScrollToNode(hasTestTag("ai_agents.copy_public_key"))
         composeRule.onNodeWithTag("ai_agents.copy_public_key").assertIsNotEnabled().performClick()
+        composeRule.onNodeWithText(app.getString(R.string.ai_agents_copy_my_public_key)).assertExists()
         composeRule.onNodeWithTag("settings.list").performScrollToNode(hasTestTag("ai_agents.review_key"))
         composeRule.onNodeWithTag("ai_agents.review_key").assertIsNotEnabled()
         // SET-017: the guide needs no identity, so it stays available.
         composeRule.onNodeWithTag("settings.list").performScrollToNode(hasTestTag("ai_agents.docs"))
         composeRule.onNodeWithTag("ai_agents.docs").assertIsEnabled()
-        composeRule.runOnIdle { assertTrue(copies.isEmpty()) }
+        composeRule.runOnIdle {
+            assertTrue(copies.isEmpty())
+            assertTrue(shares.isEmpty())
+        }
         composeRule.onNodeWithTag("ai_agents.feedback").assertDoesNotExist()
     }
 
@@ -278,6 +400,34 @@ class AiAgentsScreenTest {
         composeRule.runOnIdle { assertEquals(1, reviewRequests) }
     }
 
+    /** The exact text that both Copy and Share must hand over. */
+    private fun setupPrompt(): String {
+        val guide = WhiteNoiseUrls.AGENT_SETUP_GUIDE_RAW
+        return app.getString(R.string.ai_agents_setup_prompt, TEST_NPUB, guide)
+    }
+
+    /** Installs one other app that accepts plain text, so the chooser has a target. */
+    private fun addShareTarget() {
+        val target =
+            ActivityInfo().apply {
+                applicationInfo = ApplicationInfo().apply { packageName = "test.share.target" }
+                packageName = "test.share.target"
+                name = "test.share.target.ShareActivity"
+                exported = true
+            }
+        shadowOf(app.packageManager).addResolveInfoForIntent(
+            Intent(Intent.ACTION_SEND).setType("text/plain"),
+            ResolveInfo().apply { activityInfo = target },
+        )
+    }
+
+    /** Reads the text inside the share sheet the screen opened. */
+    private fun sharedText(): String? {
+        val chooser = shadowOf(app as Application).nextStartedActivity
+        assertEquals(Intent.ACTION_CHOOSER, chooser.action)
+        return chooser.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)?.getStringExtra(Intent.EXTRA_TEXT)
+    }
+
     /** Composes the surface under test with the given fixture. */
     private fun render(
         npub: String? = TEST_NPUB,
@@ -295,6 +445,7 @@ class AiAgentsScreenTest {
                     documentationHandOffs++
                     documentationOpens
                 },
+                onShare = { shares += it },
             )
         }
     }

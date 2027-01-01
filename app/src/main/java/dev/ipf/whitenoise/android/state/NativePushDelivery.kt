@@ -61,9 +61,10 @@ internal data class NotificationDeliveryModeOwner(
     val intentGeneration: Long,
 )
 
-/** Activation result that carries both the selected mode and whether the device-wide invariant needs repair. */
+/** Activation result: the mode, the Push answer behind it, and whether the device-wide invariant needs repair. */
 internal data class NotificationDeliveryActivationPlan(
     val mode: NotificationDeliveryMode,
+    val pushAvailable: Boolean,
     val requiresDeviceWideReconciliation: Boolean,
 )
 

@@ -31,8 +31,11 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.IdentityFormatter
+import dev.ipf.whitenoise.android.core.PicturePermission
 import dev.ipf.whitenoise.android.core.PrivateContactAvatarLoader
+import dev.ipf.whitenoise.android.core.forOwner
 import dev.ipf.whitenoise.android.core.formatIdentityMonogram
+import dev.ipf.whitenoise.android.core.loadWhenAllowed
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.EmojiShortcodes
 import dev.ipf.whitenoise.android.ui.LocalCustomEmoji
@@ -62,6 +65,8 @@ internal fun allowedAvatarSource(
  * this starts decoding runs in [pictureDomain]'s worker, single-use unless the caller names one, such as
  * [AvatarImageLoader.publicProfiles] for a person's published picture. [followedAccount] names the person this avatar
  * shows, as public-key hex, so it carries the followed-person badge while the active account follows them.
+ * [LocalInvitePictureHold] withholds [profileOwner]'s remote picture like [allowRemoteFetch] does, and a download that
+ * had to wait asks [permission] again when its turn comes.
  */
 @Composable
 @Suppress("FunctionNaming", "LongParameterList") // Presentation, cache, animation, and remote-fetch consent inputs.
@@ -83,9 +88,11 @@ internal fun Avatar(
     monogramOverride: String? = null,
     paletteIndexOverride: Int? = null,
     profileOwner: String? = followedAccount ?: seed,
+    permission: PicturePermission? = LocalPicturePermission.current,
 ) {
     val color = avatarBackgroundColor(seed, paletteIndexOverride)
-    val effectivePictureUrl = allowedAvatarSource(pictureUrl, allowRemoteFetch)
+    val fetchAllowed = allowRemoteFetch && LocalInvitePictureHold.current?.covers(profileOwner) != true
+    val effectivePictureUrl = allowedAvatarSource(pictureUrl, fetchAllowed)
     // Seed from the in-memory cache so re-entering a screen shows an
     // already-loaded avatar immediately, with no placeholder flash and no
     // re-fetch. key(seed, effectivePictureUrl) re-creates the state holder when either
@@ -96,16 +103,18 @@ internal fun Avatar(
     // key instead of displaying the old bitmap transiently.
     val privateSource = PrivateContactAvatarLoader.isPrivate(effectivePictureUrl)
     val lifetime = AvatarImageLoader.currentCacheLifetime()
-    val seedImage = initialUrlImage.takeIf { allowRemoteFetch }
+    val seedImage = initialUrlImage.takeIf { fetchAllowed }
     val loadedUrlImage by
-        key(seed, effectivePictureUrl, picture, lifetime, profileOwner, pictureDomain, publicUrl) {
+        key(seed, effectivePictureUrl, picture, lifetime, profileOwner, pictureDomain, publicUrl, permission) {
             rememberRecoverableAvatar(
                 initialImage = AvatarImageLoader.peek(effectivePictureUrl) ?: seedImage,
                 enabled = effectivePictureUrl != null && (picture == null || privateSource),
                 awaitCached = { AvatarImageLoader.awaitCached(checkNotNull(effectivePictureUrl), lifetime) },
             ) {
                 val url = checkNotNull(effectivePictureUrl)
-                AvatarImageLoader.load(url, pictureDomain, profileOwner, publicUrl)
+                loadWhenAllowed(permission?.forOwner(profileOwner)) {
+                    AvatarImageLoader.load(url, pictureDomain, profileOwner, publicUrl, allowRemoteFetch = it)
+                }
             }
         }
     val privateOwnerCurrent =

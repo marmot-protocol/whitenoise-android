@@ -30,6 +30,16 @@
           "MSG-040"
         ]
       }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Collapsible details state for TalkBack",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/MarkdownDetailsScaffold.kt",
+        "anchor": ".agentDisclosure(expandable = true, expanded)",
+        "test_ids": [
+          "AXY-026"
+        ]
+      }
     ]
   },
   "discovery_exceptions": []

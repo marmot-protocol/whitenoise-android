@@ -124,7 +124,7 @@
       {
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
         "surface": "Typing and navigation retire deferred geometry",
-        "anchor": "snapshotFlow { composerTextState.userTextEditRevision }",
+        "anchor": "CancelRestoreOnTextEdit(controller, composerTextState",
         "test_ids": [
           "CON-033"
         ]
@@ -191,14 +191,6 @@
         "anchor": "R.string.toast_couldnt_decode_image",
         "test_ids": [
           "STB-001"
-        ]
-      },
-      {
-        "surface": "Batch-selection forward eligibility follows attachment downloads while messages are selected",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
-        "anchor": "observeBatchSelectionCache(",
-        "test_ids": [
-          "MSG-012"
         ]
       },
       {

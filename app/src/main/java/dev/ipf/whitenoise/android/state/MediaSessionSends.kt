@@ -15,6 +15,7 @@ internal fun WhiteNoiseAppState.endMediaSessionSends(
 ) {
     val ends = { key: String -> endedAccount != null && RetainedConversationStates.isForAccount(key, endedAccount) }
     val incomingAccount = preserveRetainedAccountRef?.takeIf { it.isNotEmpty() }
+    notifyCollectionSessionChange()
     inFlightMediaUploads.cancelWhere(ends)
     val kept =
         retainedConversationStates.conversationsWhere { key, hasRetainedMutation ->

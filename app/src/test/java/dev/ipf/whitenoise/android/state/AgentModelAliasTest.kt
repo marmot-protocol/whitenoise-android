@@ -2,7 +2,6 @@ package dev.ipf.whitenoise.android.state
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -81,32 +80,66 @@ class AgentModelAliasTest {
         assertEquals(AgentModelChangeStatus.Unconfirmed, progress.modelChange(AGENT)?.status)
     }
 
-    /** A held draft is released once, and is forgotten when the choice that held it is finished. */
+    /** Two ids the agent gives one label are named by their ids; any other pair keeps its labels. */
     @Test
-    fun aHeldDraftIsReleasedOnceAndForgottenWithItsChoice() {
-        val composer = Any()
-        val change = selection("sonnet")
-        val replacement = change.copy(value = "opus")
-        val choices = AgentModelPromptChoices(setOf(AGENT), listOf(change))
-        val settled = choices.copy(models = listOf(replacement))
-        val prompt = HeldAgentModelPrompt("hello", choices, composer) { true }
-        val held = AgentModelHeldSend()
-        held.release(change, replacement)
-        assertEquals("nothing was held, so nothing is released", 0L, held.releases)
+    fun oneLabelForTwoModelsNamesBothByTheirIds() {
+        val chosen = selection("claude-sonnet-4-5").copy(displayValue = "Sonnet 4.5")
+        val dated = session("claude-sonnet-4-5-20250929", 6L)
+        assertEquals(
+            "claude-sonnet-4-5" to "claude-sonnet-4-5-20250929",
+            chosen.namesBeside(dated.copy(modelLabel = "sonnet 4.5")),
+        )
+        assertEquals("Sonnet 4.5" to "Sonnet (dated)", chosen.namesBeside(dated.copy(modelLabel = "Sonnet (dated)")))
+        assertEquals(
+            "Sonnet 4.5" to "Sonnet 4.5",
+            chosen.namesBeside(session("claude-sonnet-4-5", 6L).copy(modelLabel = "Sonnet 4.5")),
+        )
+        assertEquals("Sonnet 4.5" to null, chosen.namesBeside(null))
+    }
 
-        held.hold(prompt)
-        held.showOutgoing(composer, "hello", choices)
-        held.release(change, replacement)
-        assertEquals(1L, held.releases)
-        assertEquals(settled, held.take("hello", settled, composer)?.choices)
-        assertNull(held.take("hello", settled, composer))
+    /** Two ids that differ only by a space at the end are told apart in writing and in speech. */
+    @Test
+    fun aSpaceAtTheEndOfAnIdIsWrittenOut() {
+        val chosen = selection("local-model")
+        val withSpace = selection("local-model ")
+        assertEquals("local-model" to "local-model\\u0020", chosen.namesBeside(session("local-model ", 6L)))
+        assertEquals("local-model\\u0020" to "local-model", withSpace.namesBeside(session("local-model", 6L)))
+    }
 
+    /** An id that spells out the code of a space is told apart from the one that ends with that space. */
+    @Test
+    fun anIdSpellingOutASpaceIsToldApart() {
+        val spelled = "local-model\\u0020"
+        val withSpace = selection("local-model ").copy(displayValue = "Local")
+        val literal = selection(spelled).copy(displayValue = "Local")
+        assertEquals("local-model" to spelled, withSpace.namesBeside(session(spelled, 6L).copy(modelLabel = "Local")))
+        assertEquals(
+            spelled to "local-model",
+            literal.namesBeside(session("local-model ", 6L).copy(modelLabel = "Local")),
+        )
+    }
+
+    /** Taking the model of a replacement session keeps naming it by the id the person was offered. */
+    @Test
+    fun usingTheReplacementSessionsModelKeepsItsExactId() {
         val progress = AgentRequestProgress()
-        progress.beginModelChange(change)
-        progress.heldSend.hold(prompt)
-        progress.finishModelPrompt(change)
-        progress.heldSend.release(change, replacement)
-        assertEquals(0L, progress.heldSend.releases)
+        val lost =
+            selection("claude-sonnet-4-5").copy(
+                displayValue = "Sonnet 4.5",
+                status = AgentModelChangeStatus.Unconfirmed,
+            )
+        progress.beginModelChange(lost)
+        val replacement =
+            session("claude-sonnet-4-5-20250929", 9L).copy(
+                rowId = "row-2",
+                session = "session-2",
+                modelLabel = "Sonnet 4.5",
+            )
+        progress.useCurrentModel(lost, replacement)
+        val used = requireNotNull(progress.modelChange(AGENT))
+        assertEquals("claude-sonnet-4-5-20250929", used.value)
+        assertEquals("claude-sonnet-4-5-20250929", used.displayValue)
+        assertEquals("session-2", used.session)
     }
 
     private fun selection(model: String): AgentModelChange =

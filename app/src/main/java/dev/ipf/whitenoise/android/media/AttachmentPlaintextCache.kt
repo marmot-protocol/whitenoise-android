@@ -10,6 +10,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executor
 
 /** Byte-bounded LRU janitor for decrypted attachment files. */
+@Suppress("TooManyFunctions") // Every operation shares the private per-directory lock and hold state.
 internal object AttachmentPlaintextCache {
     internal const val VOICE_MAX_DIRECTORY_BYTES: Long = 64L * 1024L * 1024L
     internal const val VIDEO_MAX_DIRECTORY_BYTES: Long = 128L * 1024L * 1024L
@@ -95,8 +96,8 @@ internal object AttachmentPlaintextCache {
         val path = file.absolutePath
         if (deleteOnLastRelease) purgeOnReleasePaths += path
         val remaining = activePublicationPathCounts.computeIfPresent(path) { _, count -> (count - 1).takeIf { it > 0 } }
-        if (remaining == null && purgeOnReleasePaths.remove(path)) {
-            purgeOnReleaseExecutor.execute { deleteNowOrOnRelease(file) }
+        if (remaining == null && path in purgeOnReleasePaths) {
+            purgeOnReleaseExecutor.execute { settleOwedDeletion(file) }
         }
     }
 
@@ -115,16 +116,50 @@ internal object AttachmentPlaintextCache {
             if (activePublicationPathCounts.containsKey(path)) {
                 purgeOnReleasePaths += path
                 // A release that landed between the check and the mark finds nothing owed; settle it here.
-                if (!activePublicationPathCounts.containsKey(path) && purgeOnReleasePaths.remove(path)) {
-                    file.delete()
-                    EphemeralPlaybackStore.onFileDeleted(file)
-                }
+                if (!activePublicationPathCounts.containsKey(path)) deleteRetired(file)
             } else {
-                purgeOnReleasePaths -= path
-                file.delete()
-                EphemeralPlaybackStore.onFileDeleted(file)
+                deleteRetired(file)
             }
         }
+    }
+
+    /** Deletes [file] under its directory lock. A file that could not be deleted is marked, so it stays retired. */
+    private fun deleteRetired(file: File) {
+        if (file.delete() || !file.exists()) {
+            purgeOnReleasePaths -= file.absolutePath
+        } else {
+            purgeOnReleasePaths += file.absolutePath
+        }
+        EphemeralPlaybackStore.onFileDeleted(file)
+    }
+
+    /**
+     * Unlinks [file] at once, held or not, and returns whether it is gone. A failure marks it as retired until a
+     * later deletion succeeds; a mark that a current holder still owes is left to that holder's release.
+     */
+    internal fun unlinkRetired(file: File): Boolean =
+        synchronized(trimLock(file.parentFile)) {
+            val path = file.absolutePath
+            val gone = file.delete() || !file.exists()
+            if (!gone) {
+                purgeOnReleasePaths += path
+            } else if (!activePublicationPathCounts.containsKey(path)) {
+                purgeOnReleasePaths -= path
+            }
+            gone
+        }
+
+    /** Runs a queued deletion once. The mark stays until then, so [isRetired] stays true while the file exists. */
+    internal fun settleOwedDeletion(file: File) {
+        synchronized(trimLock(file.parentFile)) {
+            if (file.absolutePath in purgeOnReleasePaths) deleteNowOrOnRelease(file)
+        }
+    }
+
+    /** True from the moment [file] is removed until it is gone, including while a reader or writer still holds it. */
+    internal fun isRetired(file: File): Boolean {
+        val path = file.absolutePath
+        return synchronized(trimLock(file.parentFile)) { path in purgeOnReleasePaths }
     }
 
     /**
@@ -154,19 +189,14 @@ internal object AttachmentPlaintextCache {
                     if (activePublicationPathCounts.containsKey(path)) {
                         if (retireHeld) {
                             purgeOnReleasePaths += path
-                            if (!activePublicationPathCounts.containsKey(path) && purgeOnReleasePaths.remove(path)) {
-                                file.delete()
-                                EphemeralPlaybackStore.onFileDeleted(file)
-                            }
+                            if (!activePublicationPathCounts.containsKey(path)) deleteRetired(file)
                         }
                     } else {
                         if (!retireHeld) {
                             EphemeralPlaybackStore.retireHeldFile(file)
                             if (activePublicationPathCounts.containsKey(path)) return@forEach
                         }
-                        purgeOnReleasePaths -= path
-                        file.delete()
-                        EphemeralPlaybackStore.onFileDeleted(file)
+                        deleteRetired(file)
                     }
                 }
             // This succeeds only when no held files remain; never recursively delete through a hold.
@@ -248,10 +278,8 @@ private val purgeOnReleasePaths = ConcurrentHashMap.newKeySet<String>()
 internal fun scheduleDeleteCacheFileNowOrOnRelease(file: File) {
     val path = file.absolutePath
     purgeOnReleasePaths += path
-    if (!activePublicationPathCounts.containsKey(path) && purgeOnReleasePaths.remove(path)) {
-        AttachmentPlaintextCache.purgeOnReleaseExecutor.execute {
-            AttachmentPlaintextCache.deleteNowOrOnRelease(file)
-        }
+    if (!activePublicationPathCounts.containsKey(path)) {
+        AttachmentPlaintextCache.purgeOnReleaseExecutor.execute { AttachmentPlaintextCache.settleOwedDeletion(file) }
     }
 }
 
@@ -362,6 +390,8 @@ private fun evictInOrder(
         if (evictable(entry)) {
             AttachmentPlaintextCache.beforeEvictionForTests?.invoke(entry.file)
             if (runCatching { entry.file.delete() }.getOrDefault(false)) {
+                // An earlier deletion that failed is settled now. A new file at this path must not inherit its mark.
+                if (!activePublicationPathCounts.containsKey(entry.path)) purgeOnReleasePaths -= entry.path
                 EphemeralPlaybackStore.onFileDeleted(entry.file)
                 totalBytes = (totalBytes - entry.length).coerceAtLeast(0L)
             }

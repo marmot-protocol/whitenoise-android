@@ -66,6 +66,9 @@ internal class ChatFolderMembership(
         this.summary = summary
     }
 
+    /** The counts folders without a native answer get from the loaded rows, kept with this list (#6474). */
+    val loadedCounts = LoadedFolderCounts()
+
     /** The account these memberships belong to, and each folder's latest answer. */
     var account: String? by mutableStateOf(null)
         private set

@@ -12,6 +12,7 @@ import dev.ipf.marmotkit.LocalSendAcceptanceFfi
 import dev.ipf.marmotkit.LocalSendStatusFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MarmotKitException
+import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.marmotkit.MediaUploadAttachmentResultFfi
 import dev.ipf.marmotkit.MediaUploadRequestFfi
 import dev.ipf.marmotkit.MediaUploadResultFfi
@@ -70,6 +71,7 @@ internal object MediaReplyDraftAdmissionFixture {
         context: Context,
         dispatcher: CoroutineDispatcher,
         boundary: ReplyDraftAdmissionBoundary,
+        marmotIoDispatcher: CoroutineDispatcher = MarmotDispatchers.marmotIo,
     ): WhiteNoiseAppState {
         val repo =
             MessageDraftRepository(
@@ -85,6 +87,7 @@ internal object MediaReplyDraftAdmissionFixture {
             activeAccountRef = ACCOUNT_REF,
             messageDraftRepository = repo,
             initialMarmotRuntime = AppMarmotRuntime("reply-admission-gate", boundary.engine),
+            marmotIoDispatcher = marmotIoDispatcher,
         ).also { state ->
             state.runtimeMirrors.blocks.install(BlockListSnapshotFfi(revision = 1uL, users = emptyList()), ACCOUNT_REF)
             state.profiles.npubs.put(AGENT_HEX, AGENT_NPUB)
@@ -93,7 +96,10 @@ internal object MediaReplyDraftAdmissionFixture {
     }
 
     /** Builds a group conversation controller with verified membership containing the viewer and both test agents. */
-    fun replyController(state: WhiteNoiseAppState): ConversationController {
+    fun replyController(
+        state: WhiteNoiseAppState,
+        onPrepare: () -> Unit = {},
+    ): ConversationController {
         val members =
             listOf(
                 AppGroupMemberRecordFfi(ACCOUNT_ID, ACCOUNT_REF, true),
@@ -116,7 +122,10 @@ internal object MediaReplyDraftAdmissionFixture {
             initialMemberSnapshot = GroupMemberSnapshot(members),
             groupRosterReader = { _, _ -> testRoster() },
             mediaImetaTagsBuilder = { _, _, _ -> listOf(ConversationMediaSendFixtures.mediaImetaTag()) },
-            markdownParser = { EMPTY_MARKDOWN_DOCUMENT },
+            markdownParser = {
+                onPrepare()
+                EMPTY_MARKDOWN_DOCUMENT
+            },
         ).apply { membersVerified = true }
     }
 
@@ -213,6 +222,7 @@ internal class ReplyDraftAdmissionBoundary(
     private val expectedTarget: String,
     var failNextUploads: Int = 0,
     var onSelectedDraftRead: (() -> Unit)? = null,
+    var onReplyStaged: (() -> Unit)? = null,
     var onAdmitReply: (() -> Unit)? = null,
     var onUploadStarted: (() -> Unit)? = null,
     var failNextInputsSavesWithConflict: Int = 0,
@@ -294,6 +304,7 @@ internal class ReplyDraftAdmissionBoundary(
             }
         currentDraft =
             SelectedMessageDraftContentFfi(MediaReplyDraftAdmissionFixture.GROUP_ID, text, replyTo, descriptors, 1L, 2L)
+        onReplyStaged?.invoke()
         return SelectedMessageDraftFfi(currentRevision, currentDraft)
     }
 
@@ -313,7 +324,9 @@ internal class ReplyDraftAdmissionBoundary(
         val priorBodies = HashMap(draftBodies)
         val nextDescriptors = mutableListOf<SelectedMessageDraftAttachmentFfi>()
         val nextBodies = linkedMapOf<String, ByteArray>()
-        inputs.forEach { input ->
+        // The input API retains unnamed rows, including every attachment on a text-only revision advance.
+        val changes = inputs.ifEmpty { priorDescriptors.keys.map { MessageDraftAttachmentInputFfi.Retained(it) } }
+        changes.forEach { input ->
             when (input) {
                 is MessageDraftAttachmentInputFfi.Inline -> {
                     val item = input.attachment
@@ -343,14 +356,20 @@ internal class ReplyDraftAdmissionBoundary(
         draftBodies.putAll(nextBodies)
         currentDraft =
             SelectedMessageDraftContentFfi(
-                MediaReplyDraftAdmissionFixture.GROUP_ID,
+                currentDraft?.groupIdHex ?: MediaReplyDraftAdmissionFixture.GROUP_ID,
                 text,
                 replyTo,
                 nextDescriptors,
                 1L,
-                3L,
+                (currentDraft?.updatedAtMs ?: 2L) + 1L,
             )
         return SelectedMessageDraftFfi(currentRevision, currentDraft)
+    }
+
+    /** MDK moves the draft and its stored rows to the joined successor under a new revision. */
+    fun moveDraftTo(group: String) {
+        currentRevision = mediaReplyRevisionStub()
+        currentDraft = currentDraft?.copy(groupIdHex = group)
     }
 
     /** Simulates a concurrent draft text (and optional reply/attachment) save advancing [currentRevision]. */
@@ -387,7 +406,7 @@ internal class ReplyDraftAdmissionBoundary(
         currentRevision = mediaReplyRevisionStub()
         currentDraft =
             SelectedMessageDraftContentFfi(
-                MediaReplyDraftAdmissionFixture.GROUP_ID,
+                current?.groupIdHex ?: MediaReplyDraftAdmissionFixture.GROUP_ID,
                 content,
                 replyTo,
                 updatedDescriptors,
@@ -449,26 +468,6 @@ internal class ReplyDraftAdmissionBoundary(
                         MediaReplyDraftAdmissionFixture.AGENT_NPUB
                     }
                 "uploadMediaWithClientToken" -> handleUpload(args!![2] as MediaUploadRequestFfi)
-                "sendPreparedMediaReplyWithClientToken" -> {
-                    onAdmitReply?.invoke()
-                    admittedReplyTarget = args!![2] as String
-                    admittedCaption = args[4] as String?
-                    if (expectedTarget.isNotEmpty()) {
-                        require(admittedReplyTarget == expectedTarget) {
-                            "Unexpected reply target $admittedReplyTarget"
-                        }
-                    }
-                    if (args[6] === currentRevision) {
-                        currentRevision = mediaReplyRevisionStub()
-                        currentDraft = null
-                        draftBodies.clear()
-                    }
-                    if (throwAfterAdmitReply) {
-                        throwAfterAdmitReply = false
-                        error("interrupted after native admission")
-                    }
-                    LocalSendAcceptanceFfi(args[5] as String, "confirmed-reply")
-                }
                 "mediaImetaTags" -> emptyList<Any>()
                 "clearMessageDraft", "deleteMessageDraft" -> {
                     currentRevision = mediaReplyRevisionStub()
@@ -481,6 +480,36 @@ internal class ReplyDraftAdmissionBoundary(
 
     val engine: MarmotInterface =
         object : MarmotInterface by proxyEngine {
+            // A Java proxy would wrap checked MarmotKit exceptions and hide the typed refusal from admission.
+            override suspend fun sendPreparedMediaReplyWithClientToken(
+                accountRef: String,
+                groupIdHex: String,
+                targetMessageId: String,
+                attachments: List<MediaAttachmentReferenceFfi>,
+                caption: String?,
+                clientToken: String,
+                consumingDraft: MessageDraftRevisionFfi?,
+            ): LocalSendAcceptanceFfi {
+                onAdmitReply?.invoke()
+                admittedReplyTarget = targetMessageId
+                admittedCaption = caption
+                if (expectedTarget.isNotEmpty()) {
+                    require(admittedReplyTarget == expectedTarget) {
+                        "Unexpected reply target $admittedReplyTarget"
+                    }
+                }
+                if (consumingDraft === currentRevision) {
+                    currentRevision = mediaReplyRevisionStub()
+                    currentDraft = null
+                    draftBodies.clear()
+                }
+                if (throwAfterAdmitReply) {
+                    throwAfterAdmitReply = false
+                    error("interrupted after native admission")
+                }
+                return LocalSendAcceptanceFfi(clientToken, "confirmed-reply")
+            }
+
             override fun selectedMessageDraft(
                 accountRef: String,
                 groupIdHex: String,

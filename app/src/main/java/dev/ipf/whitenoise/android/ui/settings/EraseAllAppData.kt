@@ -103,29 +103,34 @@ internal fun EraseAllAppDataFlow(
 }
 
 /**
- * Whether App Lock is on, so erasing needs a fresh device-credential check first. App Lock without a screen lock is
- * off in effect, as Privacy shows it, so the erase follows the same rule.
+ * Whether App Lock is on, so a destructive wipe, Erase all app data or Sign out & wipe, needs a fresh
+ * device-credential check first. App Lock without a screen lock is off in effect, as Privacy shows it, so both wipes
+ * follow the same rule.
  */
-internal val WhiteNoiseAppState.eraseNeedsAuthentication: Boolean
+internal val WhiteNoiseAppState.wipeNeedsAuthentication: Boolean
     get() = appLock.required && appLock.credentialAvailable
 
 /**
  * Returns the confirmed start of Erase all app data: with App Lock on it waits for a fresh device-credential check,
- * which fails closed when the check is cancelled, refused or cannot be shown.
+ * which fails closed when the check is cancelled, refused or cannot be shown. [onFailed] gets the reason for each
+ * check that does not go through, shown as the app's notice unless the caller shows it where the user is looking.
  */
 @Composable
-internal fun rememberEraseAllAppDataStart(appState: WhiteNoiseAppState): () -> Unit {
-    val challenge =
-        rememberDeviceCredentialChallenge(R.string.erase_all_app_data_auth_title) {
-            appState.present(R.string.toast_app_lock_screen_lock_required)
-        }
+internal fun rememberEraseAllAppDataStart(
+    appState: WhiteNoiseAppState,
+    onFailed: (Int) -> Unit = { appState.present(it) },
+): () -> Unit {
+    val challenge = rememberDeviceCredentialChallenge(R.string.erase_all_app_data_auth_title, onFailed)
     return {
-        requestEraseAllAppData(appState.eraseNeedsAuthentication, challenge) { launchEraseAllAppData(appState) }
+        requestAfterDeviceCredential(appState.wipeNeedsAuthentication, challenge) { launchEraseAllAppData(appState) }
     }
 }
 
-/** Starts [launch] at once, or only once [challenge] accepts the device credential when [needsAuthentication]. */
-internal fun requestEraseAllAppData(
+/**
+ * Starts [launch] at once, or only once [challenge] accepts the device credential when [needsAuthentication]. Both
+ * destructive wipes use it, so a cancelled, refused or unavailable check starts nothing.
+ */
+internal fun requestAfterDeviceCredential(
     needsAuthentication: Boolean,
     challenge: RawKeyExportAuthentication,
     launch: () -> Unit,
@@ -133,8 +138,8 @@ internal fun requestEraseAllAppData(
     if (needsAuthentication) challenge.request(launch) else launch()
 }
 
-/** A device erase cannot start during another wipe or sign-out. */
-internal val WhiteNoiseAppState.canStartEraseAllAppData: Boolean
+/** Neither an account wipe nor a device erase can start during another wipe, sign-out or erase. */
+internal val WhiteNoiseAppState.canStartDestructiveWipe: Boolean
     get() = !wipeInProgress && !signOutInProgress && !eraseAllAppData.running
 
 /**
@@ -148,7 +153,7 @@ internal fun launchEraseAllAppData(
     finish: suspend () -> DeviceEraseResult = { appState.finishErasingDevice() },
     mark: () -> Boolean = { appState.markEraseAllFinishing() },
 ) {
-    if (!appState.canStartEraseAllAppData) return
+    if (!appState.canStartDestructiveWipe) return
     val hadPendingMark = appState.eraseAllFinishing
     // Marked before the first wipe: a process that dies once the last account is gone finishes the clear at the
     // next launch, and a launch that still finds an account drops the mark. Without the mark nothing starts.

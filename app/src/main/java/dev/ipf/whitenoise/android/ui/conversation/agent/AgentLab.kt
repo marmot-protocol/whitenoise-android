@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation.agent
 
+import dev.ipf.whitenoise.android.core.agent.AGENT_MODEL_SETTING_ID
 import dev.ipf.whitenoise.android.core.agent.AgentSessionSetting
 
 /** The lab behind an agent's model, whose mark the composer's agent button shows. */
@@ -8,9 +9,6 @@ internal enum class AgentLab {
     Anthropic,
     Google,
 }
-
-/** The session setting that names the agent's model. */
-internal const val AGENT_MODEL_SETTING_ID = "model"
 
 /**
  * The lab that makes [model], or null when the name is not one this app recognises. Names compare without case. A
@@ -59,9 +57,11 @@ internal fun agentMarkFor(
     settings: List<AgentSessionSetting>,
     seen: SeenAgentMark? = null,
 ): SeenAgentMark {
-    val model = settings.firstOrNull { it.id == AGENT_MODEL_SETTING_ID }?.value?.takeIf { it.isNotBlank() }
+    val setting = settings.firstOrNull { it.id == AGENT_MODEL_SETTING_ID }
+    val model = setting?.value?.takeIf { it.isNotBlank() }
+    val modelLabel = setting?.displayValue?.takeIf { it.isNotBlank() } ?: model
     val kept = seen?.takeIf { model == null && session != null && it.session == session }
-    return kept ?: SeenAgentMark(session, agentLabFor(harness, settings), model)
+    return kept ?: SeenAgentMark(session, agentLabFor(harness, settings), model, modelLabel)
 }
 
 /** The lab behind the model these session [settings] name. */

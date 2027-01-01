@@ -60,11 +60,29 @@ internal val SharedContactSaver =
 /** Human-readable body carried as the message caption (also the text fallback). */
 internal fun formatContactShareText(contact: SharedContact): String = listOfNotNull(contact.name, contact.phone, contact.email).joinToString("\n")
 
+/** True when [text] carries only generated or standalone profile mentions and no user-written caption prose. */
+internal fun isStandaloneAgentMentionCaption(text: String): Boolean {
+    val lines = text.lines().map(String::trim).filter(String::isNotEmpty)
+    return lines.isNotEmpty() && lines.all(PROFILE_MENTION_LINE)
+}
+
+private val PROFILE_MENTION_LINE: (String) -> Boolean = { line ->
+    val tokens = line.trim().split(' ').filter(String::isNotEmpty)
+    tokens.isNotEmpty() &&
+        tokens.all { token ->
+            token.startsWith("@npub1", ignoreCase = true) ||
+                token.startsWith("@nprofile1", ignoreCase = true) ||
+                token.startsWith("nostr:npub1", ignoreCase = true) ||
+                token.startsWith("nostr:nprofile1", ignoreCase = true)
+        }
+}
+
 /**
  * Recovers a contact from a shared-contact message's caption so the bubble can
- * draw a card without fetching the vCard blob. Heuristic by design: a line with
- * `@` is the email, a line of only phone characters with six digits or a `+`
- * prefix is the phone, and the first remaining line is the name. Prose such as
+ * draw a card without fetching the vCard blob. Heuristic by design: standalone
+ * profile mention lines (`@npub1...`) are ignored, a line with `local@domain` is
+ * the email, a line of only phone characters with six digits or a `+` prefix is
+ * the phone, and the first remaining line is the name. Prose such as
  * `Please call 555-0100` is not a phone line, so it stays the sender's caption.
  */
 internal fun parseSharedContactFromText(text: String): SharedContact? {
@@ -76,9 +94,13 @@ internal fun parseSharedContactFromText(text: String): SharedContact? {
                     ProfileSanitizer.stripUnsafe(line).trim(),
                     MAX_VCARD_FIELD_LENGTH,
                 )
-            }.filter { it.isNotEmpty() }
+            }.filter { it.isNotEmpty() && !PROFILE_MENTION_LINE(it) }
     if (lines.isEmpty()) return null
-    val email = lines.firstOrNull { it.contains('@') && !it.contains(' ') }
+    val email =
+        lines.firstOrNull { line ->
+            val at = line.indexOf('@')
+            !line.contains(' ') && at > 0 && at == line.lastIndexOf('@') && at < line.lastIndex
+        }
     val phone =
         lines.firstOrNull { line ->
             line != email && PHONE_LINE.matches(line) && (line.startsWith("+") || line.count { it.isDigit() } >= 6)

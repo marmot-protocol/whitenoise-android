@@ -4,7 +4,11 @@ import java.util.Locale
 
 /** Ordered whole-token recognition. Rejected structures never enter a later rule. */
 object SpokenForms {
-    private const val NUM = "[+−-]?[0-9]+(?:[.,][0-9]+)*"
+    // Repeated groups in speech patterns are possessive (`*+`, `++`). The JVM's regex engine recurses once per
+    // repetition of a group it may backtrack into, so a long run of separated numbers overflowed the stack there, and
+    // Android's engine reads such runs faster without the saved backtracking. Nothing that follows a number starts
+    // with a digit or a separator, so giving no repetition back finds the same tokens.
+    private const val NUM = "[+−-]?[0-9]+(?:[.,][0-9]+)*+"
     private const val MONTHS =
         "January|February|March|April|May|June|July|August|September|October|November|December|" +
             "Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec"
@@ -102,8 +106,10 @@ object SpokenForms {
                 "[0-9]{4}-[0-9]{2,3}",
                 "[0-9]{1,2}:[0-9]{1,2}(?::[0-9]{1,2}(?:\\.[0-9]+)?)?(?: ?[ap]\\.m\\.| ?[AP]M)?",
                 "PT(?:[0-9]+H)?(?:[0-9]+M)?(?:[0-9]+S)?",
-                "v[0-9]+(?:\\.[0-9]+)+(?![\\p{L}\\p{N}])",
-                "[0-9]+(?:\\.[0-9]+){2,}(?![\\p{L}\\p{N}])",
+                // Each component checks its own end, so the repetition stops where backtracking used to settle:
+                // before a component that runs into a letter.
+                "v[0-9]+(?:\\.[0-9]+(?![\\p{L}\\p{N}]))++",
+                "[0-9]+(?:\\.[0-9]+(?![\\p{L}\\p{N}])){2,}+",
                 "[0-9]+(?:\\.[0-9]+)?e[+-]?[0-9]+",
                 "[0-9]+ [0-9]+/[0-9]+",
                 "[0-9]+/[0-9]+",
@@ -112,7 +118,7 @@ object SpokenForms {
                 "(?:$NUM(?:[–-]$NUM)?½?)(?: ?(?:$spacedUnitPattern)|(?:$attachedUnitPattern))(?![\\p{L}\\p{N}])",
                 "(?>$NUM)(?:st|nd|rd|th|%)?(?![\\p{L}])",
                 "[0-9]+[\\p{L}][\\p{L}\\p{N}]*",
-                "[\\p{L}_][\\p{L}\\p{N}_]*(?:['’][\\p{L}]+)*",
+                "[\\p{L}_][\\p{L}\\p{N}_]*(?:['’][\\p{L}]+)*+",
             ).joinToString("|"),
         )
 
@@ -125,7 +131,7 @@ object SpokenForms {
         if (context.voiceLocale.language != "en") return literalText(source, leafId, SpeechLocaleSupport.Literal)
         val builder = NarrationBuilder()
         var cursor = 0
-        for (match in candidates.findAll(source)) {
+        for (match in candidates.scanAll(source)) {
             if (match.range.first > cursor) {
                 val gap = source.substring(cursor, match.range.first)
                 if (gap.isBlank()) {
@@ -160,7 +166,7 @@ object SpokenForms {
         return builder.build()
     }
 
-    private val versionPattern = Regex("v[0-9]+(?:\\.[0-9]+)+|[0-9]+(?:\\.[0-9]+){2,}")
+    private val versionPattern = Regex("v[0-9]+(?:\\.[0-9]+)++|[0-9]+(?:\\.[0-9]+){2,}+")
     private val hexLiteralPattern = Regex("0[xX][0-9A-Fa-f]+")
     private val calendarRejectPattern =
         Regex(
@@ -325,7 +331,7 @@ object SpokenForms {
 }
 
 private object ScaledCurrencySpeech {
-    private const val NUM = "[+−-]?[0-9]+(?:[.,][0-9]+)*"
+    private const val NUM = "[+−-]?[0-9]+(?:[.,][0-9]+)*+"
     private val scaledPattern = Regex("^(\\()?(-?)([$£€¥])($NUM)([kKmMbBtT])(/mo)?(\\))?$")
     private val currencyPlurals = mapOf("$" to "dollars", "£" to "pounds", "€" to "euros", "¥" to "yen")
     private val scaleWords = mapOf("k" to "thousand", "m" to "million", "b" to "billion", "t" to "trillion")

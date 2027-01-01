@@ -126,7 +126,7 @@ class LinkedDeviceActionAfterCloseTest {
         remove()
 
         closePage()
-        answer.completeExceptionally(MarmotKitException.Runtime("device group refused: device_link_pending"))
+        answer.completeExceptionally(MarmotKitException.Refused("device_link_pending"))
 
         await { state.toast != null }
         assertEquals(AppText.Resource(R.string.device_action_link_pending), state.toast?.title)
@@ -142,7 +142,7 @@ class LinkedDeviceActionAfterCloseTest {
         open = true
         compose.onNodeWithTag(DEVICE_DETAIL_REMOVE_TAG).performScrollTo().assertIsNotEnabled()
 
-        answer.completeExceptionally(MarmotKitException.Runtime("device group refused: device_link_pending"))
+        answer.completeExceptionally(MarmotKitException.Refused("device_link_pending"))
         await { shown(hasText(context.getString(R.string.device_action_link_pending))) }
         closePage()
         assertNull(state.toast)

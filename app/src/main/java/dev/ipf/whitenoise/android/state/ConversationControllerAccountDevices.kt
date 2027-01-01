@@ -8,11 +8,18 @@ import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.whitenoise.android.R
 import kotlinx.coroutines.CancellationException
 
-/** Whether this conversation can read and display readiness for the active account and runtime. */
-internal fun ConversationController.ownsAccountDevicesRead(): Boolean =
+/** Whether this conversation belongs to the account that can see its linked-device status. */
+internal fun ConversationController.ownsAccountDevicesStatus(): Boolean =
     conversationAccountRef != null &&
         appState.activeAccountRef == conversationAccountRef &&
-        appState.runtimeGeneration == conversationRuntimeGeneration
+        appState.runtimeGeneration == conversationRuntimeGeneration &&
+        acceptsConversationActionOwner(conversationAccountRef, group.groupIdHex)
+
+/** Whether this conversation's current owner also has a runtime that can read readiness. */
+internal fun ConversationController.ownsAccountDevicesRead(): Boolean {
+    if (!ownsAccountDevicesStatus()) return false
+    return appState.marmotOrNull() != null
+}
 
 /** Reads MDK's group and account readiness for this conversation's still-active runtime. */
 internal suspend fun ConversationController.readAccountDevicesReadiness(): AccountDevicesReadinessFfi? {

@@ -26,6 +26,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.ui.account.StartingAccount
 import dev.ipf.whitenoise.android.ui.account.StartingAccountIndicator
+import dev.ipf.whitenoise.android.ui.common.LocalInvitePictureHold
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseEmptyState
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSelectedFilter
@@ -152,20 +153,27 @@ private fun rememberNewGroupBrowseRows(
     return selectedIds to browseRows
 }
 
-/** One checked-or-unchecked row per person; a tap toggles them and a long press opens their profile. */
+/**
+ * One checked-or-unchecked row per person; a tap toggles them and a long press opens their profile. On a page started
+ * from an unanswered invitation, its person's profile still belongs to that invitation (#6279).
+ */
 private fun LazyListScope.newGroupPersonRows(
     people: List<NewMessagePerson>,
     selectedIds: Set<String>,
     actions: NewGroupRecipientActions,
 ) {
     itemsIndexed(people, key = { _, person -> person.candidate.accountIdHex }) { index, person ->
+        val hold = LocalInvitePictureHold.current
         GroupCreationPersonRow(
             person,
             index,
             people.size,
             selected = person.candidate.accountIdHex.lowercase(Locale.ROOT) in selectedIds,
             onClick = { actions.toggle(person.candidate) },
-            onLongClick = { origin -> actions.profile(person.candidate, origin) },
+            onLongClick = { origin ->
+                val open = { actions.profile(person.candidate, origin) }
+                hold?.openingProfile(person.candidate.accountIdHex, open) ?: open()
+            },
         )
     }
 }

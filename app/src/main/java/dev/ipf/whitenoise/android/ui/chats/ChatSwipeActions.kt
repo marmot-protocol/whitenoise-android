@@ -16,6 +16,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -93,12 +94,16 @@ private class ChatSwipeGuard {
 /** The action a chat row swipe toward [side] runs: negative is left, positive is right. */
 private fun SwipePreferenceState.chatActionOn(side: Int): SwipeAction = if (side < 0) chatLeft else chatRight
 
-/** Entire row participates only when opted in; the normal tap, hold and selection content remains intact. */
+/**
+ * Entire row participates only when opted in; the normal tap, hold and selection content remains intact.
+ * [acceptsInput] is watched without a recomposition; turning false cancels the running swipe, as [enabled] does.
+ */
 @Composable
 internal fun ChatSwipeActions(
     owner: Any?,
     settings: SwipePreferenceState,
     enabled: Boolean,
+    acceptsInput: () -> Boolean = { true },
     leftAllowed: Boolean,
     rightAllowed: Boolean,
     hasUnread: Boolean,
@@ -112,6 +117,7 @@ internal fun ChatSwipeActions(
     val right = settings.chatRight != SwipeAction.Off
     val canRecognize by rememberUpdatedState<(Int) -> Boolean> { side ->
         enabled &&
+            acceptsInput() &&
             when {
                 side < 0 -> leftAllowed
                 side > 0 -> rightAllowed
@@ -126,10 +132,13 @@ internal fun ChatSwipeActions(
     DisposableEffect(state) {
         onDispose { state.cancel() }
     }
-    LaunchedEffect(enabled, leftAllowed, rightAllowed) {
-        if (!canRecognize(direction)) {
-            guard.cancel()
-            state.cancel()
+    // Keyed on the state as well: an updated row brings a new swipe, and a cancel must reach that one.
+    LaunchedEffect(state, enabled, acceptsInput, leftAllowed, rightAllowed) {
+        snapshotFlow(acceptsInput).collect { accepted ->
+            if (!accepted || !canRecognize(direction)) {
+                guard.cancel()
+                state.cancel()
+            }
         }
     }
     val action = settings.chatActionOn(direction)

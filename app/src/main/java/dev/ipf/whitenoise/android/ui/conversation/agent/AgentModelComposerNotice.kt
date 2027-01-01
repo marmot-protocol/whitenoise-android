@@ -21,6 +21,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.agent.AGENT_MODEL_SETTING_ID
 import dev.ipf.whitenoise.android.core.agent.AgentItemBody
 import dev.ipf.whitenoise.android.core.agent.AgentRequest
 import dev.ipf.whitenoise.android.state.AgentModelChange
@@ -36,8 +37,10 @@ import dev.ipf.whitenoise.android.state.captureAgentPromptRoute
 import dev.ipf.whitenoise.android.state.currentControllerTargetHex
 import dev.ipf.whitenoise.android.state.mayMentionAgent
 import dev.ipf.whitenoise.android.state.modelChangesForPrompt
+import dev.ipf.whitenoise.android.state.namesBeside
 import dev.ipf.whitenoise.android.state.readAgentPromptMentions
 import dev.ipf.whitenoise.android.state.reportedModel
+import dev.ipf.whitenoise.android.state.reportedModelLabel
 import dev.ipf.whitenoise.android.ui.common.LocalKnownAgentAccounts
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseCallout
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerTextState
@@ -50,7 +53,8 @@ internal fun rememberComposerModelMentions(
     controller: ConversationController,
     target: String?,
     text: String,
-): Set<String>? = rememberComposerAgentMentions(controller, target, text).mentions
+    allowBlank: Boolean = false,
+): Set<String>? = rememberComposerAgentMentions(controller, target, text, allowBlank = allowBlank).mentions
 
 internal data class ComposerAgentMentions(
     val mentions: Set<String>?,
@@ -64,19 +68,21 @@ internal fun rememberComposerAgentMentions(
     target: String?,
     text: String,
     previewAttempt: Int? = null,
+    allowBlank: Boolean = false,
 ): ComposerAgentMentions {
     val appState = controller.appState
     val targetHex = appState.currentControllerTargetHex(controller)
     val needsParse =
         !controller.isDirectConversation &&
             controller.editingMessageId == null &&
-            (text.mayMentionAgent() || (targetHex != null && text.isNotBlank()))
+            (text.mayMentionAgent() || (targetHex != null && (allowBlank || text.isNotBlank())))
     if (!needsParse && previewAttempt == null) return ComposerAgentMentions(emptySet()) { true }
     val blocks = appState.runtimeMirrors.blocks
     return key(
         controller,
         text,
         previewAttempt,
+        allowBlank,
         needsParse,
         controller.boundAccountRef,
         controller.group.groupIdHex,
@@ -104,7 +110,7 @@ internal fun rememberComposerAgentMentions(
         var mentions by remember { mutableStateOf<Set<String>?>(if (needsParse) null else emptySet()) }
         if (needsParse) {
             LaunchedEffect(Unit) {
-                val addressed = appState.addressGroupTextForAgent(controller, text)
+                val addressed = appState.addressGroupTextForAgent(controller, text, allowBlank = allowBlank)
                 mentions = addressed?.let { appState.readAgentPromptMentions(it.trim()) }
             }
         }
@@ -114,7 +120,7 @@ internal fun rememberComposerAgentMentions(
 
 /**
  * The chat's agent reads for agents with a model selection. Each choice is checked against the first read that starts
- * after it was made, and against every read after that.
+ * after it was made, and against every read after that, even when a look into one of the agent's other sessions failed.
  */
 @Composable
 internal fun rememberComposerModelSessions(controller: ConversationController): Map<String, AgentSelectorRead> {
@@ -134,7 +140,7 @@ internal fun rememberComposerModelSessions(controller: ConversationController): 
             }
             val since = remember(change) { sessions.nextSerial }
             LaunchedEffect(change) { sessions.refresh() }
-            val read = sessions.read(change.target.agent)?.takeIf { it.serial >= since }
+            val read = sessions.read(change.target.agent)?.takeIf { it.began >= since }
             LaunchedEffect(change, read) { if (read != null) progress.observeSelectorSession(change, read) }
         }
     }
@@ -168,6 +174,7 @@ internal fun AgentSelectorRead.modelSession(): AgentModelSession? {
         activeTurnRowId,
         item.version,
         body.answersUnaddressed,
+        body.reportedModelLabel,
     )
 }
 
@@ -189,7 +196,13 @@ internal fun ComposerAgentModelStatus(
 ) {
     if (controller.editingMessageId != null) return
     val progress = rememberAgentRequestProgress(controller)
-    val mentionedAgents = rememberComposerModelMentions(controller, target, trackedDraftText(progress, textState))
+    val mentionedAgents =
+        rememberComposerModelMentions(
+            controller,
+            target,
+            trackedDraftText(progress, textState),
+            allowBlank = !canFollowUp,
+        )
     val recipients = controller.modelChangesForPrompt(progress, mentionedAgents.orEmpty())
     val singleRecipientCanFollowUp = canFollowUp && recipients.size == 1
     val selected =
@@ -211,9 +224,10 @@ internal fun ComposerAgentModelStatus(
     val canToggleFollowUp = singleRecipientCanFollowUp && mayPrompt && recipients.singleOrNull() == selected
     val freshTurnRequired = selected.status == AgentModelChangeStatus.Confirmed && activeTurn != null
     val retry = rememberModelRetry(controller, selected, read)
+    val (chosenModel, reportedModel) = selected.namesBeside(current)
     AgentModelComposerNotice(
         name = agentName,
-        model = selected.value,
+        model = chosenModel,
         status = selected.status,
         freshTurnRequired = freshTurnRequired,
         followUpSelected = selected.followUpTurnRowId == activeTurn && activeTurn != null,
@@ -223,7 +237,7 @@ internal fun ComposerAgentModelStatus(
             } else {
                 null
             },
-        currentModel = current?.model?.takeIf { mayPrompt },
+        currentModel = reportedModel?.takeIf { mayPrompt },
         onUseCurrent =
             current?.takeIf { mayPrompt }?.let { session ->
                 { progress.useCurrentModel(selected, session) }
@@ -231,11 +245,10 @@ internal fun ComposerAgentModelStatus(
         onRetry = retry,
         onDismiss =
             if (selected.status == AgentModelChangeStatus.Unconfirmed) {
-                { progress.finishModelPrompt(selected) }
+                { progress.dismissModelChange(selected) }
             } else {
                 null
             },
-        sendsHeldDraft = progress.recoverySends(selected, textState, recipients),
     )
 }
 
@@ -260,13 +273,10 @@ private fun rememberModelRetry(
     if (!controller.canSendAgentControl || controller.group.pendingConfirmation) return null
     val progress = rememberAgentRequestProgress(controller)
     val sender = rememberAgentRequestSender(session, controller, controller.appState, progress)
-    return { sender.send(AgentRequest.Set(model.id, change.value, "${model.label} · ${change.value}")) }
+    return { sender.send(AgentRequest.Set(model.id, change.value, model.requestSummary(change.value))) }
 }
 
-/**
- * Renders one model choice's status and the actions that apply to it. [sendsHeldDraft] names the current-model action
- * as a send when accepting that model also releases the draft a Send held.
- */
+/** Renders one model choice's status and the actions that apply to it. */
 @Composable
 @Suppress("LongParameterList")
 internal fun AgentModelComposerNotice(
@@ -280,11 +290,10 @@ internal fun AgentModelComposerNotice(
     onUseCurrent: (() -> Unit)?,
     onRetry: (() -> Unit)?,
     onDismiss: (() -> Unit)? = null,
-    sendsHeldDraft: Boolean = false,
 ) {
     val text = modelNoticeText(status, freshTurnRequired, followUpSelected)
     val recovering = status == AgentModelChangeStatus.Unconfirmed
-    // A blank report names no model, so it offers no action that would accept or send with it.
+    // A blank report names no model, so it offers no action that would accept it.
     val canUseCurrent = recovering && !currentModel.isNullOrBlank() && onUseCurrent != null
     val retry = onRetry.takeIf { recovering }
     val dismiss = onDismiss.takeIf { recovering && !canUseCurrent }
@@ -308,7 +317,6 @@ internal fun AgentModelComposerNotice(
                         dismiss,
                         currentModel,
                         useCurrent,
-                        sendsHeldDraft,
                     )
                 }
             } else {
@@ -335,8 +343,8 @@ private fun modelNoticeText(
     }
 
 /**
- * Displays the actions applicable to the selected agent and the composer draft. The current-model action reads "Send
- * with" when [sendsHeldDraft], since that tap also sends the held draft, and "Use" when it only accepts the model.
+ * Displays the actions applicable to the selected agent and the composer draft. The current-model action only accepts
+ * that model: the person sends the draft with Send afterwards.
  */
 @Composable
 private fun AgentModelNoticeActions(
@@ -346,7 +354,6 @@ private fun AgentModelNoticeActions(
     onDismiss: (() -> Unit)?,
     currentModel: String?,
     onUseCurrent: (() -> Unit)?,
-    sendsHeldDraft: Boolean,
 ) {
     FlowRow {
         if (onToggleFollowUp != null) {
@@ -361,8 +368,7 @@ private fun AgentModelNoticeActions(
             TextButton(onClick = onDismiss) { Text(stringResource(R.string.dismiss)) }
         }
         if (onUseCurrent != null && currentModel != null) {
-            val label = if (sendsHeldDraft) R.string.agent_model_send_with_current else R.string.agent_model_use_current
-            TextButton(onClick = onUseCurrent) { Text(stringResource(label, currentModel)) }
+            TextButton(onClick = onUseCurrent) { Text(stringResource(R.string.agent_model_use_current, currentModel)) }
         }
     }
 }

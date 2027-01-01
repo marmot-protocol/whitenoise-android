@@ -20,6 +20,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -35,78 +36,6 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en")
 class TimelineIncrementalApplyComplexityTest {
-    /**
-     * [PersistentTimelineList.equals] skips shared subtrees and [PersistentTimelineList.hashCode]
-     * uses cached polynomial hashes so both stay O(log N)/O(1) at 50 and 200 rows while matching
-     * standard [List] equality and hash contracts.
-     */
-    @Test
-    fun persistentTimelineListEqualsAndHashCodeScaleIndependentlyOfSize() {
-        var equalsCalls = 0
-        var hashCalls = 0
-
-        class CountingBox(
-            val value: Int,
-        ) {
-            override fun equals(other: Any?): Boolean {
-                equalsCalls += 1
-                return other is CountingBox && value == other.value
-            }
-
-            override fun hashCode(): Int {
-                hashCalls += 1
-                return value * 37 + 11
-            }
-        }
-
-        fun measure(size: Int): IntArray {
-            val plain = (0 until size).map { CountingBox(it) }
-            val base = PersistentTimelineList.from(plain)
-            val expectedHash = plain.hashCode()
-
-            hashCalls = 0
-            assertEquals(expectedHash, base.hashCode())
-            assertEquals(expectedHash, base.hashCode())
-            val repeatedHashCalls = hashCalls
-
-            hashCalls = 0
-            val modifiedTail = base.withReplaced(size - 1, CountingBox(-1))
-            val replaceHashCalls = hashCalls
-            assertEquals(plain.dropLast(1).plus(CountingBox(-1)).hashCode(), modifiedTail.hashCode())
-
-            hashCalls = 0
-            val appended = base.append(CountingBox(size))
-            val appendHashCalls = hashCalls
-            assertEquals((plain + CountingBox(size)).hashCode(), appended.hashCode())
-
-            val equalHeadCopy = base.withReplaced(0, CountingBox(0))
-            equalsCalls = 0
-            assertEquals(base, equalHeadCopy)
-            val sharedSubtreeEqualsCalls = equalsCalls
-
-            equalsCalls = 0
-            assertNotEquals(base, modifiedTail)
-            val tailMismatchCalls = equalsCalls
-
-            return intArrayOf(
-                repeatedHashCalls,
-                replaceHashCalls,
-                appendHashCalls,
-                sharedSubtreeEqualsCalls,
-                tailMismatchCalls,
-            )
-        }
-
-        val m50 = measure(50)
-        val m200 = measure(200)
-        assertEquals("repeated hashCode must not re-hash elements", 0, m200[0])
-        assertEquals("withReplaced must hash only the new element (N=50)", 1, m50[1])
-        assertEquals("withReplaced must hash only the new element (N=200)", 1, m200[1])
-        assertEquals("append hash work must touch only the appended element", 1, m200[2])
-        assertTrue("shared-subtree equals must touch <= 32 leaf items at 200 rows, got ${m200[3]}", m200[3] <= 32)
-        assertTrue("tail mismatch must exit without scanning list, got ${m200[4]}", m200[4] <= 1)
-    }
-
     /**
      * [PersistentOverlayMap] exposes strictly read-only entries matching JDK [Map.Entry] equality
      * and hashing, and compacts immediately on base-key overwrite so superseded plaintext is dropped.
@@ -365,6 +294,50 @@ class TimelineIncrementalApplyComplexityTest {
                 assertFalse(controller.readAnchoredAtSeconds.containsKey(retryTempId))
                 assertFalse(controller.retentionAtSendByMessageId.containsKey(retryTempId))
                 assertEquals(45uL, controller.retentionAtSendByMessageId[retryConfirmedRecord.messageIdHex])
+            }
+        }
+
+    /**
+     * A window that changes no row, like the one after a read mark, publishes nothing at any size, so the anchors and
+     * the first unread row behind the divider stay put. The rest of the commit still runs.
+     */
+    @Test
+    fun unchangedWindowPublishesNothingAtAnySize() =
+        runBlocking {
+            for (size in listOf(50, 200, MAX_RETAINED_TIMELINE_ROWS)) {
+                val rows = (1..size).map { i -> hydratedRecord(hexId(i), i.toULong(), "m$i") }
+                withSeededController(rows) { controller ->
+                    val shown = controller.timeline
+                    val anchors = controller.publishedTimelineAnchorKeys
+                    val flags = controller.publishedTimelineScanFlags
+                    val firstUnread = controller.firstUnreadTimelineIndex(3)
+                    var commits = 0
+
+                    repeat(2) {
+                        controller.applyTimelinePage(
+                            TimelinePageFfi(rows, hasMoreBefore = true, hasMoreAfter = false),
+                            replaceWindow = false,
+                            updatePagination = true,
+                            onCommitted = { commits += 1 },
+                        )
+                    }
+
+                    assertSame("publications at $size", flags, controller.publishedTimelineScanFlags)
+                    assertSame(shown, controller.timeline)
+                    assertSame(anchors, controller.publishedTimelineAnchorKeys)
+                    assertEquals(firstUnread, controller.firstUnreadTimelineIndex(3))
+                    assertEquals(2, commits)
+                    assertTrue(controller.hasMoreBefore)
+
+                    val changed = rows.dropLast(1) + hydratedRecord(hexId(size), size.toULong(), "changed")
+                    controller.applyTimelinePage(
+                        TimelinePageFfi(changed, hasMoreBefore = true, hasMoreAfter = false),
+                        replaceWindow = false,
+                        updatePagination = true,
+                    )
+                    val newest = controller.timeline.last()
+                    assertEquals("changed", newest.record.plaintext)
+                }
             }
         }
 

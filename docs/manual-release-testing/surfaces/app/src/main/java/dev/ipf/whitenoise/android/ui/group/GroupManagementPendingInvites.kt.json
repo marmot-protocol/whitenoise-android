@@ -11,6 +11,14 @@
           "GRP-001",
           "GRP-055"
         ]
+      },
+      {
+        "surface": "RosterProfileEffect",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupManagementPendingInvites.kt",
+        "anchor": "fun RosterProfileEffect(",
+        "test_ids": [
+          "GRP-054"
+        ]
       }
     ],
     "source_coverage": [
@@ -18,6 +26,15 @@
         "surface": "Group management lists the pending members and invite plan cards Members shows",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupManagementPendingInvites.kt",
         "anchor": "groupManagementPendingInvites(",
+        "test_ids": [
+          "GRP-001",
+          "GRP-055"
+        ]
+      },
+      {
+        "surface": "Pending invitations section header on Group management",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupManagementPendingInvites.kt",
+        "anchor": "R.string.group_management_pending_invitations",
         "test_ids": [
           "GRP-001",
           "GRP-055"

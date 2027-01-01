@@ -29,6 +29,7 @@ import dev.ipf.whitenoise.android.ui.onboarding.OnboardingAction
 import dev.ipf.whitenoise.android.ui.onboarding.SignInStep
 import dev.ipf.whitenoise.android.ui.onboarding.importIdentityErrorRes
 import dev.ipf.whitenoise.android.ui.onboarding.rememberAmberSignerAvailable
+import dev.ipf.whitenoise.android.ui.onboarding.rememberDirectoryDraft
 import dev.ipf.whitenoise.android.ui.onboarding.remotesigner.RemoteSignerEntry
 import dev.ipf.whitenoise.android.ui.onboarding.remotesigner.RemoteSignerFlow
 import dev.ipf.whitenoise.android.ui.onboarding.signInAfterRemovalConsent
@@ -64,6 +65,7 @@ internal fun AddIdentitySheet(
                 onDismiss = { dismiss() },
             )
         }
+    val directory = rememberDirectoryDraft(appState)
     var removalRequest by remember(session) { mutableStateOf<Pair<String, String>?>(null) }
     val amberSignerAvailable = rememberAmberSignerAvailable(appState)
     var remoteSigner by remember(session) { mutableStateOf<RemoteSignerEntry?>(null) }
@@ -120,13 +122,13 @@ internal fun AddIdentitySheet(
         start(OnboardingAction.Importing) {
             val step =
                 if (confirmedRemoval == null) {
-                    signInStepFor(appState.importIdentity(submitted), submitted)
+                    signInStepFor(directory.importKey(submitted), submitted)
                 } else {
                     signInAfterRemovalConsent(
                         confirmedRemoval,
                         submitted,
                         appState::removeUnlinkedAccount,
-                        appState::importIdentity,
+                        directory::importKey,
                     )
                 }
             when (step) {
@@ -167,23 +169,14 @@ internal fun AddIdentitySheet(
             return@MeasuredPlaybackDialog
         }
         AddAccountSheetContent(
+            directory = directory,
             signingInState = signingInState,
             signInBackDismisses = startSigningIn,
             amberSignerAvailable = amberSignerAvailable,
             inFlightAction = session.action,
             importErrorRes = session.errorRes,
-            onCreate = {
-                if (session.begin(OnboardingAction.Creating)) {
-                    appState.beginProfileSignUp()
-                    if (appState.profileSignUpForPresentation != null) {
-                        session.dismiss()
-                    } else {
-                        // A still-running stale attempt may retain the native owner; keep this entry usable.
-                        session.finish(OnboardingAction.Creating)
-                    }
-                }
-            },
-            onLoginWithAmber = { start(OnboardingAction.AmberLogin) { appState.loginWithAmber() } },
+            onCreate = { session.createProfile(appState, directory::beginSignUp) },
+            onLoginWithAmber = { start(OnboardingAction.AmberLogin) { directory.loginWithAmber() } },
             onIdentityChange = {
                 removalRequest = null
                 session.edit(it)
@@ -194,7 +187,7 @@ internal fun AddIdentitySheet(
             amberSignInStage = appState.amberSignInStage,
             onBack = this.dismiss,
             onUseRemoteSigner = { entry ->
-                if (session.action == OnboardingAction.Idle) remoteSigner = entry
+                if (session.action == OnboardingAction.Idle) remoteSigner = entry.withRestriction(directory.restricted)
             },
         )
         removalRequest?.let { (label, submittedKey) ->
@@ -261,3 +254,13 @@ internal fun AddProfileFeedbackDialog(
     onDismiss = onDismiss,
     tagPrefix = "add-profile-feedback",
 )
+
+/** Keep the sheet usable if a previous attempt still owns the native session. */
+private fun AddProfileSession.createProfile(
+    app: WhiteNoiseAppState,
+    beginSignUp: () -> Unit,
+) {
+    if (!begin(OnboardingAction.Creating)) return
+    beginSignUp()
+    if (app.profileSignUpForPresentation != null) dismiss() else finish(OnboardingAction.Creating)
+}

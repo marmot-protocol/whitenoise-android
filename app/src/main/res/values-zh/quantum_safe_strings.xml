@@ -1,18 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="quantum_safe_ready">已升级为抗量子安全</string>
+    <string name="quantum_safe_ready">已准备好进行抗量子安全聊天</string>
     <string name="quantum_safe_ready_details">此设备已升级。当其中所有人也都已升级时，新聊天可以达到抗量子安全。</string>
     <string name="quantum_safe_badge">抗量子安全</string>
-    <string name="classical_badge">经典</string>
+    <string name="classical_badge">标准</string>
     <string name="key_package_current_slots">此设备</string>
     <string name="key_package_device_checking">正在检查此设备…</string>
-    <string name="key_package_device_ready_detail">当其中所有人都已升级时，新聊天可以达到抗量子安全。</string>
+    <string name="key_package_device_ready_detail">当所有人都更新每台设备后，聊天就会升级。</string>
     <string name="key_package_device_not_published">尚未升级为抗量子安全</string>
     <string name="key_package_device_not_published_detail">此设备升级期间，请让 White Noise 保持打开并联网。</string>
     <string name="key_package_device_unavailable">设备状态不可用</string>
     <string name="key_package_device_failed">无法检查此设备</string>
     <string name="key_package_device_refresh_detail">刷新以重新检查。</string>
-    <string name="key_package_device_help">密钥包仅用于新的邀请。要查看某个聊天是否达到抗量子安全，请打开该聊天并点按其名称。</string>
     <string name="key_package_other_relay">其他密钥包</string>
     <string name="key_package_status_published">已发布</string>
     <string name="key_package_status_not_published">未发布</string>

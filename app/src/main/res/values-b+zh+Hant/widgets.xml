@@ -8,4 +8,5 @@
     <string name="widget_conversation">對話</string>
     <string name="widget_unread">未讀訊息</string>
     <string name="widget_recent">最近對話</string>
+    <string name="widget_row_account_chat">%1$s：%2$s</string>
 </resources>

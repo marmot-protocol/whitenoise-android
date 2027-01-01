@@ -163,6 +163,47 @@
         "test_ids": [
           "CON-034"
         ]
+      },
+      {
+        "surface": "Speech model problems named in dictation",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppConversationDictation.kt",
+        "anchor": "R.string.speech_model_needed",
+        "test_ids": [
+          "DIC-031"
+        ]
+      },
+      {
+        "surface": "Speech model download named in dictation",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppConversationDictation.kt",
+        "anchor": "R.string.speech_model_downloading",
+        "test_ids": [
+          "DIC-031"
+        ]
+      },
+      {
+        "surface": "Unsupported speech language named in dictation",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppConversationDictation.kt",
+        "anchor": "R.string.speech_language_unsupported",
+        "test_ids": [
+          "DIC-031"
+        ]
+      },
+      {
+        "surface": "Blocked dictation send notice delegation",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppConversationDictation.kt",
+        "anchor": "host.presentDictationSendBlocked(appContext, cause, chatGone)",
+        "test_ids": [
+          "DIC-002",
+          "DIC-034"
+        ]
+      },
+      {
+        "surface": "Automatic voice transcripts wait for dictation",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppConversationDictation.kt",
+        "anchor": "val WhiteNoiseAppState.dictatingInApp",
+        "test_ids": [
+          "MED-125"
+        ]
       }
     ],
     "settings_controls": [

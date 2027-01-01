@@ -28,6 +28,7 @@ import dev.ipf.whitenoise.android.state.normalizeTrustedSenderHex
 import dev.ipf.whitenoise.android.state.profileDisplayName
 import dev.ipf.whitenoise.android.state.resolveNostrEntityAccountIdHex
 import dev.ipf.whitenoise.android.state.setTrustedFetchSender
+import dev.ipf.whitenoise.android.ui.common.ExactTextKeyboard
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTextField
 import kotlinx.coroutines.CoroutineStart
@@ -264,6 +265,7 @@ private fun AddTrustedKeyDialog(
                 label = { Text(stringResource(R.string.trusted_people_add_key_label)) },
                 supportingText = errorRes?.let { res -> { Text(stringResource(res)) } },
                 errorMessage = errorRes?.let { stringResource(it) },
+                keyboardOptions = ExactTextKeyboard,
                 lineLimits = TextFieldLineLimits.SingleLine,
                 modifier = Modifier.fillMaxWidth().testTag("trusted_people.add_key_input"),
             )

@@ -3,11 +3,14 @@ package dev.ipf.whitenoise.android.ui.onboarding.setup
 import dev.ipf.marmotkit.OnboardingActionFfi
 import dev.ipf.marmotkit.OnboardingIssueFfi
 import dev.ipf.marmotkit.OnboardingRelayRepairFfi
+import dev.ipf.marmotkit.OnboardingSingleDeviceNoticeFfi
 import dev.ipf.marmotkit.OnboardingSnapshotFfi
 import dev.ipf.marmotkit.OnboardingStatusFfi
 import dev.ipf.marmotkit.OnboardingStepFfi
 import dev.ipf.marmotkit.OnboardingStepStateFfi
 import dev.ipf.marmotkit.UserProfileMetadataFfi
+import dev.ipf.whitenoise.android.core.IdentityFormatter
+import dev.ipf.whitenoise.android.core.canonicalNpubFromHex
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -54,9 +57,18 @@ internal data class AccountSetupState(
     val removalReview: Boolean = false,
     /** MDK's saved choice to keep setup off public indexers, read on each mount; null until read or if unreadable. */
     val selectedRelaysOnly: Boolean? = null,
+    /** Cached display name for this account when known; falls back to shortened npub instead of raw hex. */
+    val accountDisplayName: String? = null,
 ) {
     val accountLabel: String
-        get() = snapshot?.accountIdHex?.let { it.take(12) + "…" + it.takeLast(8) }.orEmpty()
+        get() {
+            val proposedName = snapshot?.proposal?.profile?.displayName
+            val named = accountDisplayName?.takeIf { it.isNotBlank() } ?: proposedName?.takeIf { it.isNotBlank() }
+            if (named != null) return named
+            val hex = snapshot?.accountIdHex ?: return ""
+            return canonicalNpubFromHex(hex)?.let { IdentityFormatter.short(it, prefix = 12, suffix = 6) }
+                ?: IdentityFormatter.short(hex)
+        }
 
     val completedSteps: Int
         get() =
@@ -92,10 +104,16 @@ internal class AccountSetupController(
     /** Emits each time usable internet returns. */
     connectivityRestored: Flow<Long> = emptyFlow(),
     private val automaticRetryAllowed: () -> Boolean = { true },
+    /**
+     * Durably persists the post-setup link offer before acknowledging a completed routine single-device check.
+     * Returning false aborts acknowledgement so process death cannot lose the offer.
+     */
+    private val onBeforeAutoAcknowledgeSingleDevice: suspend (OnboardingSingleDeviceNoticeFfi) -> Boolean = { true },
+    private val accountDisplayName: () -> String? = { null },
 ) {
     private val lifetime = SupervisorJob(parentScope.coroutineContext[Job])
     private val scope = CoroutineScope(parentScope.coroutineContext + lifetime)
-    private val mutableState = MutableStateFlow(AccountSetupState())
+    private val mutableState = MutableStateFlow(AccountSetupState(accountDisplayName = accountDisplayName()))
     val state = mutableState.asStateFlow()
     private var reader: Job? = null
     private val automation = AccountSetupAutomation()
@@ -108,7 +126,38 @@ internal class AccountSetupController(
     init {
         scope.launch {
             state.collect { current ->
-                if (isCurrent()) automation.advance(current, ::openChats)
+                if (isCurrent()) {
+                    automation.advance(
+                        current,
+                        acknowledgeSingleDevice = { snapshot ->
+                            val decisionKey = snapshot.revision to snapshot.recoveryEpoch
+                            val request =
+                                SetupRequest(
+                                    revision = snapshot.revision,
+                                    step = OnboardingStepFfi.SINGLE_DEVICE,
+                                    action = OnboardingActionFfi.CONTINUE_ANYWAY,
+                                    recoveryEpoch = snapshot.recoveryEpoch,
+                                )
+                            if (!mutableState.canAct(request, account, isCurrent())) {
+                                automation.clearAcknowledged(decisionKey)
+                            } else {
+                                operate {
+                                    client.autoAcknowledgeSingleDevice(
+                                        request = request,
+                                        account = account,
+                                        state = mutableState,
+                                        isCurrent = isCurrent,
+                                        accept = ::accept,
+                                        onBeforeAck = onBeforeAutoAcknowledgeSingleDevice,
+                                        onCancelled = onCancelled,
+                                        onAborted = { automation.clearAcknowledged(decisionKey) },
+                                    )
+                                }
+                            }
+                        },
+                        openChats = ::openChats,
+                    )
+                }
             }
         }
         scope.launch { connectivityRestored.collect { retryFailedCheck() } }
@@ -124,9 +173,15 @@ internal class AccountSetupController(
         lifetime.cancelAndJoin()
     }
 
-    /** Reloads the stream after draining its old reader and preserves native proposals. */
-    fun reconnect() =
-        operate {
+    /** Preview only the destinations belonging to this mount. */
+    val setupDestinations = client::setupDestinations
+
+    /** Accept the request before the dialog exits, or leave the draft open if another operation won. */
+    fun reconnect(change: Boolean? = null): Boolean {
+        if (change != null && state.value.selectedRelaysOnly != !change) return false
+        return operate {
+            if (change != null) client.changeDirectoryRestriction(change)
+            automation.clearAcknowledged()
             reader?.cancelAndJoin()
             // Read MDK's saved choice on every mount, so a resumed or restarted setup shows the one MDK enforces.
             val restricted = runCatchingCancellable { client.selectedRelaysOnly() }.getOrNull()
@@ -152,12 +207,13 @@ internal class AccountSetupController(
                 }
             accept(client.run())
         }
+    }
 
     /**
      * Rechecks readiness even when the ready stream already terminated, and activates the account. Only
      * a successful activation suppresses later attempts.
      */
-    fun openChats() =
+    fun openChats() {
         operate {
             val latest = client.snapshot()
             if (latest != null) accept(latest)
@@ -173,6 +229,7 @@ internal class AccountSetupController(
                 readinessDelivered = onReady()
             }
         }
+    }
 
     /** Makes one automatic attempt for this wake, leaving Try again available on a transient failure. */
     fun retryFailedCheck() {
@@ -281,8 +338,8 @@ internal class AccountSetupController(
     }
 
     /** Owns one foreground operation at a time without logging keys or raw engine errors. */
-    private fun operate(block: suspend () -> Unit) {
-        if (!isCurrent() || !lifetime.isActive || mutableState.value.busy) return
+    private fun operate(block: suspend () -> Unit): Boolean {
+        if (!isCurrent() || !lifetime.isActive || mutableState.value.busy) return false
         mutableState.value = mutableState.value.copy(busy = true, error = false, staleDecision = false)
         scope.launch {
             try {
@@ -295,6 +352,7 @@ internal class AccountSetupController(
                 if (isCurrent()) mutableState.value = mutableState.value.copy(busy = false)
             }
         }
+        return true
     }
 
     /** Ignores callbacks from another account or an earlier persisted revision. */
@@ -389,6 +447,59 @@ private fun AccountSetupState.matchesRenderedRelayRemoval(
                 OnboardingActionFfi.EDIT_RELAYS in it.actions
         }
     return validTarget && matchingStep && matchingFinding
+}
+
+/**
+ * Persists any link offer from the completed device discovery BEFORE acknowledging the routine single-device
+ * check, so process death between acknowledgement and opening Chats never loses the offer.
+ */
+@Suppress("LongParameterList")
+private suspend fun AccountSetupClient.autoAcknowledgeSingleDevice(
+    request: SetupRequest,
+    account: String,
+    state: MutableStateFlow<AccountSetupState>,
+    isCurrent: () -> Boolean,
+    accept: (OnboardingSnapshotFfi) -> Unit,
+    onBeforeAck: suspend (OnboardingSingleDeviceNoticeFfi) -> Boolean,
+    onCancelled: () -> Unit,
+    onAborted: () -> Unit,
+) {
+    var settled = false
+    try {
+        val latest = snapshot()
+        val latestNotice = latest?.singleDeviceNotice
+        val stillAutoAck =
+            latest != null &&
+                AccountSetupState(snapshot = latest).autoAcknowledgeSingleDevice &&
+                latest.matchesDecision(account, request)
+        if (!stillAutoAck || latestNotice == null) {
+            latest?.let(accept)
+            if (latest == null || !latest.matchesDecision(account, request)) {
+                state.value = state.value.copy(staleDecision = true)
+            }
+            return
+        }
+        if (!onBeforeAck(latestNotice)) {
+            state.value = state.value.copy(error = true)
+            return
+        }
+        val result = execute(request)
+        if (result == null) {
+            if (isCurrent()) onCancelled()
+        } else {
+            accept(result)
+            state.value =
+                state.value.copy(
+                    editor = null,
+                    detailsExpanded = false,
+                    relayRemovalIssue = null,
+                    removalReview = false,
+                )
+        }
+        settled = true
+    } finally {
+        if (!settled) onAborted()
+    }
 }
 
 /** Keeps a long-lived editor request inside the controller's serialized operation without adding controller state. */

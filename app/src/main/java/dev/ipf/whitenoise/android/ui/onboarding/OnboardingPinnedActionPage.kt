@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -55,12 +56,13 @@ internal fun OnboardingPinnedActionPage(
     actions: (@Composable ColumnScope.() -> Unit)?,
     modifier: Modifier = Modifier,
     contentHorizontalPadding: Dp = WhiteNoiseSpacing.CompactScreenMargin,
+    topBarActions: @Composable RowScope.() -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
     WhiteNoiseScaffold(
         modifier = modifier.fillMaxSize(),
         contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
-        topBar = { WhiteNoiseTopBar(title, onBack = onBack) },
+        topBar = { WhiteNoiseTopBar(title, onBack = onBack, actions = topBarActions) },
     ) { padding ->
         // Heights are measured into state and only the pinned/inline decision is read in composition, so an
         // animating keyboard re-lays out the page without recomposing it until the placement flips.

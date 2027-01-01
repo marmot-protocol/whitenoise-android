@@ -81,6 +81,7 @@ import dev.ipf.whitenoise.android.state.SwipeAction
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.bubbleColorArgb
+import dev.ipf.whitenoise.android.state.hidesTranscriptSenderAvatars
 import dev.ipf.whitenoise.android.state.isDurableFailedSend
 import dev.ipf.whitenoise.android.state.parseMarkdownOrEmpty
 import dev.ipf.whitenoise.android.state.reservesTranscriptSenderAvatarSlot
@@ -89,7 +90,9 @@ import dev.ipf.whitenoise.android.state.settingForDevice
 import dev.ipf.whitenoise.android.translation.MessageSideDiscSpacing
 import dev.ipf.whitenoise.android.translation.MessageTranslationToggle
 import dev.ipf.whitenoise.android.translation.MessageTranslationToggleSlotWidth
+import dev.ipf.whitenoise.android.translation.shownBodyTranslation
 import dev.ipf.whitenoise.android.translation.translateMessage
+import dev.ipf.whitenoise.android.translation.translatedTranscripts
 import dev.ipf.whitenoise.android.translation.translationSourceRevision
 import dev.ipf.whitenoise.android.ui.EmojiShortcodes
 import dev.ipf.whitenoise.android.ui.LocalCustomEmoji
@@ -225,6 +228,7 @@ internal fun MessageBubble(
     ttsSentenceLayoutSink: ConversationTtsSentenceLayoutSink? = null,
     onTtsSentenceSeek: (TtsState) -> Unit = {},
     ttsRowInstance: Any? = null,
+    acceptsSecondaryClick: () -> Boolean = { true },
     parseMarkdown: suspend (String) -> MarkdownDocumentFfi = { appState.parseMarkdownOrEmpty(it) },
 ) = traceConversationUiSection(ConversationUiTrace.BUBBLE) {
     val record = item.record
@@ -433,8 +437,8 @@ internal fun MessageBubble(
     val editState = live.edit
     val audioTranscription = rememberReceivedAudioTranscription(record.messageIdHex, mine)
     val voiceTranscription = LocalVoiceTranscription.current
-    val translationSource =
-        dev.ipf.whitenoise.android.translation.rememberMessageTranslationSource(
+    val translationSources =
+        dev.ipf.whitenoise.android.translation.rememberMessageTranslationSources(
             messageId = record.messageIdHex,
             text =
                 if (record.kind == 9uL && !deleted && !persistedFailure) {
@@ -447,16 +451,17 @@ internal fun MessageBubble(
             automaticEligible = messageBubbleAutomaticTranslationEligible(item, mine, restrictLocalActions),
             incomingRecordedAt = record.recordedAt.takeUnless { mine || restrictLocalActions },
             sourceRevision = translationSourceRevision(record, editState),
+            transcripts =
+                audioTranscription
+                    ?.takeUnless { deleted || persistedFailure }
+                    ?.shownTranscripts(voiceTranscription, messageAttachments.accepted)
+                    .orEmpty(),
         )
     val translationSession = dev.ipf.whitenoise.android.translation.LocalConversationTranslation.current
     val translationPreferences = dev.ipf.whitenoise.android.translation.LocalTranslationPreferences.current
     val translationNoticeOpenState = remember(record.messageIdHex) { mutableStateOf(false) }
     var translationNoticeOpen by translationNoticeOpenState
-    val translateMessage: () -> Unit = {
-        if (translationSource != null && translationSession != null) {
-            translationSession.translateMessage(translationSource)
-        }
-    }
+    val translateMessage: () -> Unit = { translationSession?.translateMessage(translationSources) }
     if (translationNoticeOpen) {
         dev.ipf.whitenoise.android.translation.MessageTranslationNotice(
             onAccept = {
@@ -467,12 +472,9 @@ internal fun MessageBubble(
             onDismiss = { translationNoticeOpen = false },
         )
     }
-    val visibleTranslation =
-        translationSession
-            ?.renditions
-            ?.get(translationSource)
-            ?.takeIf { it.showTranslation }
-            ?.text
+    val visibleTranslation = translationSession?.shownBodyTranslation(translationSources)
+    audioTranscription?.translations =
+        translationSession?.translatedTranscripts(translationSources).orEmpty()
     val displayedBody =
         remember(item, deleted, messageTextCopy, deletedBodyText, invalidatedBodyText, editState) {
             messageBubbleDisplayedBody(
@@ -964,9 +966,8 @@ internal fun MessageBubble(
                         // long-press — which is why long-press did nothing on a
                         // media bubble while it worked on a text bubble (#262).
                         // A quick tap still reaches the child's viewer/player.
-                        // Once held, ordinary message actions open at the platform
-                        // threshold while a vertical drag dismisses them and
-                        // switches to anchored batch selection. Markdown links
+                        // At the hold threshold, actions open. A vertical drag
+                        // dismisses them and starts anchored selection. Markdown links
                         // keep their copy-on-release routing. Horizontal motion
                         // remains available to swipe-to-reply above. Batch/text selection
                         // own the row, and a tombstone stays actionable only when its local
@@ -1066,6 +1067,9 @@ internal fun MessageBubble(
                                 onActionMenuOpenChange(false)
                                 if (!deleted || batchSelectable) onDragSelectionCancel()
                             },
+                            onSecondaryClick = { pressState.openAnchoredMenu(onActionMenuOpenChange) },
+                            acceptsSecondaryClick = { rowMerged && acceptsSecondaryClick() },
+                            mousePrimaryHold = pressState.mousePrimaryHold,
                         ),
                     ).messageBubbleSelectionRow(
                         selectionMode = selectionMode,
@@ -1092,6 +1096,7 @@ internal fun MessageBubble(
                                     !textSelectionMode &&
                                     (canSpeakAloud || canEditMessage || shortcut != null),
                             owner = listOf(swipeOwner, swipeGroup, shortcut),
+                            secondaryClickOpensActions = true,
                             allowConsumedTapAt = { position ->
                                 pressState.rowCoordinates[0]
                                     ?.localToWindow(position)
@@ -1137,8 +1142,7 @@ internal fun MessageBubble(
                                     onLongClick(label = messageActionsLabel) {
                                         // Accessibility entry has no touch point;
                                         // anchor to the bubble top and seed the first word.
-                                        pressState.anchorMenuToMessage()
-                                        onActionMenuOpenChange(true)
+                                        pressState.openAnchoredMenu(onActionMenuOpenChange)
                                         true
                                     }
                                 }
@@ -1198,7 +1202,7 @@ internal fun MessageBubble(
                     verticalArrangement = Arrangement.spacedBy(MessageSideDiscSpacing),
                 ) {
                     AudioTranscriptionToggle(audioTranscription, slot)
-                    MessageTranslationToggle(translationSource, slot)
+                    MessageTranslationToggle(translationSources, slot)
                 }
             }
             if (mine && !selectionMode) translationToggle()
@@ -1442,9 +1446,8 @@ internal fun MessageBubble(
                                 !hasMedia &&
                                 visibleTranslation == null,
                     ) { EmojiShortcodes.art(it, customEmoji, receivedEmoji.art) }
-                // Captions share a frame with their media. Long presses open the
-                // message menu, anchored to the bubble as in the accessibility action.
-                val onMediaLongPress =
+                // Nested media and sender controls anchor their long-press menu to the bubble.
+                val onChildLongPress =
                     remember(
                         textSelectionMode,
                         selectionMode,
@@ -1453,9 +1456,8 @@ internal fun MessageBubble(
                         onActionMenuOpenChange,
                     ) {
                         {
-                            if (!selectionMode && !textSelectionMode) {
-                                pressState.anchorMenuToMessage()
-                                onActionMenuOpenChange(true)
+                            if (!selectionMode && !textSelectionMode && !pressState.mousePrimaryHold.interrupted) {
+                                pressState.openAnchoredMenu(onActionMenuOpenChange)
                             }
                         }
                     }
@@ -1532,7 +1534,7 @@ internal fun MessageBubble(
                     )
                 val completedTranscript =
                     footerVoice?.let {
-                        audioTranscription?.completedText(voiceTranscription, it.index, it.value.sourceEpoch)
+                        audioTranscription?.completedTranscript(voiceTranscription, it.index, it.value.sourceEpoch)
                     }
                 val soleCaptionedVisual =
                     if (bubbleMedia.hasConfirmedMedia) {
@@ -1597,31 +1599,18 @@ internal fun MessageBubble(
                     }
                 }
 
-                /**
-                 * The sender-name label (group chats only). Rendered above the
-                 * shared media card when media is present, or as the first child
-                 * of the text-only bubble otherwise.
-                 */
-                val senderNameLabel: @Composable (insideBubble: Boolean) -> Unit = { insideBubble ->
-                    if (showSenderName) {
-                        MessageSenderNameHeader(
-                            displayName = appState.displayName(record.sender),
-                            senderAccountIdHex = record.sender,
-                            insideBubble = insideBubble,
-                            bubbleContentColor = bubbleContentColor,
-                            rowMerged = rowMerged,
-                            clickableEnabled = !textSelectionMode,
-                            onClick = { appState.openSenderProfile(controller, record.sender) },
-                            onLongClick = {
-                                if (!deleted && !selectionMode && !textSelectionMode) {
-                                    pressState.anchorMenuToMessage()
-                                    onActionMenuOpenChange(true)
-                                }
-                            },
-                            leadingPhoto = wideBubbleSenderPhoto(controller, appState, record.sender, mine),
-                        )
-                    }
-                }
+                val senderNameLabel =
+                    messageBubbleSenderLabel(
+                        appState = appState,
+                        controller = controller,
+                        sender = record.sender,
+                        bubbleContentColor = bubbleContentColor,
+                        mine = mine,
+                        rowMerged = rowMerged,
+                        showSenderName = showSenderName,
+                        clickableEnabled = !textSelectionMode,
+                        onLongClick = { if (!deleted) onChildLongPress() },
+                    )
 
                 /**
                  * The reply quote card. Self-contained (own translucent Surface),
@@ -1711,7 +1700,10 @@ internal fun MessageBubble(
                         null
                     }
                 val visiblePoll =
-                    item.projected?.poll.takeIf { isPollRecord && !deleted && !persistedFailure }
+                    item.poll.takeIf { isPollRecord && !deleted && !persistedFailure }
+                val rendersTextBubble = visiblePoll == null && !stickerAlone && loneEmoji == null && !hasMedia
+                val showSenderAboveTextBubble =
+                    rendersTextBubble && showSenderName && !mine && controller.hidesTranscriptSenderAvatars(appState)
                 // A deleted, failed or expired poll takes its open votes sheet down, as the row used to.
                 if (isPollRecord) {
                     val pollVotesHost = LocalPollVotesHost.current
@@ -1891,7 +1883,7 @@ internal fun MessageBubble(
                                                 showStatus = showOutgoingStatus,
                                                 showPendingPlaceholder = showPendingPlaceholder,
                                                 fileFooterWarning = fileFooterWarning,
-                                                onMediaLongPress = onMediaLongPress,
+                                                onMediaLongPress = onChildLongPress,
                                                 focusedPreview = focusedCapture.measureFocusedMedia,
                                                 hasCaption = mediaCaption != null,
                                                 expandNarrowVisualToStandardWidth = expandCaptionedNarrowVisual,
@@ -1943,12 +1935,13 @@ internal fun MessageBubble(
                                     invalidationWarning = outerInvalidationWarning,
                                     mine = mine,
                                     onExpand = expandBody,
-                                    footerLeading = footerSharedUser?.let { sharedUserFooterAction(it, appState) },
+                                    footerLeading = footerSharedUser?.let { sharedUserFooterAction(it, controller) },
                                 )
                             }
                         }
                     }
                 } else {
+                    if (showSenderAboveTextBubble) SenderHeaderAboveTextBubble(senderNameLabel)
                     MessageBubbleFrame(
                         // Swipe-to-reply and long-press live on the parent Row
                         // (see #204) so the whole message row is the hitbox, and
@@ -1977,13 +1970,9 @@ internal fun MessageBubble(
                         // bubbles keep the wrap-content path untouched, so only
                         // reply-bubble measurement changes.
                         contentModifier =
-                            if (replyPreview != null) {
-                                Modifier.boundedIntrinsicWidth(IntrinsicSize.Max)
-                            } else {
-                                Modifier
-                            },
+                            if (replyPreview != null) Modifier.boundedIntrinsicWidth(IntrinsicSize.Max) else Modifier,
                     ) {
-                        senderNameLabel(true)
+                        if (!showSenderAboveTextBubble) senderNameLabel(true)
                         replyPreviewCard(true)
                         BubbleBodyFooterAndRetry(
                             item = item,
@@ -2061,7 +2050,7 @@ internal fun MessageBubble(
                             collapsible = collapsible,
                             collapseOverride = collapseOverrideState,
                             onBeforeBodyCollapse = onBeforeBodyCollapse,
-                            translationSource = translationSource,
+                            translationSources = translationSources,
                             translationSession = translationSession,
                             translationPreferences = translationPreferences,
                             translationNoticeOpen = translationNoticeOpenState,
@@ -2088,14 +2077,14 @@ internal fun MessageBubble(
                             bubbleContentColor = bubbleContentColor,
                             replyQuoteColors = replyQuoteColors,
                             customBubbleColorActive = customBubbleColorActive,
-                            showSenderName = showSenderName,
+                            showSenderName = showSenderName && !showSenderAboveTextBubble,
                             mentionedSelf = mentionedSelf,
                             mentionedYouLabel = mentionedYouLabel,
                             replyPreview = replyPreview,
                             replyReceivedEmoji = replyReceivedEmoji,
                             bodyTextToRender = bodyTextToRender,
                             displayedMarkdownDocument = displayedMarkdownDocument,
-                            completedTranscript = completedTranscript,
+                            completedTranscript = completedTranscript?.text,
                             bodyOrWarningInsideBubble = bodyOrWarningInsideBubble,
                             invalidationWarning = invalidationWarning,
                             outerInvalidationWarning = outerInvalidationWarning,

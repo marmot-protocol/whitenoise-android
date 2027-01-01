@@ -12,6 +12,7 @@
           "MED-009",
           "MED-017",
           "MED-025",
+          "MED-036",
           "MSG-013",
           "MSG-015"
         ]
@@ -21,7 +22,7 @@
       {
         "surface": "Undelivered own file keeps Preparing while native observation is idle",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaFileBubble.kt",
-        "anchor": "nativeProgress = presentationProgress.takeUnless { heldUntilDelivered }",
+        "anchor": "nativeProgress = shownProgress.takeUnless { heldUntilDelivered }",
         "test_ids": [
           "MED-025",
           "MED-030"

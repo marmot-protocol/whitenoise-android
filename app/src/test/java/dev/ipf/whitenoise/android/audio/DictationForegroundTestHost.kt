@@ -11,6 +11,7 @@ internal class DictationForegroundTestHost(
     scope: CoroutineScope? = null,
     preference: ConversationDictationDeliveryMode = ConversationDictationDeliveryMode.PasteIntoDraft,
     autoReady: Boolean = true,
+    onSendPrepared: suspend () -> Unit = {},
     onDispatchClaimed: suspend () -> Unit = {},
     editedMessage: String? = null,
 ) : ConversationDictationServiceHost {
@@ -54,6 +55,7 @@ internal class DictationForegroundTestHost(
             silenceDeliveryMode = { preference },
             mountedEdits = { _, _ -> edits },
             sendTranscriptIfOriginUnchanged = { request ->
+                onSendPrepared()
                 if (!request.beginDispatch()) {
                     false
                 } else {

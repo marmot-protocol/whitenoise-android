@@ -25,6 +25,7 @@ import dev.ipf.whitenoise.android.state.activeDirectMessagePeers
 import dev.ipf.whitenoise.android.state.collectTrustedContactIndex
 import dev.ipf.whitenoise.android.state.dismissLookalikeWarning
 import dev.ipf.whitenoise.android.state.lookalikeDismissalPreferences
+import dev.ipf.whitenoise.android.state.myAgentsStore
 import dev.ipf.whitenoise.android.state.withCachedLookalikeProfile
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -83,12 +84,14 @@ private fun rememberLookalikeIndex(
     val peers = remember(chats, archived, own) { activeDirectMessagePeers(chats + archived, own) }
     val dismissals = appState.lookalikeDismissalPreferences
     val snapshot by dismissals.state.collectAsState()
+    val marks by appState.myAgentsStore.revision.collectAsState()
     val dismissed = remember(accountRef, snapshot) { dismissals.dismissedPairs(accountRef, snapshot) }
     val initialPictureRevision = remember { AvatarCacheChanges.publicPictureRevision.value }
     val pictureChanges = remember { AvatarCacheChanges.publicPictureRevision.debounce(PICTURE_CACHE_SETTLE_MS) }
     val pictures by pictureChanges.collectAsState(initialPictureRevision)
     return key(appState, accountRef, active, appState.runtimeGeneration, own) {
-        val revision = remember(follows, peers, appState.profileRevisionForCompose, pictures, dispatcher) { Any() }
+        val profiles = appState.profileRevisionForCompose
+        val revision = remember(follows, peers, marks, profiles, pictures, dispatcher) { Any() }
         val built by produceState<Pair<Any, TrustedContactIndex>?>(null, revision) {
             value =
                 withContext(dispatcher) {

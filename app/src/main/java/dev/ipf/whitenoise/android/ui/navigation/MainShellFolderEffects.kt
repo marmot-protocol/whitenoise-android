@@ -7,13 +7,17 @@ import androidx.compose.runtime.remember
 import dev.ipf.whitenoise.android.state.ChatFolderAccountState
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.folderNeedsCompleteChatList
 import dev.ipf.whitenoise.android.state.folderQueries
 import dev.ipf.whitenoise.android.state.folderQuery
 import dev.ipf.whitenoise.android.state.keepFoldersCurrent
 import dev.ipf.whitenoise.android.state.refreshSmartFolderSummary
 import dev.ipf.whitenoise.android.state.smartFolderAccountFacts
 
-/** Keeps the shell's selected folder windows, native folder memberships, and Smart Folder summary synchronized. */
+/**
+ * Keeps the shell's chat-list source, selected folder windows, native folder memberships, and Smart Folder summary
+ * synchronized with the selected folder.
+ */
 @Composable
 internal fun mainShellFolderEffects(
     appState: WhiteNoiseAppState,
@@ -23,6 +27,15 @@ internal fun mainShellFolderEffects(
     selectedChatListFolderId: String?,
 ) {
     val smartFolderFacts = appState.smartFolderAccountFacts(chatListBindAccountRef)
+    val completeChatList =
+        remember(folderState, chatListBindAccountRef, selectedChatListFolderId, smartFolderFacts) {
+            val account = chatListBindAccountRef
+            val folderId = selectedChatListFolderId
+            account != null &&
+                folderId != null &&
+                appState.chatFolderPreferences.folderNeedsCompleteChatList(account, folderId, smartFolderFacts)
+        }
+    SideEffect { chatsController.folderSource.complete.value = completeChatList }
     // A selected rule folder opens its own native windows so its chats load beyond the plain windows, unless the
     // plain window already is the folder.
     val selectedFolderQuery =

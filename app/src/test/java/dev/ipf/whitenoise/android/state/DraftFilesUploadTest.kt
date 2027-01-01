@@ -833,7 +833,7 @@ private fun content(
  * Answers the draft calls a stored-file send makes like MarmotKit's revisioned draft: each save moves the draft to a
  * new revision, a save under an older one conflicts, and an admission consumes the draft only while it is unchanged.
  */
-private class DraftUploadEngine(
+internal class DraftUploadEngine(
     draft: SelectedMessageDraftContentFfi?,
     private val recovered: Boolean = false,
     private val fileBody: ByteArray = ByteArray(900),

@@ -428,6 +428,35 @@ class NotificationActionReceiverTest {
         assertFalse(shadowOf(factory.markReadNotificationAction(target).actionIntent).isBroadcast.not())
     }
 
+    /** Changing, removing, or adding the read-through extra breaks the signature; actions without it stay valid. */
+    @Test
+    fun readThroughMessageIdIsBoundByActionSignature() {
+        val tokens = NotificationTapTokens.create(application)
+        val withReadThrough =
+            testNotificationAction(NotificationActionKind.MARK_READ).copy(readThroughMessageIdHex = "cc".repeat(32))
+        val signedWith = markReadIntent(withReadThrough)
+        assertEquals(
+            "cc".repeat(32),
+            NotificationActions.parse(signedWith, tokens::isValidAction)?.readThroughMessageIdHex,
+        )
+
+        val tampered = Intent(signedWith).putExtra(NotificationActions.EXTRA_READ_THROUGH_MESSAGE_ID, "dd".repeat(32))
+        assertEquals(null, NotificationActions.parse(tampered, tokens::isValidAction))
+
+        val stripped = Intent(signedWith).apply { removeExtra(NotificationActions.EXTRA_READ_THROUGH_MESSAGE_ID) }
+        assertEquals(null, NotificationActions.parse(stripped, tokens::isValidAction))
+
+        val withoutReadThrough = testNotificationAction(NotificationActionKind.MARK_READ)
+        val signedWithout = markReadIntent(withoutReadThrough)
+        val parsedWithout = NotificationActions.parse(signedWithout, tokens::isValidAction)
+        assertTrue(parsedWithout != null)
+        assertEquals(null, parsedWithout?.readThroughMessageIdHex)
+
+        val injected =
+            Intent(signedWithout).putExtra(NotificationActions.EXTRA_READ_THROUGH_MESSAGE_ID, "cc".repeat(32))
+        assertEquals(null, NotificationActions.parse(injected, tokens::isValidAction))
+    }
+
     /**
      * Delivers [intent] as a real broadcast and pumps until the receiver's
      * `goAsync` scope has had a chance to run its enqueue work off-thread.
@@ -476,6 +505,7 @@ class NotificationActionReceiverTest {
             target = action.target,
             notificationTag = action.notificationTag,
             notificationId = action.notificationId,
+            readThroughMessageIdHex = action.readThroughMessageIdHex,
         )
 
     private fun addRemoteInputResults(

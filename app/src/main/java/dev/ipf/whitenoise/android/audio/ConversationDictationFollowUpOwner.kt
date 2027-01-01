@@ -45,16 +45,18 @@ internal class ConversationDictationFollowUpOwner {
     val discardClosing: Boolean
         get() = discardsClosing > 0
 
-    /** The newest recording: the one the controls show and Paste, Send and Cancel act on. */
+    /** The newest recording: the one the controls show and Paste, Send and Cancel act on while it owns them. */
     val pending: Pending?
         get() = queue.lastOrNull()
 
-    /** The next recording to promote. */
-    val head: Pending?
-        get() = queue.firstOrNull()
+    /** The next recording to promote: the oldest that is not [blocked], none while the queue is held. */
+    fun head(blocked: (Pending) -> Boolean): Pending? = queue.firstOrNull { !blocked(it) }.takeUnless { held }
 
     /** A queued Send whose conversation lost an earlier dictation must not send on its own. */
     var blockedSendSessionId: Long? = null
+
+    /** The recording that got its turn while its recorder was still open. */
+    var promotedRecordingSessionId: Long? = null
 
     /** The conversation of the dictation currently ahead of the queue. */
     var drainingKey: ConversationDictationKey? = null
@@ -62,12 +64,12 @@ internal class ConversationDictationFollowUpOwner {
     /** Conversations where an earlier dictation in this chain ended without delivering. */
     val undelivered = mutableSetOf<ConversationDictationKey>()
 
+    /** True while an older recording takes the controller back, so that no waiting recording takes it in between. */
+    var held = false
+        private set
+
     val capturing: Boolean
         get() = queue.any { it.phase == Phase.Capturing }
-
-    /** Null when no follow-up owns the completion commands. */
-    val acceptsCompletion: Boolean?
-        get() = pending?.let { it.phase == Phase.Capturing }
 
     /** The command that shows progress once the newest recording itself has been finished. */
     val processingMode: ConversationDictationDeliveryMode?
@@ -85,13 +87,30 @@ internal class ConversationDictationFollowUpOwner {
         if (queue.isEmpty()) resetChain()
     }
 
+    /** Runs [block] while every waiting recording keeps its place. */
+    fun <T> whileHeld(block: () -> T): T {
+        held = true
+        return try {
+            block()
+        } finally {
+            held = false
+        }
+    }
+
+    /** Puts [retried] ahead of the queue. The dictation it replaces did not arrive, which still holds back a Send. */
+    fun waitBehind(retried: ConversationDictationKey) {
+        if (queue.isEmpty()) return
+        drainingKey?.let { undelivered += it }
+        drainingKey = retried
+    }
+
     fun resetChain() {
         drainingKey = null
         undelivered.clear()
     }
 
     internal companion object {
-        /** Four waiting recordings of at most 90 seconds each stay near 11.5 MB of PCM. */
+        /** [ConversationDictationAudioMemory] bounds the PCM of all waiting recordings together. */
         const val MAX_QUEUED = 4
     }
 }

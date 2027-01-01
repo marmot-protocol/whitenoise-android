@@ -12,7 +12,8 @@ internal fun ConversationDictationController.acknowledgeCaptureClosed(
     foregroundMicrophoneRequired = false
     captureClosureTimeoutHandle?.cancel()
     captureClosureTimeoutHandle = null
-    foregroundLease.releaseAfterCaptureClosed(captureGeneration)
+    // A dictation that waited for this recorder to close takes its service over, otherwise the service ends.
+    if (!keepLeaseForNextInSlot(captureGeneration)) foregroundLease.releaseAfterCaptureClosed(captureGeneration)
     val failed = state as? ConversationDictationState.Failed
     val recoveryPresented =
         failed?.let { pendingForegroundRecoverySessionId == sessionId || it.draftSuperseded } == true
@@ -23,6 +24,7 @@ internal fun ConversationDictationController.acknowledgeCaptureClosed(
     releaseExpiredRecoveryProtection()
     reattachForegroundRecoveryAfterClosure()
     armFollowUpCapture()
+    takeSlotAfterCaptureClosed()
 }
 
 /** Retries only the captured deferred draft; competing edits remain intact. */
@@ -78,16 +80,26 @@ internal fun ConversationDictationController.acknowledgeSealedAudioReady(
     sessionToken: String,
 ) {
     val available = platform.recognitionAvailable()
+    val continues = canContinueInto(current.target)
     if (!ownsDurableSession(current.sessionId, sessionToken)) return
-    if (available) {
-        acknowledgeDurableServiceReady(current.sessionId, current.target)
-    } else {
-        failWithRetainedCallerAudio(
-            current.sessionId,
-            current.target,
-            ConversationDictationFailure.ProviderUnavailable,
-        )
+    when {
+        !continues -> endWithoutTarget(current.sessionId, current.target)
+        available -> acknowledgeDurableServiceReady(current.sessionId, current.target)
+        else ->
+            failWithRetainedCallerAudio(
+                current.sessionId,
+                current.target,
+                ConversationDictationFailure.ProviderUnavailable,
+            )
     }
+}
+
+/** The chat went away before the service was ready. Speech that was already recorded stays for Retry. */
+internal fun ConversationDictationController.endUnavailableStart(
+    sessionId: Long,
+    sessionToken: String,
+) {
+    if (ownsDurableSession(sessionId, sessionToken)) abortSessionPreservingTranscript("target_unavailable")
 }
 
 internal fun ConversationDictationController.acknowledgeDurableServiceReady(

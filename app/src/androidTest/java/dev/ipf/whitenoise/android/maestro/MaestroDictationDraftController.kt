@@ -80,10 +80,10 @@ internal class MaestroDictationDraftController {
                 check(request.accountRef == ACCOUNT && request.groupIdHex == GROUP)
                 check(request.payload == RECOVERED && draft.text == "Draft")
                 val before = revision
-                check(request.beginDispatch()) { "Production send claim was not acquired" }
-                check(draft.text.isEmpty() && revision > before) { "Production claim did not clear the draft" }
+                check(request.reserveDispatch()) { "Production send did not reserve the draft" }
+                check(draft.text.isEmpty() && revision > before) { "Production reservation did not clear the draft" }
                 request.onDispatchRejectedBeforeTransport()
-                check(draft.text == "Draft" && revision > before + 1) { "Rejected claim lost its draft" }
+                check(draft.text == "Draft" && revision > before + 1) { "Rejected send lost its draft" }
                 dispatchAttempts += request.payload
                 restoredDispatches += 1
                 false

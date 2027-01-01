@@ -1,18 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="quantum_safe_ready">Mis à niveau vers la sécurité quantique</string>
+    <string name="quantum_safe_ready">Prêt pour les discussions à sécurité quantique</string>
     <string name="quantum_safe_ready_details">Cet appareil est mis à niveau. Les nouvelles discussions peuvent être à sécurité quantique lorsque tous leurs membres ont aussi fait la mise à niveau.</string>
     <string name="quantum_safe_badge">Sécurité quantique</string>
-    <string name="classical_badge">Classique</string>
+    <string name="classical_badge">Standard</string>
     <string name="key_package_current_slots">Cet appareil</string>
     <string name="key_package_device_checking">Vérification de cet appareil…</string>
-    <string name="key_package_device_ready_detail">Les nouvelles discussions peuvent être à sécurité quantique lorsque tous leurs membres ont fait la mise à niveau.</string>
+    <string name="key_package_device_ready_detail">Les discussions sont automatiquement mises à niveau quand tout le monde est à jour.</string>
     <string name="key_package_device_not_published">Pas encore mis à niveau vers la sécurité quantique</string>
     <string name="key_package_device_not_published_detail">Gardez White Noise ouvert et en ligne pendant la mise à niveau de cet appareil.</string>
     <string name="key_package_device_unavailable">Statut de l’appareil indisponible</string>
     <string name="key_package_device_failed">Impossible de vérifier cet appareil</string>
     <string name="key_package_device_refresh_detail">Actualisez pour vérifier à nouveau.</string>
-    <string name="key_package_device_help">Les paquets de clés ne servent qu’aux nouvelles invitations. Pour savoir si une discussion est à sécurité quantique, ouvrez-la et touchez son nom.</string>
     <string name="key_package_other_relay">Autres paquets de clés</string>
     <string name="key_package_status_published">Publié</string>
     <string name="key_package_status_not_published">Non publié</string>

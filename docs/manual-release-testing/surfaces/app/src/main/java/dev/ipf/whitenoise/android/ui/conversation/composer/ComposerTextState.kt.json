@@ -14,6 +14,14 @@
     ],
     "source_coverage": [
       {
+        "surface": "Removal ends an edit without reverting the typed revision to the pre-edit draft",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerTextState.kt",
+        "anchor": "override fun finishEdit(",
+        "test_ids": [
+          "CON-020"
+        ]
+      },
+      {
         "surface": "Durable media retry clears only its captured composer caption generation",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerTextState.kt",
         "anchor": "fun captureCaptionSettlement(",
@@ -57,7 +65,7 @@
       {
         "surface": "A sent-message revision continues after App Lock",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerTextState.kt",
-        "anchor": "unsavedEdits.continueMessageRevision(id, this)",
+        "anchor": "unsavedEdits.continueMessageRevision(id, this, text)",
         "test_ids": [
           "SEC-029"
         ]

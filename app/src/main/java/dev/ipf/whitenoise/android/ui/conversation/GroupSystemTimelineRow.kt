@@ -26,6 +26,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.openingProfile
 import dev.ipf.whitenoise.android.state.presentAccountProfileAsync
 import dev.ipf.whitenoise.android.ui.conversation.composer.EmojiPickerSheet
 import dev.ipf.whitenoise.android.ui.conversation.messages.FocusedMessageAction
@@ -99,7 +100,7 @@ internal fun GroupSystemTimelineRow(
             onWave = onWave,
             waveAccountRef = owner.accountRef,
             // Inline subject links do not expose span bounds; never morph from the unrelated row.
-            onOpenProfile = { appState.presentAccountProfileAsync(it, origin = null) },
+            onOpenProfile = { controller.openingProfile { appState.presentAccountProfileAsync(it, origin = null) } },
             onOpenActions =
                 if (actions.canReact || actions.canDelete) {
                     { text, bounds ->

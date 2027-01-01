@@ -12,6 +12,7 @@ import dev.ipf.marmotkit.MarkdownTableCellFfi
 import dev.ipf.whitenoise.android.audio.tts.speech.DiagramSpeech
 import dev.ipf.whitenoise.android.audio.tts.speech.SpeechRole
 import dev.ipf.whitenoise.android.audio.tts.speech.SpeechSourceRun
+import dev.ipf.whitenoise.android.audio.tts.speech.scanAll
 import java.security.MessageDigest
 import java.util.Locale
 
@@ -137,11 +138,24 @@ private const val LEGACY_MIN_BECH32_LENGTH = 40
 
 /** Last-resort plain projection uses one stable visible leaf. */
 internal fun legacyTextToSpeakableProjection(text: String): SpeakableTextProjection {
+    val leaf = PlainTextLeaf("plain", text)
+    return plainLeavesToSpeakableProjection(sequenceOf(leaf))
+}
+
+/** Speaks consecutive parts of one plain text as that text, with every span mapped to the part that shows it. */
+internal fun plainLeavesToSpeakableProjection(leaves: Sequence<PlainTextLeaf>): SpeakableTextProjection {
     val collector = SpeakableCollector()
-    val visible = markdownSafeDisplayText(text, MARKDOWN_SPEAKABLE_MAX_LENGTH)
-    collector.recordVisible(visible, "plain")
-    MappedText
-        .direct(visible, leafId = "plain")
+    val source = MappedTextBuilder()
+    var budget = MARKDOWN_SPEAKABLE_MAX_LENGTH
+    leaves.takeWhile { budget > 0 }.forEach { leaf ->
+        val (visible, remaining) = leaf.visibleWithin(budget)
+        collector.recordVisible(visible, leaf.leafId)
+        source.append(MappedText.direct(visible, leaf.leafId))
+        if (leaf.endsLine) source.appendSynthetic("\n")
+        budget = remaining
+    }
+    source
+        .build()
         .lines()
         .forEach { line ->
             if (!collector.exhausted) {
@@ -155,7 +169,7 @@ internal fun legacyTextToSpeakableProjection(text: String): SpeakableTextProject
 private fun MappedText.withoutSpeakableNostrBech32(): MappedText {
     val matches =
         legacySpeakableNostrBech32
-            .findAll(text)
+            .scanAll(text)
             .filter { match ->
                 match.value
                     .lowercase(Locale.ROOT)

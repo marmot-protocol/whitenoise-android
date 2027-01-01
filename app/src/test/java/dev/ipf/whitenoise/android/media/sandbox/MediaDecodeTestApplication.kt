@@ -17,22 +17,28 @@ import java.io.File
 import javax.crypto.SecretKey
 import javax.crypto.spec.SecretKeySpec
 
+/** The seed of [ContactDetailsSecureStore]'s test key, so a test can decrypt what reached its storage. */
+internal const val CONTACT_DETAILS_TEST_KEY_SEED: Byte = 1
+
+/** A deterministic in-memory AES-256 key, the same for the same [seed], standing in for one store's Keystore key. */
+internal fun localStoreTestKey(seed: Byte): SecureStoreKeyProvider =
+    object : SecureStoreKeyProvider {
+        private val key = SecretKeySpec(ByteArray(32) { (seed + it).toByte() }, "AES")
+
+        /** The same 32 bytes, derived from the seed, on every call. */
+        override fun secretKey(): SecretKey = key
+    }
+
 /** Installs deterministic in-memory AES-256 keys for Keystore-backed local stores in JVM/Robolectric tests. */
 internal fun installLocalStoreTestKeys() {
-    fun fixedKey(seed: Byte): SecureStoreKeyProvider =
-        object : SecureStoreKeyProvider {
-            private val key = SecretKeySpec(ByteArray(32) { (seed + it).toByte() }, "AES")
-
-            override fun secretKey(): SecretKey = key
-        }
-    ContactDetailsSecureStore.installKeyProvider(fixedKey(1))
-    ContactPictureStore.installKeyProvider(fixedKey(2))
-    ChatFolderSecureStore.installKeyProvider(fixedKey(3))
-    NotificationProfilePreferences.installKeyProvider(fixedKey(4))
-    MemberMutePreferences.installKeyProvider(fixedKey(5))
-    MessageHideSecureStore.installKeyProvider(fixedKey(6))
-    VoiceDraftCipher.installKeyProvider(fixedKey(7))
-    ChatUpgradeResources.installKeyProvider(fixedKey(8))
+    ContactDetailsSecureStore.installKeyProvider(localStoreTestKey(CONTACT_DETAILS_TEST_KEY_SEED))
+    ContactPictureStore.installKeyProvider(localStoreTestKey(2))
+    ChatFolderSecureStore.installKeyProvider(localStoreTestKey(3))
+    NotificationProfilePreferences.installKeyProvider(localStoreTestKey(4))
+    MemberMutePreferences.installKeyProvider(localStoreTestKey(5))
+    MessageHideSecureStore.installKeyProvider(localStoreTestKey(6))
+    VoiceDraftCipher.installKeyProvider(localStoreTestKey(7))
+    ChatUpgradeResources.installKeyProvider(localStoreTestKey(8))
 }
 
 /** JVM rendering tests use an explicit codec fixture. Only device tests attest process isolation. */
@@ -79,7 +85,11 @@ internal object TestMediaDecodeTransport : MediaDecodeTransport {
         dev.ipf.whitenoise.android.media.MediaPipeline
             .readExifOrientationInDecoder(bytes)
 
-    override fun inspect(bytes: ByteArray): ImageInspection? = PlatformMediaDecoder.inspect(bytes)
+    /** Applies the check that both production transports make on a worker's reply. */
+    override fun inspect(bytes: ByteArray): ImageInspection? =
+        PlatformMediaDecoder.inspect(bytes)?.let {
+            validatedImageInspection(it.width, it.height, it.mime, it.orientation)
+        }
 
     override fun region(
         bytes: ByteArray,

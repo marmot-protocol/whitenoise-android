@@ -1,5 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.marmotkit.AppGroupMemberRecordFfi
+import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.marmotkit.PresentedChatRowFfi
 import java.util.Locale
 
@@ -45,6 +47,7 @@ internal suspend fun ChatsController.readAccountWideForwardTargets(): AccountWid
     if (account == null || read == null) return AccountWideRead.Unavailable
     val epoch = bindEpoch
     val membershipRevision = materializedGroupsRevision
+    val archiveRevision = archiveActions.committedArchives.revision
     val membership = AccountWideMembershipMark(ambiguousMembershipRemovalsRevision, locallyDeletedGroupCount)
     val result =
         runCatchingCancellable {
@@ -64,6 +67,7 @@ internal suspend fun ChatsController.readAccountWideForwardTargets(): AccountWid
                     checkNotNull(result.getOrThrow()),
                     membershipRevision,
                     membership,
+                    archiveRevision,
                 ),
             )
     }
@@ -80,6 +84,7 @@ internal class AccountWideForwardTargets(
     private val presented: List<PresentedChatRowFfi>,
     private val membershipRevision: Long,
     private val membership: AccountWideMembershipMark,
+    private val archiveRevision: Long,
 ) {
     /** A successful read stops proving completeness when its controller is rebound or cleared. */
     val isCurrent: Boolean get() = controller.isActiveBindEpoch(epoch)
@@ -115,14 +120,68 @@ internal class AccountWideForwardTargets(
             return controller.retainedGroupIds().all { it in presentedIds && it !in deletedIds }
         }
 
-    /** Rejects expired bindings and prefers the current retained window over the account-wide snapshot. */
-    fun items(blocks: BlockListMirror = controller.appState.runtimeMirrors.blocks): List<ChatListItem> {
-        if (!hasCurrentMembership) return emptyList()
+    /**
+     * Rejects expired bindings and prefers the current retained window over the account-wide snapshot. Direct chats
+     * whose peer [dmPeerBlocked] rejects are left out.
+     */
+    fun items(
+        blocks: BlockListMirror = controller.appState.runtimeMirrors.blocks,
+        dmPeerBlocked: (ChatListItem) -> Boolean = { controller.isForwardTargetDmPeerBlocked(it, blocks) },
+    ): List<ChatListItem> = if (hasCurrentMembership) eligibleBeyondWindow(presented, dmPeerBlocked) else emptyList()
+
+    /**
+     * Recipient chats safe to keep offering while this read's replacement is pending: none after a removal
+     * of unknown cause, and never one deleted from this device or archived here since the read.
+     */
+    fun survivingRecipientChats(): List<ChatListItem> {
+        if (!coversCurrentMembership) return emptyList()
+        val deletedIds = controller.locallyDeletedGroupIdsSince(membership.localDeletions)
         val accountId = controller.boundAccountIdHex()
         return presented
+            .filter { canKeepRecipientChat(it.row.groupIdHex, deletedIds) }
+            .map { controller.projectPresentedRow(it, accountId) }
+            .filterNot { it.group.archived }
+    }
+
+    /** Rechecks an older picture's chat and person evidence when its request reaches the front of the queue. */
+    fun stillSupportsRecipientPictures(
+        chat: ChatListItem,
+        person: String,
+    ): Boolean {
+        val id = chat.group.groupIdHex.lowercase(Locale.ROOT)
+        val current =
+            coversCurrentMembership &&
+                id in presentedIds &&
+                canKeepRecipientChat(id, controller.locallyDeletedGroupIdsSince(membership.localDeletions))
+        if (!current) return false
+        val groupIdHex = chat.group.groupIdHex
+        return chat.knowsCurrentRecipientPictureOwner(
+            person,
+            controller.memberCacheByGroup[groupIdHex],
+            mayUsePresentedPeer = groupIdHex !in controller.invalidatedPictureRosters,
+        )
+    }
+
+    private fun canKeepRecipientChat(
+        groupIdHex: String,
+        deletedIds: Set<String>,
+    ): Boolean {
+        val id = groupIdHex.lowercase(Locale.ROOT)
+        return !controller.retainsPicturePermissionRow(id) &&
+            id !in deletedIds &&
+            !controller.archiveActions.committedArchives.archivedSince(id, archiveRevision)
+    }
+
+    /** Projects the [rows] the retained window does not hold, keeping the eligible forward targets. */
+    private fun eligibleBeyondWindow(
+        rows: List<PresentedChatRowFfi>,
+        dmPeerBlocked: (ChatListItem) -> Boolean,
+    ): List<ChatListItem> {
+        val accountId = controller.boundAccountIdHex()
+        return rows
             .filterNot { controller.containsGroup(it.row.groupIdHex) }
             .map { controller.projectPresentedRow(it, accountId) }
-            .filter { isEligibleForwardTarget(it, accountId, controller.isForwardTargetDmPeerBlocked(it, blocks)) }
+            .filter { isEligibleForwardTarget(it, accountId, dmPeerBlocked(it)) }
     }
 
     /**
@@ -213,19 +272,31 @@ internal class AccountWideForwardTargets(
     suspend fun readMembersLocally(groupIds: Set<String>): Set<String> {
         if (!isCurrent) return emptySet()
         val requested = presented.filter { it.row.groupIdHex in groupIds }
-        controller.resolveForwardTargetMembers(
-            requested,
-            awaitInFlight = true,
-            retryIncomplete = false,
-            leaveSelfOnly = true,
-        )
-        val selfOnly = controller.memberFetches.awaitSelfOnlyDirectConfirmation(groupIds)
-        if (selfOnly.isNotEmpty()) {
-            val unconfirmed = requested.filter { it.row.groupIdHex in selfOnly }
-            controller.resolveForwardTargetMembers(unconfirmed, awaitInFlight = true, retryIncomplete = false)
-        }
+        controller.readPickerMembersLocally(requested.map { it.row })
         return groupIds.filterTo(linkedSetOf()) { isCurrent && !controller.hasMemberSnapshot(it) }
     }
+}
+
+/** A native row can name its sender or inviter, or its direct peer before any roster was invalidated. */
+private fun ChatListItem.knowsCurrentRecipientPictureOwner(
+    person: String,
+    roster: List<AppGroupMemberRecordFfi>?,
+    mayUsePresentedPeer: Boolean,
+): Boolean {
+    val snapshot = memberSnapshot
+    val knowsMember =
+        if (roster == null) {
+            mayUsePresentedPeer &&
+                projection?.conversationKind == ChatConversationKindFfi.DIRECT &&
+                selectedPresentation?.peerId.equals(person, ignoreCase = true)
+        } else if (snapshot != null && snapshot.members === roster) {
+            person in snapshot.foldedMemberIds
+        } else {
+            roster.any { it.memberIdHex.equals(person, ignoreCase = true) }
+        }
+    return knowsMember ||
+        latest?.sender.equals(person, ignoreCase = true) ||
+        group.welcomerAccountIdHex.equals(person, ignoreCase = true)
 }
 
 /**

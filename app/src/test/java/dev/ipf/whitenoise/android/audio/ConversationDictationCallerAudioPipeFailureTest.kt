@@ -40,7 +40,7 @@ class ConversationDictationCallerAudioPipeFailureTest {
     @Test
     fun zeroAndEagainStallsNotifyOnceWithoutAcknowledgingAudio() {
         listOf(false, true).forEach { eagain ->
-            verifyPipeFailure { _, _, _, _ ->
+            verifyPipeFailure(ConversationDictationCallerAudioFailure.PipeStalled) { _, _, _, _ ->
                 if (eagain) throw ErrnoException("write", OsConstants.EAGAIN)
                 0
             }
@@ -109,6 +109,7 @@ class ConversationDictationCallerAudioPipeFailureTest {
             return stream
         }
 
+        /** What the coordinator decides about [stream] while the microphone is still open. */
         fun resolve(
             stream: ConversationDictationCallerAudioStream,
             empty: Boolean,
@@ -116,6 +117,7 @@ class ConversationDictationCallerAudioPipeFailureTest {
             ConversationDictationRecognitionCoordinator.FailureInput(
                 session = session(stream),
                 empty = empty,
+                recordingOpen = true,
                 callerAudioPending = true,
                 countInputRetry = true,
                 capacityFailure = false,
@@ -164,7 +166,10 @@ class ConversationDictationCallerAudioPipeFailureTest {
         }
     }
 
-    private fun verifyPipeFailure(writer: ConversationDictationAudioPipeWriter) {
+    private fun verifyPipeFailure(
+        expected: ConversationDictationCallerAudioFailure = ConversationDictationCallerAudioFailure.PipeFailed,
+        writer: ConversationDictationAudioPipeWriter,
+    ) {
         val buffer = pcmBuffer()
         val clock = AtomicLong(0L)
         val capture = sealedCapture(buffer, writer) { clock.getAndAdd(10_000L) }
@@ -185,7 +190,7 @@ class ConversationDictationCallerAudioPipeFailureTest {
         try {
             assertTrue(stream.start())
             closed.awaitSignal()
-            assertEquals(listOf(ConversationDictationCallerAudioFailure.PipeFailed), failures)
+            assertEquals(listOf(expected), failures)
             assertEquals(listOf("failure", "closed"), events)
             assertFalse(stream.fullyFed())
             assertTrue(buffer.hasPending)

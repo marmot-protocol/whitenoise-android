@@ -51,13 +51,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import dev.ipf.marmotkit.ChatListViewFfi
-import dev.ipf.marmotkit.HostPerformanceOperationFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.canonicalChatListGroupId
 import dev.ipf.whitenoise.android.core.localeInvariantFold
-import dev.ipf.whitenoise.android.core.projectChatListSearchSections
 import dev.ipf.whitenoise.android.state.ChatFolderPreferences
-import dev.ipf.whitenoise.android.state.ChatFolderSort
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.SystemFolderKind
@@ -66,7 +63,6 @@ import dev.ipf.whitenoise.android.state.activeAccountMessageCount
 import dev.ipf.whitenoise.android.state.chatFolderSource
 import dev.ipf.whitenoise.android.state.hasEarlierChats
 import dev.ipf.whitenoise.android.state.hasFolderWindows
-import dev.ipf.whitenoise.android.state.nativeFolderMembership
 import dev.ipf.whitenoise.android.state.returnChatListToTopFrame
 import dev.ipf.whitenoise.android.ui.account.RetainedAccountAvatarPixels
 import dev.ipf.whitenoise.android.ui.chats.newchat.LocalNewMessageLaunch
@@ -162,13 +158,10 @@ internal fun ChatsScreen(
     onUnreadOnlyFilterChange: ((Boolean) -> Unit)? = null,
     onTtsTransportBodyClick: (() -> Unit)? = null,
     showPlaybackTransport: Boolean = true,
+    onListNavigation: () -> Unit = {},
     onGroupCreateSubmitted: () -> Long = { 0L },
-    onGroupCreateCompletedOpen: (ChatListItem, Long, flowOriginHead: ChatListReturnHead?) -> Unit = {
-        item,
-        _,
-        flowOriginHead,
-        ->
-        onOpenGroup(item, null, false, flowOriginHead)
+    onGroupCreateCompletedOpen: (ChatListItem, Long, flowOriginHead: ChatListReturnHead?) -> Unit = { item, _, head ->
+        onOpenGroup(item, null, false, head)
     },
     onGroupCreateFlowSuperseded: () -> Unit = {},
     diagnosticsPrompt: @Composable () -> Unit = {},
@@ -181,18 +174,16 @@ internal fun ChatsScreen(
 ) {
     recordInboxObservationEffect(appState)
     val groupTitleCopy = rememberGroupTitleCopy()
-    val accountSheets = remember(appState.runtimeGeneration) { ChatListAccountSheets() }
-    SideEffect { accountSheets.onAccountActivated = onPickerAccountActivated }
+    val accountSheets =
+        rememberChatListAccountSheets(appState.runtimeGeneration, onListNavigation, onPickerAccountActivated)
     // The list head when New Message opened, the row its keyed scroll anchor holds while the
     // flow replaces it. Not saved: after process death the open falls back to the current head.
-    val newChatFlowOriginHeadState =
-        rememberNewChatFlowOriginHead(appState.activeAccountRef, appState.runtimeGeneration)
+    val flowOriginHead = rememberNewChatFlowOriginHead(appState.activeAccountRef, appState.runtimeGeneration)
     val actionSheetChatIdState =
         remember(appState.activeAccountRef, appState.runtimeGeneration) { mutableStateOf<String?>(null) }
     var actionSheetChatId by actionSheetChatIdState
     val actionMenuOwner =
-        remember(appState.activeAccountRef, appState.runtimeGeneration, selectedFolderId) { ChatContextMenuOwner() }
-    DisposableEffect(actionMenuOwner) { onDispose(actionMenuOwner::dispose) }
+        rememberChatMenuOwner(appState.activeAccountRef, appState.runtimeGeneration, selectedFolderId, onListNavigation)
     // Folder-assignment sheet targets for the current selection, and the
     // create form pre-populated with them when New folder is picked there.
     val folderHandoff = rememberFolderHandoff(appState.activeAccountRef)
@@ -231,11 +222,7 @@ internal fun ChatsScreen(
     val presentedSearchOwner = { searchNavigationOwner().takeIf { globalSearchState == currentSearch() } }
     val searchOpen = globalSearchState.isOpen
     val searchQuery = globalSearchState.query
-    val globalSearchPresentationState =
-        reconcileGlobalSearchFilterSheet(
-            searchState = globalSearchState,
-            selectionMode = selectionMode,
-        )
+    val globalSearchPresentationState = reconcileGlobalSearchFilterSheet(globalSearchState, selectionMode)
     // Async message-body results retain their exact query/account/list key.
     // A superseding key therefore hides stale matches synchronously, before
     // the replacement effect gets its first post-composition frame (#2202).
@@ -267,6 +254,7 @@ internal fun ChatsScreen(
             archivedItems = folderArchivedItems,
         )
     val accountFolders = searchFolderContext.folders
+    val chooseFolder = rememberFolderChoice(accountFolders, selectedFolderId, onListNavigation, onSelectFolder)
     val selectedFolder = accountFolders.firstOrNull { it.id == selectedFolderId }
     val selectedFolderRule =
         remember(folderStoreState, appState.activeAccountRef, selectedFolder) {
@@ -366,7 +354,7 @@ internal fun ChatsScreen(
                 onGlobalSearchStateChange(GlobalSearchTransitions::dismissFilterSheet)
             ChatListBackDismissal.CloseSearch ->
                 onGlobalSearchStateChange(GlobalSearchTransitions::closeSearch)
-            ChatListBackDismissal.ClearFolder -> onSelectFolder(null)
+            ChatListBackDismissal.ClearFolder -> chooseFolder(null)
             null -> Unit
         }
     }
@@ -449,9 +437,7 @@ internal fun ChatsScreen(
     // search to attachments. It pages MDK's account attachment index (#2000): one bounded
     // native session per query, never a per-chat timeline walk.
     val browsingAttachments = searchOpen && globalSearchState.isBrowsingAttachments()
-    // Titles derived inside `remember` key on the profile revision; the plain list skips it, as rows track their own.
-    val titlesDerived = searchActive || browsingAttachments || selectedFolder?.sort == ChatFolderSort.NAME
-    val profileRev: Any = if (titlesDerived) appState.profileRevisionForCompose else Unit
+    val profileRev = appState.preparedTitleRevision(searchOpen, searchActive, selectedFolder?.sort)
     val libraryKinds = globalSearchState.contentFilterSelection.selectedKinds
     val libraryChatScoped =
         globalSearchState.folderFilters.isNotEmpty() ||
@@ -603,36 +589,17 @@ internal fun ChatsScreen(
             searchActive = searchActive,
         )
     val windowSearchSections =
-        // Keyed on the normalized query: whitespace and case-only edits change
-        // nothing the filter can see, so they must not re-run the O(n) pass.
-        remember(
-            scopedSourceList,
-            normalizedSearchQuery,
-            effectiveFolderChatIds,
-            groupTitleCopy,
-            profileRev,
-            messageSearchConstraints,
-        ) {
-            val attempt =
-                if (searchActive && completeScope == null) {
-                    appState.beginHostPerformance(HostPerformanceOperationFfi.CONVERSATION_SEARCH)
-                } else {
-                    null
-                }
-            try {
-                projectChatListSearchSections(
-                    source = scopedSourceList,
-                    rawQuery = trimmedQuery,
-                    appState = appState,
-                    titleCopy = groupTitleCopy,
-                    folderChatIds = effectiveFolderChatIds,
-                    messageOnly = messageSearchConstraints != null,
-                ).also { attempt?.success() }
-            } catch (throwable: Throwable) {
-                attempt?.failure()
-                throw throwable
-            }
-        }
+        rememberWindowChatSearchSections(
+            controller = controller,
+            scopedSourceList = scopedSourceList,
+            trimmedQuery = trimmedQuery,
+            normalizedSearchQuery = normalizedSearchQuery,
+            effectiveFolderChatIds = effectiveFolderChatIds,
+            groupTitleCopy = groupTitleCopy,
+            profileRev = profileRev,
+            messageSearchConstraints = messageSearchConstraints,
+            measured = searchActive && completeScope == null,
+        )
     val searchSections = completeSearchSections ?: windowSearchSections
     val visibleItems =
         remember(
@@ -733,7 +700,7 @@ internal fun ChatsScreen(
             onOpenGroup = onOpenGroup,
         )
     val newChatFlowHead =
-        rememberChatListNewChatFlowHead(newChatFlowOriginHeadState, visibleItems, showArchived, advancedFolder)
+        rememberChatListNewChatFlowHead(flowOriginHead, visibleItems, showArchived, advancedFolder)
 
     /** Remembers a chat or profile opened from global search for the blank search page (#4004). */
     fun recordSearchOpen(entry: GlobalSearchRecent) {
@@ -758,6 +725,7 @@ internal fun ChatsScreen(
     var folderManagerOpen by blockingDialogs.folderManagerOpen
     var newChatFlowLaunch by blockingDialogs.newChatFlowLaunch
     val openNewMessageFlow = {
+        onListNavigation()
         newChatFlowHead.captureNewChatFlowOriginHead()
         showNewChatFlow = true
     }
@@ -827,6 +795,7 @@ internal fun ChatsScreen(
                     viewportGeneration = viewportGeneration,
                     pinnedIndex = ::pinnedIndex,
                     clearSelection = ::clearSelection,
+                    onListNavigation = onListNavigation,
                 ),
         )
 
@@ -870,18 +839,15 @@ internal fun ChatsScreen(
     )
     GlobalSearchGridResetEffect(searchViewport, chatListDatasetKey, browsingAttachments)
     var headScrollCorrectionInProgress by remember(chatListDatasetKey) { mutableStateOf(false) }
+    val chatDragInputs = ChatListDragSelection.Inputs(chatListState, visibleChatIds, orderedVisibleChatIds)
     val chatDragSelection =
         rememberChatListDragSelection(
             accountRef = appState.activeAccountRef,
             runtimeGeneration = appState.runtimeGeneration,
             selectedChatIds = selectedChatIds,
             completeSelection = completeSelectionState,
+            inputs = chatDragInputs,
         )
-    // Row drag callbacks and drag effects keep their composition's values; remembered so unchanged ones keep identity.
-    val chatDragInputs =
-        remember(chatListState, visibleChatIds, orderedVisibleChatIds) {
-            ChatListDragSelection.Inputs(chatListState, visibleChatIds, orderedVisibleChatIds)
-        }
 
     LaunchedEffect(appState.activeAccountRef, appState.runtimeGeneration) {
         chatDragSelection.finishChatDrag(clearSelection = true)
@@ -1028,6 +994,9 @@ internal fun ChatsScreen(
         onConsumed = pinFollow::consume,
     )
     val chatListInteractionsEnabled = !headReorderInProgress && !rowPlacement.inProgress
+    val latestInteractionsEnabled = rememberUpdatedState(chatListInteractionsEnabled)
+    val acceptsRowInput = remember { { latestInteractionsEnabled.value } }
+    actionMenuOwner.CancelledHoldEffect(acceptsRowInput)
     val archivedUnreadCount =
         remember(controller.archivedItems) {
             controller.archivedItems.count { it.hasUnread }
@@ -1036,59 +1005,8 @@ internal fun ChatsScreen(
         remember(controller.items) {
             controller.items.count { it.hasUnread }
         }
-    val pendingFolderIds =
-        remember(
-            accountFolders,
-            folderStoreState,
-            appState.activeAccountRef,
-            controller.items,
-            controller.archivedItems,
-        ) {
-            accountFolders
-                .mapNotNullTo(mutableSetOf()) { folder ->
-                    val accountRef = appState.activeAccountRef ?: return@mapNotNullTo null
-                    val rule = appState.chatFolderPreferences.folderRule(accountRef, folder.id)
-                    val source = chatFolderSource(rule, controller.items, controller.archivedItems)
-                    folder.id.takeIf { memberBasedFolderPending(rule, source) }
-                }
-        }
     val folderChipModels =
-        remember(
-            accountFolders,
-            controller.items,
-            controller.archivedItems,
-            resolveFolderChatIds,
-            pendingFolderIds,
-            selectedFolderId,
-            appState.chatFolderMembership?.folders,
-        ) {
-            chatFolderChipModels(
-                folders = accountFolders,
-                activeItems = controller.items,
-                archivedItems = controller.archivedItems,
-                activeAccountIdHex = appState.activeAccount?.accountIdHex,
-                ruleOf = { folderId ->
-                    appState.activeAccountRef?.let { appState.chatFolderPreferences.folderRule(it, folderId) }
-                },
-                membershipOf = resolveFolderChatIds,
-                excludedOf = { id ->
-                    appState.activeAccountRef
-                        ?.let {
-                            appState.chatFolderPreferences.excludedChats(it, id)
-                        }.orEmpty()
-                },
-                pendingFolderIds = pendingFolderIds,
-                selectedFolderId = selectedFolderId,
-                nativeOf = { id -> appState.activeAccountRef?.let { appState.nativeFolderMembership(it, id) } },
-            )
-        }
-    // An empty selected folder remains visible and active until the user picks
-    // another chip. Clear only when the configured folder itself is deleted.
-    LaunchedEffect(accountFolders, selectedFolderId) {
-        if (selectedFolderId != null && accountFolders.none { it.id == selectedFolderId }) {
-            onSelectFolder(null)
-        }
-    }
+        rememberChatFolderChipModels(appState, controller, searchFolderContext, folderStoreState, selectedFolderId)
 
     if (showNewChatFlow) {
         CompositionLocalProvider(
@@ -1188,7 +1106,6 @@ internal fun ChatsScreen(
             routeOwner = presentedSearchOwner,
         )
     val sourceChats by rememberUpdatedState(if (browsingAttachments) libraryChats else messageResultChats)
-    val currentChatNavigation by rememberUpdatedState(chatNavigation)
     val sourceSelection by rememberUpdatedState(searchViewport?.selection)
     val hasCurrentSource by rememberUpdatedState<(GlobalSearchSelectedResult) -> Boolean> { source ->
         when {
@@ -1201,6 +1118,7 @@ internal fun ChatsScreen(
         }
     }
 
+    /** Opens the chat behind a search result while that result is still current. */
     fun openSearchSource(source: GlobalSearchSelectedResult) {
         searchSourceNavigation.open(
             groupId = source.groupId,
@@ -1208,7 +1126,7 @@ internal fun ChatsScreen(
             cachedChat = { id -> sourceChats.firstOrNull { canonicalChatListGroupId(it.group.groupIdHex) == id } },
             onOpen = { item ->
                 sourceSelection?.selected = source
-                currentChatNavigation.openGroupFromVisibleList(item, source.messageId, false)
+                chatNavigation.openGroupFromVisibleList(item, source.messageId, false)
             },
         )
     }
@@ -1275,17 +1193,16 @@ internal fun ChatsScreen(
             screen = screenInputs,
             selection = selectionInputs,
             searchActive = searchActive,
-            rowPlacementDurationMillis = rowPlacementDurationMillis.takeUnless { folderTransition.switching } ?: 0,
-            chatListInteractionsEnabled = chatListInteractionsEnabled,
+            acceptsInput = acceptsRowInput,
             actionMenuOwner = actionMenuOwner,
             actionSheetChatId = actionSheetChatIdState,
             chatDragSelection = chatDragSelection,
-            chatDragInputs = chatDragInputs,
             chatNavigation = chatNavigation,
             searchViewport = searchViewport,
         )
+    val rowMotionMillis = rowPlacementDurationMillis.takeUnless { folderTransition.switching } ?: 0
     val chatRowContent: @Composable LazyItemScope.(ChatListItem, Int) -> Unit =
-        { item, targetIndex -> ChatListRowContent(item, targetIndex, rowInputs, actions) }
+        { item, targetIndex -> ChatListPlacedRow(item, targetIndex, rowMotionMillis, rowInputs, actions) }
 
     Scaffold(
         topNoticeSlot = false,
@@ -1360,7 +1277,7 @@ internal fun ChatsScreen(
             if (folderAccount != null && !searchOpen) {
                 key(folderAccount, appState.runtimeGeneration) {
                     val selectFolder =
-                        rememberChatFolderAvatarSelection(appState, folderAccount, onSelectFolder) { id ->
+                        rememberChatFolderAvatarSelection(appState, folderAccount, chooseFolder) { id ->
                             val rule = id?.let { appState.chatFolderPreferences.folderRule(folderAccount, it) }
                             val source = chatFolderSource(rule, folderActiveItems, folderArchivedItems)
                             val candidates = restrictToChatIds(source, id?.let { resolveFolderChatIds(it) })
@@ -1376,13 +1293,17 @@ internal fun ChatsScreen(
                         chatsUnreadCount = appState.activeAccountMessageCount(),
                         selectedFolderId = selectedFolderId,
                         onSelect = selectFolder,
-                        onEditFolder = { folderHandoff.editingFolderId = it },
+                        onEditFolder = {
+                            onListNavigation()
+                            folderHandoff.editingFolderId = it
+                        },
                         onManageFolders = {
                             val sameOwner =
                                 appState.activeAccountRef == folderRouteAccount &&
                                     appState.runtimeGeneration == folderManagerRuntime
                             val available = !appState.signOutInProgress && !appState.wipeInProgress
                             if (sameOwner && available) {
+                                onListNavigation()
                                 folderManagerOpen = true
                             }
                         },
@@ -1463,12 +1384,15 @@ internal fun ChatsScreen(
                     val listEmpty = visibleItems.isEmpty()
                     val emptyPageScroll = key(listEmpty, showArchived, unreadOnly) { rememberScrollState() }
                     val unreadRefreshPending = unreadOnly && completeUnreadSnapshot == null
+                    val folderRowsPending =
+                        loadedRowFolderPending(appState, controller, selectedFolder?.id, unreadOnly || searchActive)
+                    val rowsPending = unreadRefreshPending || (folderRowsPending && loadError == null)
                     val failedUnreadSnapshot = unreadOnly && unreadFilter.snapshot.readFailed
                     val loadingSource = controller.isLoading && sourceList.isEmpty()
                     val blockingLoad = loadFailurePlacement == LoadFailurePlacement.FullScreen
                     val activeEmptyPageScroll =
                         emptyPageScroll.takeUnless {
-                            unreadRefreshPending || failedUnreadSnapshot || loadingSource || blockingLoad
+                            rowsPending || failedUnreadSnapshot || loadingSource || blockingLoad
                         }
                     ChatListUnreadPullSurface(
                         unreadOnly = unreadOnly,
@@ -1563,7 +1487,7 @@ internal fun ChatsScreen(
                                         chatListRowsWithPinnedBoundary(
                                             visibleItems,
                                             pinnedBoundary,
-                                            rowInputs.rowPlacementDurationMillis,
+                                            rowMotionMillis,
                                             avatarVisibleKeys,
                                             chatRowContent,
                                         )
@@ -1589,7 +1513,7 @@ internal fun ChatsScreen(
                                         Text(stringResource(R.string.pull_unread_retry))
                                     }
                                 }
-                            unreadRefreshPending && listEmpty -> LoadingScreen()
+                            rowsPending && listEmpty -> LoadingScreen()
                             loadingSource -> {
                                 val slowCopy = stringResource(R.string.chat_list_startup_slow)
                                 LoadingScreen(message = slowCopy.takeIf { controller.startupTakingLonger })

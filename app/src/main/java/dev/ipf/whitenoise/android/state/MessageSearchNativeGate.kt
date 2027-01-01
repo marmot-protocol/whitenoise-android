@@ -1,5 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.whitenoise.android.ui.common.SearchWorkClock
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -20,7 +22,14 @@ import kotlinx.coroutines.sync.withLock
 internal class MessageSearchNativeGate {
     private val mutex = Mutex()
 
-    suspend fun <T> read(block: suspend () -> T): T = mutex.withLock { block() }
+    suspend fun <T> read(block: suspend () -> T): T {
+        val workClock = currentCoroutineContext()[SearchWorkClock]
+        workClock?.markWaiting()
+        return mutex.withLock {
+            workClock?.markStarted()
+            block()
+        }
+    }
 
     /** Lets optional startup reads fall back immediately if a search owns the database connection. */
     suspend fun <T> tryRead(block: suspend () -> T): T? {

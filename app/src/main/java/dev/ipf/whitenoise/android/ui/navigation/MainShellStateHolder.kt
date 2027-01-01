@@ -69,6 +69,9 @@ internal class MainShellStateHolder(
 
     val relayNotices = ChatRelayNoticesOwner()
 
+    /** Where the person left the divider between the chat list and the chat: kept across rotation, never saved. */
+    val paneStops = ChatPaneStops()
+
     // The staged chat open must outlive lock-driven shell disposal, but only for its own share.
     private var stagedShareOpen by mutableStateOf(
         restoreStagedShareOpen(savedStateHandle.get<Bundle>(SAVED_STAGED_SHARE_OPEN_KEY)).also { restored ->
@@ -115,6 +118,7 @@ internal class MainShellStateHolder(
     private var savedAccountRef: String? = savedStateHandle[SAVED_ACCOUNT_REF_KEY]
     private var savedGroupIdHex: String? = savedStateHandle[SAVED_GROUP_ID_KEY]
     private var savedRouteResolutionPending = savedGroupIdHex != null
+    val listInput = ChatListActions { if (savedRouteResolutionPending) clearSavedConversationRoute() }
     private var savedPendingShareRequestId: String? = savedStateHandle[SAVED_PENDING_SHARE_REQUEST_ID_KEY]
 
     /** Newest in-memory request that must own the picker route immediately. */
@@ -217,7 +221,7 @@ internal class MainShellStateHolder(
         return controller
     }
 
-    /** Returns the saved id when the active snapshot needs an authoritative successor lookup. */
+    /** Returns the saved id when the loaded window lacks the chat and needs an exact lookup. */
     @Suppress("ReturnCount")
     fun restoreConversationIfReady(
         controller: ChatsController,
@@ -231,8 +235,7 @@ internal class MainShellStateHolder(
             clearSavedConversationRoute()
         } else {
             val items = controller.items + controller.archivedItems
-            val restored = items.firstOrNull { it.id.equals(id, ignoreCase = true) } ?: return id
-            finishSavedChat(id, owner, restored)
+            finishSavedChat(id, owner, items.firstOrNull { it.id.equals(id, ignoreCase = true) } ?: return id)
         }
         return null
     }
@@ -251,7 +254,8 @@ internal class MainShellStateHolder(
         if (restored == null) {
             clearSavedConversationRoute()
         } else {
-            dispatchShellNav(ShellNavEvent.RestoreSavedConversation(restoredConversationRoute(restored, owner)))
+            val route = restoredConversationRoute(restored, owner, savedStateHandle[SAVED_CHAT_AGENT_KEY])
+            dispatchShellNav(ShellNavEvent.RestoreSavedConversation(route))
         }
     }
 
@@ -268,6 +272,7 @@ internal class MainShellStateHolder(
         savedRouteResolutionPending = false
         savedStateHandle[SAVED_ACCOUNT_REF_KEY] = accountRef
         savedStateHandle[SAVED_GROUP_ID_KEY] = groupIdHex
+        savedStateHandle[SAVED_CHAT_AGENT_KEY] = selectedChatOpenContext.value.openedFromAgent
     }
 
     fun conversationController(
@@ -448,6 +453,7 @@ internal class MainShellStateHolder(
     private companion object {
         const val SAVED_ACCOUNT_REF_KEY = "main_shell_selected_account_ref"
         const val SAVED_GROUP_ID_KEY = "main_shell_selected_group_id"
+        const val SAVED_CHAT_AGENT_KEY = "main_shell_selected_chat_agent"
         const val SAVED_PENDING_SHARE_REQUEST_ID_KEY = "main_shell_pending_share_request_id"
         const val SAVED_STAGED_SHARE_OPEN_KEY = "pending_staged_share_open"
         const val SAVED_COMPOSER_EXPANSION_KEY = "main_shell_composer_expansion"

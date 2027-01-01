@@ -124,6 +124,9 @@ private class ConversationEntryUnreadProjectionHolder(
  * Freezes the unread boundary on the first non-empty timeline for one
  * controller. Controller identity is part of the key because the same group id
  * can be open under multiple local accounts with different read watermarks.
+ *
+ * Loaded rows correct an outdated count only when [newestMessageLoaded]. A page that stops earlier holds
+ * part of the backlog, so the projected count stays and the loaded rows only place the divider.
  */
 @Composable
 internal fun rememberConversationEntryUnreadSnapshot(
@@ -133,6 +136,7 @@ internal fun rememberConversationEntryUnreadSnapshot(
     projectionAvailable: Boolean = true,
     timeline: List<TimelineMessage>,
     readAnchorMessageId: String?,
+    newestMessageLoaded: () -> Boolean = { true },
 ): ConversationEntryUnreadSnapshot {
     val currentProjection =
         ConversationEntryUnreadProjection(
@@ -160,17 +164,14 @@ internal fun rememberConversationEntryUnreadSnapshot(
     val entryProjection = projectionHolder.frozen ?: currentProjection
     val snapshot =
         remember(controllerIdentity, entryProjection, timeline.isNotEmpty(), projectionCaptured) {
-            val count =
-                if (timeline.isEmpty()) {
-                    entryProjection.count
-                } else {
-                    reconciledConversationEntryUnreadCount(
-                        projectionUnread = entryProjection.count,
-                        timeline = timeline,
-                        readAnchorMessageId = entryProjection.readAnchorMessageId,
-                    )
-                }
-            val firstUnreadIndex = firstUnreadReceivedIndex(timeline, count)
+            val loadedCount =
+                reconciledConversationEntryUnreadCount(
+                    projectionUnread = entryProjection.count,
+                    timeline = timeline,
+                    readAnchorMessageId = entryProjection.readAnchorMessageId,
+                )
+            val count = if (newestMessageLoaded()) loadedCount else entryProjection.count
+            val firstUnreadIndex = firstUnreadReceivedIndex(timeline, loadedCount)
             ConversationEntryUnreadSnapshot(
                 count = count,
                 projectionCaptured = projectionCaptured,

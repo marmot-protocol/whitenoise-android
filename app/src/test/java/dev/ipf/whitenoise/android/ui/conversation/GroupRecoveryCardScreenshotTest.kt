@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -23,7 +24,9 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.GroupRecoveryStatusFfi
 import dev.ipf.marmotkit.GroupRejoinInvitationFfi
 import dev.ipf.marmotkit.MarmotKitException
+import dev.ipf.marmotkit.SiblingChatRecoveryStateFfi
 import dev.ipf.whitenoise.android.state.groupRecoveryReadFailureIsPresentable
+import dev.ipf.whitenoise.android.state.siblingRepair
 import dev.ipf.whitenoise.android.ui.featureRecoveryStatus
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
 import dev.ipf.whitenoise.android.ui.setFeatureShotContent
@@ -48,15 +51,46 @@ class GroupRecoveryCardScreenshotTest : ShotsComposeTest() {
             inviterIdentity = { "npub1trustedinviter" },
             modifier = Modifier.width(360.dp).testTag(CARD_TAG),
         )
+        composeRule.onNodeWithText("Group recovery").assertIsDisplayed()
         composeRule.onNodeWithTag(CARD_TAG).captureRoboImage("src/test/snapshots/group_recovery_card_light.png")
-        composeRule.onNodeWithText("Restore offer from Marmot Friend").performClick()
+        composeRule.onNodeWithText("Review restore from Marmot Friend").performClick()
         composeRule
             .onNodeWithText("Only restore if you trust them. A newer group version alone isn’t proof.")
             .assertExists()
+        composeRule.onNodeWithText(DELIVERY_WARNING).assertDoesNotExist()
         composeRule.onNodeWithText("From Marmot Friend\nnpub1trustedinviter").assertExists()
         composeRule.onNodeWithText("Replaces this device’s group encryption data. Your messages stay.").assertExists()
         composeRule.onNodeWithText("Restore group").assertExists()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/group_recovery_confirmation_light.png")
+    }
+
+    /** A conversation can open the same repair review without passing through Chat info. */
+    @Test fun conversationRepairWarnsBeforeConfirmation() {
+        val repair = siblingRepair(SiblingChatRecoveryStateFfi.AWAITING_CONFIRMATION).copy(deliveryUnverified = true)
+        renderCard(status = statusWith(offer("welcome", "Ann")).copy(siblingRecovery = repair))
+        composeRule.onNodeWithText("Review restore from Ann").performClick()
+        composeRule.onNodeWithText(DELIVERY_WARNING).assertIsDisplayed()
+        composeRule.onNodeWithText("Restore group").assertIsDisplayed()
+        composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/group_recovery_delivery_warning_light.png")
+    }
+
+    /** Long identities and the extra warning must not push the trust guidance out of reach. */
+    @Test fun largeRtlRepairReviewScrollsToTrustGuidance() {
+        val repair = siblingRepair(SiblingChatRecoveryStateFfi.AWAITING_CONFIRMATION).copy(deliveryUnverified = true)
+        renderCard(
+            status = statusWith(offer("welcome", "Ann")).copy(siblingRecovery = repair),
+            darkTheme = true,
+            fontScale = 2f,
+            rtl = true,
+            inviterIdentity = { "npub1" + "a".repeat(58) },
+        )
+        composeRule.onNodeWithText("Review restore from Ann").performClick()
+        composeRule.onNodeWithText(DELIVERY_WARNING).performScrollTo().assertIsDisplayed()
+        composeRule
+            .onNodeWithText("Only restore if you trust them. A newer group version alone isn’t proof.")
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("Restore group").assertIsDisplayed()
     }
 
     /** An offer the engine retires disappears from the card and from an open review dialog. */
@@ -72,14 +106,14 @@ class GroupRecoveryCardScreenshotTest : ShotsComposeTest() {
                 onDecline = {},
             )
         }
-        composeRule.onNodeWithText("Restore offer from Ann").performClick()
+        composeRule.onNodeWithText("Review restore from Ann").performClick()
         composeRule.onNodeWithText("Restore this group?").assertExists()
         composeRule.runOnIdle { status = statusWith(offer("valid", "bob")) }
         composeRule.onNodeWithText("Restore this group?").assertDoesNotExist()
-        composeRule.onNodeWithText("Restore offer from Ann").assertDoesNotExist()
-        composeRule.onNodeWithText("Restore offer from Bob").assertExists()
+        composeRule.onNodeWithText("Review restore from Ann").assertDoesNotExist()
+        composeRule.onNodeWithText("Review restore from Bob").assertExists()
         composeRule.runOnIdle { status = statusWith() }
-        composeRule.onNodeWithText("Restore offer from Bob").assertDoesNotExist()
+        composeRule.onNodeWithText("Review restore from Bob").assertDoesNotExist()
     }
 
     /** The confirmation stays readable with its trust line in dark, large-text RTL. */
@@ -94,7 +128,7 @@ class GroupRecoveryCardScreenshotTest : ShotsComposeTest() {
             inviterName = { "Marmot Friend" },
             inviterIdentity = { "npub1trustedinviter" },
         )
-        composeRule.onNodeWithText("Restore offer from Marmot Friend").performClick()
+        composeRule.onNodeWithText("Review restore from Marmot Friend").performClick()
         composeRule.onNodeWithText("Restore group").assertExists()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/group_recovery_confirmation_dark_large_rtl.png")
     }
@@ -336,6 +370,8 @@ class GroupRecoveryCardScreenshotTest : ShotsComposeTest() {
         )
 
     private companion object {
+        const val DELIVERY_WARNING =
+            "Some of your messages may not have reached others. They won’t be sent again automatically."
         const val CARD_TAG = "group-recovery-card"
     }
 }

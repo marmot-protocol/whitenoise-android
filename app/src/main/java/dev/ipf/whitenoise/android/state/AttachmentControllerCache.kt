@@ -133,7 +133,7 @@ internal suspend fun ConversationController.hasHostCachedAttachmentAfterHydratio
 }
 
 /** The durable identity of one attachment slot, keyed by its native source message when the projection has one. */
-private fun ConversationController.attachmentSourceRequest(
+internal fun ConversationController.attachmentSourceRequest(
     account: String,
     messageIdHex: String,
     attachmentIndex: Int,

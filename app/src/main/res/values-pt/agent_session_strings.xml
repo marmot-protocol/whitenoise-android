@@ -16,6 +16,7 @@
     <string name="agent_turn_finished">Concluído</string>
     <string name="agent_turn_failed">Não concluiu</string>
     <string name="agent_turn_stopped">Interrompido</string>
+    <string name="agent_turn_ended">Encerrado</string>
     <string name="agent_turn_stop">Parar</string>
     <string name="agent_turn_stop_description">Parar %1$s</string>
     <string name="agent_turn_stopping">Parando…</string>
@@ -25,7 +26,10 @@
     <string name="agent_tool_exit_code">Código de saída %1$d</string>
     <string name="agent_item_running">Em execução</string>
     <string name="agent_tool_cwd">Em %1$s</string>
-    <string name="agent_tool_output_cut">Saída encurtada. Tamanho total: %1$d caracteres.</string>
+    <plurals name="agent_tool_output_cut">
+        <item quantity="one">Saída encurtada. Tamanho total: %1$d caractere.</item>
+        <item quantity="other">Saída encurtada. Tamanho total: %1$d caracteres.</item>
+    </plurals>
     <string name="agent_tool_input">Entrada</string>
     <string name="agent_tool_output">Saída</string>
     <string name="agent_approval_answered">Respondido: %1$s</string>
@@ -78,7 +82,6 @@
     <string name="agent_selector_description_waiting_for_you">%1$s, aguardando você. Opções do agente</string>
     <string name="agent_selector_description_waiting">%1$s, aguardando uma resposta. Opções do agente</string>
     <string name="agent_selector_details">Detalhes do agente</string>
-    <string name="agent_selector_more_settings">Mais configurações</string>
     <string name="agent_selector_loading">A carregar…</string>
     <string name="agent_selector_model_not_reported">Modelo ainda não informado</string>
     <string name="agent_selector_description_unknown">%1$s. Opções do agente</string>
@@ -94,14 +97,6 @@
         <item quantity="many">%1$d de pedidos precisam de você</item>
         <item quantity="other">%1$d pedidos precisam de você</item>
     </plurals>
-    <string name="agent_working_two">%1$s e %2$s trabalhando</string>
-    <plurals name="agent_working_many">
-        <item quantity="one">%1$d agente trabalhando</item>
-        <item quantity="many">%1$d de agentes trabalhando</item>
-        <item quantity="other">%1$d agentes trabalhando</item>
-    </plurals>
-    <string name="agent_working_show_stops">Mostrar o botão de parar de cada agente</string>
-    <string name="agent_working_description">Trabalhando: %1$s</string>
     <string name="agent_needs_you_review">Revisar</string>
     <string name="agent_needs_you_review_description">Revisar o pedido de %1$s</string>
     <string name="agent_selector_description_several">%1$d agentes nesta conversa. Opções do agente</string>
@@ -123,6 +118,5 @@
     <string name="agent_model_follow_up_selected">O envio adicionará a mensagem ao turno atual com %1$s. O próximo turno usará %2$s.</string>
     <string name="agent_model_follow_up">Continuar no turno atual</string>
     <string name="agent_model_use_current">Usar %1$s</string>
-    <string name="agent_model_send_with_current">Enviar com %1$s</string>
     <string name="agent_model_send_wait">Confira o modelo do agente antes de enviar</string>
 </resources>

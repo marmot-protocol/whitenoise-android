@@ -1,6 +1,5 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
-import android.net.Uri
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -43,13 +42,16 @@ import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerAttachmentSen
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerAttachmentSheetState
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerBar
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerGate
+import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerImageOffer
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerSecretWarningHost
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerTextState
 import dev.ipf.whitenoise.android.ui.conversation.composer.FrozenGroupComposerNotice
 import dev.ipf.whitenoise.android.ui.conversation.composer.RemovedMemberComposerNotice
+import dev.ipf.whitenoise.android.ui.conversation.composer.SuccessorDictationNotice
 import dev.ipf.whitenoise.android.ui.conversation.composer.TerminalGroupComposerNotice
 import dev.ipf.whitenoise.android.ui.conversation.composer.VoiceRecordingReview
 import dev.ipf.whitenoise.android.ui.conversation.composer.composerDraftOwnerKey
+import dev.ipf.whitenoise.android.ui.conversation.composer.composerNoticeLiveRegion
 import dev.ipf.whitenoise.android.ui.conversation.composer.rememberComposerSecretGuard
 import dev.ipf.whitenoise.android.ui.conversation.messages.rememberReplyReceivedEmoji
 import dev.ipf.whitenoise.android.ui.group.BlockedLeaveComposerNotice
@@ -97,8 +99,8 @@ internal fun ConversationBottomBar(
     onRetrySearchScan: () -> Unit,
     hasError: Boolean,
     composerGate: ComposerGate,
-    blockedDmUnblockInFlight: Boolean = false,
-    onUnblockBlockedDm: () -> Unit = {},
+    // Whether the composer is settled, which arms the notice announcement, and the blocked-DM unblock action.
+    presentation: ConversationComposerPresentation,
     controller: ConversationController,
     appState: WhiteNoiseAppState,
     // The chat's agents, which the composer's agent selector lists; null leaves the selector out.
@@ -126,7 +128,7 @@ internal fun ConversationBottomBar(
     onSearchGifs: (() -> Unit)? = null,
     onBrowseEmojiSets: (() -> Unit)? = null,
     onOpenEmojiSettings: (() -> Unit)? = null,
-    onPasteImageUris: (List<Uri>) -> Unit,
+    onPasteImages: (ComposerImageOffer) -> Unit,
     voiceRecordingController: VoiceRecordingController,
     voiceReview: VoiceRecordingReview? = null,
     mentionCandidates: List<MentionComposer.Candidate>,
@@ -148,13 +150,15 @@ internal fun ConversationBottomBar(
     onBottomChromeMeasured: (heightPx: Int) -> Unit,
     onTimelineComposerMeasured: (foregroundHeightPx: Int, compactHeightPx: Int) -> Unit = { _, _ -> },
 ) {
-    val normalComposer = !selectionMode && !searchOpen && !hasError && composerGate == ComposerGate.COMPOSER
+    val gateShown = !selectionMode && !searchOpen && !hasError
+    val normalComposer = gateShown && composerGate == ComposerGate.COMPOSER
     val renderedInviteGroupIdHex = controller.group.groupIdHex
     val renderedInviteWelcomeMessageIdHex = controller.group.viaWelcomeMessageIdHex
     Column(
         Modifier
             .fillMaxWidth()
             .testTag(CONVERSATION_BOTTOM_BAR_TAG)
+            .composerNoticeLiveRegion(composerGate, gateShown, presentation.settled, controller.group.groupIdHex)
             .then(if (normalComposer) Modifier else Modifier.floatingDictationAnchor())
             .onSizeChanged { size -> onBottomChromeMeasured(size.height) },
     ) {
@@ -194,17 +198,14 @@ internal fun ConversationBottomBar(
                 when (composerGate) {
                     ComposerGate.PENDING -> ConversationPendingBottomSlot(controller, appState)
                     ComposerGate.NOTICE ->
-                        RemovedMemberComposerNotice(
-                            deviceRemoved = controller.group.isDeviceRemovedCopy(),
-                        )
+                        RemovedMemberComposerNotice(deviceRemoved = controller.group.isDeviceRemovedCopy())
                     ComposerGate.BLOCKED ->
                         BlockedDmComposerNotice(
-                            unblockInFlight = blockedDmUnblockInFlight,
-                            onUnblock = onUnblockBlockedDm,
+                            unblockInFlight = presentation.unblockInFlight.value,
+                            onUnblock = presentation.unblock,
                         )
                     ComposerGate.FROZEN -> FrozenGroupComposerNotice()
-                    ComposerGate.DISBANDED ->
-                        TerminalGroupComposerNotice(controller)
+                    ComposerGate.DISBANDED -> TerminalGroupComposerNotice(controller)
                     ComposerGate.INVITE ->
                         ConversationInviteActions(
                             appState = appState,
@@ -230,8 +231,7 @@ internal fun ConversationBottomBar(
                                     composerAttachments,
                                     onReviewAgentItem,
                                 )
-                            val draftKey =
-                                composerDraftOwnerKey(controller.boundAccountRef, controller.group.groupIdHex)
+                            val draftKey = composerDraftOwnerKey(controller.boundAccountRef, renderedInviteGroupIdHex)
                             val secretGuard =
                                 rememberComposerSecretGuard(
                                     ownerKey = draftKey,
@@ -240,6 +240,7 @@ internal fun ConversationBottomBar(
                                     onDraftChange = onDraftChange,
                                 )
                             Column(modifier = Modifier.fillMaxWidth()) {
+                                SuccessorDictationNotice(controller)
                                 agentChrome.status()
                                 ComposerSecretWarningHost(secretGuard, composerTextState)
                                 ComposerWithAgentFiles(
@@ -285,7 +286,6 @@ internal fun ConversationBottomBar(
                                         attachmentSheetState = composerAttachmentSheet,
                                         attachmentContent = attachmentContent?.let { { it(limits) } },
                                         hasPendingAttachments = composerAttachments.hasPending,
-                                        agentStop = agentChrome.stop,
                                         agentSelector = slot,
                                         attachmentsPreparing = attachmentsPreparing,
                                         onSendAttachments = secretGuard.wrapSendAttachments(onSendAttachments),
@@ -305,7 +305,7 @@ internal fun ConversationBottomBar(
                                         onSearchGifs = onSearchGifs,
                                         onBrowseEmojiSets = onBrowseEmojiSets,
                                         onOpenEmojiSettings = onOpenEmojiSettings,
-                                        onPasteImageUris = onPasteImageUris,
+                                        onPasteImages = onPasteImages,
                                         voiceRecordingController = voiceRecordingController,
                                         voiceReview = voiceReview,
                                         dictationController = appState.conversationDictation,

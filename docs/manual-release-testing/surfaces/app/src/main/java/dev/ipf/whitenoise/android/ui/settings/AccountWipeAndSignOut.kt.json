@@ -209,6 +209,14 @@
         ]
       },
       {
+        "surface": "string:sign_out_and_wipe_sheet_no_saved_copy",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountWipeAndSignOut.kt",
+        "anchor": "R.string.sign_out_and_wipe_sheet_no_saved_copy",
+        "test_ids": [
+          "ACC-014"
+        ]
+      },
+      {
         "surface": "string:sign_out_delete_key_packages_help",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountWipeAndSignOut.kt",
         "anchor": "R.string.sign_out_delete_key_packages_help",

@@ -7,7 +7,9 @@ import dev.ipf.whitenoise.android.state.AccountSwitchPreloadPolicy
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 
 /** One visible sheet owns selection intent; native activation and post-activation work retain their existing owner. */
-internal class ProfileSwitcherSelection {
+internal class ProfileSwitcherSelection(
+    private val onAccepted: () -> Unit = {},
+) {
     private var open = true
     private var generation = 0
     var pendingLabel by mutableStateOf<String?>(null)
@@ -56,6 +58,7 @@ internal class ProfileSwitcherSelection {
         val runtime = appState.runtimeGeneration
         val request = ++generation
         pendingLabel = label
+        onAccepted()
 
         /** True while this request still owns the switch intent for the current account and runtime. */
         fun ownsIntent(): Boolean = this.ownsIntent(appState, label, target.accountIdHex, request, runtime)

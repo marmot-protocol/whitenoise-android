@@ -129,6 +129,15 @@ class SettingsSearchNavigationTest {
         composeRule.onNodeWithText(explanation).assertIsDisplayed()
     }
 
+    /** Share sits beside Copy, so searching for either label lands on the same row. */
+    @Test fun shareSetupPromptSearchRevealsTheCopyAndShareRow() {
+        mount(withAccount = true)
+        search(context.getString(R.string.ai_agents_share_setup_prompt))
+        composeRule.onNodeWithTag("settings.search.result.AiAgents.setup_prompt").performClick()
+        composeRule.onNodeWithTag("ai_agents.share_setup_prompt").assertIsDisplayed()
+        composeRule.onNodeWithTag("ai_agents.copy_setup_prompt").assertIsDisplayed()
+    }
+
     @Test fun settingsListKeepsMultipleItemRootsVerticallySeparated() {
         composeRule.setUiOtherContent {
             SettingsList {

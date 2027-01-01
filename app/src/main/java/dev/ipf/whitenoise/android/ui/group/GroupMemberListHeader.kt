@@ -2,8 +2,11 @@ package dev.ipf.whitenoise.android.ui.group
 
 import androidx.annotation.StringRes
 import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -45,6 +48,7 @@ import dev.ipf.whitenoise.android.ui.theme.Dimens
  * The members heading with its search toggle and field, then the search status. On the full Members page
  * ([membersExpanded]) the heading also carries the sort and filter menu, and the active choices show as removable
  * chips under the field. An empty result from a query or a filter says so; the chips keep the reset beside it.
+ * There an admin also gets Select, until [selection] is open.
  */
 @Suppress("FunctionNaming")
 @Composable
@@ -54,20 +58,15 @@ internal fun GroupMemberListHeader(
     membersExpanded: Boolean,
     visibleMembers: List<AppGroupMemberRecordFfi>,
     deviceStatus: GroupMemberDeviceStatus,
+    selection: GroupMemberSelection,
 ) {
     var memberSearchOpen by inputs.searchOpenState
     var memberQuery by inputs.queryState
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = 56.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.weight(1f)) {
-            SettingsSection(stringResource(R.string.members))
+    GroupMemberHeadingRow {
+        if (membersExpanded) {
+            GroupMemberSelectButton(selection)
+            GroupMemberListViewButton(viewState, deviceStatus)
         }
-        if (membersExpanded) GroupMemberListViewButton(viewState, deviceStatus)
         IconButton(
             onClick = {
                 memberSearchOpen = !memberSearchOpen
@@ -93,6 +92,24 @@ internal fun GroupMemberListHeader(
         GroupMemberEmptyResult(R.string.group_member_device_filter_unavailable)
     } else {
         GroupMemberSearchStatus(inputs, deviceFiltered || view.role != GroupMemberRoleFilter.All, visibleMembers)
+    }
+}
+
+/**
+ * The Members heading beside its [controls]. On a narrow screen with large text the heading's longest word may not fit
+ * next to them. The controls then take a line of their own, because a heading must never break inside a word.
+ */
+@Suppress("FunctionNaming")
+@Composable
+private fun GroupMemberHeadingRow(controls: @Composable RowScope.() -> Unit) {
+    FlowRow(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+        horizontalArrangement = Arrangement.End,
+        verticalArrangement = Arrangement.Center,
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.weight(1f)) { SettingsSection(stringResource(R.string.members), endInset = 0.dp) }
+        Row(verticalAlignment = Alignment.CenterVertically, content = controls)
     }
 }
 

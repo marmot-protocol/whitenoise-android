@@ -84,6 +84,21 @@ class MediaRefusalLedgerTest {
         assertTrue("a fresh failure quarantines it again", first.refused("decode:512:0:$retried", NOW))
     }
 
+    /** Only an explicit decoder rejection establishes that content is unusable, and only during its cooldown. */
+    @Test
+    fun aTemporaryCooldownDoesNotCountAsARejection() {
+        val content = "ef".repeat(32)
+        val key = "0:512:0:$content"
+        val session = MediaRefusalLedger()
+        session.refuse(key, UNTIL)
+        assertTrue(session.refused(key, NOW))
+        assertFalse(MediaRefusalLedger.rejectedAnywhere(content, NOW))
+        session.refuse(key, UNTIL, rejected = true)
+        assertTrue(MediaRefusalLedger.rejectedAnywhere(content, UNTIL - 1))
+        assertFalse(MediaRefusalLedger.rejectedAnywhere(content, UNTIL))
+        assertEquals("looking changes nothing", 1, session.size())
+    }
+
     private companion object {
         const val LIMIT = 64
         const val THREADS = 8

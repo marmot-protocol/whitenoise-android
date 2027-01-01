@@ -186,6 +186,7 @@ class ConversationDictationCallerAudioProviderTerminalTest {
         verifyEarlyPlatformTerminal(null, hasSpeech = false, expectedClaim = ClaimDisposition.SilentFinal, result = " ")
     }
 
+    /** Only a provider error, which reports itself, keeps the broken feed from being reported as well. */
     @Test
     fun speechBearingAndNonemptyPlatformTerminalsStillRequeuePartialInput() {
         verifyEarlyPlatformTerminal(
@@ -196,7 +197,7 @@ class ConversationDictationCallerAudioProviderTerminalTest {
         verifyEarlyPlatformTerminal(
             SpeechRecognizer.ERROR_CLIENT,
             hasSpeech = false,
-            expectedClaim = ClaimDisposition.Requeued,
+            expectedClaim = ClaimDisposition.RequeuedWithoutPipeFailure,
         )
         verifyEarlyPlatformTerminal(
             null,
@@ -206,6 +207,7 @@ class ConversationDictationCallerAudioProviderTerminalTest {
         )
     }
 
+    /** Unwritten audio is queued again whether the pipe or the provider failed first. */
     @Test
     fun independentWriteFaultsAndSpeechBearingBrokenPipesStillRequeue() {
         verifyEarlyPlatformTerminal(
@@ -229,7 +231,7 @@ class ConversationDictationCallerAudioProviderTerminalTest {
         verifyEarlyPlatformTerminal(
             SpeechRecognizer.ERROR_CLIENT,
             hasSpeech = false,
-            expectedClaim = ClaimDisposition.Requeued,
+            expectedClaim = ClaimDisposition.RequeuedWithoutPipeFailure,
             writeFault = WriteFault(OsConstants.EPIPE),
         )
     }
@@ -243,10 +245,65 @@ class ConversationDictationCallerAudioProviderTerminalTest {
         )
     }
 
+    /** A failure can be taken while its audio is still being written, and is then not delivered a second time. */
+    @Test
+    fun aReportedFailureCanBeTakenBeforeItsFeedCloses() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val inWrite = CountDownLatch(1)
+        val releaseWrite = CountDownLatch(1)
+        val capture =
+            sealedCapture(
+                pcmBuffer(),
+                ConversationDictationAudioPipeWriter { _, _, _, _ ->
+                    inWrite.countDown()
+                    releaseWrite.awaitSignal()
+                    0
+                },
+            )
+        val stream = checkNotNull(capture.openProviderStream {})
+        val delivered = mutableListOf<ConversationDictationFailure>()
+        val taken = mutableListOf<ConversationDictationFailure>()
+        val session =
+            AndroidConversationDictationPlatformSession(
+                SpeechRecognizer.createSpeechRecognizer(context, offlineSpeechRecognitionService),
+                stream,
+                object : ConversationDictationRecognitionListener by QuietRecognitionListener {
+                    /** Records the ordinary delivery. */
+                    override fun onError(error: ConversationDictationFailure) {
+                        delivered += error
+                    }
+                },
+                offline = null,
+                providerIsCurrent = { true },
+            )
+        try {
+            session.startWithCallerAudio()
+            shadowOf(context.mainLooper).idle()
+            inWrite.awaitSignal()
+            assertFalse("nothing is reported yet", session.takeReportedFailure { taken += it })
+
+            shadowOf(checkNotNull(ShadowSpeechRecognizer.getLatestSpeechRecognizer()))
+                .triggerOnError(SpeechRecognizer.ERROR_NETWORK)
+            shadowOf(context.mainLooper).idle()
+            assertTrue("the delivery waits for the feed", delivered.isEmpty())
+            assertTrue(session.takeReportedFailure { taken += it })
+            closeFeed(stream, releaseWrite)
+            shadowOf(context.mainLooper).idle()
+
+            assertEquals(listOf(ConversationDictationFailure.Network), taken)
+            assertTrue(delivered.isEmpty())
+        } finally {
+            releaseWrite.countDown()
+            session.destroy()
+            capture.discard {}
+        }
+    }
+
     private enum class ClaimDisposition {
         SilentFinal,
         SilentWithFollowingSpeech,
         Requeued,
+        RequeuedWithoutPipeFailure,
     }
 
     private data class WriteFault(
@@ -254,6 +311,7 @@ class ConversationDictationCallerAudioProviderTerminalTest {
         val beforeTerminal: Boolean = false,
     )
 
+    /** Ends the provider's request while audio is still written and checks who may still use that audio. */
     private fun verifyEarlyPlatformTerminal(
         error: Int?,
         hasSpeech: Boolean,
@@ -289,8 +347,10 @@ class ConversationDictationCallerAudioProviderTerminalTest {
         val terminals = mutableListOf<String?>()
         val session =
             AndroidConversationDictationPlatformSession(
-                context,
-                ComponentName(context.packageName, "TestRecognitionService"),
+                SpeechRecognizer.createSpeechRecognizer(
+                    context,
+                    ComponentName(context.packageName, "TestRecognitionService"),
+                ),
                 stream,
                 object : ConversationDictationRecognitionListener {
                     override fun onReady() = Unit
@@ -305,7 +365,7 @@ class ConversationDictationCallerAudioProviderTerminalTest {
                         terminals += error.name
                     }
                 },
-                waitForProvider = false,
+                offline = null,
                 providerIsCurrent = { true },
             )
         try {
@@ -363,6 +423,7 @@ class ConversationDictationCallerAudioProviderTerminalTest {
         recognizer.triggerOnError(duplicate)
     }
 
+    /** Checks what became of the claimed audio and whether the broken feed was reported. */
     private fun assertTerminalClaim(
         session: AndroidConversationDictationPlatformSession,
         buffer: ConversationDictationAudioChunkBuffer,
@@ -372,8 +433,10 @@ class ConversationDictationCallerAudioProviderTerminalTest {
     ) {
         assertFalse(session.callerAudioFullyFed())
         assertNull(session.acknowledgeCallerAudio("partial"))
-        if (expectedClaim == ClaimDisposition.Requeued) {
-            assertEquals(listOf(ConversationDictationCallerAudioFailure.PipeFailed), failures)
+        val pipeFailed = listOf(ConversationDictationCallerAudioFailure.PipeFailed)
+        val unreported = expectedClaim == ClaimDisposition.RequeuedWithoutPipeFailure
+        if (unreported || expectedClaim == ClaimDisposition.Requeued) {
+            assertEquals(if (unreported) emptyList() else pipeFailed, failures)
             assertNull(session.callerAudioRequest())
             assertArrayEquals(pcm, checkNotNull(buffer.poll()).pcm)
         } else {

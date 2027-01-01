@@ -43,6 +43,20 @@ class SelectInstrumentedLanesTest(unittest.TestCase):
                     self.assertTrue(matches(relative, TRIGGERS))
                     self.assertTrue(select('pull_request', [relative], TRIGGERS)['connected'])
 
+    def test_recipient_lookup_changes_run_connected_smoke_only(self):
+        """Each picker and lookup owner can independently affect cancellation during recreation."""
+        directory = 'app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/'
+        for name in ('NewChatFlow.kt', 'NewMessagePresentation.kt', 'ContactPickerScreen.kt',
+                     'NewGroupRecipientPickerScreen.kt', 'NewGroupRecipientContent.kt',
+                     'RecipientSearchField.kt', 'RecipientLookupSection.kt', 'RecipientLookup.kt',
+                     'RecipientResolution.kt', 'RecipientDirectorySearch.kt', 'RecipientUserSearch.kt',
+                     'RecipientSearchSource.kt'):
+            with self.subTest(name=name):
+                path = directory + name
+                self.assertTrue(matches(path, TRIGGERS))
+                self.assertEqual(select('pull_request', [path], TRIGGERS),
+                                 {'attachment_fixture': False, 'attachment_fixture_scope': '', 'connected': True})
+
     def test_avatar_loader_changes_run_connected_smoke_only(self):
         for name in ('AvatarImageLoader.kt', 'GroupAvatarImageLoader.kt', 'PrivateContactAvatarLoader.kt'):
             with self.subTest(name=name):

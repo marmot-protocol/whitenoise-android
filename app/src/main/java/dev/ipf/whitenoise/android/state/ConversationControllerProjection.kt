@@ -37,24 +37,21 @@ internal fun ConversationController.recordMembershipProjectionArrival(change: Ti
 
 /** A committed local send can introduce the first retention deadline even before its relay echo. */
 private fun ConversationController.prepareForProjection(
-    messageId: String,
+    record: TimelineMessageRecordFfi,
     localSend: Boolean,
 ) {
-    if (messageId in pendingTimelineRemovedMessageIds) {
-        pendingTimelineRemovedMessageIds = pendingTimelineRemovedMessageIds - messageId
-    }
+    reconcileTimelineRemoval(record)
     if (localSend) appState.retentionWakes.invalidate()
 }
 
-/** Installs a native row; peer receipts reconcile only exact send ownership, never same-content legacy guesses. */
+/** Installs a native row. Exact send ids settle its bubble on any page, a content guess needs [reconcileOptimistic]. */
 internal fun ConversationController.upsertProjectedRecord(
     record: TimelineMessageRecordFfi,
     reconcileOptimistic: Boolean = false,
     allowDelayedProjection: Boolean = false,
     preparedAction: AppMessageRecordFfi? = null,
 ): AppMessageRecordFfi {
-    val reconcilesSend = reconcileOptimistic || record.recipientConfirmed
-    prepareForProjection(record.messageIdHex, reconcileOptimistic)
+    prepareForProjection(record, reconcileOptimistic)
     // A publish and its echo can emit the same record. Without this guard,
     // the remove-then-reinsert pair below briefly empties the bubble
     // from the timeline and Compose renders the "vanished + reappeared"
@@ -93,23 +90,23 @@ internal fun ConversationController.upsertProjectedRecord(
     // — same content, same position.
     val draftAction = preparedAction ?: TimelineProjector.toAppMessageRecord(record)
     val hasOptimistic = optimisticMessages.isNotEmpty()
-    val hasAcceptedPendingTextBridge =
-        reconcilesSend && record.messageIdHex in acceptedPendingTextOptimisticIds
-    val acceptedPendingTextOptimisticId =
+    // Exact matches compare the send's own ids, so an older page settles them before any receipt (#6388).
+    val hasAcceptedPendingTextBridge = record.messageIdHex in acceptedPendingTextOptimisticIds
+    val acceptedPendingTextId =
         if (hasAcceptedPendingTextBridge) {
             acceptedPendingTextOptimisticIdForProjection(record.messageIdHex)
         } else {
             null
         }
     val acceptedPendingMediaOptimisticId =
-        if (reconcilesSend) {
+        if (hasOptimistic) {
             acceptedPendingMediaOptimisticIdForProjection(record.messageIdHex)
         } else {
             null
         }
     val acceptedPendingOptimisticId =
-        record.clientToken?.takeIf { reconcilesSend && hasOptimistic && "msg:$it" in optimisticMessages }
-            ?: acceptedPendingTextOptimisticId ?: acceptedPendingMediaOptimisticId
+        record.clientToken?.takeIf { hasOptimistic && "msg:$it" in optimisticMessages }
+            ?: acceptedPendingTextId ?: acceptedPendingMediaOptimisticId
     if (
         shouldDeferLegacyMediaProjection(
             record = record,
@@ -197,9 +194,9 @@ internal fun ConversationController.upsertProjectedRecord(
         // just uploaded.
         handoffOwnMediaCacheOnReconcile(optimisticKey, record)
         retireReconciledOptimistic(optimisticKey, optimisticId, record.messageIdHex)
-        if (optimisticId == acceptedPendingTextOptimisticId) {
-            acceptedPendingTextOptimisticIds.remove(record.messageIdHex)
-        }
+        if (optimisticId == acceptedPendingTextId) acceptedPendingTextOptimisticIds.remove(record.messageIdHex)
+        // A tombstone may be the first echo. Only now has the local send stopped owning the target.
+        finishDeletedEcho(record, optimisticId)
         // The engine echo just flipped this pending bubble to a
         // projected record. If we're tracing this send, this is the
         // "self-echo drives the sent flip" path (issue #913).

@@ -6,11 +6,12 @@ import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.MessageTagFfi
 import dev.ipf.marmotkit.ReceivedMessageFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
+import dev.ipf.whitenoise.android.core.agent.AGENT_MODEL_SETTING_ID
 import dev.ipf.whitenoise.android.core.agent.AgentItemBody
 import dev.ipf.whitenoise.android.core.agent.AgentItemBodyParser
 import dev.ipf.whitenoise.android.core.agent.AgentItemReader
 import dev.ipf.whitenoise.android.core.agent.AgentNoticeKind
-import dev.ipf.whitenoise.android.ui.conversation.agent.AGENT_MODEL_SETTING_ID
+import dev.ipf.whitenoise.android.core.agent.exactAgentModelIds
 import org.json.JSONObject
 
 internal enum class AgentModelChangeStatus {
@@ -30,6 +31,7 @@ internal data class AgentModelChange(
     val status: AgentModelChangeStatus = AgentModelChangeStatus.Pending,
     val followUpTurnRowId: String? = null,
     val confirmedVersion: Long? = null,
+    val displayValue: String = value,
 ) {
     /** Checks whether a pending choice outlived its confirmation window. */
     fun timedOut(now: Long): Boolean = status == AgentModelChangeStatus.Pending && now >= expiresAt
@@ -63,13 +65,33 @@ internal data class AgentModelSession(
     val version: Long,
     /** Whether this session may receive unaddressed group prompts. */
     val answersUnaddressed: Boolean = false,
+    /** Human-readable display label for [model] when published via `option_labels`. */
+    val modelLabel: String? = model,
 ) {
+    /** Display label for [model], falling back to the raw wire model id. */
+    val displayModel: String? get() = modelLabel ?: model
+
     /** True when this session is the one the choice targets and reports its model. */
     fun reports(change: AgentModelChange): Boolean =
         rowId == change.target.rowId &&
             session == change.session &&
             agentModelMatches(change.value, model) &&
             change.confirmedVersion?.let { it <= version } != false
+}
+
+/**
+ * How to name this choice beside the model of [current], as when the notice offers one in place of the other: by their
+ * labels, or by their exact ids when one label would stand for two different models.
+ */
+internal fun AgentModelChange.namesBeside(current: AgentModelSession?): Pair<String, String?> {
+    val model = current?.model
+    val label = current?.displayModel
+    val looksAlike = displayValue.trim().equals(label?.trim(), ignoreCase = true)
+    return if (model == null || agentModelMatches(value, model) || !looksAlike) {
+        displayValue to label
+    } else {
+        exactAgentModelIds(value, model)
+    }
 }
 
 /** A settlement must name the request and itself report the selected model in the targeted session. */
@@ -197,6 +219,7 @@ internal fun TimelineMessageRecordFfi.currentAgentModelSession(turn: TimelineMes
         activeTurnRowId,
         item.version.toLong(),
         body.answersUnaddressed,
+        body.reportedModelLabel,
     )
 }
 
@@ -212,6 +235,9 @@ internal const val AGENT_ANSWERS_SETTING_ID = "answers"
 internal val AgentItemBody.Session.reportedModel: String?
     get() = settings.firstOrNull { it.id == AGENT_MODEL_SETTING_ID }?.value
 
+internal val AgentItemBody.Session.reportedModelLabel: String?
+    get() = settings.firstOrNull { it.id == AGENT_MODEL_SETTING_ID }?.displayValue
+
 /** Ignores malformed or unsupported model receipt bodies. */
 private fun parseAgentModelBody(fields: String): AgentItemBody? =
     runCatching {
@@ -223,18 +249,18 @@ private fun AgentItemStateFfi.isOpen(): Boolean = this == AgentItemStateFfi.RUNN
 
 internal const val AGENT_MODEL_TIMEOUT_MILLIS = 45_000L
 
-/** Carries an explicit Send through UI consent and authoritative model admission. */
+/**
+ * Carries an explicit Send through UI consent and authoritative model admission. [exactText] is true for a translation
+ * the person edited, which goes out with the spaces and line breaks they left at its ends.
+ */
 internal data class ComposerAgentPrompt(
     val text: String,
-    val released: HeldAgentModelPrompt? = null,
-    val onHeld: ((AgentModelPromptChoices) -> Unit)? = null,
     val recipientPreviewIsCurrent: (() -> Boolean)? = null,
     val draftText: String = text,
+    val exactText: Boolean = false,
 ) {
-    /** Checks the route and any model choice from the original Send. */
-    fun isCurrent(): Boolean = released?.isCurrent?.invoke() != false && recipientPreviewIsCurrent?.invoke() != false
-
-    fun matches(choices: AgentModelPromptChoices): Boolean = released?.choices?.matches(choices) != false
+    /** Checks that the recipient preview the Send was checked against still describes the route. */
+    fun isCurrent(): Boolean = recipientPreviewIsCurrent?.invoke() != false
 }
 
 /** The exact addressed text and model choices admitted together by the composer. */

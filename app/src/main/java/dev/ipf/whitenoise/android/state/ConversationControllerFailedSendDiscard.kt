@@ -83,7 +83,9 @@ private suspend fun ConversationController.applyDiscardOutcome(
 ): Boolean =
     when (result.outcome) {
         DiscardFailedSendOutcomeFfi.DISCARDED -> {
-            withContext(NonCancellable) { purgeDiscardedSendMedia(account, cacheKeys, result.mediaCiphertextSha256) }
+            withContext(NonCancellable) {
+                withShareBacksRefused { purgeDiscardedSendMedia(account, cacheKeys, result.mediaCiphertextSha256) }
+            }
             if (replyingTo?.messageIdHex == messageIdHex) replyingTo = null
             true
         }

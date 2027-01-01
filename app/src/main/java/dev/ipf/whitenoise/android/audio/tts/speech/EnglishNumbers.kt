@@ -96,7 +96,7 @@ internal object EnglishNumbers {
             cardinal(n.toLong())
         }
 
-    private val numericPattern = Regex("[0-9]+(?:[.,][0-9]+)*")
+    private val numericPattern = Regex("[0-9]+(?:[.,][0-9]+)*+")
     private val groupedCommaPattern = Regex("[1-9][0-9]{0,2}(?:,[0-9]{3})+")
     private val groupedDotPattern = Regex("[1-9][0-9]{0,2}(?:\\.[0-9]{3})+")
     private val commaDecimalLanguages = setOf("de", "fr")

@@ -2,6 +2,8 @@ package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelinePageFfi
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Rows the app keeps beyond MDK's bounded window.
@@ -11,7 +13,7 @@ import dev.ipf.marmotkit.TimelinePageFfi
  * them needed a whole-list swap, and a new arrival while reading rebuilt the transcript. The app
  * now keeps every row it has shown as long as the window stays contiguous with them, up to
  * [MAX_RETAINED_TIMELINE_ROWS], evicts from whichever end is farthest from the rows the latest
- * window covers, and drops only the rows a window proves gone (see [departedRetainedIds]).
+ * window covers, and drops only the rows a window proves gone (see [rowsProvedGone]).
  */
 internal const val MAX_RETAINED_TIMELINE_ROWS = 600
 
@@ -139,39 +141,122 @@ internal fun ConversationController.pruneRetainedTimelineRows(prepared: Prepared
             .take(excess)
             .map { (id, _) -> id }
             .toList()
+    if (evicted.any { authoritativeTimelineOrderByMessageId.getValue(it) < windowLow }) {
+        window.pagePosition.onOldestRowsEvicted()
+    }
     evicted.forEach(::removeProjectedRecord)
     return evicted
 }
 
 /**
- * Held rows an extending page proves gone: any held row beyond an edge the page marks final, since
- * MDK's window is contiguous and nothing can lie past a final edge. Rows beyond an edge with more
- * history behind it were merely slid past and stay retained, as does a row the exact send bridge
- * still owns ([pendingProjectionIds]), whatever the page says. A held row ordered inside the span of
- * [pageOrder] that the page no longer carries would also be gone, but a removal inside the span
- * moves the rows after it, so `windowOrderShift` already turns such a page into a replacement; the
- * interior branch here only guarantees an EXTEND never keeps a row inside its span that the page lacks.
+ * Held rows that [page] proves gone, whether it extends or replaces the held window. MDK's window has no gaps, so a
+ * held row between two rows that the page still carries is gone, and so is one beyond an edge that the page marks
+ * final. A page that is the whole history proves this for every row it lacks, even when it shares none or is empty.
+ * Rows beyond an edge with more history were merely slid past. Shared rows in another order prove nothing, because
+ * then a row was moved. A row that the exact send bridge still owns ([pendingProjectionIds]) stays, whatever the page
+ * says.
  */
-internal fun departedRetainedIds(
+internal fun rowsProvedGone(
+    page: TimelinePageFfi,
+    heldOrder: Map<String, ULong>,
+    pendingProjectionIds: Set<String> = emptySet(),
+): Set<String> {
+    val pageIds = page.messages.mapTo(HashSet(page.messages.size)) { it.messageIdHex }
+    val missing = heldOrder.filterKeys { it !in pageIds && it !in pendingProjectionIds }
+    val shared = page.messages.mapNotNull { heldOrder[it.messageIdHex] }
+    val ordered = shared.isNotEmpty() && shared.zipWithNext().all { (before, after) -> before < after }
+    return when {
+        !page.hasMoreBefore && !page.hasMoreAfter -> missing.keys
+        !ordered -> emptySet()
+        else ->
+            missing
+                .filterValues { ordinal ->
+                    (ordinal > shared.first() || !page.hasMoreBefore) && (ordinal < shared.last() || !page.hasMoreAfter)
+                }.keys
+    }
+}
+
+/** Whether rows held from before an extending page stay, which they do unless the page starts the history. */
+internal fun keepsRowsBefore(
     page: TimelinePageFfi,
     heldOrder: Map<String, ULong>,
     pageOrder: Map<String, ULong>,
-    pendingProjectionIds: Set<String> = emptySet(),
-): Set<String> {
-    if (pageOrder.isEmpty()) return emptySet()
-    val low = pageOrder.values.min()
-    val high = pageOrder.values.max()
-    val pageIds = page.messages.mapTo(HashSet(page.messages.size)) { it.messageIdHex }
-    return heldOrder
-        .filter { (id, ordinal) ->
-            id !in pageIds &&
-                id !in pendingProjectionIds &&
+): Boolean {
+    val low = pageOrder.values.minOrNull() ?: return false
+    return page.hasMoreBefore && heldOrder.values.any { it < low }
+}
+
+/**
+ * The oldest retained authoritative row when [handle]'s window does not reach it. MDK starts again from the opening
+ * size when a window returns to the newest message, while the timeline keeps the rows it has shown. Reading from
+ * [ConversationController.authoritativeTimelineOrderByMessageId] stays aligned with [keepsRowsBefore],
+ * [pruneRetainedTimelineRows], and `progressPageLoad`, even when locally hidden or expired rows sit at the older edge.
+ * Rows in [goneIds] are passed over.
+ */
+internal fun ConversationController.oldestShownRowOutsideWindow(
+    handle: PagingHandle,
+    goneIds: Set<String> = emptySet(),
+): String? {
+    val windowRows = handle.latestInstalledPage?.messages ?: return null
+    val oldestRetained =
+        authoritativeTimelineOrderByMessageId.entries
+            .asSequence()
+            .filter { (id, _) -> id !in goneIds && retainsTimelineRecord(id) }
+            .minByOrNull { (_, ordinal) -> ordinal }
+            ?.key
+    return oldestRetained?.takeIf { id -> windowRows.none { it.messageIdHex == id } }
+}
+
+/**
+ * Moves the window to the oldest retained row; callers hold the active-call guard. Null when it reaches that row
+ * already or cannot jump, or once [handle] has retired. Rows MDK dropped while its window was elsewhere stay until
+ * the search is over, because live windows are published meanwhile. They then go in one step, without the 200-row
+ * trimming of live changes, and are named to the screen, which drops a selected one.
+ */
+internal suspend fun ConversationController.moveToOldestShownRow(handle: PagingHandle): TimelinePageOutcome? {
+    val goneIds = linkedSetOf<String>()
+    var outcome: TimelinePageOutcome? = null
+    var target = if (ownsTimelineHandle(handle)) oldestShownRowOutsideWindow(handle) else null
+    try {
+        while (target != null && ownsTimelineHandle(handle)) {
+            val currentTarget = target
+            val jump = withContext(Dispatchers.IO) { handle.jumpToMessage(currentTarget) }
+            target =
                 when {
-                    ordinal < low -> !page.hasMoreBefore
-                    ordinal > high -> !page.hasMoreAfter
-                    else -> true
+                    jump is ConversationJumpOutcome.Window -> {
+                        outcome = jump.outcome
+                        null
+                    }
+                    jump == ConversationJumpOutcome.Missing && ownsTimelineHandle(handle) -> {
+                        goneIds += currentTarget
+                        oldestShownRowOutsideWindow(handle, goneIds)
+                    }
+                    else -> null
                 }
-        }.keys
+        }
+    } finally {
+        if (goneIds.isNotEmpty() && ownsTimelineHandle(handle)) {
+            // A window still being prepared stays valid so its new rows still land, but it must drop the rows just
+            // confirmed missing instead of reinserting them or retiring their removal notice.
+            window.pagePosition.noteMissingRows(timelineWindowGeneration.capture(), goneIds)
+            noteMessagesGone(goneIds)
+            goneIds.forEach { id ->
+                removeProjectedRecord(id)
+                messageById.remove(id)
+                optimisticMessages.remove("msg:$id")
+            }
+            cachedWindowIndexSnapshot = null
+            protectedTimelineMessageIds.removeAll(goneIds)
+            pruneConfirmedOptimisticMessages()
+            reactionState.pruneConfirmedOptimisticReactions()
+            reactionState.recomputeReactions(goneIds)
+            messageById.retainTimelineWindow()
+            optimisticEdits.retainTimelineWindow()
+            pruneMessageOverlaysToWindow()
+            publishTimelineFromIndexes()
+        }
+    }
+    return outcome
 }
 
 /** How far [order] lies outside the closed range, zero when inside it. */

@@ -108,6 +108,24 @@
           "SET-057"
         ]
       }
+    ],
+    "settings_controls": [
+      {
+        "surface": "string:smart_folder_quick_expanded",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SmartFolderChoice.kt",
+        "anchor": "R.string.smart_folder_quick_expanded",
+        "test_ids": [
+          "AXY-026"
+        ]
+      },
+      {
+        "surface": "string:smart_folder_quick_collapsed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SmartFolderChoice.kt",
+        "anchor": "R.string.smart_folder_quick_collapsed",
+        "test_ids": [
+          "AXY-026"
+        ]
+      }
     ]
   },
   "discovery_exceptions": []

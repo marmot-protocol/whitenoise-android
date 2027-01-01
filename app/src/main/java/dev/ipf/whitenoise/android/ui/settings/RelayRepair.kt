@@ -39,7 +39,7 @@ internal enum class RelayRepairNotice(
     /** The lists or their health changed since the preview, so MDK published nothing. */
     Stale(R.string.relay_repair_stale_title, R.string.relay_repair_stale_detail),
 
-    /** Only Where I post was published, and it reads back as previewed. */
+    /** Only profile relays were published, and they read back as previewed. */
     InboxNotPublished(R.string.relay_repair_partial_title, R.string.relay_repair_partial_inbox),
 
     /** Only the inbox list was published, and it reads back as previewed. */
@@ -185,10 +185,11 @@ private val RelayRepairProposalFfi.offered: Boolean
     get() = mode == RelayRepairModeFfi.APPLICABLE && !costsPostingRelays
 
 /**
- * Whether this repair takes a relay out of Where I post only for its size limit. MDK measures that limit against group
- * events, which posting relays don't carry, so it would drop working relays, including ones new accounts start with.
- * The list's own changes say so; [RelayRepairProposalFfi.removing] merges a relay's reasons from both lists into one.
- * Goes away once MDK applies the limit to the inbox list only: https://github.com/marmot-protocol/mdk/issues/4947
+ * Whether this repair takes a relay out of profile relays only for its size limit. MDK measures that limit against
+ * group events, which profile relays don't carry, so it would drop working relays, including ones new accounts start
+ * with. The list's own changes say so; [RelayRepairProposalFfi.removing] merges a relay's reasons from both lists
+ * into one. Goes away once MDK applies the limit to the inbox list only:
+ * https://github.com/marmot-protocol/mdk/issues/4947
  */
 private val RelayRepairProposalFfi.costsPostingRelays: Boolean
     get() =
@@ -197,7 +198,7 @@ private val RelayRepairProposalFfi.costsPostingRelays: Boolean
                 it.reason == RelayRepairReasonFfi.EVENT_LIMIT_TOO_SMALL
         }
 
-/** The published lists this entry is about, Inbox first. Reading and posting are both the Where I post list. */
+/** The published lists this entry is about, Inbox first. Reading and posting are both the profile relays list. */
 internal val RelayRepairEntryFfi.lists: List<RelayListKind>
     get() = roles.map { if (it == RelayRoleFfi.INBOX) RelayListKind.Inbox else RelayListKind.Nip65 }.distinct()
 

@@ -7,6 +7,7 @@ import dev.ipf.whitenoise.android.core.DateTimeDisplay
 import dev.ipf.whitenoise.android.core.DateTimeFormatState
 import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.ui.common.currentDateTimeDisplay
+import dev.ipf.whitenoise.android.ui.common.rememberDisplayZone
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.FormatStyle
@@ -17,10 +18,7 @@ import java.util.Locale
  * the zone, so a new day alone does not group anything again.
  */
 @Composable
-internal fun rememberSharedMediaZone(): ZoneId {
-    val clockRevision = DateTimeFormatState.wallClockRevision
-    return remember(clockRevision) { ZoneId.systemDefault() }
-}
+internal fun rememberSharedMediaZone(): ZoneId = rememberDisplayZone()
 
 /**
  * The time on a shared file, link or voice row, for [recordedAt] in epoch seconds. A row that stays on screen gets a

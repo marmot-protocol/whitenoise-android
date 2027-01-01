@@ -44,9 +44,11 @@ import dev.ipf.whitenoise.android.ui.common.FollowedPersonAvatarFrame
 import dev.ipf.whitenoise.android.ui.common.IdentityHeader
 import dev.ipf.whitenoise.android.ui.common.IdentityName
 import dev.ipf.whitenoise.android.ui.common.rememberClipboardCopier
+import dev.ipf.whitenoise.android.ui.common.viewPictureButton
 import dev.ipf.whitenoise.android.ui.profile.AvatarFullScreenViewer
 import dev.ipf.whitenoise.android.ui.profile.rememberAvatarImageAvailable
 import dev.ipf.whitenoise.android.ui.settings.CopyablePublicKey
+import dev.ipf.whitenoise.android.ui.settings.rememberSettingsRouteClick
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import kotlinx.coroutines.delay
 
@@ -63,6 +65,7 @@ internal fun GroupDetailsHeader(
     seed: String,
     pictureUrl: String?,
     picture: ImageBitmap? = null,
+    loadHeldPicture: (() -> Unit)? = null,
     groupAnimation: dev.ipf.whitenoise.android.ui.common.GroupAvatarAnimation? = null,
     archived: Boolean,
     onEdit: (() -> Unit)? = null,
@@ -81,12 +84,8 @@ internal fun GroupDetailsHeader(
     // Owns a Save from the full picture viewer; see AvatarFullScreenViewer.
     appState: dev.ipf.whitenoise.android.state.WhiteNoiseAppState? = null,
 ) {
-    val (editOrigin, editClick) =
-        dev.ipf.whitenoise.android.ui.settings
-            .rememberSettingsRouteClick { onEdit?.invoke() }
-    val (descriptionOrigin, descriptionClick) =
-        dev.ipf.whitenoise.android.ui.settings
-            .rememberSettingsRouteClick { onAddDescription?.invoke() }
+    val (editOrigin, editClick) = rememberSettingsRouteClick { onEdit?.invoke() }
+    val (descriptionOrigin, descriptionClick) = rememberSettingsRouteClick { onAddDescription?.invoke() }
     val safePictureUrl = ProfileSanitizer.protocolImageUrl(pictureUrl)
     val remote =
         rememberAvatarImageAvailable(
@@ -107,11 +106,9 @@ internal fun GroupDetailsHeader(
                         Modifier
                             .testTag("chat_info.avatar")
                             .clip(CircleShape)
-                            .clickable(
-                                enabled = avatarImageAvailable,
-                                onClickLabel = stringResource(R.string.profile_view_picture),
-                                role = Role.Button,
-                            ) { viewerOpen = true },
+                            .viewPictureButton(avatarImageAvailable || loadHeldPicture != null) {
+                                if (avatarImageAvailable) viewerOpen = true else loadHeldPicture?.invoke()
+                            },
                 ) {
                     Avatar(
                         title = title,

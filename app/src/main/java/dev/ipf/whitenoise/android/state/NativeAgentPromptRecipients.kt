@@ -3,15 +3,15 @@ package dev.ipf.whitenoise.android.state
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.whitenoise.android.core.GroupProjector
 
-/** Resolves recipients from live native chat data and the reply captured by a queued prompt. */
-internal suspend fun WhiteNoiseAppState.nativeAgentModelChoicesForPrompt(
+/** Resolves the model choices of a prompt's recipients from live native chat data and a queued prompt's reply. */
+internal suspend fun WhiteNoiseAppState.nativeAgentModelChangesForPrompt(
     progress: AgentRequestProgress,
     account: String,
     group: String,
     text: String,
     replyTarget: String?,
-): AgentModelPromptChoices? {
-    if (progress.trackedModelAgents.isEmpty()) return AgentModelPromptChoices(emptySet(), emptyList())
+): List<AgentModelChange>? {
+    if (progress.trackedModelAgents.isEmpty()) return emptyList()
     return runCatchingCancellable {
         val recipients =
             marmotIo {
@@ -31,14 +31,11 @@ internal suspend fun WhiteNoiseAppState.nativeAgentModelChoicesForPrompt(
                     mentions = if (isDirect) emptySet() else agentPromptMentions(text),
                 )
             }
-        AgentModelPromptChoices(
+        progress.modelChangesForPrompt(
             recipients.mentions,
-            progress.modelChangesForPrompt(
-                recipients.mentions,
-                recipients.direct,
-                recipients.replySender,
-                recipients.memberIds,
-            ),
+            recipients.direct,
+            recipients.replySender,
+            recipients.memberIds,
         )
     }.getOrElse { refuseAgentModelPrompt() }
 }
@@ -50,42 +47,20 @@ internal fun MarmotInterface.agentPromptReplySender(
     replyTarget: String,
 ): String = checkNotNull(messages(account, group, null, null).validRawMessage(replyTarget)).sender
 
-/** Rejects an automatic release if any of its current recipients or model identities changed. */
-internal fun WhiteNoiseAppState.requireMatchingAgentModelChoices(
-    expected: AgentModelPromptChoices?,
-    actual: AgentModelPromptChoices,
-) {
-    if (expected?.matches(actual) == false) {
-        refuseAgentModelPrompt()
-        throw AgentModelPromptHeld()
-    }
-}
-
-/** Checks a released or explicitly retried text prompt inside the publication lock, after any emoji artwork upload. */
+/** Checks an explicitly retried text prompt inside the publication lock, after any emoji artwork upload. */
 internal suspend fun ConversationController.admitComposerTextModel(
     account: String,
     text: String,
     replyTarget: String?,
-    expected: AgentModelPromptChoices?,
 ): List<AgentModelChange> {
     val progress = retainedAgentRequestProgress()
     val groupId = group.groupIdHex
-    val choices =
-        appState.nativeAgentModelChoicesForPrompt(progress, account, groupId, text, replyTarget)
+    val changes =
+        appState.nativeAgentModelChangesForPrompt(progress, account, groupId, text, replyTarget)
             ?: throw AgentModelPromptHeld()
-    appState.requireMatchingAgentModelChoices(expected, choices)
-    return appState.admitAgentModelPrompt(progress, account, groupId, choices.models, allowFollowUp = false)
+    return appState.admitAgentModelPrompt(progress, account, groupId, changes, allowFollowUp = false)
         ?: throw AgentModelPromptHeld()
 }
-
-/** Dictation uses the current native model selection and has no mounted composer release. */
-internal suspend fun WhiteNoiseAppState.nativeAgentModelChangesForPrompt(
-    progress: AgentRequestProgress,
-    account: String,
-    group: String,
-    text: String,
-    replyTarget: String?,
-): List<AgentModelChange>? = nativeAgentModelChoicesForPrompt(progress, account, group, text, replyTarget)?.models
 
 private data class NativeAgentPromptRecipients(
     val direct: Boolean,

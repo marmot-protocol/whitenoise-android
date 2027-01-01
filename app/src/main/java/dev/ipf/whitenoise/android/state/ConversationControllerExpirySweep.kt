@@ -2,7 +2,6 @@ package dev.ipf.whitenoise.android.state
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
-import dev.ipf.whitenoise.android.notifications.ConversationDismissalRequest
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
@@ -36,7 +35,7 @@ internal suspend fun ConversationController.runForegroundDisappearingMessageSwee
             // Engine-owned gate + prune: the account worker runs the
             // skew/unread deferrals atomically with the prune, serialized
             // against this conversation's own sends. Android applies the
-            // pruned outcome — tray-card dismissal (#333) and media-cache
+            // pruned outcome — tray-card cleanup (#333) and media-cache
             // eviction (#334) — for this group here, with precise keys
             // from the loaded timeline; any other pruned group of the
             // account goes through the shared closed-conversation path.
@@ -49,13 +48,28 @@ internal suspend fun ConversationController.runForegroundDisappearingMessageSwee
                 val dismissal =
                     appState.localNotificationPresenter.retirement
                         .captureConversationDismissal(account, group.groupIdHex, endsWaits = false)
-                val outcome = appState.runRetentionSweep(account, nowMillis, handledGroupIdHex = group.groupIdHex)
-                if (outcome != null) {
-                    if (outcome.prunedMessages > 0uL && dismissal != null) {
-                        appState.dismissPrunedConversationCards(dismissal)
+                var handledPruned = false
+                try {
+                    val outcome =
+                        appState.runRetentionSweep(
+                            account,
+                            nowMillis,
+                            handledGroupIdHex = group.groupIdHex,
+                            onHandledMediaEviction = {
+                                handledPruned = it.prunedMessages > 0uL
+                                evictExpiredMediaCaches(account, it.mediaCiphertextSha256.toSet())
+                            },
+                        )
+                    handledPruned = handledPruned || (outcome?.prunedMessages ?: 0uL) > 0uL
+                } finally {
+                    if (handledPruned && dismissal != null) {
+                        withContext(NonCancellable) {
+                            appState.removePrunedNotificationContent(dismissal, clockMillis)
+                        }
                     }
-                    evictExpiredMediaCaches(account, outcome.mediaCiphertextSha256.toSet())
                 }
+                // After the visible cleanup and outliving the chat: a forward past its source's deadline is cleared.
+                appState.launchExpiredForwardRetirement(account, nowMillis)
             }
             // A chat closed while its sweep finished is not republished.
             coroutineContext.ensureActive()
@@ -190,12 +204,7 @@ internal fun ConversationController.retainedExpiryRow(messageId: String): Pair<T
 
 /** The wall-clock deadline in milliseconds of the retained row [messageId], or null without a resolved deadline. */
 internal fun ConversationController.retainedRowExpiryDeadlineMillis(messageId: String): Long? {
-    val seconds =
-        retainedExpiryRow(messageId)?.let { (item, row) ->
-            DisappearingMessageSweep
-                .resolveLocalExpirySeconds(row)
-                ?.takeIf { shouldApplyLocalDisappearingExpiry(item.record) }
-        } ?: return null
+    val seconds = retainedTimelineItem(messageId)?.let { localExpirySeconds(it) } ?: return null
     return java.util.concurrent.TimeUnit.SECONDS
         .toMillis(seconds.coerceAtMost(Long.MAX_VALUE.toULong()).toLong())
 }
@@ -208,12 +217,3 @@ internal fun ConversationController.signalForegroundSweepScheduleChanged() {
 internal fun ConversationController.nowSeconds(): ULong = (clockMillis() / MILLIS_PER_SECOND).toULong()
 
 private const val MILLIS_PER_SECOND = 1_000L
-
-/** Clears the conversation's cards posted up to [request]'s boundary; later cards are left in place. */
-internal suspend fun WhiteNoiseAppState.dismissPrunedConversationCards(request: ConversationDismissalRequest) {
-    runCatchingCancellable {
-        localNotificationPresenter.dismissConversationMessages(request, notificationCardCancellationDispatcher)
-    }.onFailure {
-        appStateDebug { "notification dismiss failed after an expiry sweep" }
-    }
-}

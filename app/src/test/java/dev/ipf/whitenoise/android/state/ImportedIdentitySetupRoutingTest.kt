@@ -16,7 +16,6 @@ import dev.ipf.whitenoise.android.amber.AMBER_CERT
 import dev.ipf.whitenoise.android.amber.AmberPublicKeyResult
 import dev.ipf.whitenoise.android.amber.Nip55
 import dev.ipf.whitenoise.android.amber.installSigner
-import dev.ipf.whitenoise.android.core.MarmotClient
 import dev.ipf.whitenoise.android.ui.onboarding.setup.setupSnapshot
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -116,6 +115,11 @@ class ImportedIdentitySetupRoutingTest {
                 assertEquals(fixture.imported.label, fixture.state.activeAccountRef)
                 assertEquals(AppPhase.Ready, fixture.state.phase)
                 assertEquals(AppText.Resource(R.string.toast_identity_imported), fixture.state.transientNotice?.title)
+                // The person just entered the key, so a later wipe needs no backup step (#6379).
+                assertEquals(
+                    PrivateKeyReminderStage.Saved,
+                    fixture.state.privateKeyReminders.stage(fixture.imported.accountIdHex),
+                )
             } finally {
                 runWithMainLooperPumping { fixture.state.accountSetup.close() }
             }
@@ -337,13 +341,9 @@ class ImportedIdentitySetupRoutingTest {
             }
         }
 
-    /**
-     * A sign-in that turns the choice on replaces the saved discovery list, on the nsec and Amber paths. A default
-     * sign-in to an account MDK already keeps restricted, whose checks have started, runs the saved setup and keeps any
-     * relay the person entered. A fresh attempt for such an account is narrowed instead (SetupDiscoverySignInTest).
-     */
+    /** Automatic sign-ins must never designate the default relays as explicit user selections. */
     @Test
-    fun onlyARestrictedSignInReplacesTheSavedDiscoveryList() =
+    fun neitherSignInOverwritesTheSavedDiscoveryList() =
         runBlocking {
             val identity = "nsec1" + "q".repeat(58)
             for (restricted in listOf(true, false)) {
@@ -358,18 +358,31 @@ class ImportedIdentitySetupRoutingTest {
                     }
                     for (fixture in listOf(nsec, amber)) {
                         fixture.awaitSetupRun()
-                        val replaced = fixture.calls.contains("setOnboardingDiscoveryRelays")
-                        assertEquals("sign-in with selectedRelaysOnly=$restricted", restricted, replaced)
-                        if (restricted) {
-                            val arguments = fixture.callArguments.getValue("setOnboardingDiscoveryRelays")
-                            assertEquals(MarmotClient.bootstrapRelays, arguments[1])
-                        }
+                        assertTrue(fixture.calls.contains("runOnboarding"))
+                        assertFalse(fixture.calls.contains("setOnboardingDiscoveryRelays"))
                     }
                 } finally {
                     listOf(nsec, amber).forEach { runWithMainLooperPumping { it.state.accountSetup.close() } }
                 }
             }
         }
+
+    /** Amber sign-in re-registers the stable signer after login, before activation, and saves Amber as its signer. */
+    private fun assertAmberLoginRegisteredTheSigner(fixture: Fixture) {
+        val afterLogin = fixture.calls.toList().dropWhile { it != "loginExternalSigner" }
+        val activation = afterLogin.indexOf("attachmentDownloadPolicy")
+        assertTrue(
+            "the stable signer is re-registered after login and before activation",
+            afterLogin.indexOf("registerExternalSigner") in 1 until activation,
+        )
+        assertEquals(
+            listOf(fixture.imported.label to fixture.imported.accountIdHex),
+            fixture.registeredSigners.toList(),
+        )
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        assertEquals(Nip55.AMBER_PACKAGE, Nip55.savedSignerPackage(context, fixture.imported.accountIdHex))
+        assertNull(fixture.state.amberSignInStage)
+    }
 
     /** Exercises the real import/Amber facade and the setup gate before any activation receipt exists. */
     private fun assertPendingImport(
@@ -381,19 +394,7 @@ class ImportedIdentitySetupRoutingTest {
         try {
             if (amber) {
                 runWithMainLooperPumping { state.loginWithAmber() }
-                val afterLogin = fixture.calls.toList().dropWhile { it != "loginExternalSigner" }
-                val activation = afterLogin.indexOf("attachmentDownloadPolicy")
-                assertTrue(
-                    "the stable signer is re-registered after login and before activation",
-                    afterLogin.indexOf("registerExternalSigner") in 1 until activation,
-                )
-                assertEquals(
-                    listOf(fixture.imported.label to fixture.imported.accountIdHex),
-                    fixture.registeredSigners.toList(),
-                )
-                val context = ApplicationProvider.getApplicationContext<Context>()
-                assertEquals(Nip55.AMBER_PACKAGE, Nip55.savedSignerPackage(context, fixture.imported.accountIdHex))
-                assertNull(state.amberSignInStage)
+                assertAmberLoginRegisteredTheSigner(fixture)
             } else {
                 assertEquals(
                     IdentityImportOutcome.Success,
@@ -406,6 +407,9 @@ class ImportedIdentitySetupRoutingTest {
             assertEquals("existing", state.activeAccountRef)
             assertEquals(AppPhase.Ready, state.phase)
             assertNull("pending imports must not announce completed activation", state.transientNotice)
+            // An entered key records its saved copy as soon as setup starts, and an Amber sign-in enters none.
+            val enteredKeyStage = if (amber) null else PrivateKeyReminderStage.Saved
+            assertEquals(enteredKeyStage, state.privateKeyReminders.stage(fixture.imported.accountIdHex))
             assertNull("the fake import must reach setup admission without an import failure", state.toast)
             assertFalse(fixture.profileRequests.contains(fixture.imported.accountIdHex))
             assertFalse(fixture.calls.contains("notificationSettings"))

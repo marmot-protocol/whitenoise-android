@@ -23,7 +23,7 @@ Debug instrumentation may pass the exact path of an existing synthetic `media-co
 - Existing GIF/WebP canvas/frame/work admission precedes every still or animated decode. A refused animation cannot bypass admission through its first frame.
 - File media probes: at most 512 MiB, with validated descriptor offsets and lengths; this is not an attachment transfer quota.
 - Image worker watchdog: 6 seconds, with an 8-second host wait. An interrupted dispatched request also asks the worker to retire through its control looper. A worker still alive after timeout/cancellation blocks replacement admission; a system-confirmed death permits a fresh generation.
-- Automatic A/V: one retained process owner, with 8-second probe and 40-second waveform host deadlines. An independent worker watchdog kills probe work at 6 seconds and waveform work at 30 seconds. Each native call also has an interrupt deadline. Account reset revokes publication and retains the exact worker until calibrated kernel PID disappearance and parent-resource cleanup are confirmed. Binder death, elapsed time and unbind alone leave admission held. Confirmed source refusals have bounded revision-specific cooldowns. The software decoder limits a decoded surface to 16 million pixels. A 64 MiB per-allocation ceiling applies to FFmpeg's allocation API; it is not a process-wide or aggregate native-memory limit. Dav1d internal allocations and runtime overhead are separate. Playback and transcription use separate isolated stream lanes; their current-source runtime qualification remains pending.
+- Automatic A/V: one retained process owner, with 8-second probe and 40-second waveform host deadlines. An independent worker watchdog kills probe work at 6 seconds and waveform work at 30 seconds. Each native call also has an interrupt deadline. Account reset revokes publication and retains the exact worker until calibrated kernel PID disappearance and parent-resource cleanup are confirmed. Binder death, elapsed time and unbind alone leave admission held. A worker that Android stopped while it was still starting is released only when Android shows the app its record of that, as described for playback and transcription below, and otherwise holds admission until app-process restart. Confirmed source refusals have bounded revision-specific cooldowns. The software decoder limits a decoded surface to 16 million pixels. A 64 MiB per-allocation ceiling applies to FFmpeg's allocation API; it is not a process-wide or aggregate native-memory limit. Dav1d internal allocations and runtime overhead are separate. Playback and transcription use separate isolated stream lanes; their current-source runtime qualification remains pending.
 - Failed source revisions have bounded in-memory quarantine. Account teardown retires the image worker, media delivery and pending reply capabilities; host cache-generation checks remain authoritative for UI publication.
 
 Automatic A/V retirement checks process absence at 10 ms intervals for its first
@@ -144,10 +144,47 @@ not release the lane. A late connection can run retirement identification before
 requesting RETIRE; it cannot restore OPEN admission. Release still requires
 confirmed absence of that calibrated process, acknowledged unbind, settled
 caller/RPC/retirement work and closed parent resources. If no identity can be
-calibrated, the affected playback or transcription lane can remain unavailable
-until app-process restart; resetting an account or waiting out a deadline does
-not clear that hold. A definitive false bind or a failure before binding has no
-possible worker and follows the existing no-worker cleanup path.
+calibrated and Android shows the app no start-timeout record for that worker, the
+affected lane can remain unavailable until app-process restart; resetting an
+account or waiting out a deadline does not clear that hold. A definitive false
+bind or a failure before binding has no possible worker and follows the existing
+no-worker cleanup path.
+
+Playback, transcription and automatic A/V accept one other proof of absence.
+Android stops a process that has not attached ten seconds after it was started,
+which happens on an overloaded phone, and such a worker never sent IDENTITY. The
+lane then opens again only when all of the following hold:
+
+- The exit history that Android shows the app holds a record for this exact worker, with
+  the reason "initialization failure" and the text "start timeout". The worker is
+  matched by its process name, which ends in an instance name that no other
+  worker has: the lane, a random tag of this app process and a generation number.
+- The kernel reports that every process in the history under that name is gone,
+  after it reported init as present. A reused PID keeps the lane held.
+- The unbind, the caller/RPC/retirement work and the parent resources are settled
+  as in every other release.
+
+This does not allow a second worker beside the first. After this kill Android
+starts no other process for the binding: it removes the service before the kill,
+or, if the process had attached at the last moment, leaves the service with that
+dead process until the app unbinds. The other failed starts share the reason but
+not the text: Android can keep the service after them and may start it again, so
+they never release a lane. Neither does the timeout itself, a binding callback, an
+account reset, or a history that is empty or cannot be read. A worker that
+identified itself is still judged by its own PID alone. The app looks no earlier
+than ten seconds after the bind, at most once a second for a minute and every 30
+seconds after that. The history exists on every supported Android version (API 30
+and later). The animation lane does not use it.
+
+Android does not promise the app that record, and without it the lane stays
+unavailable until app-process restart, exactly as without this proof. From Android
+13 on the system forgets which app an isolated process belonged to right after it
+kills the process, while a background thread files the record. A record filed too
+late is kept under the worker's isolated UID, where the app cannot see it.
+`dumpsys activity exit-info <package>` shows the UID under which a record was filed.
+On an emulator with root, `scripts/stop_starting_decoder.py` causes this kill for one
+decoder and reports when Android filed the record under the app's UID, or that it did
+not. It says so when a run proves neither.
 
 Referenced Nostr-event video no longer streams into an app-process extractor. Play downloads the one public HTTPS resource through the validated media client into a private per-player directory under `cache/nostr_video`, refusing a declared or streamed size over the decoder input limit, then plays that file through the same isolated player as local attachments. Playlists are never expanded: HLS links and typed HLS variants are not offered for in-app playback and stay ordinary links. The download refuses to fill the app's disk reserve. Dismissal releases the player and deletes its directory; startup deletes directories left by earlier processes, and the session wipe covers the folder. No production source constructs ExoPlayer; `AttachmentMediaContainmentCoverageTest` scans every Kotlin and Java file in the main source set for platform audio, video and image parsers, ExoPlayer and Media3 extractors outside the isolated workers.
 
@@ -251,7 +288,7 @@ caller cannot place under the rule decodes single-use.
 | Domain | Key | Inputs |
 | --- | --- | --- |
 | Conversation | account, conversation | Bytes a member fixed: encrypted, hash-verified message media, thumbnails, bubbles and the viewer; custom emoji received as the message's own attachments; link-preview JPEGs whose digest the message pins, checked before decode; and the group's encrypted, hash-pinned image wherever it is drawn, in the chat list, durable chat rows and the notification loader included. |
-| Public profiles | account | Kind-0 profile pictures and banners, of people in every conversation and of the user's own accounts, and the images of sticker packs the account sees. Both are published to relays, so anyone can fetch all of them and anyone may choose their bytes; sharing one worker exposes nothing new. A group's image is never one of these. Every caller names this domain explicitly. |
+| Public profiles | account | Kind-0 profile pictures and banners, of people in every conversation and of the user's own accounts, and the images of sticker packs and emoji sets the account sees, installed sets included. All are published to relays, so anyone can fetch all of them and anyone may choose their bytes; sharing one worker exposes nothing new. A group's image, the user's own emoji files and an emoji received in a message are never one of these. Every caller names this domain explicitly. |
 | Outgoing | account, conversation, draft | Every file the user picks from the device for one draft to one conversation, for its whole life in that draft: composer and shelf previews, staging (inspection, EXIF and the Original or standard render), the photo editor's inspection, preview and edited render, thumbhashes, pending previews, just-sent thumbnails and restored draft attachments. The draft's picks share this one worker on every device. A draft ends when it is sent or the composer is emptied, and the next pick starts a new one; see [shared draft worker](#shared-draft-worker). |
 | Local | account | Display-only files of this device: the user's custom-emoji files, notification emoji included, and stored private contact pictures. Their decoded pixels are drawn on this device or exported only to this user's own notification surfaces (notification emoji are re-encoded as PNG and shared with the system through the app's FileProvider); they are never sent, and an emoji is stripped of photo metadata when imported, and a file stored by an earlier version keeps its metadata on disk while the copy read for sending is stripped in memory. |
 | Unique | none | Anything else. Each input gets its own single-use generation, as in the per-input lane. Today: GIPHY first frames, Nostr event and linked-note images, a group's URL picture (in a header, the chat list, a durable row whose group has a URL, or a notification), web image search results and typed image URLs, picks during sign-up, identity-picture cropping, profile and group picture picks, preparing a new private contact picture, the avatar viewer, and picker rows that may show either a group or a person. The avatar loader and the generic picture rows fall back to this when a caller names nothing. |

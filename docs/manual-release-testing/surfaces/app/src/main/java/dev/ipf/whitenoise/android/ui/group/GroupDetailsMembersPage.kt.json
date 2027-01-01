@@ -9,7 +9,8 @@
         "anchor": "fun GroupDetailsMembersPage(",
         "test_ids": [
           "GRP-001",
-          "SEC-028"
+          "SEC-028",
+          "GRP-072"
         ]
       },
       {
@@ -20,7 +21,17 @@
           "GRP-001",
           "GRP-004",
           "GRP-006",
-          "GRP-049"
+          "GRP-049",
+          "GRP-072"
+        ]
+      },
+      {
+        "surface": "MembersPageHeader",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsMembersPage.kt",
+        "anchor": "fun MembersPageHeader(",
+        "test_ids": [
+          "GRP-001",
+          "GRP-066"
         ]
       }
     ],

@@ -71,10 +71,10 @@ object CodeSpeech {
     internal val tokens =
         Regex(
             TokenSpeechSummarizer.candidatePattern +
-                "|0[xX][0-9A-Fa-f](?:_?[0-9A-Fa-f])*" +
-                "|0[bB][01](?:_?[01])*" +
+                "|0[xX][0-9A-Fa-f](?:_?[0-9A-Fa-f])*+" +
+                "|0[bB][01](?:_?[01])*+" +
                 "|(?<=^|\\s)--[\\p{L}][\\p{L}\\p{N}_-]*" +
-                "|[0-9]+(?:_[0-9]+)*(?:\\.[0-9]+(?:_[0-9]+)*)?" +
+                "|[0-9]+(?:_[0-9]+)*+(?:\\.[0-9]+(?:_[0-9]+)*+)?" +
                 "|[\\p{L}_][\\p{L}\\p{N}_]*|" +
                 symbols.keys.sortedByDescending(String::length).joinToString("|", transform = Regex::escape) +
                 "|[^\\s\\p{Z}]",

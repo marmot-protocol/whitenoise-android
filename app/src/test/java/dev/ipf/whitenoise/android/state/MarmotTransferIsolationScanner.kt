@@ -3,7 +3,7 @@ package dev.ipf.whitenoise.android.state
 /**
  * Source scanner backing [MarmotTransferDispatcherIsolationCoverageTest].
  *
- * Scans direct `marmotIo` blocks as well as local/private helper wrappers whose body delegates to `marmotIo`,
+ * Scans `marmotIo` and `marmotIoIfAvailable` blocks and helpers delegating to either IO entry point,
  * catches both unqualified and qualified/safe-chained transfer calls, and verifies the branch direction of
  * conditional transfer dispatchers.
  */
@@ -27,6 +27,7 @@ internal object MarmotTransferIsolationScanner {
             "uploadPreparedGroupImage",
             "updateGroupImage",
             "catchUpAccounts",
+            "catchUpGroup",
             "fetchStickerAsset",
             "syncStickerPacks",
             "fetchStickerPack",
@@ -47,7 +48,7 @@ internal object MarmotTransferIsolationScanner {
         fileName: String,
         source: String,
     ): List<String> {
-        val dispatchNames = setOf("marmotIo") + findMarmotIoWrapperNames(source)
+        val dispatchNames = setOf("marmotIo", "marmotIoIfAvailable") + findMarmotIoWrapperNames(source)
         return dispatchNames.flatMap { dispatchName ->
             extractCallBlocks(source, dispatchName).flatMap { (line, body) ->
                 val cleaned = stripCommentsAndStrings(body)
@@ -77,8 +78,8 @@ internal object MarmotTransferIsolationScanner {
     /** Finds local or private helper functions in [source] whose expression body delegates directly to `marmotIo`. */
     private fun findMarmotIoWrapperNames(source: String): Set<String> {
         val headerPattern = Regex("""(?m)\bfun\s+(?:<[^>]+>\s+)?(\w+)\s*\(""")
-        val bodyPrefixPattern = Regex("""^(?:\s*:\s*[^={]+)?\s*=\s*(?:\w+\.)?marmotIo\b""")
-        val excluded = setOf("marmotIo", "marmotTransfer", "dispatchMarmot")
+        val bodyPrefixPattern = Regex("""^(?:\s*:\s*[^={]+)?\s*=\s*(?:\w+\.)?marmotIo(?:IfAvailable)?\b""")
+        val excluded = setOf("marmotIo", "marmotIoIfAvailable", "marmotTransfer", "dispatchMarmot")
         return headerPattern
             .findAll(source)
             .mapNotNull { match ->
@@ -124,12 +125,19 @@ internal object MarmotTransferIsolationScanner {
         return callPattern.containsMatchIn(withoutTransfers)
     }
 
-    /** Removes every `[dispatchName](...) { ... }` block body from [source] so nested transfer hops stay allowed. */
+    /** Match both trailing lambdas and inline arguments, including a trace label or a named block. */
+    private fun dispatchLambda(name: String): Regex {
+        val trailing = """\([^)]*\)"""
+        val inlineArgument = """\((?:[^(){}]*,)?\s*(?:\w+\s*=)?"""
+        return Regex("""\b${Regex.escape(name)}(?:\s*(?:$trailing|$inlineArgument))?\s*\{""")
+    }
+
+    /** Skip nested transfer lambdas using the same call shapes that the IO scanner recognizes. */
     private fun removeCallBlocks(
         source: String,
         dispatchName: String,
     ): String {
-        val pattern = Regex("""\b${Regex.escape(dispatchName)}(?:\s*\([^)]*\))?\s*\{""")
+        val pattern = dispatchLambda(dispatchName)
         val out = StringBuilder(source.length)
         var cursor = 0
         for (match in pattern.findAll(source)) {
@@ -142,12 +150,12 @@ internal object MarmotTransferIsolationScanner {
         return out.toString()
     }
 
-    /** Extracts `(lineNumber, blockBody)` for every `[dispatchName] { ... }` or `[dispatchName](...) { ... }` call. */
+    /** Extracts `(lineNumber, blockBody)` for each [dispatchName] lambda. */
     private fun extractCallBlocks(
         source: String,
         dispatchName: String,
     ): List<Pair<Int, String>> {
-        val pattern = Regex("""\b${Regex.escape(dispatchName)}(?:\s*\([^)]*\))?\s*\{""")
+        val pattern = dispatchLambda(dispatchName)
         return pattern
             .findAll(source)
             .map { match ->

@@ -44,6 +44,7 @@ import dev.ipf.whitenoise.android.ui.chats.NotificationProfileQuickSheet
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseEmptyState
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
+import dev.ipf.whitenoise.android.ui.common.rememberDisplayZone
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -118,7 +119,7 @@ internal fun NotificationProfilesContent(
     onCreate: () -> Unit,
     onEdit: (String) -> Unit,
     onTurnOff: () -> Unit,
-    zone: ZoneId = ZoneId.systemDefault(),
+    zone: ZoneId = rememberDisplayZone(),
     quickAccess: NotificationProfileQuickAccess? = null,
     onSwitchProfile: (() -> Unit)? = null,
 ) {

@@ -34,7 +34,7 @@ class PollPrivateKeyRefusalUiTest {
             WhiteNoiseTheme(darkTheme = false) {
                 PollCreateDialog(
                     onDismiss = { dismissed = true },
-                    onSubmit = { question, options, _, _, _ -> submitted += question to options },
+                    onSubmit = { draft -> submitted.add(draft.question to draft.options) },
                 )
             }
         }

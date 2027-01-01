@@ -71,13 +71,14 @@ class MessageTranslationStateTest {
             val unsupported = recent.copy(messageId = "unsupported", text = "nn")
             session.request(unsupported)
             runCurrent()
-            assertEquals("fr", session.suggestedTarget(unsupported.messageId, now))
+            // Nothing can be translated into the reply's language, and another message's would be the wrong one.
+            assertNull(session.suggestedTarget(unsupported.messageId, now))
             assertNull(session.suggestedTarget(null, now))
 
             session.replyLanguage.select(old.messageId)
             session.rowExited(old)
             assertEquals("de", session.suggestedTarget(old.messageId, now))
-            session.replyLanguage.sourceChanged(old.messageId, old.copy(revision = "edit"))
+            session.replyLanguage.revisionObserved(old.messageId, "edit")
             session.remove(unsupported)
             assertEquals("fr", session.suggestedTarget(old.messageId, now))
             current = false
@@ -94,6 +95,8 @@ class MessageTranslationStateTest {
             val now = 100_000uL
             val reply = timelineRecord(ConversationTimelineTestIds.MESSAGE_A, timelineAt = 10uL, plaintext = "fr")
             val other = timelineRecord(ConversationTimelineTestIds.MESSAGE_B, timelineAt = 20uL, plaintext = "de")
+            // The reply is older than this window.
+            val withoutReply = timelinePage(other).copy(hasMoreBefore = true)
             val controller = conversationController()
             try {
                 controller.applyTimelinePage(timelinePage(reply, other), replaceWindow = true, updatePagination = true)
@@ -109,7 +112,7 @@ class MessageTranslationStateTest {
                 session.rowExited(replySource)
                 session.replyLanguage.observe(replyId, controller.observedMessage(replyId))
                 assertEquals("fr", session.suggestedTarget(replyId, now))
-                controller.applyTimelinePage(timelinePage(other), replaceWindow = true, updatePagination = true)
+                controller.applyTimelinePage(withoutReply, replaceWindow = true, updatePagination = true)
                 assertNull(controller.observedMessage(replyId))
                 session.replyLanguage.observe(replyId, controller.observedMessage(replyId))
                 assertEquals("fr", session.suggestedTarget(replyId, now))
@@ -249,6 +252,8 @@ class MessageTranslationStateTest {
                 timelineRecord(ConversationTimelineTestIds.MESSAGE_A, timelineAt = 10uL, plaintext = "fr")
                     .copy(retentionSeconds = 60uL, retentionExpiresAt = 20_000uL)
             val other = timelineRecord(ConversationTimelineTestIds.MESSAGE_B, timelineAt = 20uL, plaintext = "de")
+            // The reply is older than this window.
+            val withoutReply = timelinePage(other).copy(hasMoreBefore = true)
             val controller = conversationController(clockMillis = { clockMillis })
             try {
                 controller.applyTimelinePage(timelinePage(reply, other), replaceWindow = true, updatePagination = true)
@@ -265,7 +270,7 @@ class MessageTranslationStateTest {
                 runCurrent()
                 assertEquals("fr", session.suggestedTarget(replyId, now))
 
-                controller.applyTimelinePage(timelinePage(other), replaceWindow = true, updatePagination = true)
+                controller.applyTimelinePage(withoutReply, replaceWindow = true, updatePagination = true)
                 Snapshot.sendApplyNotifications()
                 runCurrent()
                 assertNull(session.renditions[replySource])
@@ -282,6 +287,32 @@ class MessageTranslationStateTest {
                 Snapshot.sendApplyNotifications()
                 runCurrent()
                 assertEquals(ObservedMessage.Removed, controller.observedMessage(replyId))
+                assertNull(session.suggestedTarget(replyId, now))
+            } finally {
+                controller.onCleared()
+            }
+        }
+
+    /** A page with the whole history shows that the reply is gone, not only outside the window. */
+    @Test
+    fun aWholeHistoryWithoutTheSelectedReplyRetiresItsLanguage() =
+        runTest {
+            val now = 100_000uL
+            val reply = timelineRecord(ConversationTimelineTestIds.MESSAGE_A, timelineAt = 10uL, plaintext = "fr")
+            val other = timelineRecord(ConversationTimelineTestIds.MESSAGE_B, timelineAt = 20uL, plaintext = "de")
+            val controller = conversationController()
+            try {
+                controller.applyTimelinePage(timelinePage(reply, other), replaceWindow = true, updatePagination = true)
+                val session = translationTestSession(backgroundScope, detectIncoming = { it }) { "English rendition" }
+                val replyId = reply.messageIdHex
+                session.replyLanguage.select(replyId)
+                session.request(controller.translationSource(replyId, now))
+                runCurrent()
+                assertEquals("fr", session.suggestedTarget(replyId, now))
+
+                controller.applyTimelinePage(timelinePage(other), replaceWindow = true, updatePagination = true)
+                assertEquals(ObservedMessage.Removed, controller.observedMessage(replyId))
+                session.replyLanguage.observe(replyId, controller.observedMessage(replyId))
                 assertNull(session.suggestedTarget(replyId, now))
             } finally {
                 controller.onCleared()
@@ -720,32 +751,32 @@ class MessageTranslationStateTest {
             assertEquals(OfflineTranslatorLanguageCatalog.systemTarget(), fallback.target)
             assertEquals("" to fallback.target, pairs.last())
         }
+}
 
-    /** The incoming source a composed bubble would request for [messageId] at its current revision. */
-    private fun ConversationController.translationSource(
-        messageId: String,
-        recordedAt: ULong,
-    ): TranslationSource {
-        val record = timeline.first { it.record.messageIdHex == messageId }.record
-        val revision = translationSourceRevision(record, editsByTarget[messageId])
-        return TranslationSource(messageId, record.plaintext, "en", revision, incomingRecordedAt = recordedAt)
-    }
+/** The incoming source a composed bubble would request for [messageId] at its current revision. */
+internal fun ConversationController.translationSource(
+    messageId: String,
+    recordedAt: ULong,
+): TranslationSource {
+    val record = timeline.first { it.record.messageIdHex == messageId }.record
+    val revision = translationSourceRevision(record, editsByTarget[messageId])
+    return TranslationSource(messageId, record.plaintext, "en", revision, incomingRecordedAt = recordedAt)
+}
 
-    /** A controller over a fake core for driving live timeline changes. */
-    private fun conversationController(clockMillis: () -> Long = System::currentTimeMillis): ConversationController {
-        val group = conversationTimelineTestGroup()
-        val subscriptions = ScriptedConversationLiveSubscriptions(emptyList(), group).subscriptions
-        return ConversationController(
-            appState = conversationTimelineTestAppState(subscriptions),
-            initialGroup = group,
-            initialMemberSnapshot = conversationTimelineMemberSnapshot(),
-            initialChatListRow = notificationChatListRow(),
-            accountRefOverride = ConversationTimelineTestIds.ACCOUNT_REF,
-            startOnConstruction = false,
-            groupRosterReader = { _, _ -> conversationTimelineGroupRoster() },
-            clockMillis = clockMillis,
-        )
-    }
+/** A controller over a fake core for driving live timeline changes. */
+internal fun conversationController(clockMillis: () -> Long = System::currentTimeMillis): ConversationController {
+    val group = conversationTimelineTestGroup()
+    val subscriptions = ScriptedConversationLiveSubscriptions(emptyList(), group).subscriptions
+    return ConversationController(
+        appState = conversationTimelineTestAppState(subscriptions),
+        initialGroup = group,
+        initialMemberSnapshot = conversationTimelineMemberSnapshot(),
+        initialChatListRow = notificationChatListRow(),
+        accountRefOverride = ConversationTimelineTestIds.ACCOUNT_REF,
+        startOnConstruction = false,
+        groupRosterReader = { _, _ -> conversationTimelineGroupRoster() },
+        clockMillis = clockMillis,
+    )
 }
 
 /** A session whose trusted local translator sends each requested text to [translate]. */

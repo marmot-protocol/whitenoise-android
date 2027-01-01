@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="relay_health_dismiss">Dismiss</string>
+    <string name="relay_health_dismiss_named">Dismiss: %1$s</string>
     <string name="explanation_relays_health_dismiss">Hides this warning for now. It comes back by itself if it gets worse or its relays change.</string>
     <string name="explanation_relays_health_show_dismissed">Brings back the relay warnings you dismissed.</string>
     <string name="relay_check_history">Recent checks</string>
@@ -21,6 +22,11 @@
     <plurals name="relay_health_show_dismissed">
         <item quantity="one">Show %1$d dismissed warning</item>
         <item quantity="other">Show %1$d dismissed warnings</item>
+    </plurals>
+    <string name="relay_health_fewer_warnings">Show fewer warnings</string>
+    <plurals name="relay_health_more_warnings">
+        <item quantity="one">Show %1$d more warning</item>
+        <item quantity="other">Show %1$d more warnings</item>
     </plurals>
     <plurals name="relay_check_failed_in_a_row">
         <item quantity="one">%1$d failed check since %2$s</item>

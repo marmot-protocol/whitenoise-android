@@ -99,6 +99,8 @@ internal fun FlipToShowQrEffect(
         onFlip = {
             if (qrOrientation == null) {
                 qrOrientation = FlipToShowQrOrientation(inverted = true, displayRotation = view.displayRotation)
+                // A setup prompt still waiting on the covered page must not copy or share over the QR.
+                appState.firstRunChats.promptTap.cancel()
             }
         },
         onQrPose =

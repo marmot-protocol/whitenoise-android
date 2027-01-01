@@ -4,6 +4,7 @@ import android.content.Intent
 import android.content.res.Resources
 import androidx.activity.result.ActivityResultLauncher
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
@@ -37,6 +38,35 @@ internal fun chatListRowId(
     item: ChatListItem,
     searchActive: Boolean,
 ): String = if (searchActive) canonicalChatListGroupId(item.id) else item.id
+
+/** Only Back and folder taps claim navigation. Dropping a deleted folder just reconciles the list. */
+@Composable
+internal fun rememberFolderChoice(
+    folders: List<ChatFolder>,
+    selected: String?,
+    onNavigation: () -> Unit,
+    select: (String?) -> Unit,
+): (String?) -> Unit {
+    LaunchedEffect(folders, selected) {
+        if (selected != null && folders.none { it.id == selected }) select(null)
+    }
+    return { id ->
+        onNavigation()
+        select(id)
+    }
+}
+
+/** Preserve the visible picker while routing selection and activation to the latest callbacks. */
+@Composable
+internal fun rememberChatListAccountSheets(
+    runtime: Int,
+    onAccepted: () -> Unit,
+    onActivated: () -> Unit,
+): ChatListAccountSheets {
+    val accepted = rememberUpdatedState(onAccepted)
+    val activated = rememberUpdatedState(onActivated)
+    return remember(runtime) { ChatListAccountSheets({ accepted.value() }, { activated.value() }) }
+}
 
 /**
  * Returns one instance for the life of the screen that forwards each call to [latest].
@@ -90,18 +120,17 @@ internal data class ChatListSelectionInputs(
     val pendingAbandonment: MutableState<PendingChatAbandonment?>,
 )
 
-/** What each chat row reads beyond the screen and selection: motion, the context menu and drag selection. */
+/** What each chat row reads beyond the screen and selection: the context menu and drag selection. */
 @Stable
 internal data class ChatListRowInputs(
     val screen: ChatListScreenInputs,
     val selection: ChatListSelectionInputs,
     val searchActive: Boolean,
-    val rowPlacementDurationMillis: Int,
-    val chatListInteractionsEnabled: Boolean,
+    /** Whether the list takes taps, holds and swipes now. Asked when one lands, so no row runs when it changes. */
+    val acceptsInput: () -> Boolean,
     val actionMenuOwner: ChatContextMenuOwner,
     val actionSheetChatId: MutableState<String?>,
     val chatDragSelection: ChatListDragSelection,
-    val chatDragInputs: ChatListDragSelection.Inputs,
     val chatNavigation: ChatListNavigation,
     val searchViewport: GlobalSearchViewport?,
 )

@@ -75,9 +75,9 @@ class AccountSetupFindingScreenshotTest : ShotsComposeV2Test() {
                 }
             }
         }
-        composeRule.onAllNodesWithText(endpoint).assertCountEquals(3)
-        composeRule.onNodeWithText("Declared relay · Directory query · Check succeeded").assertExists()
-        composeRule.onNodeWithText("Repair publication · Event publication · Result unknown").assertExists()
+        composeRule.onAllNodesWithText("relay.example").assertCountEquals(3)
+        composeRule.onNodeWithText("Checking relay: succeeded").assertExists()
+        composeRule.onNodeWithText("Publishing relay changes: result unconfirmed").assertExists()
         composeRule
             .onNodeWithText("Inspection completed. This alone does not confirm relay write support.")
             .assertExists()

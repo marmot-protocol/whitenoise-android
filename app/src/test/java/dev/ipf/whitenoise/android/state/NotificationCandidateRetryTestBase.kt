@@ -67,6 +67,8 @@ internal abstract class NotificationCandidateRetryTestBase : NotificationContent
     /** Runs [block] on a started fixture whose chat row and timeline this test controls. */
     protected fun withFixture(
         accounts: List<AccountSummaryFfi> = emptyList(),
+        keepFirstPostContentDeadline: Boolean = false,
+        onTimelineQuery: TimelineReads? = null,
         block: suspend (NotificationBootstrapTestFixture) -> Unit,
     ) = runBlocking {
         NotificationBootstrapTestFixture(
@@ -75,8 +77,10 @@ internal abstract class NotificationCandidateRetryTestBase : NotificationContent
             groupIdHex = GROUP_ID,
             messageIdHex = MESSAGE_ID,
             emitStartupNotification = false,
+            keepFirstPostContentDeadline = keepFirstPostContentDeadline,
             onChatListRow = { _, _ -> chatRead.get()() },
             onTimelineMessages = { _, _ -> TimelinePageFfi(timeline.get(), false, false) },
+            onTimelineQuery = onTimelineQuery,
             onDisplayName = { _, _ -> senderNameRead.get()() },
             onChatNotificationSettings = { accountRef, groupIdHex -> muteRead.get()(accountRef, groupIdHex) },
             notificationFirstPostTimingObserver = { event ->

@@ -75,9 +75,7 @@ internal suspend fun WhiteNoiseAppState.prepareMountedAgentModelPrompt(
     composerPrompt: ComposerAgentPrompt? = null,
 ): List<AgentModelChange>? {
     if (composerPrompt?.isCurrent() == false) return null
-    if (progress.trackedModelAgents.isEmpty() || controller.editingMessageId != null) {
-        return if (composerPrompt?.released == null) emptyList() else refuseAgentModelPrompt()
-    }
+    if (progress.trackedModelAgents.isEmpty() || controller.editingMessageId != null) return emptyList()
     val account = controller.boundAccountRef ?: return null
     val group = controller.group.groupIdHex
     val reply = controller.replySelectionVersion
@@ -86,16 +84,12 @@ internal suspend fun WhiteNoiseAppState.prepareMountedAgentModelPrompt(
             val mentions =
                 mountedAgentPromptMentions(controller, outgoing)
                     ?: return@withGroupCommitLock refuseAgentModelPrompt()
-            val choices = AgentModelPromptChoices(mentions, controller.modelChangesForPrompt(progress, mentions))
-            if (composerPrompt?.matches(choices) == false) return@withGroupCommitLock refuseAgentModelPrompt()
-            val approved =
-                if (choices.models.any(progress::awaitingMountedModel)) {
-                    refuseAgentModelPrompt()
-                } else {
-                    admitAgentModelPrompt(progress, account, group, choices.models, allowFollowUp)
-                }
-            if (approved == null) composerPrompt?.onHeld?.invoke(choices)
-            approved
+            val models = controller.modelChangesForPrompt(progress, mentions)
+            if (models.any(progress::awaitingMountedModel)) {
+                refuseAgentModelPrompt()
+            } else {
+                admitAgentModelPrompt(progress, account, group, models, allowFollowUp)
+            }
         }
     return admitted?.takeIf {
         controller.boundAccountRef == account &&

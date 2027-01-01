@@ -51,12 +51,12 @@ internal fun AgentOverviewSwitcher(
     nameOf: (String) -> String,
     pictureOf: (String) -> String?,
     onSelect: (String) -> Unit,
-    unavailableAgentHex: String? = null,
+    unavailableAgents: List<String> = emptyList(),
     allowRemoteAvatarFetchOf: (String) -> Boolean = { true },
     storedPictureOf: (String) -> ImageBitmap? = { null },
 ) {
     val chips =
-        buildOverviewChips(overviews, unavailableAgentHex, nameOf, pictureOf, allowRemoteAvatarFetchOf).map { chip ->
+        buildOverviewChips(overviews, unavailableAgents, nameOf, pictureOf, allowRemoteAvatarFetchOf).map { chip ->
             chip.copy(entry = chip.entry.copy(picture = storedPictureOf(chip.pubkeyHex)))
         }
     val selectedIndex = chips.indexOfFirst { it.pubkeyHex.equals(selectedHex, ignoreCase = true) }
@@ -112,7 +112,7 @@ internal fun AgentOverviewSwitcher(
 
 private fun buildOverviewChips(
     overviews: List<AgentOverview>,
-    unavailableAgentHex: String?,
+    unavailableAgents: List<String>,
     nameOf: (String) -> String,
     pictureOf: (String) -> String?,
     allowRemoteAvatarFetchOf: (String) -> Boolean,
@@ -143,10 +143,10 @@ private fun buildOverviewChips(
                 ),
             )
         }
-        if (unavailableAgentHex != null &&
-            none { it.pubkeyHex.equals(unavailableAgentHex, ignoreCase = true) }
-        ) {
-            add(unavailableOverviewChip(unavailableAgentHex, nameOf, pictureOf, allowRemoteAvatarFetchOf))
+        unavailableAgents.forEach { hex ->
+            if (none { it.pubkeyHex.equals(hex, ignoreCase = true) }) {
+                add(unavailableOverviewChip(hex, nameOf, pictureOf, allowRemoteAvatarFetchOf))
+            }
         }
     }
 

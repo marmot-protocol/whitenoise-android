@@ -16,7 +16,7 @@
       {
         "surface": "Batch delete failure summary",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/BatchDeleteFailureNotice.kt",
-        "anchor": "R.string.batch_delete_failure_progress",
+        "anchor": "R.plurals.batch_delete_failure_progress",
         "test_ids": [
           "MSG-008"
         ]

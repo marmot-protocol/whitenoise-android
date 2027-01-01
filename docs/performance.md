@@ -673,6 +673,11 @@ the list. Give each a recognizable title and last message. Include an
 image-free chat and a genuinely missing picture to exercise valid fallbacks.
 Repeat with a large account and use the same target group in every run.
 
+Name the commit of both builds next to every before/after table. `git diff
+BEFORE AFTER` may contain only the change being measured. If it contains anything
+else, such as another PR's changes, label the table as a comparison across PRs and do
+not use it to tick an acceptance criterion.
+
 Compare force-stop cold startup, ordinary process death, warm resume and opening
 a visible conversation. Use the populated offline test above to verify that a
 retained row opens before a relay is reachable. Repeat online with pending
@@ -1377,7 +1382,7 @@ with the normal dev build in place—never uninstall first:
 ./gradlew :app:installDevZapstoreDebug
 ```
 
-Build a release-like APK and verify both compiled profile assets:
+Build a release-like APK and verify its compiled profile assets:
 
 ```bash
 ./gradlew :app:assembleDevZapstoreBenchmarkRelease
@@ -1388,7 +1393,7 @@ bash scripts/verify-baseline-profile.sh \
 Pass the merged text profile as a second argument to also require every rule
 identity of the committed Baseline Profile in it, which the compiled assets alone
 cannot show (CI does this for
-`devZapstoreBenchmarkRelease`). Both arguments must come from the same assemble:
+`devZapstoreBenchmarkRelease` and the shipping R8 APKs). Both arguments must come from the same assemble:
 running only the merge task leaves an older APK beside a newer text profile, and
 the check would vouch for an APK it did not inspect.
 
@@ -1451,6 +1456,98 @@ Compare matching release-like runs of `StartupBenchmark` and
 `ConversationScrollBenchmark` with and without the update, and report neutral or
 adverse results as well.
 
+### Compile at install
+
+Release and `benchmarkRelease` APKs carry the compiled profile twice:
+
+- `assets/dexopt/baseline.prof` (plus `.profm`): AndroidX ProfileInstaller
+  applies it after the app starts. Android compiles the app later in a
+  background job.
+- `assets/art-profile/baseline.prof`: the Android installer reads it and
+  compiles the app during installation. Only a direct install on the emulator
+  was measured. Installs from Zapstore and the in-app updater should benefit
+  too, but they have not been measured.
+
+Android 15's ART installer code reads `assets/art-profile/baseline.prof`, and
+newer ART code checks for Android 15 or later. Android 14's ART source has no
+code that reads this path, so older versions rely on the first file. On an
+Android 15 emulator (Google APIs image), the install state was `speed-profile`
+with the second file and `verify` without it. We have not measured this on
+GrapheneOS, which leaves `dalvik.vm.usejitprofiles` unset (see the device limits
+above). Do not assume a gain there.
+
+`gradle/install-profile.gradle` adds the second file. It copies the Android 12+
+profile that the Android Gradle plugin writes from the final DEX files. The Play
+bundle omits it because Google Play delivers its own profile.
+`nonMinifiedRelease` omits it because profile collection must start uncompiled.
+
+Android ignores the file without an error if the format is wrong or DEX
+checksums do not match. `scripts/verify-baseline-profile.sh` fails on a missing
+file, wrong format, damaged or incomplete profile data, or checksum mismatch.
+It reads every class and method record, so data that Android cannot use also
+fails. The records must also match `assets/dexopt/baseline.prof`, which the build
+writes from the same rules, so a profile that lost some of them fails too. A
+record missing from both files passes that comparison. The check therefore also
+requires `MainActivity` and one of its hot methods, so an APK that carries only
+library rules fails. Pass the merged text profile to check every committed rule.
+CI runs it on the shipping R8 APKs. `scripts/release.sh` runs it on every
+release APK it selects for staging and production. The other APKs from the same
+build contain the same DEX files and assets.
+
+`./gradlew check` also runs release unit tests, which now need the compiled
+profile, so a clean `check` runs the R8 optimizer. `just lint` and `just test`
+avoid that.
+
+### Load screen classes in the background
+
+Android loads each class the first time code uses it. The first chat opened
+after a start needs about 2,000 classes. Loading them on the main thread took
+about half the time of that frame on an emulator.
+
+`ScreenClassPreloader` loads and initializes classes from the Baseline Profile
+on one background-priority thread. It runs once per process, on the first start
+of the main activity or the camera activity. The widget setup screen does not
+start it. Preloading starts when the app opens rather than after the first chat
+list, because waiting for the idle list measured no better on the emulator and
+leaves an early tap unprepared. When the user leaves the app after the work
+starts, the rest of the work ends permanently for that process. The class being
+loaded finishes. The remaining work does not run even if the user returns while
+that class is still loading. Before reading the list and before each class,
+`ScreenClassPreloader` checks whether to stop. A rotation does not stop it.
+Preloading also ends without a crash when the process runs out of memory (a
+`VirtualMachineError`). The app starts normally if the thread cannot be created.
+If Android refuses the low priority, nothing is loaded. Any other failure skips
+only that class. On low-RAM devices `ScreenClassPreloader` does not start a
+thread. A process started by a push, a tile, a receiver, or a widget loads
+nothing until one of these two activities starts. The notification profile tile
+opens the main activity to ask for the app lock, so preloading starts then too.
+
+It calls `Class.forName(name, true, loader)` to load, link, verify, and
+initialize each class, so the main thread has nothing left to do for it. Loading
+without linking and initializing saved clearly less of the first chat's frame on
+an emulator.
+
+Initializing a class runs its static initializer, so the class list leaves out
+every class that has or inherits one from the app or its libraries. It also
+leaves out every class that inherits from an Android class, whose initializer is
+unknown at build time and could depend on the main thread. Parents from `java.*`
+are allowed. Their initializers are part of the platform and not in the APK, so
+the build cannot read them. They cannot call app code. No code from the app or
+its libraries runs on the background thread. About 8,200 of the profile's 11,100
+classes remain. The main thread loads and initializes the
+others at first use, as before.
+
+`gradle/screen-classes.gradle` writes `assets/screen-classes.txt` for every
+`release` variant from the profile that R8 has rewritten to the final class
+names. It reads class parents and static initializers from the DEX files of the
+same build to filter the profile. There is no hand-kept list: a class joins the
+list when it is in the generated profile and passes the filter. Debug,
+`benchmarkRelease`, and `nonMinifiedRelease` builds start the thread. It finds
+no list and ends, so a macrobenchmark does not measure this effect.
+`scripts/verify-baseline-profile.sh` recomputes the same list from the finished
+APK. It fails an R8 build when `assets/screen-classes.txt` is missing, differs,
+or names a class that could run code from the app or its libraries.
+
 ## Compose compiler reports
 
 Generate the same optimized staging report that CI uploads:
@@ -1467,15 +1564,19 @@ Outputs land in `app/build/compose-metrics/` and
 
 ## DEX method-size budgets
 
-ART's optimizing compiler refuses any method whose `code_item` reaches 16,383
-instructions (16-bit code units) or 16,383 registers: `UINT16_MAX / 4` in
-`Compiler::IsPathologicalCase` (AOSP `art/compiler/compiler.cc`). dex2oat and
-the JIT both skip such a method, so it always runs in the interpreter. Large
-Compose screen functions approach that limit:
-[#3238](https://github.com/marmot-protocol/whitenoise-android/pull/3238) split
-`ConversationScreen` after it crossed it, and
-[#3234](https://github.com/marmot-protocol/whitenoise-android/pull/3234) shrank
-`MessageBubble` before it did.
+With every compiler filter that apps get, ART compiles a method only when its
+`code_item` has at most 10,000 instruction code units (16 bits each):
+`kDefaultHugeMethodThreshold` in AOSP `art/compiler/driver/compiler_options.h`,
+checked by `HGraphBuilder::SkipCompilation`. ART also refuses any method with
+16,383 or more registers (`UINT16_MAX / 4` in `Compiler::IsPathologicalCase`).
+Both dex2oat and the JIT skip such methods, so they always run in the
+interpreter. Earlier versions of this page gave only the second limit and
+applied it to instructions too. As a result, `ConversationScreen` was over the
+real limit and was interpreted at every recomposition until it was split again.
+Earlier splits covered `ConversationScreen` in
+[#3238](https://github.com/marmot-protocol/whitenoise-android/pull/3238) and
+`MessageBubble` in
+[#3234](https://github.com/marmot-protocol/whitenoise-android/pull/3234).
 
 `scripts/dex_method_budget.py` reads the DEX already packaged in an APK and
 never builds anything. It reports each method's `insns_size` and
@@ -1491,18 +1592,21 @@ artifact and largest sizes it was reviewed against.
 
 | Variant | Measured in | Compiler | Budget (code units / registers) | On violation |
 | --- | --- | --- | ---: | --- |
-| `productionZapstoreRelease` | Android CI `build-contracts` phase of the same name, and Android Release Runtime Verify, API 36 lane | R8 full mode, obfuscated | 13,106 / 13,106 | Fails the required check in a merge group or full-matrix PR, and the release-runtime lane after ART verification |
-| `stagingZapstoreRelease` | Android CI `build-contracts` phase of the same name, and Android Release Runtime Verify, the shipping ARM64 APK in the Android 17 lane | R8 full mode, obfuscated | 13,106 / 13,106 | Fails the required check in a merge group or full-matrix PR, and the release-runtime lane after ART verification |
-| `devZapstoreBenchmarkRelease` | Android CI baseline phase, the universal APK the Baseline Profile check reads | D8 only, unminified | 16,382 / 16,382 | Warning annotation only |
+| `productionZapstoreRelease` | Android CI `build-contracts` phase of the same name, and Android Release Runtime Verify, API 36 lane | R8 full mode, obfuscated | 10,000 / 13,106 | Fails the required check in a merge group or full-matrix PR, and the release-runtime lane after ART verification |
+| `stagingZapstoreRelease` | Android CI `build-contracts` phase of the same name, and Android Release Runtime Verify, the shipping ARM64 APK in the Android 17 lane | R8 full mode, obfuscated | 10,000 / 13,106 | Fails the required check in a merge group or full-matrix PR, and the release-runtime lane after ART verification |
+| `devZapstoreBenchmarkRelease` | Android CI baseline phase, the universal APK the Baseline Profile check reads | D8 only, unminified | 10,000 / 16,382 | Warning annotation only |
 
 The assumptions behind each budget:
 
-- **Shipping budgets are 80% of ART's limit, rounded down.** At review time this
-  left about 1,400 code units of growth above the largest shipping method and
-  kept 3,277 between the budget and the limit, so a failure arrives while a
-  split is still a planned change rather than a fix for interpreted code. Only
-  obfuscated R8 output with its own mapping is accepted. Each budget is enforced
-  in two places:
+- **The shipping instruction budget is ART's limit.** Both shipping variants set
+  the instruction budget to 10,000, matching ART's limit because the largest
+  methods are close to it: `ComposerPill` has 9,737 code units and
+  `ConversationScreen` has about 9,400. A method over the instruction budget
+  would be interpreted. The registers budget stays 13,106, which is below ART's
+  limit of 16,382 registers. A method over only that budget can still be
+  compiled. A registers budget failure asks for a split or a reviewed budget.
+  Only obfuscated R8 output with its own mapping is accepted. Each budget is
+  enforced in two places:
   - **The required check blocks the merge.** Android CI's `build-contracts` job
     has one phase per shipping variant. Each phase builds the unsigned x86_64
     APK, whose DEX every ABI ships, and runs the budget without
@@ -1522,31 +1626,35 @@ The assumptions behind each budget:
 
   To see a size before queueing, add the `ci:full` label and re-run the pull
   request's Android CI, or dispatch `android-release-runtime.yml` on the
-  branch. Each variant's budget was reviewed against its own build.
-  Production enables fewer debug-only code paths
-  (`ENABLE_LOCAL_PERFORMANCE_DIAGNOSTICS` is false), so its largest method was
-  `ConversationScreen` at 11,130 code units, while staging's `MessageBubble`
-  reached 11,671. Play builds are not budgeted.
-- **`benchmarkRelease` is plain D8 output.** The build type is created without
-  release minification, so it keeps source names, has no mapping, and its large
-  composables are 30–40% larger than the shipping ones. Its sizes never
-  stand in for shipping sizes, and the script refuses to apply a shipping budget
-  to it. Its budget is the largest size ART still compiles: beyond it,
-  macrobenchmarks measure the interpreter rather than compiled code. A
-  violation or input error only adds a warning annotation, so a D8-only size
-  never blocks a merge. At `8342b52` its largest method, `ConversationScreen`,
-  was 615 code units below its budget. The budget cannot be raised; the remedy is
+  branch. The two variants are measured separately because production enables
+  fewer debug-only code paths (`ENABLE_LOCAL_PERFORMANCE_DIAGNOSTICS` is false).
+  In the last recorded builds, the largest method was `ComposerPill` at 9,737
+  code units in both. Play builds are not budgeted.
+- **`benchmarkRelease` is plain D8 output.** This build type skips R8, so it
+  keeps source names, has no mapping, and its large composables are 30-40%
+  larger than in shipping builds. Its sizes never stand in for shipping sizes,
+  and the script refuses to apply a shipping budget to it. Its budget is ART's
+  limit too: a method above it is interpreted in macrobenchmarks while the
+  shipping build compiles it. A violation or input error adds only a warning
+  annotation and never blocks a merge. At `8342b52`, `ConversationScreen` had
+  15,767 code units in this build, so the warning is expected until the large
+  composables are split further. The budget cannot be raised; the remedy is
   splitting the method.
-- **The threshold is ART's as of AOSP main on 2026-10-30.** Re-check it when a
-  new ART release changes the compiler. The parser accepts DEX versions 035–040
+- **The limits are ART's as of AOSP main on 2026-12-28.** Re-check them when a
+  new ART release changes the compiler. The parser accepts DEX versions 035-040
   and fails on any other, including the DEX 041 container format.
 
 When a budget fails, the log names the source method, its residual identity and
 DEX file, and its size against the budget. The JSON and Markdown reports are in
 the lane's report artifact (`dex-method-budget-<variant>` for the Android CI
-phases, `dex-method-budget-benchmark` for the benchmark check). Prefer splitting the method, using the patterns from the PRs above.
-Raising a shipping budget is a reviewed change to the config: record the new
-measurement in `basis` and justify the margin in the PR.
+phases, `dex-method-budget-benchmark` for the benchmark check). Split the method
+using the patterns from the PRs above. The instruction budget cannot be raised,
+because ART will not compile a larger method. A register budget below ART's limit
+can be raised as a reviewed change. After a split, record the new measurement in
+`basis`. Moving code into another composable or a `remember`ed holder class
+shrinks the method. Each `remember` call and each lambda that captures state
+adds code units to the screen itself, so one holder for several values is
+smaller than separate `remember` calls.
 
 Measure an APK locally (omit `--mapping` for `devZapstoreBenchmarkRelease`):
 

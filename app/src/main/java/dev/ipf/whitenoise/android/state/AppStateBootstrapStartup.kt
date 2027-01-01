@@ -81,7 +81,7 @@ internal suspend fun WhiteNoiseAppState.ensureNotificationPushDrainImpl(timeoutM
             timeoutMs = timeoutMs,
             startRuntime = ::ensureNotificationRuntimeStarted,
             keepConnected = { backgroundConnectionEnabled },
-        )
+        ).also { if (it) downloads.receiptDownloads.awaitPushShare() }
     }
 
 /** Drains pending push-wake catch-up before native push registration sync and returns the catch-up result. */

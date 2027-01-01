@@ -40,9 +40,9 @@ import dev.ipf.whitenoise.android.state.AgentRequestStatus
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.agentShortcutPinned
-import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.state.canSendAgentControl
 import dev.ipf.whitenoise.android.state.eligibleControllerTargetHex
+import dev.ipf.whitenoise.android.state.remotePictureBlockedFor
 import dev.ipf.whitenoise.android.ui.common.shapedPressFeedback
 import dev.ipf.whitenoise.android.ui.common.shapedTouchTarget
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerActionRowHeight
@@ -94,7 +94,7 @@ private fun AgentComposerSelector(
     AgentComposerSelector(
         entries = entries.map { it.copy(targeted = currentTarget.equals(it.pubkeyHex, ignoreCase = true)) },
         onSet = { entry, setting, value ->
-            senders[entry.pubkeyHex]?.send(AgentRequest.Set(setting.id, value, "${setting.label} · $value"))
+            senders[entry.pubkeyHex]?.send(AgentRequest.Set(setting.id, value, setting.requestSummary(value)))
         },
         onDetails = { onDetails(null) },
         onAgentDetails = onDetails,
@@ -141,7 +141,7 @@ internal fun rememberAgentSelectorEntries(
         agents.map { slot ->
             val hex = slot.pubkeyHex
             val picture = rememberAgentAvatarPicture(hex, controller, appState, AgentHeaderAvatarSize)
-            val allowRemoteAvatar = !controller.automaticMediaBlockedFor(hex)
+            val allowRemoteAvatar = !controller.remotePictureBlockedFor(hex)
             val overview = slot.agent?.overview
             val seen = seenMarks[hex] ?: windowMarks[hex]
             if (overview == null) {
@@ -156,7 +156,8 @@ internal fun rememberAgentSelectorEntries(
                     slot.loading,
                     allowRemoteAvatarFetch = allowRemoteAvatar,
                     picture = picture,
-                    knownModel = shown?.model,
+                    knownModel = shown?.modelLabel,
+                    knownModelId = shown?.modelId,
                 )
             } else {
                 key(hex) {
@@ -164,6 +165,7 @@ internal fun rememberAgentSelectorEntries(
                     senders[hex] = sender
                     val idle = sender.status == AgentRequestStatus.Idle
                     val session = overview.session.session
+                    val readPending = controller.agentTimeline.sessionReads.mayHideRunningSession(overview.session)
                     val mark = agentMarkFor(session, overview.session.harness, overview.body.settings, seen)
                     // An item that names no session cannot replace the mark a named session will come back to.
                     if (session != null) SideEffect { seenMarks[hex] = mark }
@@ -176,15 +178,16 @@ internal fun rememberAgentSelectorEntries(
                         label = overview.body.label,
                         promptHolders = overview.body.rights.promptHolderNames(viewer, nameOf),
                         lab = mark.lab,
-                        settings = agentSelectorSettings(overview, viewer, readOnly, idle),
+                        settings = agentSelectorSettings(overview, viewer, readOnly, idle && !readPending),
                         allowRemoteAvatarFetch = allowRemoteAvatar,
                         picture = picture,
-                        knownModel = mark.model,
+                        knownModel = mark.modelLabel,
+                        knownModelId = mark.modelId,
                     )
                 }
             }
         }
-    return entries to senders
+    return entries.withStops(controller, appState) to senders
 }
 
 /**
@@ -211,7 +214,10 @@ internal fun AgentComposerSelector(
     var expanded by remember { mutableStateOf(false) }
     var order by remember { mutableStateOf(emptyList<String>()) }
     var anchor by remember { mutableStateOf(IntRect.Zero) }
-    SideEffect { if (!enabled) expanded = false }
+    val listed = entries.inMenuOrder(order)
+    // An agent that left would let the other rows slide under the finger, so the menu closes instead.
+    val open = expanded && enabled && listed.size == order.size
+    SideEffect { if (!open) expanded = false }
     Box {
         AgentSelectorButton(
             face = face,
@@ -240,8 +246,8 @@ internal fun AgentComposerSelector(
                 },
         )
         AgentSelectorPopup(
-            entries = entries.inMenuOrder(order),
-            expanded = expanded,
+            entries = listed,
+            expanded = open,
             anchor = { anchor },
             onDismiss = { expanded = false },
             onSet = onSet,

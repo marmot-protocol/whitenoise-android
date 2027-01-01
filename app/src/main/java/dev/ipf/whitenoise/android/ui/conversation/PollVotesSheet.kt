@@ -35,7 +35,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import dev.ipf.marmotkit.PollProjectionFfi
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.PollVoteRow
 import dev.ipf.whitenoise.android.state.PollVotesPager
@@ -46,11 +45,12 @@ import dev.ipf.whitenoise.android.state.pollProjectionEnded
 import dev.ipf.whitenoise.android.state.pollProjectionTouched
 import dev.ipf.whitenoise.android.state.pollVoteRows
 import dev.ipf.whitenoise.android.state.pollVotesPage
+import dev.ipf.whitenoise.android.state.remotePictureBlockedFor
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.state.subscribeEventsOwned
 import dev.ipf.whitenoise.android.ui.EmojiLabel
-import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
+import dev.ipf.whitenoise.android.ui.common.allowedAvatarSource
 import dev.ipf.whitenoise.android.ui.design.KeyboardPreservingBottomSheet
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSizes
 import kotlinx.coroutines.Dispatchers
@@ -101,7 +101,13 @@ internal fun PollVotesSheet(
         PollVotesContent(
             rows = rows,
             displayName = appState::displayName,
-            avatarUrl = { appState.contactAvatarSource(it, owner.accountRef) },
+            // Until an invite is accepted a voter keeps initials, or the reader's own photo of them (#6279).
+            avatarUrl = { voter ->
+                allowedAvatarSource(
+                    appState.contactAvatarSource(voter, owner.accountRef),
+                    allowRemoteFetch = !controller.remotePictureBlockedFor(voter),
+                )
+            },
             // Reading the mirror's observable list subscribes the sheet to live block changes.
             isBlocked = { id -> blockedUsers.users.isNotEmpty() && blockedUsers.isBlocked(id) },
             phase = pager.phase,
@@ -279,14 +285,13 @@ private fun PollVoterItem(
             )
         },
         leadingContent = {
-            Avatar(
+            ConversationParticipantAvatar(
                 title = name,
                 seed = id,
                 size = WhiteNoiseSizes.AvatarCompact,
                 // A blocked voter keeps a monogram, so their picture is never fetched for this list.
                 pictureUrl = if (blocked) null else avatarUrl(id),
-                pictureDomain = AvatarImageLoader.publicProfiles(),
-                followedAccount = id,
+                allowRemoteFetch = !blocked,
             )
         },
         trailingContent =

@@ -35,6 +35,7 @@
     <string name="poll_closed">Poll closed</string>
     <string name="poll_vote_failed">Couldn\'t submit vote</string>
     <string name="poll_create_failed">Couldn\'t create poll</string>
+    <string name="poll_create_failed_kept">Your poll is kept. Choose Create poll to try again.</string>
     <string name="poll_enter_question">Enter a question.</string>
     <string name="poll_question_too_long">This question is too long.</string>
     <string name="poll_add_two_options">Add at least two options.</string>
@@ -93,7 +94,7 @@
     <string name="error_loaded_content_kept">Couldn\'t load more. Your messages are still available; retry when you\'re ready.</string>
     <string name="creating_identity_title">Creating identity</string>
     <string name="sign_in">Sign in</string>
-    <string name="sign_in_secret_key_help">Enter your Nostr secret key to use an existing identity on this device.</string>
+    <string name="sign_in_secret_key_help">Enter your Nostr private key to use an existing identity on this device.</string>
     <string name="nostr_nsec">Nostr nsec</string>
     <string name="back">Back</string>
     <string name="open_settings">Open settings</string>
@@ -230,8 +231,8 @@
     <string name="leave_and_delete_message">Leave this group and delete its history from this device?</string>
     <string name="toast_left_chat_delete_failed">Left group. Local deletion failed.</string>
     <string name="group_reset_action">Reset and wait for a new invite</string>
-    <string name="group_reset_dialog_title">Reset this group?</string>
-    <string name="group_reset_dialog_message">Clears this group’s history and encryption state on this device. Nothing is sent. To rejoin, you’ll need a new invite created by an admin after the reset.</string>
+    <string name="group_reset_dialog_title">Reset group</string>
+    <string name="group_reset_dialog_message">Clears this group’s messages on this device. Nothing is sent. To rejoin, you’ll need a new invite that an admin creates after the reset.</string>
     <string name="group_reset_confirm">Reset</string>
     <string name="toast_group_reset_done">Group reset. It will reappear when a new invite arrives.</string>
     <string name="toast_group_reset_already_waiting">This group is already waiting for a new invite.</string>
@@ -301,8 +302,8 @@
     <string name="invite">Invite</string>
     <string name="new_chat">New chat</string>
     <string name="error_not_white_noise_profile_qr">That QR code doesn’t contain a White Noise profile.</string>
-    <string name="error_missing_key_package">We couldn’t find a usable chat key for this person. Ask them to install or update White Noise and open it, then retry.</string>
-    <string name="error_missing_key_package_for">We couldn’t find a usable chat key for %1$s. Ask them to install or update White Noise and open it, then retry.</string>
+    <string name="error_missing_key_package">Ask this person to install or update White Noise and open it, then try again.</string>
+    <string name="error_missing_key_package_for">Ask %1$s to install or update White Noise and open it, then try again.</string>
     <string name="invite_to_white_noise">Invite to White Noise</string>
     <string name="invite_friends">Invite friends</string>
     <string name="invite_message">Join me on White Noise. No phone number. No surveillance. Just real privacy. Download it here: https://www.whitenoise.chat/download</string>
@@ -447,6 +448,8 @@
     <string name="mention_picker_member">Mention %1$s</string>
     <string name="mentioned_you">You were mentioned</string>
     <string name="invite_pending">Invite pending: %1$s</string>
+    <string name="invite_pending_plain">Invite pending</string>
+    <string name="group_management_pending_invitations">Pending invitations</string>
     <string name="member_removal_pending">Removal pending: %1$s</string>
     <string name="latest_group_error">Latest group error: %1$s</string>
     <string name="actions">Actions</string>
@@ -509,6 +512,13 @@
     <string name="remove_member">Remove member</string>
     <string name="confirm_remove_member_title">Remove member?</string>
     <string name="confirm_remove_member_message">%1$s will lose access to this chat. They will not be notified.</string>
+    <!-- Title of the confirmation for removing several people from a group. %1$d is how many people are selected. -->
+    <plurals name="confirm_remove_members_title">
+        <item quantity="one">Remove %1$d member?</item>
+        <item quantity="other">Remove %1$d members?</item>
+    </plurals>
+    <!-- Shown above the scrollable list of names in the confirmation for removing several people from a group. -->
+    <string name="confirm_remove_members_message">They will lose access to this chat and will not be notified.</string>
     <string name="confirm_step_down_admin_message">You will lose admin rights for this group. Another admin can add you back later.</string>
     <string name="confirm_leave_title">Leave chat?</string>
     <string name="confirm_leave_message">You will be removed from this group. You will need a new invite to rejoin.</string>
@@ -640,14 +650,20 @@
     <string name="forward_failed_publish_timeout">Sending hasn’t finished and may still go through. Retry checks it without sending it twice.</string>
     <string name="forward_failed_publish">Couldn\'t send messages</string>
     <string name="forward_payload_too_large">These attachments are too large to forward together</string>
-    <string name="forward_failed_expired">The attachment expired before it could be forwarded</string>
+    <string name="forward_failed_expired">The message expired before it could be forwarded</string>
     <string name="forward_failed_session_changed">Account changed. Close and try again.</string>
-    <string name="forward_failed_after_partial">%1$s · Sent %2$d of %3$d messages</string>
+    <plurals name="forward_failed_after_partial">
+        <item quantity="one">%1$s · Sent %2$d of %3$d message</item>
+        <item quantity="other">%1$s · Sent %2$d of %3$d messages</item>
+    </plurals>
     <plurals name="forward_completed_summary">
         <item quantity="one">Forwarded to %1$d chat</item>
         <item quantity="other">Forwarded to %1$d chats</item>
     </plurals>
-    <string name="forward_partial_summary">Forwarded to %1$d of %2$d chats</string>
+    <plurals name="forward_partial_summary">
+        <item quantity="one">Forwarded to %1$d of %2$d chat</item>
+        <item quantity="other">Forwarded to %1$d of %2$d chats</item>
+    </plurals>
     <string name="forward_failed_summary">Couldn’t forward to the selected chats</string>
     <string name="forward_start_failed">Couldn’t start forwarding. Close and try again.</string>
     <string name="forward_restore_discarded">Couldn’t safely restore the unfinished forward, so it was discarded</string>
@@ -888,9 +904,9 @@
     <string name="keep_connected">Keep connected</string>
     <string name="native_push">Push notifications</string>
     <string name="native_push_subtitle">Uses Google servers (Firebase Cloud Messaging) to wake the app when the relay has new events.</string>
-    <string name="native_push_missing_server_subtitle">Unavailable: this build has no push server configured.</string>
-    <string name="native_push_google_play_unavailable_subtitle">Requires compatible Google Play services.</string>
-    <string name="native_push_firebase_unavailable_subtitle">Unavailable: Firebase isn’t configured or failed to start.</string>
+    <string name="native_push_missing_server_subtitle">Push notifications aren’t available in this build.</string>
+    <string name="native_push_google_play_unavailable_subtitle">Push notifications require compatible Google Play services.</string>
+    <string name="native_push_firebase_unavailable_subtitle">Push notifications aren’t available because Firebase isn’t configured or failed to start.</string>
     <string name="notification_categories">Notification categories</string>
     <string name="notification_scope_default_all_chats">Use global default</string>
     <string name="notification_scope_custom_chat">Custom for this chat</string>
@@ -926,7 +942,7 @@
     <string name="preview">Preview</string>
     <string name="no_active_account_period">No active account.</string>
     <string name="about">About</string>
-    <string name="nip_05">NIP-05 address</string>
+    <string name="nip_05">Nostr address</string>
     <string name="profile_picture_hint">Public HTTPS image URL</string>
     <string name="profile_picture_invalid">Only public HTTPS image URLs are allowed.</string>
     <string name="profile_picture_edit">Edit profile picture</string>
@@ -1012,10 +1028,10 @@
     <string name="wipe_outcome_local_wipe_incomplete">Local data wipe incomplete</string>
     <string name="export_nsec">Export private key</string>
     <string name="raw_key_export_auth_title">Authenticate to access your private key</string>
-    <string name="share_secret_key">Share secret key</string>
+    <string name="share_secret_key">Share private key</string>
     <string name="signed_out">Signed out</string>
     <string name="toast_couldnt_sign_in_account">Couldn\'t sign in to account</string>
-    <string name="toast_couldnt_export_nsec">Couldn\'t export secret key</string>
+    <string name="toast_couldnt_export_nsec">Couldn\'t export private key</string>
     <string name="wipe">Wipe</string>
     <string name="wipe_media_ownership_unknown">Some cached files have no profile owner. Encrypted media, thumbnails, or temporary voice, video, document, attachment, paste or upload files remain on this device.</string>
     <string name="wipe_media_cleanup_failed">Some local media files or sharing permissions could not be removed.</string>
@@ -1051,10 +1067,10 @@
     <string name="relay_imported_issue_title">Relay address needs attention</string>
     <string name="relay_imported_issue_detail">An imported relay isn’t a secure wss:// address. Remove it or add a secure one. Its roles were kept.</string>
     <string name="relay_needs_attention">Needs attention</string>
-    <string name="relay_onion_issue_title">Onion relay needs Tor</string>
-    <string name="relay_onion_issue_detail">An imported .onion relay needs Tor, which White Noise doesn’t use, so it’s skipped. Editing here republishes the lists without it.</string>
-    <string name="relay_onion_needs_tor">Needs Tor</string>
-    <string name="relay_onion_add_error">Onion relays need Tor, which White Noise doesn’t connect through.</string>
+    <string name="relay_onion_issue_title">Onion relay unsupported</string>
+    <string name="relay_onion_issue_detail">An imported .onion relay isn’t supported yet, even with a Tor proxy, so it’s skipped. Editing here republishes the lists without it.</string>
+    <string name="relay_onion_needs_tor">Unsupported</string>
+    <string name="relay_onion_add_error">Onion relays aren’t supported yet, even when routing through Tor.</string>
     <string name="relay_unusable_issue_title">Relay address can’t be used</string>
     <string name="relay_unusable_issue_detail">An imported relay address is invalid or unusable. Remove it or add a valid wss:// one.</string>
     <string name="relay_unusable_address">Can’t be used</string>
@@ -1082,14 +1098,14 @@
     <string name="support_white_noise_detail">White Noise is free and open source. Donations keep it improving and available to all.</string>
     <string name="url" translatable="false">URL</string>
     <string name="error_invalid_relay_url">Enter a valid secure relay URL beginning with wss://.</string>
-    <string name="nip_65">Where I post</string>
-    <string name="inbox">Where I receive</string>
+    <string name="nip_65">Profile relays</string>
+    <string name="inbox">Inbox relays</string>
     <string name="no_relay_projection">Relay status isn\'t available yet.</string>
     <string name="publishing">Publishing</string>
     <string name="republish">Republish</string>
     <string name="published">Published</string>
     <string name="no_key_packages_found">No key packages found</string>
-    <string name="no_key_packages_found_help">Nothing cached locally and no key package events were returned from this account\'s relay list. Try &quot;Publish New&quot;.</string>
+    <string name="no_key_packages_found_help">Nothing cached locally and no key package events were returned from this account\'s relay list. Try &quot;Publish new key package&quot;.</string>
     <string name="retained_key_packages_not_published_help">Retained local material is managed automatically and not published.</string>
     <string name="delete_key_package_question">Delete key package?</string>
     <string name="delete_key_package_help">Publishes a deletion event and clears it from the local cache.</string>
@@ -1098,7 +1114,10 @@
     <string name="event">Event</string>
     <string name="ref">Ref</string>
     <string name="size">Size</string>
-    <string name="bytes_count">%1$d bytes</string>
+    <plurals name="bytes_count">
+        <item quantity="one">%1$d byte</item>
+        <item quantity="other">%1$d bytes</item>
+    </plurals>
     <string name="local">Local</string>
     <string name="relay">Relay</string>
     <string name="unknown">Unknown</string>
@@ -1181,6 +1200,8 @@
     <string name="notification_reacted_hidden">reacted to a message</string>
     <string name="background_connection_notification_title">White Noise is connected</string>
     <string name="background_connection_notification_text">Listening for messages</string>
+    <string name="background_connection_stalled_title">White Noise is not connected</string>
+    <string name="background_connection_stalled_text">New messages may not arrive. Trying again.</string>
     <string name="background_connection_notification_hint">Long-press to hide this notification</string>
     <string name="notification_channel_background_connection">Background connection</string>
     <string name="notification_channel_background_connection_description">Keeps White Noise connected for local notifications</string>
@@ -1279,9 +1300,18 @@
     <string name="toast_couldnt_add_member_duplicate_detail">Couldn\'t add %1$s. They\'re already a member, or their signing key conflicts with an existing member.</string>
     <string name="toast_member_removed">Member removed</string>
     <string name="toast_couldnt_remove_member">Couldn\'t remove member</string>
+    <!-- Shown after an admin removed several members together. -->
+    <plurals name="toast_members_removed">
+        <item quantity="one">%1$d member removed</item>
+        <item quantity="other">%1$d members removed</item>
+    </plurals>
+    <!-- %1$s names the people who are still in the group, such as "Ana, Ben and 3 more". -->
+    <string name="toast_couldnt_remove_people">Couldn’t remove %1$s</string>
     <string name="toast_group_roster_changed">Group membership changed. Review the group and try again.</string>
     <string name="toast_group_member_changes_busy">Wait for a member change to finish.</string>
     <string name="toast_group_member_change_unconfirmed">Change unconfirmed. Refresh Members before trying again.</string>
+    <!-- %1$s is the title of one or more groups; %2$s is the name of the account they belong to. -->
+    <string name="toast_member_change_check_group">Check %1$s in the %2$s account before you try again.</string>
     <string name="toast_keep_one_admin">Keep one admin</string>
     <string name="toast_promote_before_removing_admin">Promote another member before removing this admin.</string>
     <string name="toast_admin_added">Admin added</string>
@@ -1322,20 +1352,24 @@
     <string name="toast_notification_permission_denied">Notification permission denied</string>
     <string name="toast_signed_out">Signed out</string>
     <string name="group_title_invite_from">Invite from %1$s</string>
-    <string name="group_title_people_count">Group of %1$d people</string>
+    <plurals name="group_title_people_count">
+        <item quantity="one">Group of %1$d person</item>
+        <item quantity="other">Group of %1$d people</item>
+    </plurals>
     <string name="just_you">Just you</string>
     <string name="unnamed_group">Unnamed group</string>
     <string name="conversation_unavailable">Conversation unavailable</string>
     <string name="onboarding_recover_setup_title">Can’t open this profile</string>
     <string name="onboarding_recover_setup_for">Reset setup for %1$s</string>
     <string name="onboarding_recover_setup_confirm">Reset setup</string>
-    <string name="onboarding_recover_setup_explanation">White Noise can’t finish this profile’s saved sign-in setup. Resetting clears that setup and signs this profile out on this device. What’s already on relays stays there, and the reset sends nothing new.\n\nBefore you reset, make sure you still have this profile’s private key or access to its signer app. You’ll need it to sign in again.</string>
+    <string name="onboarding_recover_setup_explanation">Saved sign-in setup couldn’t finish. Resetting clears this unfinished setup and signs this profile out on this device. Relay data stays untouched and nothing new is published.\n\nBefore resetting, make sure you have access to this profile’s private key or signer app to sign in again.</string>
     <string name="onboarding_recover_setup_success">Setup cleared. Sign in again to set up this profile.</string>
     <string name="onboarding_recover_setup_failed">Couldn’t reset setup. Try again.</string>
-    <string name="group_recovery_automatic_failed">Unable to restore group synchronization.</string>
-    <string name="group_recovery_pending_reinvites">Some invitations are being retried automatically.</string>
-    <string name="group_recovery_failed_reinvites">Some invitations could not be restored. Invite those people again from Group Details.</string>
-    <string name="group_recovery_review_invitation_from">Restore offer from %1$s</string>
+    <string name="group_recovery_title">Group recovery</string>
+    <string name="group_recovery_automatic_failed">Automatic recovery failed.</string>
+    <string name="group_recovery_pending_reinvites">Retrying pending invites.</string>
+    <string name="group_recovery_failed_reinvites">Some invites failed. Invite them again in Group details.</string>
+    <string name="group_recovery_review_invitation_from">Review restore from %1$s</string>
     <string name="group_recovery_check_failed">Couldn’t check group recovery. Try again.</string>
     <string name="group_convergence_parked">This chat stopped syncing. Messages you send will wait until it catches up.</string>
     <string name="group_sync_details">Sync details</string>
@@ -1347,7 +1381,8 @@
     <string name="group_convergence_retry_failed">Couldn’t retry syncing this chat. Try again later.</string>
     <string name="group_history_may_be_incomplete">Some earlier messages in this chat may be missing.</string>
     <string name="group_history_before_rejoin">You rejoined this chat. Messages from before you rejoined may be missing.</string>
-    <string name="account_history_may_be_incomplete">Some messages may be missing from this account. White Noise couldn’t confirm that every message arrived.</string>
+    <string name="account_history_may_be_incomplete_title">Some messages may be missing</string>
+    <string name="account_history_may_be_incomplete">White Noise couldn’t confirm every message arrived.</string>
     <string name="private_key_reminder_title">Save your private key</string>
     <string name="private_key_reminder_body">If you lose this phone, your key is the only way to keep this identity and your contacts.</string>
     <string name="private_key_reminder_save">Save key</string>
@@ -1398,7 +1433,7 @@
     <string name="private_key">Private key</string>
     <string name="profile_public_key_help">Share this so people can find and connect with you.</string>
     <string name="profile_private_key_help">Keep it private. Anyone with it controls your profile, and it can’t be recovered.</string>
-    <string name="profile_private_key_use_help">Use it to sign in to other Nostr apps as the same identity, with the same public key. Give it only to apps you trust to hold it, or keep it in a signer app like Amber, which signs for other apps without handing them the key.</string>
+    <string name="profile_private_key_use_help">Use it to sign in to other Nostr apps as the same identity. Give it only to apps you trust to hold it, or keep it in a signer app so it signs without giving apps the key.</string>
     <string name="public_key_copied">Public key copied</string>
     <string name="private_key_revealed">Private key revealed. Use Copy to retrieve it.</string>
     <string name="private_key_hidden">Private key hidden</string>
@@ -1419,8 +1454,8 @@
     <string name="choose_another_location_and_try_again">Choose another location and try again.</string>
     <string name="key_export_expired_title">Export expired</string>
     <string name="key_export_expired_body">Start the export again from Profile keys. No key data was written.</string>
-    <string name="access_amber_signed_in">Signed in with Amber</string>
-    <string name="access_amber_owns_key">Amber holds this private key. Manage backups in Amber.</string>
+    <string name="access_amber_signed_in">Signed in with a signer app</string>
+    <string name="access_amber_owns_key">Your signer app holds this private key. Manage backups there.</string>
     <string name="allow_notifications">Allow notifications</string>
     <string name="allow_notifications_detail">Get notified about new messages and use these options.</string>
     <string name="notifications_are_off">Notifications are off</string>
@@ -1429,6 +1464,7 @@
     <string name="notification_delivery_push">Push notifications</string>
     <string name="notification_delivery_push_detail">Uses Google servers (Firebase Cloud Messaging) to briefly wake White Noise, which then checks securely for messages.</string>
     <string name="notification_delivery_local_detail">Keeps a persistent connection while notifications are on.</string>
+    <string name="notification_delivery_local_stalled">Not connected right now. White Noise keeps trying.</string>
     <string name="notification_sounds_vibration">Sounds &amp; vibration</string>
     <string name="notification_delivery_battery">Delivery &amp; battery</string>
     <string name="notification_delivery_value_push">Push</string>
@@ -1499,7 +1535,10 @@
         <item quantity="other">This hides %1$d messages from this profile\'s chat timeline on this device. Other people can still see them.</item>
     </plurals>
     <string name="batch_delete_complete">Selected messages removed</string>
-    <string name="batch_delete_failure_progress">%1$d of %2$d selected messages removed</string>
+    <plurals name="batch_delete_failure_progress">
+        <item quantity="one">%1$d of %2$d selected message removed</item>
+        <item quantity="other">%1$d of %2$d selected messages removed</item>
+    </plurals>
     <string name="batch_delete_failures_local">Local removals failed: %1$d</string>
     <string name="batch_delete_failures_everyone">Deletes for everyone failed: %1$d</string>
     <string name="batch_delete_failures_mixed">Local removals failed: %1$d · Deletes for everyone failed: %2$d</string>
@@ -1576,6 +1615,9 @@
     <string name="media_upload_body_known">Uploading %1$s of %2$s</string>
     <string name="media_upload_preparing">Preparing</string>
     <string name="media_upload_encrypting">Encrypting</string>
+    <string name="media_upload_mirroring">Mirroring</string>
+    <string name="media_upload_mirroring_body">Mirroring %1$s of %2$s</string>
+    <string name="media_upload_finishing">Finishing</string>
     <string name="media_upload_bytes">%1$s of %2$s</string>
     <string name="media_verifying_download">Verifying download</string>
     <string name="media_decrypting_download">Decrypting download</string>
@@ -1690,7 +1732,10 @@
     <string name="network_wifi">Wi-Fi</string>
     <string name="network_mobile">Mobile data</string>
     <string name="network_roaming">Roaming</string>
-    <string name="network_metered">Metered network</string>
+    <string name="network_metered">Other metered networks</string>
+    <string name="network_metered_excluding_wifi">Other metered networks except Wi-Fi</string>
+    <string name="download_unmetered_only">%1$s (unmetered only)</string>
+    <string name="download_mobile_notice">Photos and audio now download on mobile data. Change this in Data and storage.</string>
     <string name="data_usage_title">Data &amp; storage</string>
     <string name="download_automatic">Automatic downloads</string>
     <string name="download_photos">Photos</string>
@@ -1700,7 +1745,7 @@
     <string name="download_never">Never</string>
     <string name="download_reset">Reset download settings</string>
     <string name="download_reset_help">Restores the default for every media type.</string>
-    <string name="download_rules_help">Every matching network rule must allow it. Manual downloads always work.</string>
+    <string name="download_rules_help">Other metered networks include paid Wi-Fi. Roaming has its own setting. You can always download manually.</string>
     <string name="download_queue">Download queue</string>
     <string name="download_stop">Stop automatic downloads</string>
     <string name="download_restart">Restart automatic downloads</string>
@@ -1756,6 +1801,7 @@
     <string name="audio_transcription_working">Transcribing the recording on this device…</string>
     <!-- Small label above a voice message transcript generated on this device. -->
     <string name="audio_transcription_generated">Generated transcript · not the sender’s text</string>
+    <string name="audio_transcription_translated">Translated transcript · not the sender’s text</string>
     <string name="audio_transcription_android_version">Transcribing recordings requires Android 13 or later.</string>
     <string name="audio_transcription_provider_missing">Install Offline Speech to Text and set up a speech model to transcribe recordings on this device.</string>
     <string name="audio_transcription_provider_outdated">Update Offline Speech to Text to version 0.21.0 or later. Earlier builds have not been qualified for recording-only transcription.</string>
@@ -1803,7 +1849,7 @@
     <string name="dictation_continue">Continue</string>
     <string name="dictation_settings_title">Dictation</string>
     <string name="dictation_pause_other_audio_title">Pause other audio</string>
-    <string name="dictation_pause_other_audio_subtitle">Pauses music and podcasts while you dictate, resuming after. White Noise speech and voice messages always pause.</string>
+    <string name="dictation_pause_other_audio_subtitle">Applies when you dictate inside White Noise. Pauses music and podcasts, then resumes them. Notifications usually stay silent, and on some phones calls do too. When off, only White Noise speech and voice messages pause.</string>
     <string name="dictation_transcribe_voice_messages_title">Transcribe voice messages automatically</string>
     <string name="dictation_transcribe_voice_messages_subtitle">Shows transcripts for downloaded voice messages as you view the conversation. Needs Offline Speech to Text.</string>
     <string name="dictation_settings_explainer">Your device’s speech service processes audio and may send it to its provider. Recovered text stays in the draft.</string>
@@ -1845,6 +1891,9 @@
     <string name="shared_media">Shared media</string>
     <string name="shared_media_tab_images">Images</string>
     <string name="shared_media_tab_videos">Videos</string>
+    <string name="shared_video_download_all">Download all</string>
+    <string name="shared_video_download_unmetered">Unmetered connection required</string>
+    <string name="shared_video_download_none">No videos to download</string>
     <string name="shared_media_tab_voice">Voice</string>
     <string name="shared_media_empty_voice">No voice messages yet</string>
     <string name="shared_media_empty_files">No files yet</string>
@@ -1992,13 +2041,15 @@
     <string name="recent_chats">Recent chats</string>
     <string name="onboarding_login">Sign in</string>
     <string name="onboarding_sign_up">Sign up</string>
-    <string name="onboarding_login_with_amber">Sign in with Amber</string>
+    <string name="onboarding_login_with_amber">Sign in with signer app</string>
     <string name="onboarding_continue_as">Continue as %1$s</string>
+    <string name="onboarding_saved_profile_continue">Continue</string>
+    <string name="onboarding_saved_profile_remove">Remove profile</string>
     <string name="onboarding_offline_setup_message">No internet connection. Connect with Wi-Fi, mobile data, or another network, then retry.</string>
-    <string name="toast_couldnt_login_amber">Couldn\'t sign in with Amber</string>
+    <string name="toast_couldnt_login_amber">Couldn’t sign in with signer app</string>
     <string name="amber_identity_already_added">This account is already added to White Noise. Select it in the account switcher.</string>
-    <string name="toast_amber_sign_in_cancelled">Amber sign-in cancelled</string>
-    <string name="sign_in_error_public_key">That\'s a public key. Enter your secret key (nsec) to sign in.</string>
+    <string name="toast_amber_sign_in_cancelled">Signer app sign-in cancelled</string>
+    <string name="sign_in_error_public_key">That\'s a public key. Enter your private key (nsec) to sign in.</string>
     <string name="sign_in_error_setup_retry">Account setup didn\'t finish. Tap sign in again to resume it.</string>
     <string name="sign_in_error_setup_key_package_retry">Account setup is still finishing. Tap sign in again to complete it.</string>
     <string name="sign_in_error_setup_unexpected_state">Unexpected account state, so sign-in stopped. Nothing was changed.</string>
@@ -2145,7 +2196,7 @@
     <string name="more_options">More options</string>
 
     <string name="tts_warning_title">External text-to-speech engine</string>
-    <string name="tts_warning_message">The selected text-to-speech engine is a separate app that may send decrypted message text to its developer\'s servers. For on-device speech, install RHVoice or eSpeak NG from F-Droid or Zapstore and choose it in Settings.</string>
+    <string name="tts_warning_message">This text-to-speech engine is a separate app that may send decrypted message text to its developer’s servers. For offline speech, install RHVoice or eSpeak NG from F-Droid or Zapstore and choose it in Settings.</string>
     <string name="tts_warning_proceed">Speak anyway</string>
     <string name="tts_settings_engine_title">Engine</string>
     <string name="tts_settings_rate_title">Speech rate</string>
@@ -2366,7 +2417,10 @@
     <string name="setup_title">Account setup</string>
     <string name="setup_working">Connecting your account…</string>
     <string name="setup_stage_label">Stage %1$d of %2$d · %3$s</string>
-    <string name="setup_stage_completed">%1$d of %2$d stages complete</string>
+    <plurals name="setup_stage_completed">
+        <item quantity="one">%1$d of %2$d stage complete</item>
+        <item quantity="other">%1$d of %2$d stages complete</item>
+    </plurals>
     <string name="setup_stage_time_help">Some checks take longer.</string>
     <string name="setup_stage_unavailable">Setup stage progress unavailable</string>
     <string name="setup_acknowledge_single_device">I understand — continue</string>
@@ -2385,16 +2439,17 @@
     <string name="setup_status_signer_pending">Waiting for signer</string>
     <string name="setup_reconnect_signer">Reconnect signer</string>
     <string name="setup_cancellation_saved_pending">Cancellation is still pending.</string>
-    <string name="setup_profile_optional_title">Add a profile?</string>
+    <string name="setup_profile_optional_title">Add a profile</string>
     <string name="setup_relay_retired_title">This relay is retired</string>
-    <string name="setup_relay_review_title">Save relay changes?</string>
-    <string name="setup_profile_review_title">Save profile?</string>
+    <string name="setup_relay_review_title">Review relay changes</string>
+    <string name="setup_profile_review_title">Save profile</string>
     <string name="setup_checks">Setup checks</string>
     <string name="setup_relay_to_remove">Relay to remove</string>
     <string name="setup_relay_to_add">Relay to add</string>
     <string name="setup_relay_unchanged">Unchanged relay</string>
     <string name="setup_detail_to_remove">Record detail to remove</string>
     <string name="setup_detail_to_add">Record detail to add</string>
+    <string name="setup_relay_other_entry">Additional list metadata</string>
     <string name="setup_review_role_read">Read</string>
     <string name="setup_review_role_write">Write</string>
     <string name="setup_review_role_both">Read &amp; write</string>
@@ -2437,7 +2492,7 @@
     <string name="setup_review_changes">Review changes</string>
     <string name="setup_step_profile">Profile</string>
     <string name="setup_step_follows">Follow list</string>
-    <string name="setup_step_relays">Read and write relays</string>
+    <string name="setup_step_relays">Profile relays</string>
     <string name="setup_step_inbox_relays">Inbox relays</string>
     <string name="setup_step_single_device">Device use</string>
     <string name="setup_step_key_package">Messaging keys</string>
@@ -2461,7 +2516,7 @@
     <string name="setup_action_edit_discovery_relays">Try another discovery relay</string>
     <string name="setup_action_continue_anyway">I understand — continue</string>
     <string name="setup_action_cancel_onboarding">Cancel setup</string>
-    <string name="setup_finding_missing">No published record was found.</string>
+    <string name="setup_finding_missing">No record was found on the relays checked.</string>
     <string name="setup_finding_malformed">The published record could not be read.</string>
     <string name="setup_finding_future_dated">The record has a future timestamp.</string>
     <string name="setup_finding_invalid_relay">This relay address is invalid.</string>
@@ -2568,8 +2623,8 @@
     <string name="support_contact_explainer">Ask a question, report a problem or share feedback with the people building White Noise.</string>
     <string name="support_relays_attention">Profile relays need attention</string>
     <string name="support_open_relays">Open relays</string>
-    <string name="support_relays_review">Review this profile’s receiving relay list.</string>
-    <string name="support_receiving_relay_required">Add and publish a receiving relay first.</string>
+    <string name="support_relays_review">Review this profile’s inbox relay list.</string>
+    <string name="support_receiving_relay_required">Add and publish an inbox relay first.</string>
     <string name="support_relays_loading">Checking this profile’s relay configuration…</string>
     <string name="support_relays_unavailable">Couldn’t check relays. Retry or open Relays.</string>
     <string name="app_self_update_remind_later">Dismiss update</string>
@@ -2754,8 +2809,8 @@
     <string name="photo_editor_original_edited">Edited photos use High quality. The original image is kept for further editing.</string>
     <string name="audit_upload_title">Share group diagnostic logs</string>
     <string name="audit_upload_subtitle">Shares group diagnostic logs for all profiles here.</string>
-    <string name="audit_upload_confirm_title">Share group diagnostic logs with White Noise?</string>
-    <string name="audit_upload_disclosure">Group diagnostic logs from all profiles here upload to the White Noise audit collector, run by the Internet Privacy Foundation. Logs already stored may upload too. They can include group and message IDs, relay addresses, timestamps, pseudonymous account references, an installation ID, device model and app version, never message contents or private keys. They’re sensitive, used to investigate reliability, and separate from usage sharing. Turning off stops new recording and uploads; one in progress may finish. Existing logs, here or uploaded, stay. Cancel keeps sharing off.</string>
+    <string name="audit_upload_confirm_title">Share diagnostic logs</string>
+    <string name="audit_upload_disclosure">• What is shared: sensitive group diagnostic logs from all profiles here upload to the White Noise audit collector, run by the Internet Privacy Foundation, to investigate reliability (eligible stored logs may also upload). They include group and message IDs, relay addresses, timestamps, pseudonymous account references, installation ID, device model and app version.\n\n• Never shared: message contents or private keys. Separate from usage sharing.\n\n• Turning it off: stops new recording and uploads (one in progress may finish). Existing logs, here or uploaded, stay. Cancel keeps sharing off.</string>
     <string name="audit_upload_confirm">Enable automatic sharing</string>
     <string name="audit_upload_renew">Sharing details changed. Review them before turning logs back on.</string>
     <string name="diagnostics_group_disclosure">We use these to trace failed sends, missing messages and sync problems. People appear only as hashed references. Logs do carry technical IDs and timestamped membership changes. They never include message contents, profile or group names, or private keys.</string>
@@ -2787,10 +2842,10 @@
     <string name="chat_list_delete_stopped_detail">\u2068%1$d of %2$d deletions confirmed. Retry Delete from this device to check the result. If it keeps failing, restart the app.\u2069</string>
     <string name="group_image_destination_refused_detail">The upload destination was blocked by network safety rules. Check your upload server and network settings, then try again.</string>
     <string name="group_svg_rejected_detail">Couldn\'t prepare this SVG. Choose a simple SVG, PNG or JPEG.</string>
-    <string name="error_invalid_key_package">The published chat key for this person couldn’t be validated. Ask them to update White Noise and publish a new chat key, then retry.</string>
-    <string name="error_invalid_key_package_for">The published chat key for %1$s couldn’t be validated. Ask them to update White Noise and publish a new chat key, then retry.</string>
-    <string name="error_incompatible_key_package">This person’s chat key isn’t compatible. Ask them to update and open White Noise, then try again.</string>
-    <string name="error_incompatible_key_package_for">%1$s’s chat key isn’t compatible. Ask them to update and open White Noise, then try again.</string>
+    <string name="error_invalid_key_package">This person needs to update and open White Noise, then try again.</string>
+    <string name="error_invalid_key_package_for">%1$s needs to update and open White Noise, then try again.</string>
+    <string name="error_incompatible_key_package">This person needs to update White Noise to join this chat. Ask them to update and open it, then try again.</string>
+    <string name="error_incompatible_key_package_for">%1$s needs to update White Noise to join this chat. Ask them to update and open it, then try again.</string>
     <string name="new_message_copy_inbox_instructions">Copy instructions</string>
     <string name="new_message_inbox_instructions">I couldn’t start a chat with you on White Noise. Could you check your inbox relays in White Noise settings and let me know when I can try again?</string>
     <string name="error_missing_member_inbox">There is no usable inbox relay for this person. Ask them to check their inbox relays in White Noise settings, then retry.</string>
@@ -2899,8 +2954,8 @@
     <string name="notification_push_cleanup_unknown">An earlier push cleanup is unconfirmed, so registration is paused. Retry rechecks saved state without erasing it.</string>
     <string name="media_storage_blocked_short">Not enough storage</string>
     <string name="media_storage_blocked">Not enough storage. Free up space, then tap to retry.</string>
-    <string name="error_obsolete_key_package">This person needs to update White Noise before they can be added. Ask them to update and open it, then retry.</string>
-    <string name="error_obsolete_key_package_for">%1$s needs to update White Noise before they can be added. Ask them to update and open it, then retry.</string>
+    <string name="error_obsolete_key_package">This person needs to update White Noise before they can be added. Ask them to update and open it, then try again.</string>
+    <string name="error_obsolete_key_package_for">%1$s needs to update White Noise before they can be added. Ask them to update and open it, then try again.</string>
     <string name="error_directory_lookup_incomplete">We couldn’t finish checking whether this person can be added. Check your connection, then retry.</string>
     <string name="error_directory_lookup_incomplete_for">We couldn’t finish checking whether %1$s can be added. Check your connection, then retry.</string>
     <string name="error_message_not_editable">This message can no longer be edited.</string>
@@ -2938,6 +2993,7 @@
     </plurals>
     <string name="group_change_invite_anyway">Invite anyway</string>
     <string name="group_action_acting_account">Acting account</string>
+    <string name="group_action_account_role">Account</string>
     <string name="group_action_local_nickname">Local nickname: %1$s</string>
     <plurals name="group_action_groups_count">
         <item quantity="one">%1$d group</item>
@@ -2966,7 +3022,7 @@
     <string name="font_size_sample_sent">Yes, see you there! I’ll send you a message when I arrive.</string>
     <string name="font_size_save_failed">Couldn’t save the text size. The previous saved size is retained.</string>
     <string name="setup_finding_inspection_completed">Inspection completed. This alone does not confirm relay write support.</string>
-    <!-- Punctuation-only format; each argument is already localized. -->
+    <!-- %1$s is an already localized check name; translate the outcome word. -->
     <string name="setup_finding_check" translatable="false">%1$s · %2$s · %3$s</string>
     <string name="setup_finding_context_unknown">Unspecified source</string>
     <string name="setup_finding_context_discovery">Record discovery</string>
@@ -2983,6 +3039,22 @@
     <string name="setup_finding_outcome_unknown">Result unknown</string>
     <string name="setup_finding_outcome_success">Check succeeded</string>
     <string name="setup_finding_outcome_failure">Check failed</string>
+    <string name="setup_finding_summary_succeeded">%1$s: succeeded</string>
+    <string name="setup_finding_summary_failed">%1$s: failed</string>
+    <string name="setup_finding_summary_incomplete">%1$s: result unconfirmed</string>
+    <string name="setup_check_relay_lookup">Looking up your relay list</string>
+    <string name="setup_check_published_list">Checking your published relay list</string>
+    <string name="setup_check_published_profile">Checking your published profile</string>
+    <string name="setup_check_published_keys">Checking your messaging keys</string>
+    <string name="setup_check_relay">Checking relay</string>
+    <string name="setup_check_newer_changes">Checking for newer relay changes</string>
+    <string name="setup_check_validate_changes">Validating relay changes</string>
+    <string name="setup_check_publish_changes">Publishing relay changes</string>
+    <string name="setup_check_publish_profile">Publishing profile changes</string>
+    <string name="setup_check_publish_keys">Publishing messaging keys</string>
+    <string name="setup_check_account_lookup">Looking up your account</string>
+    <string name="setup_check_save_changes">Saving relay changes</string>
+    <string name="setup_check_generic">Setup check</string>
     <string name="public_jpeg_previews_title">Inline image previews</string>
     <string name="public_jpeg_previews_privacy">Off by default. Blossom JPEG links may reveal your IP to the host. Uses unmetered Wi-Fi and your photo download rules. Links still work when off.</string>
     <string name="public_jpeg_preview_image">Linked JPEG preview</string>
@@ -3076,7 +3148,6 @@
     <string name="emoji_name_marmot_angry">Angry marmot</string>
     <string name="document_rendered">Rendered</string>
     <string name="document_source">Source</string>
-    <string name="document_html_omitted">Images, styles and embedded content are omitted.</string>
     <string name="document_html_unavailable">This HTML cannot be previewed. It may be too large, too complex or use an unsupported encoding.</string>
     <string name="document_pdf_unavailable">This PDF cannot be previewed. It may be damaged, protected or too large.</string>
     <string name="document_pdf_page">Page %1$d of %2$d</string>
@@ -3230,7 +3301,7 @@
     <string name="group_policy_admin_only_hint">Only admins can change group policy.</string>
     <!-- Summary on Group management hub row for an admin when disappearing messages is active; %1$s is the timer duration. -->
     <!-- Summary on Group management hub row for a member when disappearing messages is active; %1$s is the timer duration. -->
-    <string name="group_reset_device_only_subtitle">Clears history and encryption state on this device only</string>
+    <string name="group_reset_device_only_subtitle">Clears this group’s messages on this device only</string>
     <string name="chat_abandon_device_only_subtitle">Removes this chat on this device only; nothing is sent</string>
     <string name="profile_mute_in_group_subtitle">Hide notifications from them in this group</string>
     <string name="profile_muted_in_group_subtitle">Notifications from them are hidden in this group</string>
@@ -3310,5 +3381,78 @@
         <item quantity="one">%d person</item>
         <item quantity="other">%d people</item>
     </plurals>
+    <string name="network_proxy_section_network">Network</string>
+    <string name="network_proxy_title">Network &amp; proxy</string>
+    <string name="network_proxy_search_summary">Route traffic through Tor (Orbot) or a SOCKS5 proxy</string>
+    <string name="settings_search_alias_network_proxy">tor orbot socks5 proxy</string>
+    <string name="network_proxy_summary_off">Off</string>
+    <string name="network_proxy_summary_tor" translatable="false">Tor</string>
+    <string name="network_proxy_summary_socks5" translatable="false">SOCKS5</string>
+    <string name="network_proxy_summary_restart">Restart needed</string>
+    <string name="network_proxy_summary_unavailable">Couldn’t read</string>
+    <string name="network_proxy_section_connection">Connection</string>
+    <string name="network_proxy_section_details">Proxy details</string>
+    <string name="network_proxy_mode_direct">Direct</string>
+    <string name="network_proxy_mode_direct_detail">Connect directly without a proxy</string>
+    <string name="network_proxy_mode_tor_orbot" translatable="false">Tor (Orbot)</string>
+    <string name="network_proxy_mode_tor_orbot_detail">127.0.0.1:9050 with Tor DNS</string>
+    <string name="network_proxy_mode_custom">Custom SOCKS5</string>
+    <string name="network_proxy_mode_custom_detail">Use a local or LAN SOCKS5 proxy</string>
+    <string name="network_proxy_open_orbot">Open Orbot</string>
+    <string name="network_proxy_get_orbot">Get Orbot</string>
+    <string name="network_proxy_orbot_installed">Orbot is installed on this device</string>
+    <string name="network_proxy_orbot_not_installed">Install Orbot to route traffic through Tor</string>
+    <string name="network_proxy_endpoint_label">Proxy address</string>
+    <string name="network_proxy_endpoint_placeholder" translatable="false">127.0.0.1:1080</string>
+    <string name="network_proxy_endpoint_hint">Numeric IP and port, such as 127.0.0.1:1080</string>
+    <string name="network_proxy_username_label">Username (optional)</string>
+    <string name="network_proxy_password_label">Password (optional)</string>
+    <string name="network_proxy_credentials_saved_hint">Credentials are saved. Re-enter both to keep or change them.</string>
+    <string name="network_proxy_remove_credentials_title">Remove saved credentials</string>
+    <string name="network_proxy_remove_credentials_subtitle">Connect to this proxy without a username or password.</string>
+    <string name="network_proxy_tor_dns_title">Use Tor DNS</string>
+    <string name="network_proxy_tor_dns_subtitle">Resolve hostnames through Tor instead of locally</string>
+    <string name="network_proxy_test_action">Test connection</string>
+    <string name="network_proxy_testing">Testing…</string>
+    <string name="network_proxy_saving">Saving…</string>
+    <string name="network_proxy_saved_active">Network setting saved and active.</string>
+    <string name="network_proxy_restart_title">Restart required</string>
+    <string name="network_proxy_restart_detail">Restart White Noise to apply your saved network setting.</string>
+    <string name="network_proxy_restart_action">Restart White Noise</string>
+    <string name="network_proxy_restarting">Restarting…</string>
+    <string name="network_proxy_onion_note">.onion relays aren’t supported yet. Push notifications still use Google Play Services outside your proxy, and a proxy with credentials blocks maps, image search, address lookups, public media, and update checks.</string>
+    <string name="network_proxy_load_error">Couldn’t read the saved network setting.</string>
+    <string name="network_proxy_check_off">Direct mode doesn’t use a proxy.</string>
+    <string name="network_proxy_check_invalid">Check the proxy address and credentials.</string>
+    <string name="network_proxy_check_tor">Connected through Tor.</string>
+    <string name="network_proxy_check_not_tor">Proxy reached, but egress isn’t Tor.</string>
+    <string name="network_proxy_check_unreachable">Proxy unreachable. Make sure it’s running.</string>
+    <string name="network_proxy_check_timeout">Connection timed out.</string>
+    <string name="network_proxy_check_invalid_response">Proxy returned an unexpected response.</string>
+    <string name="network_proxy_error_invalid_endpoint">Enter a numeric IP address and port (for example 127.0.0.1:9050).</string>
+    <string name="network_proxy_error_reenter_credentials">Re-enter your saved username and password.</string>
+    <string name="network_proxy_error_credentials_pair">Enter both a username and a password, or leave both empty.</string>
+    <string name="network_proxy_error_credentials_invalid">Credentials contain unsupported characters.</string>
+    <string name="network_proxy_error_credentials_length">Username and password are too long.</string>
+    <string name="network_proxy_error_invalid_policy">Check the proxy address and credentials.</string>
+    <string name="network_proxy_error_save_unavailable">Couldn’t save proxy credentials to device storage.</string>
+    <string name="network_proxy_error_open_orbot">Couldn’t open Orbot or a browser.</string>
+    <string name="network_proxy_error_save_failed">Couldn’t save network setting.</string>
+    <string name="network_proxy_startup_failure_message">White Noise couldn’t load your saved proxy setting, so startup stopped to avoid bypassing your proxy.</string>
+    <string name="network_proxy_startup_switch_direct">Switch to direct &amp; retry</string>
+    <string name="network_proxy_startup_switching_direct">Switching…</string>
+    <string name="notification_delivery_push_proxy_hint">Push notifications use Google Play Services outside your proxy. Switch to Local notifications for extra privacy.</string>
+    <string name="explanation_privacy_network_proxy">Route White Noise connections through Tor (Orbot) or a SOCKS5 proxy without falling back to a direct connection.</string>
+    <string name="explanation_privacy_network_direct">Connect directly to relays and services using the device’s normal network.</string>
+    <string name="explanation_privacy_network_tor">Route app connections through Orbot’s local Tor SOCKS5 proxy on 127.0.0.1:9050 with Tor DNS. Push notifications still use Google Play Services unless switched to Local notifications.</string>
+    <string name="explanation_privacy_network_custom">Route app connections through a SOCKS5 proxy at a numeric IP address and port. Push still uses Google Play Services, and authenticated proxies block maps, image search, address lookups, public media, and update checks.</string>
+    <string name="explanation_privacy_network_orbot">Opens Orbot if it’s installed, or opens orbot.app in your browser to install it.</string>
+    <string name="explanation_privacy_network_tor_dns">Asks the proxy to resolve hostnames over Tor so DNS lookups don’t leave your device directly.</string>
+    <string name="setup_directory">Setup relays</string>
+    <string name="setup_directory_limit">Selected relays only</string>
+    <string name="setup_directory_account">Account relays</string>
+    <string name="setup_directory_extra">Additional public directories</string>
+    <string name="setup_directory_retry">Retry loading setup relays</string>
+    <string name="setup_directory_explanation">Additional directories help find and publish public records. With fewer relays, existing lists may go undetected. Your published lists can name other relays. Cancelling won’t undo earlier posts.</string>
 </resources>
 

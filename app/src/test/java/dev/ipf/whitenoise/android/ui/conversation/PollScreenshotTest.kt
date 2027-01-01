@@ -128,7 +128,7 @@ class PollScreenshotTest : ShotsComposeTest() {
     @Test
     @Config(qualifiers = "en-w360dp-h1000dp-mdpi")
     fun tallCreateDialogUsesAvailableHeight() {
-        composeRule.setFeatureShotContent { PollCreateDialog({}, { _, _, _, _, _ -> }) }
+        composeRule.setFeatureShotContent { PollCreateDialog({}, { true }) }
         val form = composeRule.onNodeWithTag("poll.create.form").fetchSemanticsNode()
         assertTrue(form.boundsInRoot.height > 400f)
         assertEquals(0f, form.config[SemanticsProperties.VerticalScrollAxisRange].maxValue(), 0f)
@@ -139,7 +139,7 @@ class PollScreenshotTest : ShotsComposeTest() {
     @Test
     @Config(qualifiers = "en-w360dp-h320dp-mdpi")
     fun compactCreateDialogScrollsWithVisibleActions() {
-        composeRule.setFeatureShotContent { PollCreateDialog({}, { _, _, _, _, _ -> }) }
+        composeRule.setFeatureShotContent { PollCreateDialog({}, { true }) }
         val form = composeRule.onNodeWithTag("poll.create.form").fetchSemanticsNode()
         assertTrue(form.config[SemanticsProperties.VerticalScrollAxisRange].maxValue() > 0f)
         composeRule.onNodeWithText("Cancel").assertIsDisplayed()
@@ -159,7 +159,7 @@ class PollScreenshotTest : ShotsComposeTest() {
         composeRule.setFeatureShotContent(fontScale = if (largeRtl) 2f else 1f, rtl = largeRtl) {
             PollCreateDialog(
                 onDismiss = { dismissed = true },
-                onSubmit = { _, _, _, _, _ -> error("No poll should be posted") },
+                onSubmit = { error("No poll should be posted") },
                 viewportInsets = WindowInsets(bottom = 300.dp),
             )
         }

@@ -5,7 +5,6 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -48,7 +47,6 @@ import dev.ipf.whitenoise.android.state.performAttachmentUserAction
 import dev.ipf.whitenoise.android.state.refreshAttachmentTransferState
 import dev.ipf.whitenoise.android.ui.common.motionBoundsOnScreen
 import dev.ipf.whitenoise.android.ui.common.pressFeedbackInsideClip
-import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMediaTileShape
 import kotlinx.coroutines.flow.first
 
 internal fun Modifier.fileBubbleWidth(): Modifier = fillMaxWidth()
@@ -70,7 +68,8 @@ internal fun fileAttachmentCardTestTag(
  * When selected as the message footer owner, the card also carries the timestamp,
  * delivery state and invalidation warning as one contract. An own send not yet
  * delivered ([awaitingDelivery]) waits as preparing, with no fetch, cancel or
- * tap, for a body that has no native target yet.
+ * tap, for a body that has no native target yet. An HTML file with a still looks
+ * like a photo instead, in its [place].
  */
 @Composable
 internal fun MediaFileBubble(
@@ -88,6 +87,7 @@ internal fun MediaFileBubble(
     status: MessageStatus = MessageStatus.Received,
     footerWarningText: String? = null,
     awaitingDelivery: Boolean = false,
+    place: FileCardPlace = FileCardPlace(),
 ) {
     val context = LocalContext.current
     val openAttachment = rememberAttachmentOpener()
@@ -153,16 +153,12 @@ internal fun MediaFileBubble(
     // A stale native failure must not flash Retry during the cache handoff.
     val observeNative = fileCardObservesNativeProgress(firstFrameCacheResolved, hostTransferState, awaitingDelivery)
     val fileTarget = FileCardTarget(controller, messageIdHex, attachmentIndex, reference, mine, senderKey)
-    val presentationProgress =
-        rememberFileCardNativeProgress(
-            controller,
-            messageIdHex,
-            attachmentIndex,
-            reference,
-            observeNative,
-            hostTransferState,
-        )
-    val presentedState = attachmentFilePresentationState(hostTransferState, presentationProgress, cancellationState)
+    val still = rememberHtmlFileStill(fileTarget, documentKind)
+    // The persisted Cancel keeps automatic work stopped across navigation. Only an accepted Retry clears it.
+    val cancelledByUser = controller.automaticAttachmentDownloadSuppressed(messageIdHex, attachmentIndex)
+    val (shownProgress, captureRetryProgress) =
+        rememberFileCardNativeProgress(fileTarget, observeNative, hostTransferState, cancelledByUser)
+    val presentedState = attachmentFilePresentationState(hostTransferState, shownProgress, cancellationState)
     val heldUntilDelivered = ownFileHeldUntilDelivered(presentedState, awaitingDelivery)
     val transferState = if (heldUntilDelivered) AttachmentTransferState.Resolving else presentedState
     // Later cache writes and evictions still reconcile controller-owned state without re-hiding first-frame cards.
@@ -174,10 +170,6 @@ internal fun MediaFileBubble(
     // un-fetched file. A tap bypasses this gate entirely, so manual fetch/open
     // stays available regardless of the policy.
     val automaticDownloadsPaused = controller.automaticEncryptedAttachmentDownloadsPaused(senderKey.ifBlank { null })
-    // A cancel is persisted per attachment, so recreating this card after
-    // navigation or process death cannot let the policy restart what the user
-    // stopped. Only an accepted deliberate retry clears it.
-    val cancelledByUser = controller.automaticAttachmentDownloadSuppressed(messageIdHex, attachmentIndex)
     val installerHandoffPending =
         usesDurableInstallerHandoff &&
             controller.hasAttachmentInstallerHandoff(messageIdHex, attachmentIndex, reference.sourceEpoch)
@@ -336,15 +328,42 @@ internal fun MediaFileBubble(
 
     val policy = rememberFileCardPolicyState(fileTarget, transferState)
     val cardPress = remember { MutableInteractionSource() }
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        shape = ConversationMediaTileShape,
+    val frame = still?.frame
+    val look = fileCardLook(frame, place, ownsFooter = timestampText != null)
+    val activate: () -> Unit = activate@{
+        if (opening || heldUntilDelivered) return@activate
+        // A file that is not on the device yet is only downloaded, in place: the reader, installer
+        // or viewer opens only from a tap once it has arrived.
+        val origin = activationBounds[0].takeUnless { it.isEmpty }
+        val downloaded = transferState == AttachmentTransferState.Available
+        captureRetryProgress(transferState)
+        controller.performAttachmentUserAction(
+            messageIdHex,
+            attachmentIndex,
+            transferState,
+            onAccepted = {
+                if (!downloaded) {
+                    fileTarget.requestDownload()
+                } else if (usesDurableInstallerHandoff) {
+                    // Before the readers: a text-labelled .apk must not reach Open externally.
+                    apkInstallConfirmation.visible = true
+                } else if (documentKind != null || textCandidate != null) {
+                    readerOrigin = origin
+                    readerOpen = true
+                } else {
+                    openRequested = controller.requestAttachmentOpen(messageIdHex, attachmentIndex)
+                }
+            },
+            onFailure = {},
+        )
+    }
+    Box(
+        propagateMinConstraints = true,
         modifier =
-            Modifier
-                .fileBubbleWidth()
+            look.size
                 .onGloballyPositioned { activationBounds[0] = it.motionBoundsOnScreen(view) }
                 .testTag(fileAttachmentCardTestTag(messageIdHex, attachmentIndex))
-                // No highlight here: it is drawn inside the Surface's clip, so the outline is not clipped twice.
+                // No highlight here: it is drawn below, inside the clip of the shape that the user sees.
                 .combinedClickable(
                     interactionSource = cardPress,
                     indication = null,
@@ -352,69 +371,47 @@ internal fun MediaFileBubble(
                         firstFrameCacheResolved &&
                             canRequestAttachmentOpen(transferState, reference.sourceEpoch, mine),
                     onLongClick = onLongPress,
-                    onClick = {
-                        if (opening || heldUntilDelivered) return@combinedClickable
-                        // A file that is not on the device yet is only downloaded, in place: the reader, installer
-                        // or viewer opens only from a tap once it has arrived.
-                        val origin = activationBounds[0].takeUnless { it.isEmpty }
-                        val downloaded = transferState == AttachmentTransferState.Available
-                        controller.performAttachmentUserAction(
-                            messageIdHex,
-                            attachmentIndex,
-                            transferState,
-                            onAccepted = {
-                                if (!downloaded) {
-                                    controller.requestAttachmentTransfer(
-                                        messageIdHex,
-                                        attachmentIndex,
-                                        reference,
-                                        priority = AttachmentDownloadPriority.Interactive,
-                                    )
-                                } else if (usesDurableInstallerHandoff) {
-                                    // Before the readers: a text-labelled .apk must not reach Open externally.
-                                    apkInstallConfirmation.visible = true
-                                } else if (documentKind != null || textCandidate != null) {
-                                    readerOrigin = origin
-                                    readerOpen = true
-                                } else {
-                                    openRequested = controller.requestAttachmentOpen(messageIdHex, attachmentIndex)
-                                }
-                            },
-                            onFailure = {},
-                        )
-                    },
+                    onClick = activate,
                 ),
     ) {
-        val showTransferState = mine || firstFrameCacheResolved
-        val cancel = { controller.cancelAttachmentTransfer(messageIdHex, attachmentIndex) }
-        Box(Modifier.pressFeedbackInsideClip(cardPress), propagateMinConstraints = true) {
-            MediaFileBubbleContent(
-                reference = reference,
-                presentation = presentation,
-                transferState = transferState.takeIf { showTransferState },
-                timestampText = timestampText,
-                showStatus = showStatus,
-                status = status,
-                footerWarningText = footerWarningText,
-                openPending = opening && showTransferState,
-                nativeProgress = presentationProgress.takeUnless { heldUntilDelivered },
-                cancellationState = cancellationState,
-                untrustedSenderBlocked = policy.untrustedSenderBlocked,
-                policyBlockReason = policy.retainedPolicyBlockReason,
-                onCancelTransfer = cancel.takeUnless { heldUntilDelivered },
-            )
+        Surface(color = look.color, shape = look.shape) {
+            val showTransferState = mine || firstFrameCacheResolved
+            val cancel = { controller.cancelAttachmentTransfer(messageIdHex, attachmentIndex) }
+            Box(Modifier.pressFeedbackInsideClip(cardPress), propagateMinConstraints = true) {
+                if (frame == null) {
+                    MediaFileBubbleContent(
+                        reference = reference,
+                        presentation = presentation,
+                        transferState = transferState.takeIf { showTransferState },
+                        timestampText = timestampText,
+                        showStatus = showStatus,
+                        status = status,
+                        footerWarningText = footerWarningText,
+                        openPending = opening && showTransferState,
+                        nativeProgress = shownProgress.takeUnless { heldUntilDelivered },
+                        cancellationState = cancellationState,
+                        untrustedSenderBlocked = policy.untrustedSenderBlocked,
+                        policyBlockReason = policy.retainedPolicyBlockReason,
+                        onCancelTransfer = cancel.takeUnless { heldUntilDelivered },
+                    )
+                } else {
+                    HtmlStillContent(
+                        frame,
+                        fileTarget,
+                        HtmlStillFooter(timestampText, status.takeIf { showStatus }, footerWarningText),
+                        fileTarget
+                            .tileTransfer(transferState, shownProgress, cancellationState, cancelledByUser, policy)
+                            .takeIf { showTransferState && !heldUntilDelivered },
+                        look.textInset,
+                        onDownload = activate,
+                    )
+                }
+            }
         }
     }
     if (readerOpen && documentKind != null) {
         val actions =
-            rememberTextAttachmentNativeActions(
-                controller,
-                appState,
-                messageIdHex,
-                attachmentIndex,
-                reference,
-                mine,
-            )
+            rememberTextAttachmentNativeActions(controller, appState, messageIdHex, attachmentIndex, reference, mine)
         androidx.compose.runtime.key(actions) {
             DocumentAttachmentViewer(
                 kind = documentKind,
@@ -422,7 +419,8 @@ internal fun MediaFileBubble(
                 account = controller.boundAccountRef.toString(),
                 source = "$pillKey:${reference.sourceEpoch}:${reference.ciphertextSha256}",
                 actions = actions,
-                loadBytes = { loadTextReaderBytes(controller, messageIdHex, attachmentIndex, reference, mine) },
+                withHtmlBytes = { withHtmlReaderBytes(controller, messageIdHex, attachmentIndex, reference, mine, it) },
+                retryLoad = { retryReaderLoad(controller, messageIdHex, attachmentIndex, it) },
                 // The renderer reads a private copy that no FileProvider path exposes and is deleted on close.
                 withPdfFile = { use ->
                     check(actions.isCurrent())
@@ -434,43 +432,29 @@ internal fun MediaFileBubble(
                         use(file)
                     }
                 },
+                locked = { appState.appLock.screenVisible },
                 onOpenExternal = {
                     if (actions.isCurrent()) {
                         readerOpen = false
-                        openRequested =
-                            controller.requestAttachmentOpen(messageIdHex, attachmentIndex)
+                        openRequested = controller.requestAttachmentOpen(messageIdHex, attachmentIndex)
                     }
                 },
                 onDismiss = { readerOpen = false },
+                onPageDrawn = still?.saver(actions::isCurrent),
             )
         }
     } else if (readerOpen && textCandidate != null) {
         val readerActions =
-            rememberTextAttachmentNativeActions(
-                controller,
-                appState,
-                messageIdHex,
-                attachmentIndex,
-                reference,
-                mine,
-            )
+            rememberTextAttachmentNativeActions(controller, appState, messageIdHex, attachmentIndex, reference, mine)
         TextAttachmentReaderDialog(
             origin = readerOrigin,
             actions = readerActions,
             candidate = textCandidate,
             appState = appState,
             speechContext = TextAttachmentSpeechContext(senderKey, senderDisplayName, messageIdHex, attachmentIndex),
-            // One byte past the preview limit is enough to tell an over-limit file apart, so the reader never
-            // reads the rest of a large file onto the heap.
-            loadBytes = {
-                loadTextReaderBytes(
-                    controller = controller,
-                    messageIdHex = messageIdHex,
-                    attachmentIndex = attachmentIndex,
-                    reference = reference,
-                    mine = mine,
-                )
-            },
+            // Reading stops at the preview limit, so the reader never puts a large file on the heap.
+            loadBytes = { loadTextReaderBytes(controller, messageIdHex, attachmentIndex, reference, mine) },
+            retryLoad = { retryReaderLoad(controller, messageIdHex, attachmentIndex, it) },
             onOpenExternal = openExternal@{
                 readerOpen = false
                 openRequested = controller.requestAttachmentOpen(messageIdHex, attachmentIndex)
@@ -480,6 +464,15 @@ internal fun MediaFileBubble(
     }
     ReceivedApkInstallConfirmation(apkInstallConfirmation, controller, appState, reference, senderDisplayName)
 }
+
+/** Downloads the file because the user asked for it. */
+private fun FileCardTarget.requestDownload() =
+    controller.requestAttachmentTransfer(
+        messageIdHex,
+        attachmentIndex,
+        reference,
+        priority = AttachmentDownloadPriority.Interactive,
+    )
 
 /**
  * Waits for the initial off-main availability check before enabling transfer actions.

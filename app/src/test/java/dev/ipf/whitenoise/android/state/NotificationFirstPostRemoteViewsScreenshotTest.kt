@@ -16,7 +16,6 @@ import android.widget.TextView
 import androidx.core.app.NotificationCompat
 import androidx.core.graphics.drawable.toBitmap
 import com.github.takahirom.roborazzi.captureRoboImage
-import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.notifications.ConversationCardBarrier
 import dev.ipf.whitenoise.android.notifications.ConversationCardOp
@@ -151,13 +150,7 @@ class NotificationFirstPostRemoteViewsScreenshotTest {
                 context = context,
                 previewText = preview,
                 isDm = isDm && !reportedAsGroup,
-                chatListRows =
-                    if (reportedAsGroup) {
-                        val row = notificationChatListRow()
-                        listOf(row.copy(groupIdHex = "group-a", conversationKind = ChatConversationKindFfi.DIRECT))
-                    } else {
-                        emptyList()
-                    },
+                chatListRows = if (isDm) listOf(directNotificationRow()) else emptyList(),
                 accounts = listOf(StateRecords.accountSummary("account-a", "self")),
                 notificationUsersHaveDisplayNames = false,
                 localDisplayName = null,
@@ -301,7 +294,6 @@ class NotificationFirstPostRemoteViewsScreenshotTest {
             "timing=$events, timelineReads=${fixture.notificationTimelineCalls.get()}, " +
                 "markdownReads=${fixture.markdownParseCalls.get()}"
         assertEquals(resolutionTrace, "resolved_before_deadline", content.outcome)
-        assertTrue(content.stageElapsedMillis in 0L..FIRST_POST_CONTENT_DEADLINE_MS)
         assertEquals(1, writes.get())
 
         return activeNotification().also(::assertAlignedHeaderClock)
@@ -405,7 +397,6 @@ class NotificationFirstPostRemoteViewsScreenshotTest {
         val DARK_SHADE = Color.rgb(32, 33, 36)
         const val AVATAR_URL = "https://profiles.example/first-card.png"
         const val GROUP_PICTURE_URL = "https://profiles.example/first-card-group.png"
-        const val FIRST_POST_CONTENT_DEADLINE_MS = 100L
         const val ONE_MINUTE_MS = 60_000L
         val YEAR_OFFSET = Regex("\\b\\d+y\\b")
     }

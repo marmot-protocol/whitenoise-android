@@ -18,6 +18,14 @@
         "test_ids": [
           "TTS-003"
         ]
+      },
+      {
+        "surface": "Engine start, setup and shutdown stay off the main thread, and a stalled start gives up and frees the next",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/tts/TtsEngineResolver.kt",
+        "anchor": "suspend fun resolve(enginePackage: String? = null): TtsResolutionResult",
+        "test_ids": [
+          "TTS-002"
+        ]
       }
     ]
   },

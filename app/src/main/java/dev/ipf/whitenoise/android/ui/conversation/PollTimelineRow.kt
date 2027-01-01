@@ -76,7 +76,7 @@ internal fun PollMessageContent(
     modifier: Modifier = Modifier,
     footer: (@Composable () -> Unit)? = null,
 ) {
-    val poll = item.projected?.poll ?: return
+    val poll = item.poll ?: return
     val owner =
         remember(controller, item.record.messageIdHex) {
             PollMessageActionOwner(controller.boundAccountRef, controller.group.groupIdHex, item.record.messageIdHex)

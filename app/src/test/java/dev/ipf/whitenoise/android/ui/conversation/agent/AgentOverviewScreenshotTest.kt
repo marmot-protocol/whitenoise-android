@@ -9,7 +9,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,6 +42,7 @@ import dev.ipf.whitenoise.android.core.agent.AgentItemState
 import dev.ipf.whitenoise.android.core.agent.AgentNoticeKind
 import dev.ipf.whitenoise.android.core.agent.AgentRequest
 import dev.ipf.whitenoise.android.core.agent.AgentRightHolders
+import dev.ipf.whitenoise.android.core.agent.AgentSessionAction
 import dev.ipf.whitenoise.android.core.agent.AgentSessionCommand
 import dev.ipf.whitenoise.android.core.agent.AgentSessionRights
 import dev.ipf.whitenoise.android.core.agent.AgentSessionSetting
@@ -53,7 +53,6 @@ import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.robolectric.annotation.Config
@@ -104,6 +103,55 @@ class AgentOverviewScreenshotTest : ShotsComposeV2Test() {
         composeRule.onNodeWithText("Can prompt: Alice").assertExists()
         composeRule.onNodeWithText("Reasoning effort").assertIsNotEnabled()
         composeRule.onNodeWithText("New session").assertIsNotEnabled()
+    }
+
+    /** A joined group session (session == null) enables settings with option_labels while gating own actions. */
+    @Test fun overviewJoinedSessionSettingsLight() {
+        val everyone = AgentSessionRights(AgentRightHolders.Everyone, AgentRightHolders.Everyone)
+        val base = overview(AgentStatus.Idle, rights = everyone)
+        val settings =
+            listOf(
+                AgentSessionSetting(
+                    id = "answers",
+                    label = "Answers in this group",
+                    value = "mentions",
+                    options = listOf("mentions", "every_message"),
+                    optionLabels = mapOf("mentions" to "Only when mentioned", "every_message" to "Every message"),
+                ),
+                AgentSessionSetting(
+                    id = "activity",
+                    label = "Activity sent",
+                    value = "limited",
+                    options = listOf("full", "limited", "none"),
+                    optionLabels = mapOf("full" to "Everything", "limited" to "Status only", "none" to "Nothing"),
+                ),
+            )
+        val joinedBody =
+            base.body.copy(
+                title = null,
+                settings = settings,
+                actions = listOf(AgentSessionAction("compact", "Compact", null)),
+                commands = emptyList(),
+            )
+        val joined =
+            AgentOverview(
+                session = base.session.copy(state = AgentItemState.Done, session = null, body = joinedBody),
+                body = joinedBody,
+                status = AgentStatus.Idle,
+            )
+        val requests = record(joined, dark = false, "agent_overview_joined_settings_light")
+        composeRule.onNodeWithText("Only when mentioned").assertExists()
+        composeRule.onNodeWithText("Status only").assertExists()
+        composeRule.onNodeWithText("Compact").assertIsNotEnabled()
+        composeRule
+            .onNodeWithText("Answers in this group")
+            .assertIsEnabled()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.onNodeWithText("Every message").performClick()
+        assertEquals(
+            listOf(AgentRequest.Set("answers", "every_message", "Answers in this group · Every message")),
+            requests,
+        )
     }
 
     /** An admin can name the group after the session's title from Actions; one tap runs the rename once. */
@@ -233,9 +281,21 @@ class AgentOverviewScreenshotTest : ShotsComposeV2Test() {
             ).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
         assertTrue("Long chip label at 200% scale must ellipsize", layouts.single().isLineEllipsized(0))
         composeRule.onNodeWithText("Verify release checklist").assertExists()
+        assertWordsWhole("Waiting for you")
         composeRule
             .onNodeWithTag(TAG)
             .captureRoboImage("src/test/snapshots/agent_overview_multi_narrow_rtl_large.png")
+    }
+
+    /** [text] wraps between its words only: the reserved Stop place leaves it enough width at any text size. */
+    private fun assertWordsWhole(text: String) {
+        val layouts = mutableListOf<TextLayoutResult>()
+        composeRule
+            .onNodeWithText(text)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        val layout = layouts.single()
+        val brokenWords = (1 until layout.lineCount).count { text[layout.getLineStart(it) - 1] != ' ' }
+        assertEquals("words of $text broken across lines", 0, brokenWords)
     }
 
     /** Changing the selected agent scrolls an offscreen chip into view in both directions. */
@@ -303,23 +363,15 @@ class AgentOverviewScreenshotTest : ShotsComposeV2Test() {
         val claude = claudeOverviewFor(codex)
         var overviews by mutableStateOf(listOf(codex))
         var selectedHex by mutableStateOf<String?>(CLAUDE_HEX)
-        var displayedHex by mutableStateOf<String?>(null)
         val requests = mutableListOf<AgentRequest>()
         setContent(dark = false) {
-            val selection = resolveAgentOverviewSelection(overviews, selectedHex, displayedHex)
-            val unavailableHex = (selection as? AgentOverviewSelection.Unavailable)?.agentPubkeyHex
-            if (selection is AgentOverviewSelection.Overview) {
-                val hex = selection.agentPubkeyHex
-                if (!hex.equals(selectedHex, ignoreCase = true)) SideEffect { selectedHex = hex }
-                if (!hex.equals(displayedHex, ignoreCase = true)) SideEffect { displayedHex = hex }
-            } else if (displayedHex != null) {
-                SideEffect { displayedHex = null }
-            }
+            val selection = resolveAgentOverviewSelection(overviews, selectedHex)
+            val unavailable = listOfNotNull(selection as? AgentOverviewSelection.Unavailable).map { it.agentPubkeyHex }
             val nameOf: (String) -> String = { if (it == CLAUDE_HEX) "Claude Code" else "Codex" }
             AgentOverviewLayout(onOpenActivity = {}) {
-                if (overviews.size > 1 || (unavailableHex != null && overviews.isNotEmpty())) {
+                if (overviews.size + unavailable.size > 1) {
                     val hex = selection?.agentPubkeyHex
-                    AgentOverviewSwitcher(overviews, hex, nameOf, { null }, { selectedHex = it }, unavailableHex)
+                    AgentOverviewSwitcher(overviews, hex, nameOf, { null }, { selectedHex = it }, unavailable)
                 }
                 when (selection) {
                     is AgentOverviewSelection.Overview -> {
@@ -338,7 +390,6 @@ class AgentOverviewScreenshotTest : ShotsComposeV2Test() {
         }
         composeRule.waitForIdle()
         assertEquals(CLAUDE_HEX, selectedHex)
-        assertNull(displayedHex)
         composeRule.onNodeWithTag("$AGENT_OVERVIEW_CHIP_TAG_PREFIX.$CLAUDE_HEX").assertIsSelected()
         composeRule.onNodeWithText("No active session").assertExists()
         composeRule.onNodeWithText("Fix the greeting").assertDoesNotExist()
@@ -348,68 +399,9 @@ class AgentOverviewScreenshotTest : ShotsComposeV2Test() {
         overviews = listOf(codex, claude)
         composeRule.waitForIdle()
         assertEquals(CLAUDE_HEX, selectedHex)
-        assertEquals(CLAUDE_HEX, displayedHex)
         composeRule.onNodeWithText("Review pull request").assertExists()
         composeRule.onNodeWithText("New session").assertIsEnabled()
         assertTrue(requests.isEmpty())
-    }
-
-    /**
-     * Selected agent persists across reordering and new sessions, and falls back only after a displayed agent
-     * disappears.
-     */
-    @Test fun selectedAgentPersistsAcrossNewAgentAndFallsBackWhenRemoved() {
-        val codex = overview(AgentStatus.Working, rights = PROMPT_ONLY)
-        val claude = claudeOverviewFor(codex)
-        val third =
-            claude.copy(
-                session = claude.session.copy(rowId = "session-3", agentPubkeyHex = GEMINI_HEX),
-                body = claude.body.copy(title = "Triage bugs", label = "server"),
-            )
-        var overviews by mutableStateOf(listOf(codex, claude))
-        var selectedHex by mutableStateOf<String?>(null)
-        var displayedHex by mutableStateOf<String?>(null)
-        composeRule.setContent {
-            val selection = resolveAgentOverviewSelection(overviews, selectedHex, displayedHex)
-            if (selection is AgentOverviewSelection.Overview) {
-                val displayed = selection.agentPubkeyHex
-                if (!displayed.equals(selectedHex, ignoreCase = true)) {
-                    SideEffect { selectedHex = displayed }
-                }
-                if (!displayed.equals(displayedHex, ignoreCase = true)) {
-                    SideEffect { displayedHex = displayed }
-                }
-            }
-        }
-        composeRule.waitForIdle()
-        // Initial display without preselection latches Codex, so reordering Claude first keeps Codex selected.
-        assertEquals(codex.agentPubkeyHex, selectedHex)
-        assertEquals(codex.agentPubkeyHex, displayedHex)
-        overviews = listOf(claude, codex)
-        composeRule.waitForIdle()
-        assertEquals(
-            AgentOverviewSelection.Overview(codex),
-            resolveAgentOverviewSelection(overviews, selectedHex, displayedHex),
-        )
-        // Explicit switch to Claude survives a new agent; removing displayed Claude latches fallback (Codex).
-        selectedHex = CLAUDE_HEX
-        overviews = listOf(codex, claude, third)
-        composeRule.waitForIdle()
-        assertEquals(CLAUDE_HEX, displayedHex)
-        assertEquals(
-            AgentOverviewSelection.Overview(claude),
-            resolveAgentOverviewSelection(overviews, selectedHex, displayedHex),
-        )
-        overviews = listOf(codex, third)
-        composeRule.waitForIdle()
-        assertEquals(codex.agentPubkeyHex, selectedHex)
-        assertEquals(codex.agentPubkeyHex, displayedHex)
-        overviews = listOf(third, codex)
-        composeRule.waitForIdle()
-        assertEquals(
-            AgentOverviewSelection.Overview(codex),
-            resolveAgentOverviewSelection(overviews, selectedHex, displayedHex),
-        )
     }
 
     private fun geminiOverviewFor(base: AgentOverview): AgentOverview =

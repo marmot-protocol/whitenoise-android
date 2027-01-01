@@ -7,6 +7,7 @@ internal object DictationDiagnosticSchema {
     private val events =
         setOf(
             "account_unavailable",
+            "app_locked_after_finish",
             "app_record_audio_access",
             "app_record_audio_permission",
             "app_visibility",
@@ -42,6 +43,7 @@ internal object DictationDiagnosticSchema {
             "caller_audio_retry_requested",
             "caller_audio_retry_scheduled",
             "caller_audio_retry_skipped",
+            "caller_audio_seal_failed",
             "caller_audio_silence_acknowledged",
             "caller_audio_speech_detected",
             "caller_audio_start_failed",
@@ -51,11 +53,14 @@ internal object DictationDiagnosticSchema {
             "caller_audio_write_stalled",
             "completion_action",
             "create_recognizer",
+            "failure_reason",
             "failure_recovery",
             "finish_timing",
+            "follow_up",
             "foreground_notification_closed",
             "foreground_service_destroyed",
             "foreground_service_enqueue_failed",
+            "foreground_service_handed_over",
             "foreground_service_on_start",
             "foreground_service_promoted",
             "foreground_service_promotion_rejected",
@@ -65,6 +70,7 @@ internal object DictationDiagnosticSchema {
             "microphone_lease",
             "microphone_lease_released",
             "microphone_preflight",
+            "model_readiness",
             "origin_visibility",
             "paste_write",
             "platform_cancel",
@@ -148,6 +154,12 @@ internal object DictationDiagnosticSchema {
             "retries_after_tap",
             "settle_wait_ms",
             "audio_ms",
+            "follow_up_session",
+            "for_session",
+            "returned_session",
+            "aside_session",
+            "queued",
+            "count",
         )
     private val booleans =
         setOf(
@@ -181,6 +193,10 @@ internal object DictationDiagnosticSchema {
             "speech_seen",
             "same_provider",
             "acquired",
+            "reserved",
+            "started",
+            "ended",
+            "same_conversation",
         )
     private val categories =
         setOf(
@@ -202,6 +218,7 @@ internal object DictationDiagnosticSchema {
             "encoding",
             "chunk_seconds",
             "state",
+            "chosen",
         )
     private val allowedCategoryValues =
         setOf(
@@ -210,6 +227,7 @@ internal object DictationDiagnosticSchema {
             "SendBlocked",
             "Interrupted",
             "audio_focus_lost",
+            "app_locked",
             "PasteIntoDraft",
             "SendOnFinish",
             "Done",
@@ -246,6 +264,9 @@ internal object DictationDiagnosticSchema {
             "durably_accepted",
             "terminal_failure",
             "rejected_before_transport",
+            "handed_over",
+            "recalled",
+            "send_prepared",
             "app_background",
             "task_removed",
             "service_destroyed",
@@ -257,6 +278,7 @@ internal object DictationDiagnosticSchema {
             "recognizer_start",
             "provider_readiness",
             "caller_audio_probe",
+            "model_readiness",
             "capture",
             "delivery",
             "provider_result",
@@ -280,6 +302,7 @@ internal object DictationDiagnosticSchema {
             "failure",
             "draft_conflict",
             "dispatch_unavailable",
+            "edited_translation",
             "write_rejected",
             "write_retries_exhausted",
             "interrupted",
@@ -289,6 +312,7 @@ internal object DictationDiagnosticSchema {
             "buffer_full",
             "stopped",
             "stop_capture",
+            "skip_quiet",
             "read_failed",
             "requeue",
             "IOException",
@@ -296,7 +320,10 @@ internal object DictationDiagnosticSchema {
             "SecurityException",
             "IllegalStateException",
             "RuntimeException",
+            "OutOfMemoryError",
             "ConversationDictationAudioFocusDenied",
+            "ConversationDictationCaptureUnavailableException",
+            "ConversationDictationProviderUnavailableException",
             "ForegroundServiceStartNotAllowedException",
             "ForegroundServiceDidNotStartInTimeException",
             "DeadObjectException",
@@ -305,6 +332,18 @@ internal object DictationDiagnosticSchema {
             "other",
             "not_dispatched",
             "stale_request",
+            "stale_controls",
+            "discarded",
+            "requested",
+            "sealed",
+            "stepped_aside",
+            "returned",
+            "aside_ended",
+            "promotion",
+            "edit_ended",
+            "recovery_expired",
+            "target_removed",
+            "follow_up_previous_undelivered",
             "transcript_retained",
             "session_cancelled",
             "connection_restored",
@@ -312,6 +351,7 @@ internal object DictationDiagnosticSchema {
             "result",
             "permission",
             "provider_disconnected",
+            "recording",
             "no_speech_advanced",
             "short_settle_disconnect",
             "retained_transcript",
@@ -333,7 +373,9 @@ internal object DictationDiagnosticSchema {
             ConversationDictationTargetValidation.entries.flatMap { listOf(it.name, "target_${it.name}") } +
             ConversationDictationMicrophoneAccess.entries.map { it.name } +
             ConversationDictationCallerAudioRequirement.entries.map { it.name } +
-            ConversationDictationReadinessPhase.entries.map { it.name }
+            ConversationDictationReadinessPhase.entries.map { it.name } +
+            OfflineSpeechModelReadiness.entries.map { it.name } +
+            OfflineSpeechFailureReason.entries.map { it.name }
 
     /** Unknown fields and free-form values are counted and dropped, never copied into the export. */
     fun fields(event: String): Map<String, Any>? = parse(event)?.fields

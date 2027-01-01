@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.marmotkit.MediaFileTransferProgressFfi
 import dev.ipf.marmotkit.MediaFileUploadRequestFfi
 import dev.ipf.marmotkit.MediaUploadResultFfi
 import dev.ipf.whitenoise.android.core.TimelineProjector
@@ -126,7 +127,9 @@ class ConversationFileBackedMediaSendTest {
                 fileBackedController(state) { request, _ ->
                     paths += request.attachments.single().sourcePath
                     progressAtAttemptStart += retained().uploadProgress.value
-                    retained().reportTransferProgress(STAGED_VIDEO_BYTES)
+                    val snapshot =
+                        MediaFileTransferProgressFfi(FileUploadPhase.UPLOADING, 1uL, STAGED_VIDEO_BYTES.toULong(), 1u)
+                    retained().reportTransferProgress(snapshot)
                     if (paths.size == 1) error("endpoint unavailable") else oneAttachmentUpload()
                 }
             try {
@@ -137,7 +140,7 @@ class ConversationFileBackedMediaSendTest {
                 assertTrue("a failed send keeps its snapshot for Retry", videoFile.exists())
                 val failedProgress = controller.pendingUploadProgress(failed.record.messageIdHex)?.value
                 assertNull("a failed send shows no bytes", failedProgress)
-                retained().reportTransferProgress(3 * (STAGED_VIDEO_BYTES + 16L))
+                retained().reportTransferProgress(MediaFileTransferProgressFfi(FileUploadPhase.FINISHING, 0uL, 0uL, 0u))
                 controller.retryFailedSend(failed)
                 assertEquals("each attempt starts without bytes", listOf(null, null), progressAtAttemptStart)
                 assertEquals(listOf(videoFile.absolutePath, videoFile.absolutePath), paths)

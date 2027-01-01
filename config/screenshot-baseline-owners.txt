@@ -29,11 +29,12 @@
 *.SecondaryAvatarBlockedZeroFetchGuardTest.agentSurfacesDrawTheStoredPictureOnTheirFirstFrameWithoutFetchingTheUrl
 
 *.InviteKeyCheckTest.onlyAcceptWaitsForConfirmation
-*.KeyRefreshBannerTest.opensDevices
+*.KeyRefreshBannerTest.showsNoticeWithoutDeadEndButton
 
 *.MessageBubbleCodeBlockAndTextMenuTest.codePathNativeSelectionKeepsScrolledFilename
 *.MessageBubbleCodeBlockAndTextMenuTest.swipeOnFittingCodeBlockBeginsReply
 *.MessageBubbleCodeBlockAndTextMenuTest.swipeOnFittingMathBlockBeginsReply
+*.MessageBubbleLongPressDragTest.secondaryClickOpensActionsForTheClickedMessageOnly
 
 
 *.StartupReadyRecoveryRouteTest.rootHidesEndedAccountWhileItsSuccessorLoads
@@ -183,6 +184,9 @@
 *.PendingSendDraftPresentationTest.nativeDraftCannotFlashDuringAcceptedSendLight
 *.ProfileAddToGroupsFlowTest.addToGroupsPickerReadyStateScreenshot
 *.ProfileAddToGroupsFlowTest.makeAdminPickerReturnsTheSelectedSharedGroup
+*.ProfileSheetGroupNoticeTest.stillSendingLight
+*.ProfileSheetGroupNoticeTest.stillSendingAmoled
+*.ProfileSheetGroupNoticeTest.stillSendingNarrowLargeRtl
 *.ReactionDetailsSheetTest.liveParticipantUpdatesPreserveTheSelectedFilter
 *.ReactionDetailsSheetTest.ownReactionRowRetainsTapToRemove
 *.ReactionDetailsSheetTest.completeDetailsInAmoled
@@ -262,6 +266,9 @@
 *.ContactPictureEditorScreenTest.amoled
 *.ContactPictureEditorScreenTest.largeRtl
 *.ContactPictureEditorScreenTest.noPrivatePicture
+*.ContactPictureEditorScreenTest.pickerUnavailable
+*.ContactPictureEditorScreenTest.pickerUnavailableDark
+*.ContactPictureEditorScreenTest.pickerUnavailableLargeRtl
 
 *.VoiceTransportBarTest.light
 *.VoiceTransportBarTest.dark
@@ -353,3 +360,7 @@
 *.SignUpProfileReminderTest.retryLight
 *.SignUpProfileReminderTest.lostDark
 *.SignUpProfileReminderTest.retryLargeRtl
+
+# Only these two setup tests capture the relay choices.
+*.SetupDirectoryTest.ordinary
+*.SetupDirectoryTest.limited

@@ -94,7 +94,7 @@
       {
         "surface": "R.string.agent_tool_output_cut",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentActivityDetails.kt",
-        "anchor": "R.string.agent_tool_output_cut",
+        "anchor": "R.plurals.agent_tool_output_cut",
         "test_ids": [
           "CON-060"
         ]

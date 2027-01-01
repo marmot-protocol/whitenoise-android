@@ -23,7 +23,7 @@ class NostrEventMediaActionsTest {
 
     @Test
     fun rendererCanonicalizationPreservesTypedOpaqueMediaAndItsOriginalLocator() {
-        val original = "HTTPS://CDN.EXAMPLE/opaque-stream"
+        val original = "HTTPS://CDN.EXAMPLE:443/opaque-stream"
         val media = NostrEventMediaCandidates(emptyList(), listOf(original))
         var opened: String? = null
         assertTrue(activateNostrMediaLink("https://cdn.example/opaque-stream", media, null, { opened = it }))

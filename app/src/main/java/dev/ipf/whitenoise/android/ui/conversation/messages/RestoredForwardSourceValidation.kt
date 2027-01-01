@@ -2,6 +2,7 @@
 
 package dev.ipf.whitenoise.android.ui.conversation.messages
 
+import androidx.lifecycle.Lifecycle
 import dev.ipf.whitenoise.android.core.ForwardMessagePayload
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.FORWARD_INDETERMINATE_RETRY_BASE_DELAY_MS
@@ -9,12 +10,14 @@ import dev.ipf.whitenoise.android.state.FORWARD_INDETERMINATE_RETRY_LIMIT
 import dev.ipf.whitenoise.android.state.ForwardMediaSourceState
 import dev.ipf.whitenoise.android.state.ForwardOffWindowSourceOutcome
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.awaitNextForwardFreshnessCheck
 import dev.ipf.whitenoise.android.state.validateLiveMediaForwardPayload
 import dev.ipf.whitenoise.android.state.validateOffWindowMediaForwardPayload
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.yield
@@ -158,17 +161,19 @@ internal suspend fun observeRestoredSourceValidation(
     generation: Int,
     pendingPayloads: List<ForwardMessagePayload.Media>,
     freshnessIntervalMs: Long,
+    lifecycle: Lifecycle,
     trackers: RestoredForwardTrackers,
 ) {
     var invalidationEpochBefore = trackers.sourceInvalidationEpoch
-    var verdict = validatePendingRestoredSources(appState, controller, account, generation, pendingPayloads)
+    var verdict =
+        validatePendingRestoredSources(appState, controller, account, generation, pendingPayloads, lifecycle)
     if (verdict == null || !trackers.publishSourceVerdict(verdict, invalidationEpochBefore)) return
     var immediateRetries = 0
     var keepRetrying = verdict.hasIndeterminate(pendingPayloads)
     while (keepRetrying) {
         val nextRetries =
             verdict?.let {
-                nextRestoredSourceRetryCount(it, pendingPayloads, immediateRetries, freshnessIntervalMs)
+                nextRestoredSourceRetryCount(it, pendingPayloads, immediateRetries, freshnessIntervalMs, lifecycle)
             }
         val canRetry =
             nextRetries != null &&
@@ -177,7 +182,15 @@ internal suspend fun observeRestoredSourceValidation(
         if (canRetry) {
             immediateRetries = nextRetries
             invalidationEpochBefore = trackers.sourceInvalidationEpoch
-            verdict = validatePendingRestoredSources(appState, controller, account, generation, pendingPayloads)
+            verdict =
+                validatePendingRestoredSources(
+                    appState,
+                    controller,
+                    account,
+                    generation,
+                    pendingPayloads,
+                    lifecycle,
+                )
             val published = verdict != null && trackers.publishSourceVerdict(verdict, invalidationEpochBefore)
             keepRetrying = published && verdict.hasIndeterminate(pendingPayloads)
         } else {
@@ -192,6 +205,7 @@ private suspend fun nextRestoredSourceRetryCount(
     pendingPayloads: List<ForwardMessagePayload.Media>,
     immediateRetries: Int,
     freshnessIntervalMs: Long,
+    lifecycle: Lifecycle,
 ): Int? =
     when {
         verdict.isMissingMdkProofOnly(pendingPayloads) &&
@@ -200,7 +214,7 @@ private suspend fun nextRestoredSourceRetryCount(
             immediateRetries + 1
         }
         freshnessIntervalMs > 0L -> {
-            delay(freshnessIntervalMs)
+            awaitNextForwardFreshnessCheck(freshnessIntervalMs, lifecycle)
             0
         }
         else -> null
@@ -210,6 +224,7 @@ private suspend fun nextRestoredSourceRetryCount(
  * Validates all off-window restored media sources together in bounded-concurrency synchronized rounds.
  * If any sibling returns [ForwardOffWindowSourceOutcome.Indeterminate], the entire round retries together so
  * an earlier sibling's pre-retry verdict can never survive a concurrent edit during another sibling's backoff.
+ * With a [lifecycle], no round starts while it is stopped; an overdue retry runs once the screen starts again.
  */
 @Suppress("ReturnCount")
 internal suspend fun validatePendingRestoredSources(
@@ -218,11 +233,14 @@ internal suspend fun validatePendingRestoredSources(
     account: String?,
     generation: Int,
     pendingPayloads: List<ForwardMessagePayload.Media>,
+    lifecycle: Lifecycle? = null,
 ): RestoredSourceVerdict? {
     val isOwned = { appState.activeAccountRef == account && appState.runtimeGeneration == generation }
     val semaphore = Semaphore(OFF_WINDOW_VALIDATION_CONCURRENCY)
     var attempt = 0
     while (true) {
+        lifecycle?.currentStateFlow?.first { it.isAtLeast(Lifecycle.State.STARTED) }
+        if (!isOwned()) return null
         val verdict =
             runSynchronizedValidationRound(controller, account, generation, pendingPayloads, semaphore, isOwned)
                 ?: return null

@@ -88,7 +88,7 @@ internal fun KeyPackageDeviceReadinessRow(readiness: KeyPackageDeviceReadiness) 
     }
 }
 
-/** Emits this device's own key packages below its readiness, then what they do and do not change. */
+/** Emits this device's own key packages below its readiness. */
 internal fun LazyListScope.currentDeviceKeyPackageItems(
     presentation: KeyPackagesPresentation,
     actionsEnabled: Boolean,
@@ -104,5 +104,4 @@ internal fun LazyListScope.currentDeviceKeyPackageItems(
             onDelete = onDelete,
         )
     }
-    item { SettingsExplainer(stringResource(R.string.key_package_device_help)) }
 }

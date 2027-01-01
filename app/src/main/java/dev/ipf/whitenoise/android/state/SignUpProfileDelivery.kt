@@ -258,11 +258,19 @@ internal fun UserProfileMetadataFfi.addedTo(
 internal val WhiteNoiseAppState.signUpProfileDelivery: SignUpProfileDelivery
     get() = profileSignUp.delivery
 
-/** Forgets what sign-up, profile and group edits and declines left for [accountIdHex] once it signs out or is wiped. */
+/**
+ * Forgets what sign-up, profile and group edits and declines left for [accountIdHex] once it signs out or is wiped.
+ * The key-backup stage stays on plain sign-out, since the key stays on this device (#6379).
+ */
 internal fun WhiteNoiseAppState.forgetAccountLeftovers(accountIdHex: String) {
-    privateKeyReminders.forget(accountIdHex)
     signUpProfileDelivery.forget(accountIdHex)
     profileSave.forget(accountIdHex)
     attachedChatList.pendingGroupEdits.forget(accountIdHex)
     attachedChatList.inviteDeclines.forget(accountIdHex)
+}
+
+/** Forgets a wiped account's leftovers, including the key-backup stage that only a wipe clears (#6379). */
+internal fun WhiteNoiseAppState.forgetWipedAccountLeftovers(accountIdHex: String) {
+    privateKeyReminders.forget(accountIdHex)
+    forgetAccountLeftovers(accountIdHex)
 }

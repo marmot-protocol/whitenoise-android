@@ -79,7 +79,7 @@ class NotificationMarkReadWorker(
                     application.appState.markNotificationMessageReadIfAllowed(
                         accountRef = action.target.accountRef,
                         groupIdHex = action.target.groupIdHex,
-                        messageIdHex = action.target.messageIdHex.orEmpty(),
+                        messageIdHex = action.markReadMessageIdHex,
                     )
                 }
             settleMarkReadOutcome(outcome, action, dismissBaselineMs, retryStore, retryKey)
@@ -219,7 +219,7 @@ internal suspend fun markReadAfterNotificationSend(
                 appState.markNotificationMessageReadIfAllowed(
                     accountRef = action.target.accountRef,
                     groupIdHex = action.target.groupIdHex,
-                    messageIdHex = action.target.messageIdHex.orEmpty(),
+                    messageIdHex = action.markReadMessageIdHex,
                 )
             readOutcome to !appState.isNotificationMarkReadRetrySuppressed(action.target.accountRef)
         }

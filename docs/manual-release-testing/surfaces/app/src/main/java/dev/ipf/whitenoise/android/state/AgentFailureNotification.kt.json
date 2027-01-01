@@ -18,6 +18,14 @@
         "test_ids": [
           "NTF-074"
         ]
+      },
+      {
+        "surface": "Failed agent run card marks the chat read through its newest message when posted",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AgentFailureNotification.kt",
+        "anchor": "AgentFailureRegistry.Receipt(failure.readMarker, failure.newestMessageIdHex)",
+        "test_ids": [
+          "NTF-074"
+        ]
       }
     ]
   },

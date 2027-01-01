@@ -72,15 +72,15 @@ class DeviceManagementContentTest {
 
     private val context: Context = ApplicationProvider.getApplicationContext()
 
-    /** A device's page is headed by its name and the facts MDK reports, link history included, read as one item. */
+    /** A device's page is headed by its compact single-line metadata header and explains it on long-press. */
     @Test fun theDevicePageIsHeadedByItsFactsAndExplainsThem() {
         val device = fixtureDevice("tablet", label = "Tablet", linkedByLabel = "Phone")
         compose.setContent { WhiteNoiseTheme { ExplanationHost { LinkedDeviceDetailContent(device, false, {}) } } }
         val linkedBy = context.getString(R.string.linked_devices_linked_by, "Phone")
+        compose.onAllNodes(hasText("Tablet")).assertCountEquals(2)
         compose
             .onNodeWithTag(DEVICE_DETAIL_HERO_TAG)
             .assertIsDisplayed()
-            .assertTextContains("Tablet")
             .assertTextContains("White Noise · Android", substring = true)
             .assertTextContains(linkedBy, substring = true)
             .performTouchInput { longClick() }
@@ -88,11 +88,24 @@ class DeviceManagementContentTest {
         compose.onNodeWithTag("explanation.body").assertTextEquals(explanation)
     }
 
-    /** A name of the longest length a device can have is given in full in the header, whatever the title bar fits. */
-    @Test fun aLongNameIsGivenInFullInTheHeader() {
+    /** A long device name stays readable on Rename and shows compact metadata below the top bar. */
+    @Test fun aLongNameIsShownInTheTopBarWithCompactMetadataBelow() {
         val name = "Workshop bench computer by the north window ".padEnd(64, 'x')
         detail(fixtureDevice("tablet", label = name))
-        compose.onNodeWithTag(DEVICE_DETAIL_HERO_TAG).assertIsDisplayed().assertTextContains(name)
+        compose.onNodeWithTag(DEVICE_DETAIL_RENAME_TAG).assertIsDisplayed().assertTextContains(name, substring = true)
+        compose
+            .onNodeWithTag(DEVICE_DETAIL_HERO_TAG)
+            .assertIsDisplayed()
+            .assertTextContains("White Noise · Android", substring = true)
+    }
+
+    /** Long-pressing Keep while inactive reveals the full removal and sign-out explanation. */
+    @Test fun keepWhileInactiveLongPressShowsFullExplanation() {
+        val device = fixtureDevice("tablet", label = "Tablet")
+        compose.setContent { WhiteNoiseTheme { ExplanationHost { LinkedDeviceDetailContent(device, false, {}) } } }
+        compose.onNodeWithTag(DEVICE_DETAIL_KEEP_TAG).performTouchInput { longClick() }
+        val explanation = context.getString(R.string.device_detail_keep_explanation)
+        compose.onNodeWithTag("explanation.body").assertTextEquals(explanation)
     }
 
     /** Each switch sends a patch that names only its own setting. */
@@ -193,7 +206,7 @@ class DeviceManagementContentTest {
                 ) {
                     assertEquals(account, accountRef)
                     assertEquals(target.slotIdHex, slotIdHex)
-                    throw MarmotKitException.Runtime("device group refused: device_link_pending")
+                    throw MarmotKitException.Refused("device_link_pending")
                 }
             }
         val state =
@@ -265,8 +278,21 @@ class DeviceManagementContentTest {
     @Test fun chatCountsShowOnlyAboveZero() {
         val counts = LinkedDeviceChatCounts(closedToLinkedDevices = 3, holdingRemovedDevice = 0)
         roster(LinkedDevicesHealth(counts = counts))
-        compose.onNodeWithText(context.getString(R.string.devices_closed_chats, 3)).assertExists()
+        compose.onNodeWithText(context.getString(R.string.devices_chats_not_on_linked)).assertExists()
+        compose
+            .onNodeWithText(context.resources.getQuantityString(R.plurals.devices_count_to_check, 3, 3))
+            .assertExists()
         compose.onNodeWithTag(LINKED_DEVICES_LEFTOVER_CHATS_TAG).assertDoesNotExist()
+    }
+
+    /** A removed device still in chats is elevated to a top amber alert strip whose tap explains admin removal. */
+    @Test fun leftoverRemovedDeviceChatsAppearAsTopAlertStrip() {
+        val counts = LinkedDeviceChatCounts(holdingRemovedDevice = 2)
+        roster(LinkedDevicesHealth(counts = counts))
+        compose.onNodeWithTag(LINKED_DEVICES_LEFTOVER_CHATS_TAG).assertIsDisplayed().performClick()
+        compose.onNodeWithText(context.getString(R.string.devices_leftover_chats_detail)).assertIsDisplayed()
+        compose.onNodeWithText(context.getString(R.string.ok)).performClick()
+        compose.onNodeWithText(context.getString(R.string.devices_leftover_chats_detail)).assertDoesNotExist()
     }
 
     /** With no counts read, no count row is shown. */
@@ -276,28 +302,29 @@ class DeviceManagementContentTest {
         compose.onNodeWithTag(LINKED_DEVICES_LEFTOVER_CHATS_TAG).assertDoesNotExist()
     }
 
-    /** A stalled device is offered the repair, and an overdue refresh is a separate notice with no action. */
+    /** A stalled device shows a top repair alert strip, and an overdue refresh is a separate informational strip. */
     @Test fun aStalledDeviceAndAnOverdueRefreshAreSeparateNotices() {
         var repairs = 0
         roster(
             LinkedDevicesHealth(stalled = true, keyPackageRefreshOverdue = true),
             LinkedDevicesActions(onRepair = { repairs++ }),
         )
-        compose.onNodeWithTag(LINKED_DEVICES_STALLED_TAG).assertExists()
+        compose.onNodeWithTag(LINKED_DEVICES_STALLED_TAG).assertExists().performClick()
         compose.onNodeWithTag(LINKED_DEVICES_OVERDUE_TAG).assertExists()
-        compose.onNodeWithTag(LINKED_DEVICES_REPAIR_TAG).performClick()
+        compose.onNodeWithTag(LINKED_DEVICES_REPAIR_TAG).assertDoesNotExist()
         compose.runOnIdle { assertEquals(1, repairs) }
     }
 
-    /** A lost repair reply keeps its explicit repair action reachable even after MDK reports a healthy group. */
+    /** A lost repair reply keeps its explicit in-screen repair strip reachable even on a healthy group. */
     @Test fun anUncertainDiscardKeepsRepairReachable() {
         var repairs = 0
         roster(LinkedDevicesHealth(repairNeedsConfirmation = true), LinkedDevicesActions(onRepair = { repairs++ }))
-        compose.onNodeWithTag(LINKED_DEVICES_REPAIR_TAG).performClick()
+        compose.onNodeWithText(context.getString(R.string.device_repair_confirm_in_screen)).assertIsDisplayed()
+        compose.onNodeWithTag(LINKED_DEVICES_STALLED_TAG).performClick()
         compose.runOnIdle { assertEquals(1, repairs) }
     }
 
-    /** A healthy group gets no alert, but a user can still deliberately start a repair. */
+    /** A healthy group gets no alert, but a user can still deliberately start a repair under Advanced. */
     @Test fun aHealthyDeviceShowsNoNotice() {
         var repairs = 0
         roster(LinkedDevicesHealth(), LinkedDevicesActions(onRepair = { repairs++ }))
@@ -326,7 +353,7 @@ class DeviceManagementContentTest {
         compose.runOnIdle { assertEquals(1, repairs) }
     }
 
-    /** The warning says what to do and offers only Hide, described as hiding it here only. */
+    /** The compromise alert strip opens Protect your account with the 3 steps, disclaimer, and Keep/Hide choices. */
     @Test fun theWarningCanOnlyBeHiddenHere() {
         var dismissals = 0
         val warning = CompromiseWarningItemFfi(CompromiseWarningReasonFfi.REJECTED_SIGN_IN, "slot", null, 1u)
@@ -334,13 +361,17 @@ class DeviceManagementContentTest {
             LinkedDevicesHealth(review = SignInReviewState(warning = listOf(warning))),
             LinkedDevicesActions(review = SignInReviewActions(onDismissWarning = { dismissals++ })),
         )
-        compose.onNodeWithTag(COMPROMISE_WARNING_TAG).assertExists()
-        compose.onNodeWithText(context.getString(R.string.compromise_warning_title)).assertExists()
+        compose.onNodeWithTag(COMPROMISE_WARNING_TAG).assertIsDisplayed()
+        compose.onNodeWithText(context.getString(R.string.compromise_strip_title)).assertIsDisplayed()
+        compose.onNodeWithTag(COMPROMISE_WARNING_TAG).performClick()
+        compose.onNodeWithText(context.getString(R.string.compromise_dialog_title)).assertIsDisplayed()
         compose
             .onNodeWithText(context.getString(R.string.compromise_warning_step_move), substring = true)
-            .assertExists()
-        compose.onNodeWithText(context.getString(R.string.compromise_warning_dismiss)).assertExists()
-        compose.onNodeWithText(context.getString(R.string.compromise_warning_dismiss_detail)).assertExists()
+            .assertIsDisplayed()
+        compose.onNodeWithText(context.getString(R.string.compromise_dialog_hide_disclaimer)).assertIsDisplayed()
+        compose.onNodeWithText(context.getString(R.string.compromise_dialog_keep)).performClick()
+        compose.runOnIdle { assertEquals(0, dismissals) }
+        compose.onNodeWithTag(COMPROMISE_WARNING_TAG).performClick()
         compose.onNodeWithTag(COMPROMISE_WARNING_DISMISS_TAG).performClick()
         compose.runOnIdle { assertEquals(1, dismissals) }
     }
@@ -350,11 +381,47 @@ class DeviceManagementContentTest {
         assertEquals(CompromiseWarningReasonFfi.entries.size, texts.toSet().size)
     }
 
-    /** A failed check is announced above the sign-ins already listed; it never empties the list. */
+    /** Sign-ins status row distinguishes unloaded, none, pending-only count, and failures. */
+    @Test fun signInStatusRowReportsAllStatesAccurately() {
+        lateinit var unloaded: String
+        lateinit var none: String
+        lateinit var countOnly: String
+        lateinit var answeredExcluded: String
+        lateinit var failedEmpty: String
+        lateinit var failedWithCached: String
+        val settled = signIn("d").copy(state = UnrecognizedSignInStateFfi.REJECTED_ELSEWHERE)
+        val mine = signIn("c").copy(state = UnrecognizedSignInStateFfi.NOT_NOW)
+        compose.setContent {
+            unloaded = signInReviewStatusSummary(SignInListState())
+            none = signInReviewStatusSummary(SignInListState(emptyList(), loaded = true, checkFailed = false))
+            countOnly =
+                signInReviewStatusSummary(SignInListState(listOf(signIn("a")), loaded = true, checkFailed = false))
+            answeredExcluded =
+                signInReviewStatusSummary(
+                    SignInListState(listOf(signIn("a"), mine, settled), loaded = true, checkFailed = false),
+                    mine = setOf("c"),
+                )
+            failedEmpty = signInReviewStatusSummary(SignInListState(emptyList(), loaded = true, checkFailed = true))
+            failedWithCached =
+                signInReviewStatusSummary(SignInListState(listOf(signIn("a")), loaded = true, checkFailed = true))
+        }
+        compose.runOnIdle {
+            assertEquals("Checking…", unloaded)
+            assertEquals("None found", none)
+            assertEquals("1 to review", countOnly)
+            assertEquals("1 to review", answeredExcluded)
+            assertEquals("Couldn’t check · Retry", failedEmpty)
+            assertEquals("1 to review · Couldn’t refresh", failedWithCached)
+        }
+    }
+
+    /** A failed check is announced above the sign-ins already listed inside the review sheet; it never empties it. */
     @Test fun aFailedCheckKeepsTheListedSignIns() {
         val list = SignInListState(signIns = listOf(signIn("a")), loaded = true, checkFailed = true)
         roster(LinkedDevicesHealth(review = SignInReviewState(list = list)))
-        compose.onNodeWithTag(SIGN_INS_CHECK_FAILED_TAG).performScrollTo().assertExists()
+        compose.onNodeWithText("1 to review · Couldn’t refresh").assertIsDisplayed()
+        compose.onNodeWithTag(SIGN_INS_REVIEW_ROW_TAG).performClick()
+        compose.onNodeWithTag(SIGN_INS_CHECK_FAILED_TAG).assertExists()
         compose.onNodeWithTag("sign_ins.row.a").assertExists()
     }
 
@@ -459,18 +526,31 @@ class DeviceManagementContentTest {
         compose.setContent { WhiteNoiseTheme { LinkedDeviceDetailContent(device, busy, {}, actions) } }
     }
 
-    /** Renders the roster with [health] and [actions]. */
+    /** Renders the roster with [health] and [actions], mounting SignInReviewPage when the row is tapped. */
     private fun roster(
         health: LinkedDevicesHealth = LinkedDevicesHealth(),
         actions: LinkedDevicesActions = LinkedDevicesActions(),
     ) {
+        val showSignIns = mutableStateOf(false)
         compose.setContent {
             val state = fixtureRosterState()
-            WhiteNoiseTheme { LinkedDevicesContent(state, onBack = {}, actions = actions, health = health) }
+            WhiteNoiseTheme {
+                if (showSignIns.value) {
+                    SignInReviewPage(health.review, actions.review) { showSignIns.value = false }
+                } else {
+                    LinkedDevicesContent(
+                        state,
+                        onBack = {},
+                        actions = actions,
+                        health = health,
+                        onOpenSignInReview = { showSignIns.value = true },
+                    )
+                }
+            }
         }
     }
 
-    /** Renders the roster with [signIns] and returns what its rows ask for, in order. */
+    /** Renders the roster with [signIns], opens the Sign-ins review sheet, and returns what its rows ask for. */
     private fun signIns(
         vararg signIns: UnrecognizedSignInFfi,
         mine: Set<String> = emptySet(),
@@ -489,6 +569,7 @@ class DeviceManagementContentTest {
                     ),
             ),
         )
+        compose.onNodeWithTag(SIGN_INS_REVIEW_ROW_TAG).performClick()
         return sent
     }
 }

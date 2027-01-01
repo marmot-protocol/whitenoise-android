@@ -18,6 +18,7 @@ import dev.ipf.marmotkit.AuditDeliveryStatusV5Ffi
 import dev.ipf.marmotkit.AuditLogRetentionFfi
 import dev.ipf.marmotkit.UsageDiagnosticsDecisionFfi
 import dev.ipf.whitenoise.android.state.AuditDeliveryState
+import dev.ipf.whitenoise.android.state.auditDiagnosticsSettings
 import dev.ipf.whitenoise.android.ui.common.LocalSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
@@ -56,7 +57,11 @@ class AuditDiagnosticsScreenshotTest : ShotsComposeTest() {
             .onNodeWithTag("audit.delivery.group")
             .captureRoboImage("src/test/snapshots/audit_delivery_paused_light.png")
         composeRule.onNodeWithText("Resume delivery").performClick()
-        composeRule.waitUntil(timeoutMillis = 5_000) { audit.resumeCalls == 1 && audit.deliveryReads >= 3 }
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            // The app, not the page, runs the change, so its own queue needs a turn.
+            composeRule.waitForIdle()
+            audit.resumeCalls == 1 && audit.deliveryReads >= 3
+        }
         composeRule.onNodeWithText("Active").assertIsDisplayed()
         composeRule.onNodeWithText("Resume delivery").assertDoesNotExist()
     }

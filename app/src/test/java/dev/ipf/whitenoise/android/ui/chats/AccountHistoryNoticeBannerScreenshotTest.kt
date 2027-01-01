@@ -55,11 +55,10 @@ class AccountHistoryNoticeBannerScreenshotTest : ShotsComposeTest() {
                 )
             }
         }
+        composeRule.onNodeWithText("Some messages may be missing").assertIsDisplayed()
         composeRule
-            .onNodeWithText(
-                "Some messages may be missing from this account. " +
-                    "White Noise couldn’t confirm that every message arrived.",
-            ).assertIsDisplayed()
+            .onNodeWithText("White Noise couldn’t confirm every message arrived.")
+            .assertIsDisplayed()
         composeRule
             .onNodeWithTag("account-history-notice")
             .captureRoboImage("src/test/snapshots/account_history_notice_$name.png")

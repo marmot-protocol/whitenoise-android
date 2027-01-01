@@ -67,6 +67,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.lang.reflect.Proxy
+import kotlin.coroutines.Continuation
+import kotlin.coroutines.intrinsics.startCoroutineUninterceptedOrReturn
 
 /**
  * A group offers linked-device membership only when MDK says it is eligible, an unlinked device is reported as
@@ -480,12 +482,14 @@ class GroupAccountDevicesControlsTest {
     }
 }
 
-/** Supplies the local reads and event streams that stay mounted around the linked-device status. */
-private fun overviewRuntime(
+/** Answers what an open Group Info asks for. Linked devices are on unless [readiness] says otherwise. */
+internal fun overviewRuntime(
     self: String,
-    readMlsState: () -> AppGroupMlsStateFfi,
+    readiness: suspend () -> AccountDevicesReadinessFfi = {
+        AccountDevicesReadinessFfi(AccountDevicesActivationFfi.ALREADY_ENABLED, null, emptyList())
+    },
+    readMlsState: suspend () -> AppGroupMlsStateFfi,
 ): AppMarmotRuntime {
-    val enabled = AccountDevicesReadinessFfi(AccountDevicesActivationFfi.ALREADY_ENABLED, null, emptyList())
     val api = MarmotInterface::class.java
     val native =
         Proxy.newProxyInstance(api.classLoader, arrayOf(api)) { proxy, method, args ->
@@ -493,9 +497,17 @@ private fun overviewRuntime(
                 "equals" -> proxy === args?.firstOrNull()
                 "hashCode" -> System.identityHashCode(proxy)
                 "toString" -> "linked-device-overview-test"
-                "accountDevicesActivation" -> enabled
+                "accountDevicesActivation" -> {
+                    @Suppress("UNCHECKED_CAST")
+                    val continuation = checkNotNull(args).last() as Continuation<AccountDevicesReadinessFfi>
+                    readiness.startCoroutineUninterceptedOrReturn(continuation)
+                }
                 "expiredInvitations" -> emptyList<AppExpiredInvitationFfi>()
-                "groupMlsState" -> readMlsState()
+                "groupMlsState" -> {
+                    @Suppress("UNCHECKED_CAST")
+                    val continuation = checkNotNull(args).last() as Continuation<AppGroupMlsStateFfi>
+                    readMlsState.startCoroutineUninterceptedOrReturn(continuation)
+                }
                 "groupPendingCommit" -> null
                 "inviteDeliveries" -> emptyList<InviteDeliveryFfi>()
                 "invitePlans" -> emptyList<AppInvitePlanFfi>()

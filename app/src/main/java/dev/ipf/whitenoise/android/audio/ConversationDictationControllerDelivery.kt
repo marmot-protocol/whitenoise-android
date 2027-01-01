@@ -9,6 +9,8 @@ internal fun ConversationDictationController.deliverTranscript(
     target: ConversationDictationTarget,
     transcript: String,
 ) {
+    if (leaveDeletedEdit(target)) return
+    keepForEditedTranslation(target)
     // A pressed Paste or Send sets this, and so does the silence timer from the choice stored
     // for automatic completion. Everything else — restoration, a target captured before that
     // setting existed — pastes into the draft rather than sending on its own.
@@ -18,7 +20,7 @@ internal fun ConversationDictationController.deliverTranscript(
         if (followUpSendBlocked(sessionId)) {
             fail(sessionId, target, ConversationDictationFailure.SendBlocked, retainedTranscript = transcript)
         } else {
-            completion.intent.commit()
+            // Preparing a send is not final: Paste and Cancel stay available until its handover commits it.
             sendTranscriptOnFinish(sessionId, target, transcript)
         }
         return
@@ -44,6 +46,7 @@ internal fun ConversationDictationController.completeRecoveredPaste(
     transcript: String,
     failure: ConversationDictationFailure = ConversationDictationFailure.Unknown,
 ) {
+    if (leaveDeletedEdit(target)) return
     when (recoverRecognizedDraftResult(sessionId, target, transcript)) {
         ConversationDictationDraftRecovery.Result.Written,
         ConversationDictationDraftRecovery.Result.AlreadyPresent,
@@ -58,19 +61,21 @@ internal fun ConversationDictationController.completeRecoveredPaste(
  * Sends the composer as it stands at finish: edits, pastes and staged attachments made while the user
  * was speaking go out with the transcript, which lands exactly where Paste would have put it. The
  * dispatch stays conditional on that snapshot, so a later edit still retains everything in the draft.
+ * A Send that stepped aside during its membership check starts here beside the session slot.
  */
 internal fun ConversationDictationController.sendTranscriptOnFinish(
     sessionId: Long,
     target: ConversationDictationTarget,
     transcript: String,
 ) {
+    val owner = completionOf(sessionId)
     // A saved recovery already holds the transcript in the draft, so the composer is the whole payload.
-    val recovered = completion.draftRecovery.owns(sessionId, target)
+    val recovered = owner.draftRecovery.owns(sessionId, target)
     val recoveryHeld =
         !recovered ||
             recoverRecognizedDraftResult(sessionId, target, transcript) !=
             ConversationDictationDraftRecovery.Result.Unavailable
-    val admission = completion.draftRecovery.sendTarget(sessionId, target, honorEdits = true)
+    val admission = owner.draftRecovery.sendTarget(sessionId, target, honorEdits = true)
     val current = runCatching { readDraft(target.accountRef, target.groupIdHex) }.getOrNull()
     val sendTarget =
         when {
@@ -81,7 +86,7 @@ internal fun ConversationDictationController.sendTranscriptOnFinish(
     if (sendTarget == null) {
         val reason = if (current == null) "draft_unreadable" else "recovery_superseded"
         conversationDictationDiagnostic("event=send_outcome outcome=retained reason=$reason")
-        fail(sessionId, target, ConversationDictationFailure.SendBlocked, retainedTranscript = transcript)
+        blockSend(sessionId, target, transcript)
         return
     }
     if (!recovered && sendTarget != target) {
@@ -91,15 +96,28 @@ internal fun ConversationDictationController.sendTranscriptOnFinish(
     val scope = targetValidationScope
     if (sendRequest == null || scope == null) {
         conversationDictationDiagnostic("event=send_outcome outcome=retained reason=dispatch_unavailable")
-        fail(sessionId, target, ConversationDictationFailure.SendBlocked, retainedTranscript = transcript)
+        blockSend(sessionId, target, transcript)
         return
     }
-    clearRecognitionSession(cancel = false, releaseDurableSession = false)
-    state = ConversationDictationState.Processing(sessionId, target)
+    showSendInSlot(sessionId, target)
     launchGuardedDispatch(sessionId, target, transcript, sendRequest, sendTarget)
+    stepAsideForWaitingRecording()
 }
 
-/** The completion owner claims and dispatches one immutable send for this origin. */
+/** A Send in the session slot releases its recognizer and shows as processing. One beside the slot has neither. */
+private fun ConversationDictationController.showSendInSlot(
+    sessionId: Long,
+    target: ConversationDictationTarget,
+) {
+    if (asideDeliveries.of(sessionId) != null) return
+    clearRecognitionSession(cancel = false, releaseDurableSession = false)
+    state = ConversationDictationState.Processing(sessionId, target)
+}
+
+/**
+ * The completion owner claims and dispatches one immutable send for this origin. Its callbacks find the session where
+ * it is when they run, in the session slot or beside it, so a Send that steps aside or comes back keeps its claim.
+ */
 internal fun ConversationDictationController.launchGuardedDispatch(
     sessionId: Long,
     target: ConversationDictationTarget,
@@ -107,7 +125,8 @@ internal fun ConversationDictationController.launchGuardedDispatch(
     sendRequest: ConversationDictationSendRequest,
     admissionTarget: ConversationDictationTarget,
 ) {
-    completion.dispatch.launchDispatch(
+    val owner = completionOf(sessionId)
+    owner.dispatch.launchDispatch(
         scope = requireNotNull(targetValidationScope),
         context =
             ConversationDictationCompletionDispatchOwner.DispatchContext(
@@ -119,29 +138,34 @@ internal fun ConversationDictationController.launchGuardedDispatch(
         transport =
             ConversationDictationCompletionDispatchOwner.Transport(
                 timeoutMillis = PROCESSING_TIMEOUT_MILLIS,
-                prepare = { request -> prepareOutgoingTranslation(request, target) },
+                prepare = { request -> prepareOutgoingTranslation(sessionId, request, target) },
             ),
         callbacks =
             ConversationDictationCompletionDispatchOwner.DispatchCallbacks(
                 guards =
                     ConversationDictationCompletionDispatchOwner.DispatchGuards(
-                        currentSessionId = { state.sessionId },
-                        processing = { state is ConversationDictationState.Processing },
+                        currentSessionId = { sessionId.takeIf { ownsDelivery(it) } },
+                        processing = { sendUnderWay(sessionId) },
                         emptyDraft = this::emptyDraftForDispatch,
                         restoreDraft = this::restoreDraftAfterFailedDispatch,
                     ),
                 outcomes =
                     ConversationDictationCompletionDispatchOwner.DispatchOutcomes(
+                        onHandedOver = {
+                            conversationDictationDiagnostic("event=send_outcome outcome=handed_over")
+                            owner.intent.commit()
+                        },
                         onPending = {
                             conversationDictationDiagnostic("event=send_outcome outcome=pending_visible")
                             val key = ConversationDictationKey.from(target.accountRef, target.groupIdHex)
                             pendingSendRevisions[key] = (pendingSendRevisions[key] ?: 0) + 1
-                            complete(target)
+                            completeDelivery(sessionId, target)
                         },
+                        onSeparateNotice = { completeDelivery(sessionId, target, delivered = false) },
                         onAccepted = { claim ->
                             conversationDictationDiagnostic("event=send_outcome outcome=accepted")
                             if (claim.emptiedRevision == null) emptyDraftForDispatch(admissionTarget)
-                            complete(target)
+                            completeDelivery(sessionId, target)
                         },
                         onRetained = { claim, accepted ->
                             val reason = if (accepted == null) "timeout_or_interrupted" else "not_confirmed"
@@ -156,21 +180,25 @@ internal fun ConversationDictationController.launchGuardedDispatch(
 /**
  * Translate the complete source under the translator's own deadline, then admit the existing
  * origin-fenced dispatch. The handoff deadline starts with that dispatch, which rechecks the choice.
- * If the user leaves the conversation before or during translation, falls back to [detachedTranslation]
- * while failing closed on any explicit choice invalidation or remounted composer mismatch.
+ * If the user leaves the conversation or the app before or during translation, falls back to [detachedTranslation]
+ * while failing closed on any explicit choice invalidation or mounted composer mismatch. Behind another app the
+ * composer stays mounted with its choice but may not translate, so only its choice counts there.
  */
 @Suppress("ReturnCount", "CyclomaticComplexMethod")
 private suspend fun ConversationDictationController.prepareOutgoingTranslation(
+    sessionId: Long,
     request: ConversationDictationSendRequest,
     target: ConversationDictationTarget,
 ): ConversationDictationSend? {
-    val sessionId = state.sessionId
-    if (sessionId != null && originReplyInvalidatedSessionId == sessionId) return null
+    if (replyInvalidatedFor(sessionId)) return null
     val choice = target.outgoingTranslation ?: return sendTranscriptIfOriginUnchanged
-    if (sessionId != null && originTranslationInvalidatedSessionId == sessionId) return null
+    if (translationInvalidatedFor(sessionId)) return null
     val mountedBinding = composerTranslationBinding?.takeIf { it.matches(target) }
     if (mountedBinding != null) {
-        return prepareMountedOutgoingTranslation(sessionId, mountedBinding, request, target, choice)
+        if (!mountedBinding.keeps(choice)) return null
+        if (mountedBinding.resolve()?.currentEpoch() != null) {
+            return prepareMountedOutgoingTranslation(sessionId, mountedBinding, request, target, choice)
+        }
     }
     val detached = detachedTranslation(target, choice)?.takeIf { it.choice == choice }
     val epoch = detached?.currentEpoch()
@@ -179,17 +207,13 @@ private suspend fun ConversationDictationController.prepareOutgoingTranslation(
         null
     } else {
         { admitted ->
-            val stillValid =
-                originTranslationInvalidatedSessionId != sessionId &&
-                    originReplyInvalidatedSessionId != sessionId
+            val stillValid = !translationInvalidatedFor(sessionId) && !replyInvalidatedFor(sessionId)
             val remounted = composerTranslationBinding?.takeIf { it.matches(target) }
-            val remountedMatches =
-                remounted == null ||
-                    remounted.resolve()?.takeIf { it.choice == choice }?.currentEpoch() != null
+            val remountedMatches = remounted == null || remounted.keeps(choice)
             stillValid &&
                 remountedMatches &&
                 detached?.currentEpoch() == epoch &&
-                sendTranscriptIfOriginUnchanged(admitted.copy(payload = outgoing))
+                sendTranscriptIfOriginUnchanged(admitted.translated(outgoing))
         }
     }
 }
@@ -197,9 +221,10 @@ private suspend fun ConversationDictationController.prepareOutgoingTranslation(
 /**
  * Translates an outgoing transcript through the mounted composer binding while capturing a runtime-generation fence so
  * a mounted-to-detached transition still fails closed on runtime reset, lock, account switch, or remounted change.
+ * Leaving the app ends the composer's own permission to translate, which that same fence then stands in for.
  */
 private suspend fun ConversationDictationController.prepareMountedOutgoingTranslation(
-    sessionId: Long?,
+    sessionId: Long,
     mountedBinding: ConversationDictationTranslationBinding,
     request: ConversationDictationSendRequest,
     target: ConversationDictationTarget,
@@ -214,15 +239,14 @@ private suspend fun ConversationDictationController.prepareMountedOutgoingTransl
         null
     } else {
         { admitted ->
-            val stillValid =
-                originTranslationInvalidatedSessionId != sessionId &&
-                    originReplyInvalidatedSessionId != sessionId
+            val stillValid = !translationInvalidatedFor(sessionId) && !replyInvalidatedFor(sessionId)
             val currentBinding = composerTranslationBinding
             val detachedStillCurrent = detachedEpoch != null && detachedFence.currentEpoch() == detachedEpoch
             val allowed =
                 when {
                     !stillValid -> false
-                    currentBinding === mountedBinding -> translation?.currentEpoch() == epoch
+                    currentBinding === mountedBinding ->
+                        translation?.currentEpoch() == epoch || (mountedBinding.keeps(choice) && detachedStillCurrent)
                     currentBinding?.matches(target) != true -> detachedStillCurrent
                     else -> {
                         val remountedCurrent =
@@ -230,12 +254,15 @@ private suspend fun ConversationDictationController.prepareMountedOutgoingTransl
                         remountedCurrent && (detachedEpoch == null || detachedStillCurrent)
                     }
                 }
-            allowed && sendTranscriptIfOriginUnchanged(admitted.copy(payload = outgoing))
+            allowed && sendTranscriptIfOriginUnchanged(admitted.translated(outgoing))
         }
     }
 }
 
-/** Our own clear/restore updates its fence; another writer never becomes the retry payload. */
+/**
+ * Our own clear/restore updates its fence; another writer never becomes the retry payload. A Send beside the session
+ * slot gives its draft back and saves its words here as well, and only the failure itself waits for the slot.
+ */
 internal fun ConversationDictationController.retainFailedDispatchDraft(
     sessionId: Long,
     target: ConversationDictationTarget,
@@ -245,12 +272,14 @@ internal fun ConversationDictationController.retainFailedDispatchDraft(
 ) {
     claim.restoredRevision =
         restoreDraftAfterFailedDispatch(admissionTarget, claim.emptiedRevision) ?: claim.restoredRevision
-    val hadRecovery = completion.draftRecovery.owns(sessionId, target)
-    completion.draftRecovery.updateDispatch(sessionId, target, restoredRevision = claim.restoredRevision)
+    val owner = completionOf(sessionId)
+    val hadRecovery = owner.draftRecovery.owns(sessionId, target)
+    owner.draftRecovery.updateDispatch(sessionId, target, restoredRevision = claim.restoredRevision)
     // Without a saved receipt the admitted snapshot is the origin, so recovery keeps edits made while speaking.
     val failedTarget = if (hadRecovery) target else claim.recoveredTarget(admissionTarget)
-    if (!draftTargetRemoved &&
-        completedTargetValidation(target, includeReply = false) !=
+    val removed = deliveryTargetRemoved(sessionId)
+    if (!removed &&
+        completedTargetValidation(target, includeReply = false, removed = removed) !=
         ConversationDictationTargetValidation.DefinitelyRemoved
     ) {
         recoverRecognizedDraft(
@@ -264,7 +293,8 @@ internal fun ConversationDictationController.retainFailedDispatchDraft(
                 ),
         )
     }
-    retainUndeliveredTranscript(sessionId, failedTarget, transcript)
+    val retain = { retainUndeliveredTranscript(sessionId, failedTarget, transcript) }
+    if (!settleAsideDelivery(sessionId, retain)) retain()
 }
 
 /**
@@ -278,14 +308,22 @@ internal fun ConversationDictationController.emptyDraftForDispatch(target: Conve
         writeDraft(target.accountRef, target.groupIdHex, target.capturedDraftRevision, TextFieldValue(""))
     }.getOrNull()
 
-/** Puts the captured text back only while the composer still holds this dispatch's empty draft. */
+/**
+ * Puts the captured text back only while the composer still holds this dispatch's empty draft. A composer that
+ * stayed open keeps showing that text and saves it again with the next keystroke, so it needs no second copy.
+ */
 internal fun ConversationDictationController.restoreDraftAfterFailedDispatch(
     target: ConversationDictationTarget,
     emptiedRevision: Long?,
 ): Long? {
     val revision = emptiedRevision ?: return null
     return runCatching {
-        writeDraft(target.accountRef, target.groupIdHex, revision, target.capturedDraft)
+        val current = readDraft(target.accountRef, target.groupIdHex)
+        if (current != null && current.revision != revision && draftStillHolds(target.capturedDraft, current.value)) {
+            current.revision
+        } else {
+            writeDraft(target.accountRef, target.groupIdHex, revision, target.capturedDraft)
+        }
     }.getOrNull()
 }
 

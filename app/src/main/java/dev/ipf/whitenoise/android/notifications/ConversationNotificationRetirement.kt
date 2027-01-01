@@ -6,6 +6,7 @@ import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationManagerCompat
 import dev.ipf.marmotkit.NotificationTriggerFfi
 import dev.ipf.marmotkit.NotificationUpdateFfi
+import dev.ipf.whitenoise.android.notifications.UserEventNotificationGroup.EXTRA_GENERATION
 import dev.ipf.whitenoise.android.notifications.UserEventNotificationGroup.dismissalTime
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -39,12 +40,93 @@ internal data class ConversationDismissalResult(
                 }
 }
 
-/** Opening-time boundary used to keep queued cleanup from consuming later notifications. */
+/** Exact card identity that failed sweep reconciliation so targeted fallback spares any newer clean replacement. */
+internal data class FailedCardFallbackTarget(
+    val generation: String?,
+    val revision: String?,
+    val observedAtMs: Long,
+    val unknownIdentity: Boolean = false,
+    val latestGeneration: String? = null,
+) {
+    /** Whether reconciliation observed at least one concrete app-side generation for this card. */
+    val hasObservedGeneration: Boolean get() = generation != null || latestGeneration != null
+
+    /** Whether [id] matches either observed generation recorded when reconciliation failed. */
+    private fun matchesObservedGeneration(id: String): Boolean = id == generation || id == latestGeneration
+
+    /**
+     * Whether [live] (or an unlisted [currentLatestGeneration]) still represents the failed card rather than a newer
+     * clean replacement posted after reconciliation gave up.
+     */
+    fun matches(
+        live: StatusBarNotification?,
+        currentLatestGeneration: String?,
+    ): Boolean {
+        if (unknownIdentity) {
+            return hasObservedGeneration || currentLatestGeneration == null
+        }
+        if (currentLatestGeneration != null && !matchesObservedGeneration(currentLatestGeneration)) return false
+        if (live == null) return true
+        val liveGen = live.notification.extras?.getString(EXTRA_GENERATION)
+        val liveRev = live.notification.extras?.getString(EXTRA_PAYLOAD_REVISION)
+        return when {
+            // A contact rename or silent rewrite keeps generation; a genuinely new message always stamps a new one.
+            hasObservedGeneration && liveGen != null -> matchesObservedGeneration(liveGen)
+            !hasObservedGeneration && (liveGen != null || liveRev != null) -> false
+            else -> dismissalTime(live) <= observedAtMs
+        }
+    }
+
+    /** Convenience check against [ConversationCardPostedRegistry] for [key]. */
+    fun matchesKey(
+        key: NotificationDismissalKey,
+        live: StatusBarNotification?,
+    ): Boolean = matches(live, ConversationCardPostedRegistry.latestGeneration(key.tag, key.id))
+}
+
+/**
+ * Opening-time boundary used to keep queued cleanup from consuming later notifications. [sparesMessageCards] leaves
+ * the cards that [listsMessages] to a caller that checks their messages one by one.
+ */
 internal data class ConversationDismissalRequest(
     val accountRef: String,
     val groupIdHex: String,
     val cutoffMs: Long,
-)
+    val sparesMessageCards: Boolean = false,
+    val onlyKeyTargets: Map<NotificationDismissalKey, FailedCardFallbackTarget>? = null,
+) {
+    /** Targeted card keys when fallback is scoped to specific failed cards, or null for the whole conversation. */
+    val onlyKeys: Set<NotificationDismissalKey>? get() = onlyKeyTargets?.keys
+
+    /** Whether [sbn] is still a residual card covered by this dismissal request. */
+    fun matchesResidual(
+        sbn: StatusBarNotification,
+        deterministicKeys: List<NotificationDismissalKey>,
+        matchesInvite: () -> Boolean,
+    ): Boolean {
+        val key = NotificationDismissalKey(sbn.tag.orEmpty(), sbn.id)
+        val matchesCard = key in deterministicKeys || (onlyKeys == null && matchesInvite())
+        val target = onlyKeyTargets?.get(key)
+        val matchesTarget = target?.matchesKey(key, sbn) ?: true
+        val effectiveCutoffMs =
+            if (target?.unknownIdentity == true && !target.hasObservedGeneration) {
+                minOf(cutoffMs, target.observedAtMs)
+            } else {
+                cutoffMs
+            }
+        val withinCutoff = target?.hasObservedGeneration == true || dismissalTime(sbn) <= effectiveCutoffMs
+        return withinCutoff && matchesCard && matchesTarget
+    }
+}
+
+/**
+ * Whether this conversation card lists messages it can name. A reaction card quotes a message it does not name, and a
+ * membership card shows none.
+ */
+internal val NotificationDismissalKey.listsMessages: Boolean
+    get() =
+        id != LocalNotificationFormatter.REACTION_NOTIFICATION_ID &&
+            id != LocalNotificationFormatter.GROUP_MEMBERSHIP_NOTIFICATION_ID
 
 /**
  * Invalidates and cancels existing cards through their shared tag/id synchronization.
@@ -62,16 +144,18 @@ internal class ConversationNotificationRetirement(
     /**
      * Invalidates in-flight cards and captures the exact opening-time cleanup boundary. A sweep of expired messages
      * passes false for [endsWaits]: a message still waiting to be posted is normally unread, and a sweep prunes only
-     * read ones. The next read of a waiting message finds out if this one was pruned.
+     * read ones. The next read of a waiting message finds out if this one was pruned. Pass false for [checkedBySweep]
+     * when no message-checking pass follows, so in-flight writes are cancelled instead of retained.
      */
     internal fun captureConversationDismissal(
         accountRef: String,
         groupIdHex: String,
         endsWaits: Boolean = true,
+        checkedBySweep: Boolean = !endsWaits,
     ): ConversationDismissalRequest? {
         if (accountRef.isBlank() || groupIdHex.isBlank()) return null
         val scope = ConversationCardScope(accountRef, groupIdHex)
-        ConversationCardPostSynchronizer.markConversationDismissed(scope, endsWaits)
+        ConversationCardPostSynchronizer.markConversationDismissed(scope, endsWaits, checkedBySweep)
         return ConversationDismissalRequest(accountRef, groupIdHex, nowMillis())
     }
 
@@ -94,7 +178,7 @@ internal class ConversationNotificationRetirement(
     ): Boolean =
         withContext(dispatcher) {
             if (!shouldContinue()) return@withContext false
-            var result = dismissConversationMessagesOnce(request.accountRef, request.groupIdHex, request.cutoffMs)
+            var result = dismissConversationMessagesOnce(request)
             var attempts = 1
             var retryOwned = shouldContinue()
             while (!result.complete && attempts < CONVERSATION_DISMISSAL_MAX_ATTEMPTS && retryOwned) {
@@ -102,7 +186,7 @@ internal class ConversationNotificationRetirement(
                 currentCoroutineContext().ensureActive()
                 retryOwned = shouldContinue()
                 if (retryOwned) {
-                    result = dismissConversationMessagesOnce(request.accountRef, request.groupIdHex, request.cutoffMs)
+                    result = dismissConversationMessagesOnce(request)
                     attempts += 1
                 }
             }
@@ -119,7 +203,7 @@ internal class ConversationNotificationRetirement(
         groupIdHex: String,
     ): Boolean {
         val request = captureConversationDismissal(accountRef, groupIdHex) ?: return false
-        val result = dismissConversationMessagesOnce(request.accountRef, request.groupIdHex, request.cutoffMs)
+        val result = dismissConversationMessagesOnce(request)
         logConversationDismissal(groupIdHex, attempts = 1, result)
         return result.complete
     }
@@ -132,25 +216,32 @@ internal class ConversationNotificationRetirement(
     }
 
     /** Runs one cancellation and verification pass without invalidating genuinely later registrations. */
-    private fun dismissConversationMessagesOnce(
-        accountRef: String,
-        groupIdHex: String,
-        cutoffMs: Long,
-    ): ConversationDismissalResult {
+    private fun dismissConversationMessagesOnce(request: ConversationDismissalRequest): ConversationDismissalResult {
+        val (accountRef, groupIdHex, cutoffMs) = request
         val platform = context.getSystemService(NotificationManager::class.java)
         val compat = NotificationManagerCompat.from(context)
         val initial = platform?.let(publisher::readActiveNotifications)
         var inspectionFailed = platform == null
         val outcomes = linkedMapOf<NotificationDismissalKey, ConversationCardDismissalOutcome>()
-        val deterministicKeys = conversationDismissalKeys(accountRef, groupIdHex)
-        deterministicKeys.forEach { key -> outcomes[key] = dismissDeterministicCard(compat, key, initial, cutoffMs) }
-        initial
-            ?.asSequence()
-            ?.filter { dismissalTime(it) <= cutoffMs && it.matchesInvite(accountRef, groupIdHex) }
-            ?.forEach { invite ->
-                val key = NotificationDismissalKey(invite.tag.orEmpty(), invite.id)
-                outcomes[key] = dismissInviteCard(platform, compat, invite, accountRef, groupIdHex, cutoffMs)
-            }
+        val deterministicKeys =
+            conversationDismissalKeys(accountRef, groupIdHex)
+                .filter { key ->
+                    val targeted = request.onlyKeys
+                    if (targeted != null) key in targeted else !(request.sparesMessageCards && key.listsMessages)
+                }
+        deterministicKeys.forEach { key ->
+            outcomes[key] =
+                dismissDeterministicCard(platform, compat, key, initial, cutoffMs, request.onlyKeyTargets?.get(key))
+        }
+        if (request.onlyKeys == null) {
+            initial
+                ?.asSequence()
+                ?.filter { dismissalTime(it) <= cutoffMs && it.matchesInvite(accountRef, groupIdHex) }
+                ?.forEach { invite ->
+                    val key = NotificationDismissalKey(invite.tag.orEmpty(), invite.id)
+                    outcomes[key] = dismissInviteCard(platform, compat, invite, accountRef, groupIdHex, cutoffMs)
+                }
+        }
         val remaining = platform?.let(publisher::readActiveNotifications)
         if (remaining == null) {
             inspectionFailed = true
@@ -158,10 +249,7 @@ internal class ConversationNotificationRetirement(
             remaining
                 .asSequence()
                 .filter { sbn ->
-                    val matchesCard =
-                        deterministicKeys.any { it.tag == sbn.tag && it.id == sbn.id } ||
-                            sbn.matchesInvite(accountRef, groupIdHex)
-                    dismissalTime(sbn) <= cutoffMs && matchesCard
+                    request.matchesResidual(sbn, deterministicKeys) { sbn.matchesInvite(accountRef, groupIdHex) }
                 }.forEach {
                     val key = NotificationDismissalKey(it.tag.orEmpty(), it.id)
                     if (outcomes[key] != ConversationCardDismissalOutcome.FAILED) {
@@ -173,32 +261,57 @@ internal class ConversationNotificationRetirement(
     }
 
     /** Cancels one deterministic card while isolating platform failures from sibling keys. */
+    @Suppress("LongParameterList", "ReturnCount")
     private fun dismissDeterministicCard(
+        platform: NotificationManager?,
         manager: NotificationManagerCompat,
         key: NotificationDismissalKey,
         active: Array<StatusBarNotification>?,
         cutoffMs: Long,
+        target: FailedCardFallbackTarget? = null,
     ): ConversationCardDismissalOutcome =
         ConversationCardPostSynchronizer.withLock(key.tag, key.id, ConversationCardOp.DISMISS_CANCEL) {
-            val writtenByApp = ConversationCardPostedRegistry.clearPosted(key.tag, key.id, cutoffMs)
+            if (target != null) {
+                val live = platform?.let { publisher.activeNotification(it, key.tag, key.id) }
+                if (!target.matchesKey(key, live)) return@withLock ConversationCardDismissalOutcome.ABSENT
+                if (target.hasObservedGeneration) {
+                    ConversationCardPostedRegistry.clearPosted(key.tag, key.id)
+                    return@withLock cancelDeterministicCard(manager, key)
+                }
+            }
+            val effectiveCutoffMs =
+                if (target?.unknownIdentity == true && !target.hasObservedGeneration) {
+                    minOf(cutoffMs, target.observedAtMs)
+                } else {
+                    cutoffMs
+                }
+            val writtenByApp = ConversationCardPostedRegistry.clearPosted(key.tag, key.id, effectiveCutoffMs)
             // The tray snapshot predates this lock. A newer accepted app write under the same key replaced the
             // listed card after the cutoff, so the stale listing must not cancel it (#3711).
-            if (!writtenByApp && ConversationCardPostedRegistry.hasPostedAfter(key.tag, key.id, cutoffMs)) {
+            if (!writtenByApp && ConversationCardPostedRegistry.hasPostedAfter(key.tag, key.id, effectiveCutoffMs)) {
                 return@withLock ConversationCardDismissalOutcome.ABSENT
             }
-            val listed = active?.any { it.tag == key.tag && it.id == key.id && dismissalTime(it) <= cutoffMs } == true
+            val listed =
+                active?.any { it.tag == key.tag && it.id == key.id && dismissalTime(it) <= effectiveCutoffMs } == true
             if (active != null && !writtenByApp && !listed) return@withLock ConversationCardDismissalOutcome.ABSENT
-            try {
-                publisher.cancelNotification(manager, key.tag, key.id)
-                tapTokens.removeAction(key.tag)
-                ConversationCardDismissalOutcome.CANCELLED
-            } catch (expectedPlatformFailure: RuntimeException) {
-                notificationDebug {
-                    "dismiss cancel failed tag=${key.tag.take(DISMISSAL_LOG_TAG_LENGTH)} " +
-                        "type=${expectedPlatformFailure.javaClass.simpleName}"
-                }
-                ConversationCardDismissalOutcome.FAILED
+            cancelDeterministicCard(manager, key)
+        }
+
+    /** Cancels one deterministic notification and revokes its tap token without re-checking cutoffs. */
+    private fun cancelDeterministicCard(
+        manager: NotificationManagerCompat,
+        key: NotificationDismissalKey,
+    ): ConversationCardDismissalOutcome =
+        try {
+            publisher.cancelNotification(manager, key.tag, key.id)
+            tapTokens.removeAction(key.tag)
+            ConversationCardDismissalOutcome.CANCELLED
+        } catch (expectedPlatformFailure: RuntimeException) {
+            notificationDebug {
+                "dismiss cancel failed tag=${key.tag.take(DISMISSAL_LOG_TAG_LENGTH)} " +
+                    "type=${expectedPlatformFailure.javaClass.simpleName}"
             }
+            ConversationCardDismissalOutcome.FAILED
         }
 
     @Suppress("LongParameterList")

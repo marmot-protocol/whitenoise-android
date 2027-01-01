@@ -28,6 +28,14 @@
         "test_ids": [
           "GRP-003"
         ]
+      },
+      {
+        "surface": "Another admin's change back to the old group name or description",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerGroupProfile.kt",
+        "anchor": "localGroupNames.recordAfterStream(",
+        "test_ids": [
+          "GRP-002"
+        ]
       }
     ],
     "settings_controls": [

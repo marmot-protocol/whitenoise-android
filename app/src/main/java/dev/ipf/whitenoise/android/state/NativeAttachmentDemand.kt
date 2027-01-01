@@ -31,8 +31,13 @@ internal fun isDeliberateRetryTransferState(state: AttachmentTransferStateFfi) =
 /** Host action intent; observing or joining native work never authorizes a retry-budget reset. */
 internal enum class AttachmentDemandIntent {
     Join,
+    BatchJoin,
     Observe,
     Retry,
+    ;
+
+    /** Only an individual action can promote an automatic owner. */
+    val isIndividualAction: Boolean get() = this == Join || this == Retry
 }
 
 /**
@@ -83,21 +88,39 @@ internal suspend fun MarmotInterface.requestNativeDemand(
     target: AttachmentLocalTargetFfi,
     automatic: Boolean,
     intent: AttachmentDemandIntent,
+    beforeExplicitDemand: () -> Unit = {},
 ): NativeTransferOutcome? =
     if (automatic) {
         requestAutomaticAttachment(request.accountRef, request.groupIdHex, target).status.let {
             NativeTransferOutcome(it.state, it.policyBlockReason)
         }
     } else {
-        requestNativeInteractiveAttachmentOutcome(request.accountRef, request.groupIdHex, target, intent)
+        requestNativeInteractiveAttachmentOutcome(
+            request.accountRef,
+            request.groupIdHex,
+            target,
+            intent,
+            beforeExplicitDemand,
+        )
     }
 
-/** Reads native admission outcome after idempotent demand, preserving any typed policy-block reason. */
+/** Rechecks a scoped owner at explicit native admission, unless a tap has taken over the work. */
+internal fun ensureBatchAttachmentAdmission(
+    allowNativeDemand: (() -> Boolean)?,
+    escalated: () -> Boolean,
+) {
+    if (allowNativeDemand?.invoke() == false && !escalated()) {
+        throw NativeBatchAdmissionRevokedException()
+    }
+}
+
+/** Reads native admission outcome after idempotent demand and the final [beforeExplicitDemand] check. */
 internal suspend fun MarmotInterface.requestNativeInteractiveAttachmentOutcome(
     accountRef: String,
     groupIdHex: String,
     target: AttachmentLocalTargetFfi,
     demandIntent: AttachmentDemandIntent,
+    beforeExplicitDemand: () -> Unit = {},
 ): NativeTransferOutcome? {
     val snapshot = attachmentTransferSnapshot(accountRef, groupIdHex, listOf(target)).items.single()
     var admittedOutcome: NativeTransferOutcome? = null
@@ -106,12 +129,14 @@ internal suspend fun MarmotInterface.requestNativeInteractiveAttachmentOutcome(
             current = snapshot.state,
             demandIntent = demandIntent,
             requestExplicit = {
+                beforeExplicitDemand()
                 requestExplicitAttachment(accountRef, groupIdHex, target)
                 nativeDemandAdmissionOutcome(accountRef, groupIdHex, target)
                     .also { admittedOutcome = it }
                     .state
             },
             retryTerminal = {
+                beforeExplicitDemand()
                 downloadAttachmentAgain(accountRef, groupIdHex, target)
                     ?: throw IOException("native attachment demand was rejected")
                 nativeDemandAdmissionOutcome(accountRef, groupIdHex, target)
@@ -174,10 +199,20 @@ internal suspend fun requestInteractiveAttachmentDemand(
  */
 internal suspend fun <T> acquireOrRecoverByTap(
     tapped: () -> Boolean,
+    demandIntent: AttachmentDemandIntent = AttachmentDemandIntent.Join,
     acquire: suspend (recovering: Boolean) -> T,
-): T =
-    try {
-        acquire(false)
+): T {
+    suspend fun attempt(recovering: Boolean): T =
+        try {
+            acquire(recovering)
+        } catch (interrupted: NativeBatchInterruptedException) {
+            // A receipt or tile that joined the gallery can still acquire under its own policy.
+            if (demandIntent == AttachmentDemandIntent.BatchJoin) throw interrupted
+            acquire(recovering)
+        }
+
+    return try {
+        attempt(false)
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (
@@ -189,6 +224,7 @@ internal suspend fun <T> acquireOrRecoverByTap(
                 terminal.state == AttachmentTransferStateFfi.POLICY_BLOCKED &&
                 terminal.demandRevision?.automaticDemand != false
         val recoverable = refused is NativeAttachmentNotAdmittedException || automaticPolicyBlocked
-        if (!recoverable || !tapped()) throw refused
-        acquire(true)
+        if (!recoverable || demandIntent == AttachmentDemandIntent.BatchJoin || !tapped()) throw refused
+        attempt(true)
     }
+}

@@ -24,6 +24,12 @@ internal interface ConversationDictationParkedAudio {
 internal interface ConversationDictationFollowUpCaptures {
     fun beginFollowUp(sessionId: Long): Boolean
 
+    /** Observes the end of an open recorder, which can also stop by itself: a full buffer or a lost microphone. */
+    fun onFollowUpClosed(
+        sessionId: Long,
+        onClosed: () -> Unit,
+    ) = Unit
+
     fun finishFollowUp(
         sessionId: Long,
         onClosed: () -> Unit,
@@ -82,6 +88,14 @@ internal class ConversationDictationCaptureOwner(
         return started
     }
 
+    /** Also runs [onClosed] on the main thread when the recorder stops by itself, such as at a full buffer. */
+    override fun onFollowUpClosed(
+        sessionId: Long,
+        onClosed: () -> Unit,
+    ) {
+        followUps[sessionId]?.onCaptureClosed(mainThreadDictationCaptureClosure(onClosed))
+    }
+
     override fun finishFollowUp(
         sessionId: Long,
         onClosed: () -> Unit,
@@ -110,9 +124,10 @@ internal class ConversationDictationCaptureOwner(
 
     fun hasPending(): Boolean = current?.hasPending() == true
 
-    /** Transfers only fully closed captures; the caller owns the returned bounded PCM lease. */
+    /** Transfers only closed captures and speech without a result; the caller owns the returned bounded PCM lease. */
     fun park(): ConversationDictationParkedAudio? {
         val capture = current?.takeIf { it.closed && it.hasPending() } ?: return null
+        capture.forgetRecognized()
         current = null
         return object : ConversationDictationParkedAudio {
             private var owned = true
@@ -132,12 +147,16 @@ internal class ConversationDictationCaptureOwner(
         }
     }
 
+    /** Zero without a current recording. Parked and follow-up recordings are not included. */
+    fun pendingMillis(): Long = current?.pendingMillis() ?: 0L
+
+    /** Meaningful only while the controller records: nobody asked for an end then. */
+    fun captureEnded(): Boolean = current?.isFinishing() == true
+
     fun silenceMillis(): Long? = current?.silenceMillis()
 
-    /** Consumes only the current retained recorder's already-published terminal receipt. */
-    fun acknowledgeRetainedFailure() {
-        current?.acknowledgeRetainedFailure()
-    }
+    /** Consumes only the current retained recorder's already-published terminal receipt and tells if there was one. */
+    fun acknowledgeRetainedFailure(): Boolean = current?.acknowledgeRetainedFailure() == true
 
     fun finish(onClosed: () -> Unit): Boolean {
         val capture = current ?: closing ?: return false

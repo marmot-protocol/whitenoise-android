@@ -288,6 +288,13 @@ private fun privacySearchEntries(): List<SettingsSearchEntry> =
             summaryRes = R.string.default_disappearing_messages_detail,
         ),
         CatalogRow("diagnostics", R.string.diagnostics_improvements, "8"),
+        CatalogRow(
+            "network_proxy",
+            R.string.network_proxy_title,
+            "10",
+            summaryRes = R.string.network_proxy_search_summary,
+            aliasesRes = R.string.settings_search_alias_network_proxy,
+        ),
     )
 
 private fun speechSearchEntries(): List<SettingsSearchEntry> =
@@ -368,10 +375,11 @@ private fun diagnosticsAndDeveloperSearchEntries(): List<SettingsSearchEntry> =
             ),
         )
 
+/** Search entries for account-scoped sections, including the AI Agents setup and guide rows. */
 private fun accountAndCustomizationSearchEntries(): List<SettingsSearchEntry> =
     CatalogSection("AiAgents", R.string.ai_agents, SettingsDetail.AiAgents, accountRequired = true).entries(
-        CatalogRow("public_key", R.string.copy_public_key, "5"),
-        CatalogRow("docs", R.string.ai_agents_setup_guide, "7"),
+        CatalogRow("public_key", R.string.ai_agents_copy_my_public_key, "7"),
+        CatalogRow("docs", R.string.ai_agents_setup_guide, "10"),
     ) +
         CatalogSection(
             "ChatFolders",

@@ -1,0 +1,143 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/PollVotesSheet.kt",
+  "legacy_sha256": "80aeed9a9b687e5c82197337d49f0610daa8198cd77bea4ee774250adbb95616",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "Custom emoji authored labels: PollVotesSheet",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/PollVotesSheet.kt",
+        "anchor": "EmojiLabel(",
+        "test_ids": [
+          "MSG-037"
+        ]
+      },
+      {
+        "surface": "CenteredProgress",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/PollVotesSheet.kt",
+        "anchor": "private fun CenteredProgress(",
+        "test_ids": [
+          "MSG-032"
+        ]
+      },
+      {
+        "surface": "Poll votes string poll_voter_blocked",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/PollVotesSheet.kt",
+        "anchor": "R.string.poll_voter_blocked",
+        "test_ids": [
+          "MSG-032"
+        ]
+      },
+      {
+        "surface": "Poll votes string poll_votes_empty",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/PollVotesSheet.kt",
+        "anchor": "R.string.poll_votes_empty",
+        "test_ids": [
+          "MSG-032"
+        ]
+      },
+      {
+        "surface": "Poll votes string poll_votes_load_failed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/PollVotesSheet.kt",
+        "anchor": "R.string.poll_votes_load_failed",
+        "test_ids": [
+          "MSG-032"
+        ]
+      },
+      {
+        "surface": "Poll votes string poll_votes_load_more",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/PollVotesSheet.kt",
+        "anchor": "R.string.poll_votes_load_more",
+        "test_ids": [
+          "MSG-032"
+        ]
+      },
+      {
+        "surface": "Poll votes string poll_votes_not_anonymous",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/PollVotesSheet.kt",
+        "anchor": "R.string.poll_votes_not_anonymous",
+        "test_ids": [
+          "MSG-032"
+        ]
+      },
+      {
+        "surface": "Poll votes string poll_votes_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/PollVotesSheet.kt",
+        "anchor": "R.string.poll_votes_title",
+        "test_ids": [
+          "MSG-032"
+        ]
+      },
+      {
+        "surface": "Poll votes string retry",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/PollVotesSheet.kt",
+        "anchor": "R.string.retry",
+        "test_ids": [
+          "MSG-032"
+        ]
+      },
+      {
+        "surface": "PollProjectionWatch",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/PollVotesSheet.kt",
+        "anchor": "private fun PollProjectionWatch(",
+        "test_ids": [
+          "MSG-032"
+        ]
+      },
+      {
+        "surface": "PollVotesSheet",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/PollVotesSheet.kt",
+        "anchor": "fun PollVotesSheet(",
+        "test_ids": [
+          "MSG-032"
+        ]
+      },
+      {
+        "surface": "PollVotesContent",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/PollVotesSheet.kt",
+        "anchor": "fun PollVotesContent(",
+        "test_ids": [
+          "MSG-032"
+        ]
+      },
+      {
+        "surface": "PollVotesFooter",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/PollVotesSheet.kt",
+        "anchor": "private fun PollVotesFooter(",
+        "test_ids": [
+          "MSG-032"
+        ]
+      },
+      {
+        "surface": "PollVotesFailure",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/PollVotesSheet.kt",
+        "anchor": "private fun PollVotesFailure(",
+        "test_ids": [
+          "MSG-032"
+        ]
+      },
+      {
+        "surface": "PollVoterItem",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/PollVotesSheet.kt",
+        "anchor": "private fun PollVoterItem(",
+        "test_ids": [
+          "CHL-017",
+          "MSG-032"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Scroll boundaries: PollVotesSheet",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/PollVotesSheet.kt",
+        "anchor": "WhiteNoiseLazyColumn(",
+        "test_ids": [
+          "SCR-001",
+          "SCR-002",
+          "SCR-003",
+          "SCR-004"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

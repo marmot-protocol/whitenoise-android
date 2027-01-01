@@ -62,7 +62,8 @@ class NotificationFirstPostAvatarOwnerTest {
         val image = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888)
         try {
             AvatarImageLoader.putCached(url, image.asImageBitmap())
-            val snapshot = state.readyNotificationAvatars(fixture.update)
+            val item = chatListItemFromProjection(directNotificationRow())
+            val snapshot = state.readyNotificationAvatars(fixture.update, item)
             assertSame(image, snapshot.conversationBitmap(isDm = true))
             assertNull(snapshot.conversationBitmap(isDm = false))
         } finally {

@@ -10,8 +10,10 @@ import androidx.compose.ui.unit.LayoutDirection.Rtl
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.ProfileInviteContext
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.isSignedInSigningAccount
+import dev.ipf.whitenoise.android.state.profileInvite
 import dev.ipf.whitenoise.android.ui.chats.SearchNavigationOwner
 import dev.ipf.whitenoise.android.ui.conversation.ConversationSurfaceState
 import dev.ipf.whitenoise.android.ui.conversation.NotificationLandingTarget
@@ -28,6 +30,8 @@ internal data class ConversationOpenContext(
     val notificationOpenRequestId: Long = 0L,
     // A chat-list or search-result tap. Its transcript stays blank until anchored, with no loading screen (#4688).
     val chatListOpen: Boolean = false,
+    // The agent whose Settings page listed the chat. Back beside that page closes the chat before the page.
+    val openedFromAgent: String? = null,
     val notificationRouteTraceRequestId: Long? = null,
     // Message notification taps advance this cursor only after the destination
     // freezes its pre-read unread projection. Back commits it immediately when
@@ -185,19 +189,35 @@ internal class ProfileGroupForegroundState {
     var launchOrigin by mutableStateOf<androidx.compose.ui.geometry.Rect?>(null)
         private set
 
+    /** The chat the page was started from, which holds that member's picture while the user is not in it (#6279). */
+    var invite by mutableStateOf<ProfileInviteContext?>(null)
+        private set
+
+    /** Starts a group with [member], from their profile or from chat info. */
     fun open(
         member: RecipientSearch.Candidate,
         origin: androidx.compose.ui.geometry.Rect? = null,
         contour: SettingsContour? = null,
+        invite: ProfileInviteContext? = null,
     ) {
         launchContour = contour
         launchOrigin = origin
+        this.invite = invite
         initialMember = member
     }
 
+    /** Starts a group with [member] from the chat info of [conversation]. */
+    fun openFrom(
+        conversation: ConversationController,
+        member: RecipientSearch.Candidate,
+        origin: androidx.compose.ui.geometry.Rect?,
+    ) = open(member, origin, invite = conversation.profileInvite)
+
+    /** Forgets the page's member with everything that belongs to it. */
     fun close() {
         launchContour = null
         launchOrigin = null
+        invite = null
         initialMember = null
     }
 }

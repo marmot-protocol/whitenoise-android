@@ -110,26 +110,34 @@ internal fun globalSearchFilterOptions(
                         chat = item,
                     )
                 },
-            senders =
-                globalSearchSenderIds(senderChats, selfId)
-                    .map { hex ->
-                        WhiteNoisePickerItem.person(
-                            accountIdHex = hex,
-                            title =
-                                if (hex.equals(selfId, ignoreCase = true)) {
-                                    selfLabel
-                                } else {
-                                    appState.contactDisplayNameCached(accountRef, hex)
-                                },
-                            avatarUrl = appState.contactAvatarSource(hex, accountRef),
-                        )
-                    }.sortedWith(
-                        compareBy<WhiteNoisePickerItem> { !it.id.equals(selfId, ignoreCase = true) }
-                            .thenBy { it.title.lowercase(Locale.ROOT) }
-                            .thenBy { it.id },
-                    ),
+            senders = globalSearchSenders(appState, scope),
             membersPending = senderChats.any { it.memberSnapshot == null },
         )
+    }
+
+/**
+ * Everyone who writes in the chats in scope, the user first. They are known from those chats, so each row asks the
+ * scope's own permission (#6279), also when the filter is open over a chat that the user is in.
+ */
+private fun globalSearchSenders(
+    appState: WhiteNoiseAppState,
+    scope: GlobalSearchFilterScope,
+): List<WhiteNoisePickerItem> =
+    with(scope) {
+        globalSearchSenderIds(senderChats, selfId)
+            .map { hex ->
+                val isSelf = hex.equals(selfId, ignoreCase = true)
+                WhiteNoisePickerItem.person(
+                    accountIdHex = hex,
+                    title = if (isSelf) selfLabel else appState.contactDisplayNameCached(accountRef, hex),
+                    avatarUrl = appState.contactAvatarSource(hex, accountRef),
+                    pictures = pictures,
+                )
+            }.sortedWith(
+                compareBy<WhiteNoisePickerItem> { !it.id.equals(selfId, ignoreCase = true) }
+                    .thenBy { it.title.lowercase(Locale.ROOT) }
+                    .thenBy { it.id },
+            )
     }
 
 /** Membership keys, never account labels, identify sender filters; the current identity is always selectable. */

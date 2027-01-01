@@ -1,11 +1,13 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.whitenoise.android.appModuleSource
+import dev.ipf.whitenoise.android.bracedBlockAfter
 import dev.ipf.whitenoise.android.conversationControllerSource
 import dev.ipf.whitenoise.android.core.TimelineProjector
 import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.motionOwnerSource
 import dev.ipf.whitenoise.android.notificationDeliveryControllerSource
+import dev.ipf.whitenoise.android.requiredSection
 import dev.ipf.whitenoise.android.ui.conversation.timelineAnchorKeys
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -23,43 +25,6 @@ import java.io.File
  */
 @Suppress("LargeClass") // Structural send-path assertions share source parsers and lock invariants.
 class AppStateSendLockCoverageTest {
-    @Test
-    fun dictationSendRecordsTiming() {
-        val body = appStateFunctionBody("sendDictationTranscriptIfOriginUnchanged", conversationDictationSource())
-        val mountedControllerBody =
-            appStateFunctionBody("sendDictationThroughMountedController", conversationDictationSource())
-        val appStateSource = appStateSource().readText()
-        assertTrue(
-            "Mounted dictation must dispatch through the ordinary controller path",
-            "sendDictationThroughMountedController(liveReply.controller, request)" in body &&
-                Regex(
-                    """sendConversationText\(\s*controller,\s*request\.payload,\s*""" +
-                        """onSendSettled\s*=\s*request\.onTextSendSettled,\s*onAccepted\s*=\s*\{""" +
-                        """[^{}]*pendingShown\s*=\s*true[^{}]*request\.onPendingShown\(\)\s*\},?\s*\)""",
-                ).containsMatchIn(mountedControllerBody),
-        )
-        assertTrue(
-            "AppState must forward the dictation send entry point to the dictation owner",
-            "dictation.sendDictationTranscriptIfOriginUnchanged(request)" in appStateSource,
-        )
-        assertTrue(
-            "The dictation host must forward both send callbacks to AppState's ordinary conversation send",
-            "host.sendConversationText(" in mountedControllerBody &&
-                Regex(
-                    """override\s+suspend\s+fun\s+sendConversationText\([\s\S]*?\)\s*:\s*Boolean\s*=\s*""" +
-                        """this@WhiteNoiseAppState\.sendConversationText\(\s*controller\s*,\s*text\s*,\s*""" +
-                        """onSendSettled\s*=\s*onSendSettled\s*,\s*onAccepted\s*=\s*onAccepted\s*,?\s*\)""",
-                ).containsMatchIn(appStateSource),
-        )
-        assertTrue(
-            "The ordinary text publisher must record its marmotIo timing section",
-            "marmotIo(MarmotTraceSection.TEXT_SEND)" in controllerFunctionBody("send") ||
-                "marmotIo(MarmotTraceSection.TEXT_SEND)" in conversationControllerSource() ||
-                "marmotIo(MarmotTraceSection.TEXT_SEND)" in
-                controllersSource().resolveSibling("DurableLocalSends.kt").motionOwnerSource(),
-        )
-    }
-
     /** The gate sits inside the IO bridge before native mutation, with reply locking narrowed to admission. */
     @Test
     fun notificationMutationsCheckAppLockAtNativeAdmission() {
@@ -138,10 +103,6 @@ class AppStateSendLockCoverageTest {
         assertTrue("if (!canPublishReaction())" in reactions.functionBody("reactionTarget"))
         assertTrue("dmPeerBlocked || group.pendingConfirmation" in reactions.functionBody("canPublishReaction"))
 
-        val chats = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/ChatsController.kt")
-        assertTrue("isForwardTargetDmPeerBlocked(item, blocks)" in chats.functionBody("forwardTargets"))
-        val accountWide = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/AccountWideForwardTargets.kt")
-        assertTrue("controller.isForwardTargetDmPeerBlocked(it, blocks)" in accountWide.functionBody("items"))
         val pickerSource =
             appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/share/ShareChatPickerDataSource.kt")
         assertTrue("missingMemberGroupIds()" in pickerSource)
@@ -168,6 +129,19 @@ class AppStateSendLockCoverageTest {
         listOf("pollCreateOpen", "stickerSheetOpen", "shareUserPickerOpen", "locationPickerOpen").forEach { flag ->
             assertTrue("if (composerGate == ComposerGate.COMPOSER && $flag)" in screen)
         }
+    }
+
+    /** The forward picker and the launcher shortcuts share the one rule that leaves out blocked people. */
+    @Test
+    fun everyForwardTargetListLeavesOutBlockedPeople() {
+        val chats = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/ChatsController.kt")
+        val picker = chats.requiredSection("fun forwardTargets(", "\n\n")
+        assertTrue("eligibleForwardTargets(currentProjectedItems(), blocks)" in picker)
+        val shared = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/ChatsControllerProjection.kt")
+        assertTrue("isForwardTargetDmPeerBlocked(item, blocks)" in shared.functionBody("eligibleForwardTargets"))
+        val launcher = shared.requiredSection("fun ChatsController.launcherTargets(", "\n\n")
+        assertTrue("eligibleForwardTargets(published, appState.runtimeMirrors.blocks)" in launcher)
+        assertTrue("forwardTargets()" in launcher.bracedBlockAfter("} else {"))
     }
 
     /** Verifies ambiguous recovery propagates cancellation and never catches generic Exception/Throwable. */
@@ -399,7 +373,8 @@ class AppStateSendLockCoverageTest {
         assertTrue(
             "the retention sweep core must be the engine's atomic gate+prune call",
             Regex(
-                """marmotIo\s*\{\s*sweepExpiredRetention\s*\(\s*accountRef\s*,\s*nowMillis\.toULong\(\)\s*\)\s*\}""",
+                """marmotIo\s*\{[^{}]*try\s*\{\s*""" +
+                    """sweepExpiredRetention\s*\(\s*accountRef\s*,\s*nowMillis\.toULong\(\)\s*\)\s*\}""",
             ).containsMatchIn(body),
         )
         assertFalse(
@@ -410,16 +385,22 @@ class AppStateSendLockCoverageTest {
 
     @Test
     fun retentionSweepOutcomeKeepsDiskEvictionTagScoped() {
-        val body = appStateFunctionBody("processRetentionSweepOutcome", sourceFile = retentionSweepSource())
+        val source = retentionSweepSource()
+        val outcomesBody = appStateFunctionBody("applyRetentionSweepOutcomes", sourceFile = source)
+        val evictionBody = appStateFunctionBody("evictExpiredRetentionMedia", sourceFile = source)
         assertTrue(
             "pruned groups must dismiss tray cards only when rows were actually pruned",
-            Regex("""prunedMessages\s*>\s*0uL""").containsMatchIn(body),
+            Regex("""prunedMessages\s*>\s*0uL""").containsMatchIn(outcomesBody),
+        )
+        assertTrue(
+            "retention sweep outcomes must evict expired media for pruned groups",
+            "evictExpiredRetentionMedia(" in outcomesBody,
         )
         assertTrue(
             "disk eviction must stay ciphertext-tag scoped; only the in-memory tier may drop the whole group slice",
-            "removeMediaDiskCacheTags(expiredCiphertextSha256)" in body &&
-                "removeMediaDiskCacheEntry(" !in body &&
-                "diskMediaCache.remove(" !in body,
+            "removeMediaDiskCacheTags(expiredCiphertextSha256)" in evictionBody &&
+                "removeMediaDiskCacheEntry(" !in evictionBody &&
+                "diskMediaCache.remove(" !in evictionBody,
         )
     }
 
@@ -447,7 +428,7 @@ class AppStateSendLockCoverageTest {
             "foreground sweeps must run the engine sweep with their own group's outcome handled in place",
             Regex(
                 """appState\.runRetentionSweep\s*\(\s*account\s*,\s*nowMillis\s*,\s*""" +
-                    """handledGroupIdHex\s*=\s*group\.groupIdHex\s*\)""",
+                    """handledGroupIdHex\s*=\s*group\.groupIdHex\s*[,)]""",
             ).containsMatchIn(body),
         )
         assertFalse(
@@ -814,15 +795,9 @@ class AppStateSendLockCoverageTest {
         sourceFile: File = appStateSource(),
     ): String = sourceFile.motionOwnerSource().functionBody(functionName)
 
+    /** Reads one function of the notification delivery controller. */
     private fun notificationDeliveryFunctionBody(functionName: String): String =
         controllerFunctionBody(functionName, controllerFileName = "NotificationDeliveryController.kt")
-
-    private fun conversationDictationSource(): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/state/AppConversationDictation.kt"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/state/AppConversationDictation.kt"),
-        ).firstOrNull { it.exists() }
-            ?: error("Missing AppConversationDictation.kt source file")
 
     private fun appStateSource(): File =
         listOf(

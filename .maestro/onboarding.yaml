@@ -15,6 +15,12 @@ name: First-run welcome, sign in, and return
     text: "Use an existing account"
     enabled: true
 - assertVisible: "Private key"
+- tapOn:
+    text: "Setup relays"
+- assertVisible: "Selected relays only"
+- assertVisible: "Account relays"
+- tapOn: "Cancel"
+- assertVisible: "Private key"
 - back
 - assertVisible: "Share your contact"
 - assertVisible: "Use an existing account"

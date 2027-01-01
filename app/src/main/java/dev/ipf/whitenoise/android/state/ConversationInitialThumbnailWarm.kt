@@ -8,6 +8,7 @@ import dev.ipf.whitenoise.android.media.MediaReferenceSupport
 import dev.ipf.whitenoise.android.media.MediaThumbnail
 import dev.ipf.whitenoise.android.media.Thumbhash
 import dev.ipf.whitenoise.android.ui.conversation.media.MAX_VISIBLE_GALLERY_FRAMES
+import dev.ipf.whitenoise.android.ui.conversation.media.htmlFileFrames
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
@@ -18,19 +19,23 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * The still images and video posters of the newest rows on [records], newest first and at most [maxAttachments]. These
- * are the rows an opened conversation shows first. Animated images keep their own decoder, so they are not read here.
+ * The still images, video posters and stills of opened HTML files of the newest rows on [records], newest first and at
+ * most [maxAttachments]. These are the rows an opened conversation shows first. Animated images keep their own decoder,
+ * so they are not read here. An HTML file without a stored still, which [hasStill] tells by message and index, takes
+ * no place from the photos.
  */
 internal fun initialPresentationThumbnailTargets(
     records: List<TimelineMessageRecordFfi>,
     maxAttachments: Int = INITIAL_PRESENTATION_THUMBNAIL_LIMIT,
+    hasStill: (String, Int) -> Boolean = { _, _ -> false },
 ): List<InitialThumbnailTarget> =
     records
         .filter { !it.deleted && it.media.isNotEmpty() }
         .sortedWith(NEWEST_TIMELINE_RECORD_FIRST)
         .asSequence()
         .flatMap { record ->
-            visibleStillFrames(record).map { (index, reference) ->
+            val stills = htmlFileFrames(record).filter { hasStill(record.messageIdHex, it.index) }
+            (visibleStillFrames(record) + stills).map { (index, reference) ->
                 InitialThumbnailTarget(record.messageIdHex, index, reference)
             }
         }.take(maxAttachments.coerceAtLeast(0))

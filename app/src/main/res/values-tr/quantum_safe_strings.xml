@@ -1,18 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="quantum_safe_ready">Kuantum güvenli düzeye yükseltildi</string>
+    <string name="quantum_safe_ready">Kuantum güvenli sohbetlere hazır</string>
     <string name="quantum_safe_ready_details">Bu cihaz yükseltildi. Yeni sohbetler, içlerindeki herkes de yükseltme yaptığında kuantum güvenli olabilir.</string>
     <string name="quantum_safe_badge">Kuantum güvenli</string>
-    <string name="classical_badge">Klasik</string>
+    <string name="classical_badge">Standart</string>
     <string name="key_package_current_slots">Bu cihaz</string>
     <string name="key_package_device_checking">Bu cihaz denetleniyor…</string>
-    <string name="key_package_device_ready_detail">Yeni sohbetler, içlerindeki herkes yükseltme yaptığında kuantum güvenli olabilir.</string>
+    <string name="key_package_device_ready_detail">Herkes tüm cihazlarını güncellediğinde sohbetler yükseltilir.</string>
     <string name="key_package_device_not_published">Henüz kuantum güvenli düzeye yükseltilmedi</string>
     <string name="key_package_device_not_published_detail">Bu cihaz yükseltilirken White Noise’u açık ve çevrimiçi tutun.</string>
     <string name="key_package_device_unavailable">Cihaz durumu kullanılamıyor</string>
     <string name="key_package_device_failed">Bu cihaz denetlenemedi</string>
     <string name="key_package_device_refresh_detail">Yeniden denetlemek için yenileyin.</string>
-    <string name="key_package_device_help">Anahtar paketleri yalnızca yeni davetler için kullanılır. Bir sohbetin kuantum güvenli olup olmadığını görmek için sohbeti açıp adına dokunun.</string>
     <string name="key_package_other_relay">Diğer anahtar paketleri</string>
     <string name="key_package_status_published">Yayınlandı</string>
     <string name="key_package_status_not_published">Yayınlanmadı</string>

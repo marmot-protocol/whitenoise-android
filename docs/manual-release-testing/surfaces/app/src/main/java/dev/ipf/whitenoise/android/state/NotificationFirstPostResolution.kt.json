@@ -361,7 +361,7 @@
       {
         "surface": "notification-first-post:group_title_people_count",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/NotificationFirstPostResolution.kt",
-        "anchor": "R.string.group_title_people_count",
+        "anchor": "R.plurals.group_title_people_count",
         "test_ids": [
           "NTF-006",
           "NTF-008"

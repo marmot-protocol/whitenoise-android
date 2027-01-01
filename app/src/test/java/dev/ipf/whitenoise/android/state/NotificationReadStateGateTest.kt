@@ -528,6 +528,7 @@ internal class NotificationReadStateGateTest : NotificationContentRetractionTest
                         null
                     },
                     // The first sender read times out, so the posted card needs a late correction.
+                    keepFirstPostContentDeadline = true,
                     onDisplayName = { _, _ ->
                         releaseFirstRead.await(5, TimeUnit.SECONDS)
                         "Alice"

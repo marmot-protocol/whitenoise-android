@@ -23,6 +23,39 @@ internal fun MarmotInterface.timelineRowTags(
         null
     }
 
+/** Result of looking up one timeline row by id when callers distinguish confirmed absence from an untyped error. */
+internal sealed interface TimelineRowLookup {
+    /** Row exists in storage. */
+    data class Found(
+        val row: TimelineMessageRecordFfi,
+    ) : TimelineRowLookup
+
+    /** Message id is malformed or storage cleanly confirmed no such row exists. */
+    data object Absent : TimelineRowLookup
+
+    /** MDK returned an untyped [MarmotKitException.Runtime], which covers both missing cursors and transient faults. */
+    data object Ambiguous : TimelineRowLookup
+}
+
+/**
+ * Looks up one group row by id while preserving whether an absence was confirmed or came from an untyped
+ * [MarmotKitException.Runtime]. Typed failures such as busy, closed or full storage still throw.
+ */
+internal fun MarmotInterface.lookupTimelineRowById(
+    account: String,
+    groupIdHex: String,
+    messageIdHex: String,
+): TimelineRowLookup {
+    if (!MessageIdPattern.matches(messageIdHex)) {
+        return TimelineRowLookup.Absent
+    }
+    return try {
+        steppedTimelineRow(account, groupIdHex, messageIdHex)
+    } catch (_: MarmotKitException.Runtime) {
+        TimelineRowLookup.Ambiguous
+    }
+}
+
 /**
  * One group row by its id, however old it is. MarmotKit exposes no read by id, so this steps to the row through its
  * neighbours: group cursors are indexed and exclude the cursor row itself. Null when the row is gone or not yet
@@ -36,14 +69,8 @@ internal fun MarmotInterface.timelineRowById(
     groupIdHex: String,
     messageIdHex: String,
 ): TimelineMessageRecordFfi? {
-    if (!MessageIdPattern.matches(messageIdHex)) {
-        return null
-    }
-    return try {
-        steppedTimelineRow(account, groupIdHex, messageIdHex)
-    } catch (_: MarmotKitException.Runtime) {
-        null
-    }
+    val lookup = lookupTimelineRowById(account, groupIdHex, messageIdHex)
+    return (lookup as? TimelineRowLookup.Found)?.row
 }
 
 /** Steps to the row through its neighbours for [timelineRowById]; a cursor on an absent row throws. */
@@ -51,7 +78,7 @@ private fun MarmotInterface.steppedTimelineRow(
     account: String,
     groupIdHex: String,
     messageIdHex: String,
-): TimelineMessageRecordFfi? {
+): TimelineRowLookup {
     /** The single row next to [cursor] in this group, or the newest row when [cursor] is null. */
     fun adjacent(cursor: TimelineCursor?): TimelineMessageRecordFfi? {
         val query =
@@ -77,7 +104,11 @@ private fun MarmotInterface.steppedTimelineRow(
             val next = adjacent(TimelineCursor.After(messageIdHex))
             adjacent(next?.let { TimelineCursor.Before(it.messageIdHex) })
         }
-    return row?.takeIf { it.messageIdHex.equals(messageIdHex, ignoreCase = true) }
+    return when {
+        row == null -> TimelineRowLookup.Absent
+        row.messageIdHex.equals(messageIdHex, ignoreCase = true) -> TimelineRowLookup.Found(row)
+        else -> TimelineRowLookup.Ambiguous
+    }
 }
 
 private sealed interface TimelineCursor {

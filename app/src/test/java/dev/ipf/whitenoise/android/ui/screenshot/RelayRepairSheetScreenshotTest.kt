@@ -36,7 +36,7 @@ class RelayRepairSheetScreenshotTest : ShotsComposeTest() {
     /** The same stale preview in dark. */
     @Test fun staleDark() = capture("relay_repair_stale_dark.png", STALE, ShotsLook.Dark)
 
-    /** Only Where I post was published: the sheet names both lists and retries what is left. */
+    /** Only Profile relays was published: the sheet names both lists and retries what is left. */
     @Test fun partialLight() = capture("relay_repair_partial_light.png", PARTIAL)
 
     /** The same partial result in dark. */

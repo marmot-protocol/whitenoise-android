@@ -9,6 +9,7 @@ private const val BECH32_CHARSET = "qpzry9x8gf2tvdw0s3jn54khce6mua7l"
 private const val NPUB_HRP = "npub"
 private const val NPUB_KEY_BYTES = 32
 private const val BECH32_CHECKSUM_LENGTH = 6
+private const val BECH32_PAYLOAD_GROUPS = 52
 private const val BECH32_GROUP_BITS = 5
 private const val BECH32_GROUP_MASK = 31
 private const val BECH32_HRP_HIGH_SHIFT = 5
@@ -40,6 +41,31 @@ internal fun isValidPastedNpub(value: String): Boolean {
 
 /** Returns the public key for a canonical npub, or null when the string is not a valid npub. */
 internal fun canonicalNpubHex(value: String): String? = canonicalNpubBytes(value)?.toHex()
+
+/** Encodes a 64-character lowercase/uppercase hex public key into its canonical bech32 npub, or null if invalid. */
+internal fun canonicalNpubFromHex(hex: String): String? {
+    val normalized = hex.trim().lowercase(Locale.ROOT)
+    val isHex =
+        normalized.length == NPUB_KEY_BYTES * 2 &&
+            normalized.all { it in '0'..'9' || it in 'a'..'f' }
+    if (!isHex) return null
+    val bytes =
+        List(NPUB_KEY_BYTES) { index ->
+            normalized.substring(index * 2, index * 2 + 2).toInt(HEX_RADIX)
+        }
+    val data = bytesToFiveBitGroups(bytes)
+    val polymod = bech32Polymod(bech32HrpExpand(NPUB_HRP) + data + List(BECH32_CHECKSUM_LENGTH) { 0 }) xor 1
+    val checksum =
+        List(BECH32_CHECKSUM_LENGTH) { index ->
+            (polymod ushr (BECH32_GROUP_BITS * (BECH32_CHECKSUM_LENGTH - 1 - index))) and BECH32_GROUP_MASK
+        }
+    return buildString(NPUB_LENGTH) {
+        append(NPUB_PREFIX)
+        (data + checksum).forEach { append(BECH32_CHARSET[it]) }
+    }
+}
+
+private const val HEX_RADIX = 16
 
 private fun canonicalNpubBytes(value: String): ByteArray? {
     val wellFormed =
@@ -93,6 +119,25 @@ private fun fiveBitGroupsToBytes(groups: List<Int>): ByteArray? {
     }
     val cleanPadding = bits < BECH32_GROUP_BITS && ((accumulator shl (Byte.SIZE_BITS - bits)) and BYTE_MASK) == 0
     return bytes.toByteArray().takeIf { cleanPadding }
+}
+
+/** BIP-173 `convertbits(8, 5, pad = true)` for encoding a 32-byte public key. */
+private fun bytesToFiveBitGroups(bytes: List<Int>): List<Int> {
+    var accumulator = 0
+    var bits = 0
+    val groups = ArrayList<Int>(BECH32_PAYLOAD_GROUPS)
+    for (byte in bytes) {
+        accumulator = ((accumulator shl Byte.SIZE_BITS) or byte) and BECH32_ACCUMULATOR_MASK
+        bits += Byte.SIZE_BITS
+        while (bits >= BECH32_GROUP_BITS) {
+            bits -= BECH32_GROUP_BITS
+            groups += (accumulator ushr bits) and BECH32_GROUP_MASK
+        }
+    }
+    if (bits > 0) {
+        groups += (accumulator shl (BECH32_GROUP_BITS - bits)) and BECH32_GROUP_MASK
+    }
+    return groups
 }
 
 /**

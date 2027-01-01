@@ -67,6 +67,17 @@ internal interface ConversationDictationRecognitionSession {
         onAudioCaptureFinished()
     }
 
+    /**
+     * Hands a failure the provider already reported, but which this generation has not delivered yet, to [onFailure].
+     *
+     * It replaces the ordinary delivery. [onFailure] runs once on the main thread, now or when the lookup for the
+     * cause ends, and not at all after [destroy]. Returns false when the provider has reported no failure.
+     */
+    fun takeReportedFailure(onFailure: (ConversationDictationFailure) -> Unit): Boolean = false
+
+    /** Whether the reported failure names a missing language or service, which another request cannot change. */
+    fun needsSetup(): Boolean = false
+
     /** Releases the exact caller-audio chunk only after this generation's final was accepted. */
     fun acknowledgeCallerAudio(): Boolean = false
 
@@ -88,6 +99,9 @@ internal interface ConversationDictationRecognitionSession {
     /** Pipe closure alone is not proof that the provider received the entire owned chunk. */
     fun callerAudioFullyFed(): Boolean = false
 
+    /** Whether the provider reads its audio, which it may do before it reports readiness. */
+    fun callerAudioIsRead(): Boolean = false
+
     /** True only when this generation owns the sealed capture's last remaining chunk. */
     fun callerAudioIsFinalChunk(): Boolean = false
 
@@ -98,6 +112,9 @@ internal interface ConversationDictationRecognitionSession {
     fun retryCallerAudioWithFollowingAudio(): Boolean = retryCallerAudio()
 
     fun retryCallerAudioWithContext(): Boolean = false
+
+    /** Elapsed time when the native recorder first reported recording, independent of provider setup or retries. */
+    val recorderStartedAtMillis: Long? get() = null
 
     /** Whether this generation successfully started White Noise-owned microphone capture. */
     fun usesCallerAudioCapture(): Boolean = false
@@ -202,11 +219,19 @@ internal interface ConversationDictationPlatform {
     /** Detaches a closed recording while retaining its unresolved PCM for its original chat. */
     fun parkCallerAudio(): ConversationDictationParkedAudio? = null
 
-    /** Explicit Retry accepts an existing capture failure without hiding later faults or proving closure. */
-    fun acknowledgeRetainedCallerAudioFailure() = Unit
+    /**
+     * Accepts an existing capture failure without hiding later faults or proving closure. True when there was one.
+     */
+    fun acknowledgeRetainedCallerAudioFailure(): Boolean = false
 
     /** Capture-side quiet time, or null when the provider owns microphone capture. */
     fun callerAudioSilenceMillis(): Long? = null
+
+    /** Length of the unacknowledged caller audio, which tells how long a slow provider may need for it. */
+    fun callerAudioPendingMillis(): Long = 0L
+
+    /** Whether White Noise's own recorder ended before anyone asked it to stop. */
+    fun callerAudioCaptureEnded(): Boolean = false
 
     /** Seals the current caller-audio tail when no provider generation currently owns it. */
     fun finishCallerAudioCapture(onClosed: () -> Unit): Boolean = false
@@ -223,8 +248,34 @@ internal interface ConversationDictationPlatform {
     /** Recorders that only buffer audio beside the session capture; null when unsupported. */
     fun followUpCaptures(): ConversationDictationFollowUpCaptures? = null
 
+    /**
+     * Asks the pinned provider whether its speech model can serve a request, before any audio is captured.
+     *
+     * [onAnswer] runs once on Main. A platform that cannot ask reports [OfflineSpeechModelReadiness.Unknown]
+     * inline, which starts the session as if the question did not exist.
+     */
+    fun checkSpeechModel(onAnswer: (OfflineSpeechModelReadiness) -> Unit): ConversationDictationTimeoutHandle {
+        onAnswer(OfflineSpeechModelReadiness.Unknown)
+        return ConversationDictationTimeoutHandle {}
+    }
+
+    /**
+     * Plays the short sound that says dictation is listening, and returns the way to stop it.
+     *
+     * It returns at once, and audio the app captures while the sound lasts is handed on as silence. Null means
+     * nothing was played: the ringer mode silences it, a screen reader is speaking, another cue still sounds, or
+     * it could not start within its deadline, which counts from [listeningAtElapsedMillis], when listening began.
+     */
+    fun playListeningCue(listeningAtElapsedMillis: Long): (() -> Unit)? = null
+
     /** Creates one recognition generation whose callbacks are owned by [listener]. */
     fun createSession(listener: ConversationDictationRecognitionListener): ConversationDictationRecognitionSession
+
+    /** Creates one generation for [target], whose cached names may help the provider spell what it hears. */
+    fun createSession(
+        target: ConversationDictationTarget,
+        listener: ConversationDictationRecognitionListener,
+    ): ConversationDictationRecognitionSession = createSession(listener)
 }
 
 internal fun interface ConversationDictationTimeoutHandle {

@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui
 
 import dev.ipf.whitenoise.android.mainSource
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -10,22 +11,20 @@ class ActionColorSurfaceCoverageTest {
     /** Account actions and unread markers resolve their colours through the account action token. */
     @Test fun accountActionsAndUnreadSurfacesConsumeTheAccountActionToken() {
         // Neutral New message appearance is covered by rendered theme goldens.
-        val composer = source("conversation/composer/ComposerSendSlot.kt")
-        val voice = source("conversation/composer/VoiceLockedActions.kt")
         val chatRow = source("chats/ChatRow.kt")
         val topBar = source("chats/ChatListTopBar.kt")
         val accountSwitcher = source("account/AccountSwitcher.kt")
         val accountSelector = source("account/AccountSelectorSheet.kt")
-        assertEquals(
-            "The shared text Send disc, its agent Stop and locked-voice Send must use the resolved container",
-            3,
-            Regex("""containerColor = actionColors\.container""").findAll(composer + voice).count(),
-        )
-        assertEquals(
-            "The shared text Send disc, its agent Stop and locked-voice Send must use the resolved foreground",
-            3,
-            Regex("""contentColor = actionColors\.content""").findAll(composer + voice).count(),
-        )
+        // Counted per file, so a second disc in one of them cannot hide a lost token in the other.
+        mapOf("The text Send disc" to "ComposerSendSlot.kt", "Locked-voice Send" to "VoiceLockedActions.kt")
+            .forEach { (surface, file) ->
+                val code = source("conversation/composer/$file")
+                val containers =
+                    Regex("""containerColor = (.+?),?\n""").findAll(code).map { it.groupValues[1] }.toList()
+                val contents = Regex("""contentColor = (.+?),?\n""").findAll(code).map { it.groupValues[1] }.toList()
+                assertEquals("$surface must use the resolved container", listOf("actionColors.container"), containers)
+                assertEquals("$surface must use the resolved foreground", listOf("actionColors.content"), contents)
+            }
         assertTrue(
             "Chat unread counts must use the represented account token",
             "actionColors = accountActionColors(appState, accountRef)" in chatRow,
@@ -42,6 +41,21 @@ class ActionColorSurfaceCoverageTest {
             "Account-selector counts must use each represented account",
             "actionColorsForAccount = { accountRef -> accountActionColors(appState, accountRef) }" in accountSelector,
         )
+    }
+
+    /** Stop ends work rather than sending something, so neither of its controls takes the account's Send colour. */
+    @Test fun agentStopControlsStayNeutral() {
+        val menuStop = source("conversation/agent/AgentStop.kt")
+        val detailsStop = source("conversation/agent/AgentTurnLine.kt")
+        assertEquals(
+            "The agent menu's Stop icon must use the neutral foreground",
+            listOf("MaterialTheme.colorScheme.onSurface"),
+            Regex("""contentColor = ([\w.]+)""").findAll(menuStop).map { it.groupValues[1] }.toList(),
+        )
+        listOf(menuStop, detailsStop).forEach { code ->
+            assertFalse("Stop must not take the account action colour", "actionColors" in code)
+            assertFalse("Stop must not take the account action colour", "accountActionColors" in code)
+        }
     }
 
     /** Colour drafts restart whenever the represented account, chat or theme changes, never leaking between them. */

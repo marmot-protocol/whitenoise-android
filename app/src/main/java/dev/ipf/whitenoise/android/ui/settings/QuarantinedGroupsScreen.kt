@@ -79,6 +79,7 @@ internal fun rememberQuarantinedGroupsSummary(appState: WhiteNoiseAppState): Str
     return quarantinedGroupsSummary(state)
 }
 
+/** Hosts the Quarantined groups screen bound to [appState]'s active account and runtime. */
 @Composable
 internal fun QuarantinedGroupsScreen(
     appState: WhiteNoiseAppState,
@@ -89,6 +90,7 @@ internal fun QuarantinedGroupsScreen(
     QuarantinedGroupsContent(state, onBack, controller::refresh, controller::recover)
 }
 
+/** One-line summary of quarantined group availability, loading, failure, or count. */
 @Composable
 internal fun quarantinedGroupsSummary(state: QuarantinedGroupsUiState): String =
     when {
@@ -128,6 +130,7 @@ internal fun quarantineRetryable(reason: AppGroupHydrationQuarantineReasonFfi): 
         -> false
     }
 
+/** Status banner copy for a completed [outcome] of retrying group recovery. */
 internal fun quarantineOutcome(outcome: QuarantineRecoveryOutcome): Int =
     when (outcome) {
         QuarantineRecoveryOutcome.Recovered -> R.string.quarantine_recovered
@@ -135,6 +138,7 @@ internal fun quarantineOutcome(outcome: QuarantineRecoveryOutcome): Int =
         QuarantineRecoveryOutcome.Failed -> R.string.quarantine_retry_failed
     }
 
+/** Quarantined groups list with an in-place Refresh action (no chevron) and per-group recovery rows. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun QuarantinedGroupsContent(
@@ -157,16 +161,24 @@ internal fun QuarantinedGroupsContent(
                         surface = "quarantine-controls",
                     ) {
                         row("refresh") { context ->
-                            SettingsLink(
+                            SettingsAction(
                                 context = context,
                                 title = stringResource(R.string.quarantine_refresh),
                                 explanation = stringResource(R.string.explanation_quarantine_refresh),
                                 onClick = onRefresh,
                                 subtitle = quarantinedGroupsSummary(state),
                                 enabled = state.available && !state.busy,
-                                busy = state.loading,
                                 modifier = Modifier.testTag("quarantine.refresh"),
-                                leading = { SettingsLeadingIcon(R.drawable.ic_refresh) },
+                                leading =
+                                    if (state.loading) {
+                                        {
+                                            CircularProgressIndicator(
+                                                Modifier.size(SettingsRowDefaults.LeadingIconSize),
+                                            )
+                                        }
+                                    } else {
+                                        { SettingsLeadingIcon(R.drawable.ic_refresh) }
+                                    },
                             )
                         }
                     }

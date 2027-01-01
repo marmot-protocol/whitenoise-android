@@ -25,32 +25,67 @@ internal class ComposerWaitingTap(
 )
 
 /**
- * Lets Send go once its recipients are known. Until then the tap waits, so it is neither lost nor sent to the wrong
- * agent. Tapping again keeps the running read and its time limit. Any edit to [textState] invalidates the waiting tap.
+ * Lets Send go once its recipients are known, both to the recipient preview and to the model check. Until then the tap
+ * waits, so it is neither lost nor sent to the wrong agent. Tapping again keeps the running read and its time limit.
+ * Any edit to [textState] invalidates the waiting tap, and so does a change to the reply, edit, files or saved agent
+ * that the model check or the recipient preview captures. Every waiting tap has one of the two, so a tap made while
+ * only the model check reads the recipients is pinned to its draft too. The caller rejects a known model refusal
+ * first, so a draft the model check refuses never waits.
  */
 internal fun ComposerModelSendHolder.admitsTap(
     outgoing: String,
     textState: ComposerTextState,
 ): Boolean {
     val preview = recipientPreview
-    if (preview == null || preview.canSend(outgoing)) {
+    val previewReady = preview == null || preview.canSend(outgoing)
+    if (previewReady && current.knowsRecipientsOf(outgoing)) {
         waitingTap = null
         return true
     }
     if (waitingTap?.let { it.outgoing == outgoing && it.isCurrent() } != true) {
-        val sameTap = preview.captureTap()
-        val targetLost = preview.captureTargetLost()
-        val revision = textState.contentGeneration
-        waitingTap =
-            ComposerWaitingTap(
-                outgoing = outgoing,
-                isCurrent = { textState.contentGeneration == revision && sameTap() },
-                targetLost = { textState.contentGeneration == revision && targetLost() },
-                onUnresolved = preview.onUnresolved,
-            )
-        preview.refresh()
+        waitingTap = waitingTapFor(outgoing, textState, preview)
+        if (!previewReady) preview.refresh()
     }
     return false
+}
+
+/**
+ * A Send on [outgoing] that waits, pinned to the text revision and to the reply, edit, files and saved agent that the
+ * model check and [preview] capture now.
+ */
+private fun ComposerModelSendHolder.waitingTapFor(
+    outgoing: String,
+    textState: ComposerTextState,
+    preview: ComposerAgentRecipientPreview?,
+): ComposerWaitingTap {
+    val sameDraft = current?.captureTap?.invoke() ?: { true }
+    val sameTap = preview?.captureTap?.invoke() ?: { true }
+    val targetLost = preview?.captureTargetLost?.invoke() ?: { false }
+    val revision = textState.contentGeneration
+    return ComposerWaitingTap(
+        outgoing = outgoing,
+        isCurrent = { textState.contentGeneration == revision && sameDraft() && sameTap() },
+        targetLost = { textState.contentGeneration == revision && targetLost() },
+        onUnresolved = preview?.onUnresolved ?: {},
+    )
+}
+
+/** False only while this check is still reading which agents [outgoing] addresses. */
+private fun ComposerModelSendCheck?.knowsRecipientsOf(outgoing: String): Boolean {
+    if (this == null) return true
+    return recipientsKnown || this.outgoing != outgoing
+}
+
+/**
+ * False once this check reads other text than [outgoing], as after translate mode closes or changes language. A Send
+ * that waits is for the text it was pressed on, so it ends then. No check at all leaves the Send to the preview.
+ */
+private fun ComposerModelSendCheck?.reads(outgoing: String): Boolean = this == null || this.outgoing == outgoing
+
+/** True once this check knows which agents [outgoing], the text it reads, addresses. */
+private fun ComposerModelSendCheck?.hasRead(outgoing: String): Boolean {
+    if (this == null) return true
+    return this.outgoing == outgoing && recipientsKnown
 }
 
 /** Sends a [sendable] tap unless its draft changed since that frame. An end the person did not cause is reported. */
@@ -65,18 +100,20 @@ private fun ComposerWaitingTap.finish(
 }
 
 /**
- * Sends the waiting tap when [recipients] settle for the same draft, and drops it when the draft moves on. A tap that
- * ends for a reason the person did not cause is reported.
+ * Sends the waiting tap when [recipients] and the [model] check's read of them settle for the same draft, and drops it
+ * when the draft moves on, including when either of them starts reading other text than the tap's. A tap that ends
+ * for a reason the person did not cause is reported.
  */
 @Composable
 internal fun ComposerModelSendHolder.SendWaitingTap(
     recipients: ComposerAgentRecipientPreview?,
+    model: ComposerModelSendCheck?,
     submit: () -> Unit,
 ) {
     val tap = waitingTap ?: return
     val current = tap.isCurrent()
-    val sameDraft = recipients == null || recipients.outgoing == tap.outgoing
-    val ready = recipients == null || recipients.canSend(tap.outgoing)
+    val sameDraft = (recipients == null || recipients.outgoing == tap.outgoing) && model.reads(tap.outgoing)
+    val ready = (recipients == null || recipients.canSend(tap.outgoing)) && model.hasRead(tap.outgoing)
     val currentSubmit by rememberUpdatedState(submit)
     key(tap) {
         LaunchedEffect(sameDraft, ready, current) {

@@ -19,7 +19,8 @@
         "anchor": "fun rememberCompleteChatSearchSections(",
         "test_ids": [
           "FIND-003",
-          "FIND-015"
+          "FIND-015",
+          "CHL-059"
         ]
       }
     ]

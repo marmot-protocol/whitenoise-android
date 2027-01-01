@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_pane_handle">Разделитель между списком чатов и чатом</string>
+    <string name="chat_pane_show_list">Показать только список чатов</string>
+    <string name="chat_pane_show_both">Показать список чатов и чат</string>
+    <string name="chat_pane_show_chat">Показать только чат</string>
+</resources>

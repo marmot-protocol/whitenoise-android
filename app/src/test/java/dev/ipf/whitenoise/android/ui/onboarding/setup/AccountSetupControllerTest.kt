@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.onboarding.setup
 
+import dev.ipf.marmotkit.AccountSetupDestinationFfi
 import dev.ipf.marmotkit.OnboardingActionFfi
 import dev.ipf.marmotkit.OnboardingSnapshotFfi
 import dev.ipf.marmotkit.OnboardingStepFfi
@@ -417,6 +418,16 @@ internal class FakeSetupClient(
     /** MDK's saved selected-relays-only choice, or a read failure when null. */
     var savedSelectedRelaysOnly: Boolean? = false
     var selectedRelaysOnlyReads = 0
+    var failDirectoryChange = false
+
+    /** Simulates a durable setting update independently of network recovery. */
+    override suspend fun changeDirectoryRestriction(restricted: Boolean) {
+        check(!failDirectoryChange)
+        savedSelectedRelaysOnly = restricted
+    }
+
+    /** Other controller tests never open the optional destination dialog. */
+    override suspend fun setupDestinations() = emptyList<AccountSetupDestinationFfi>()
 
     /** Counts authoritative rereads so activation tests can assert fresh readiness checks. */
     override suspend fun snapshot(): OnboardingSnapshotFfi {

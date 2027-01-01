@@ -7,8 +7,8 @@ import androidx.compose.ui.res.stringResource
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.DateTimeFormatState
 import dev.ipf.whitenoise.android.core.IdentityFormatter
+import dev.ipf.whitenoise.android.ui.common.rememberDisplayZone
 import java.time.Instant
-import java.time.ZoneId
 import java.time.format.FormatStyle
 
 @DrawableRes
@@ -62,12 +62,14 @@ internal fun eventAuthorLabel(
         ?: authorDisplayName(card.authorPubkeyHex).takeIf(String::isNotBlank)
         ?: IdentityFormatter.short(card.authorPubkeyHex)
 
+/** Formats a Nostr event creation timestamp as a medium locale date in the live display time zone. */
 @Composable
 internal fun eventDateLabel(createdAt: Long): String {
     val locale = LocalConfiguration.current.locales[0]
     val dateFormat = DateTimeFormatState.dateFormat
+    val zone = rememberDisplayZone()
     return runCatching {
-        val date = Instant.ofEpochSecond(createdAt).atZone(ZoneId.systemDefault()).toLocalDate()
+        val date = Instant.ofEpochSecond(createdAt).atZone(zone).toLocalDate()
         IdentityFormatter.date(date, locale, dateFormat, FormatStyle.MEDIUM)
     }.getOrDefault("")
 }

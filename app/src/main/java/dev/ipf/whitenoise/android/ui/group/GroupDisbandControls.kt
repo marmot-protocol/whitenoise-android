@@ -3,6 +3,7 @@
 package dev.ipf.whitenoise.android.ui.group
 
 import android.icu.text.ListFormatter
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -180,6 +181,7 @@ private fun DisbandLeading(inProgress: Boolean) {
 
 private val DisbandProgressSize = 18.dp
 
+/** A muted, full-width caption line under the disband controls: a pending request, or who still blocks disbanding. */
 @Composable
 private fun DisbandCaptionText(text: String) {
     Text(
@@ -190,13 +192,22 @@ private fun DisbandCaptionText(text: String) {
     )
 }
 
+/** The sentence that explains why MarmotKit stopped a disband, one for each failure reason. */
+@StringRes
+internal fun disbandFailureReasonText(reason: DisbandFailureReasonFfi): Int =
+    when (reason) {
+        DisbandFailureReasonFfi.NO_LONGER_ADMIN -> R.string.group_change_reason_not_admin
+        DisbandFailureReasonFfi.NO_LONGER_MEMBER -> R.string.group_change_reason_not_member
+    }
+
+/** The failed disband with its localized reason, and the button that acknowledges it. */
 @Composable
 private fun DisbandFailureRows(
     reason: DisbandFailureReasonFfi,
     onDismiss: () -> Unit,
 ) {
     Text(
-        "${stringResource(R.string.group_disband_failed)} · $reason",
+        "${stringResource(R.string.group_disband_failed)} · ${stringResource(disbandFailureReasonText(reason))}",
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.error,
         modifier = Modifier.fillMaxWidth().padding(horizontal = Dimens.spaceLg, vertical = 4.dp),

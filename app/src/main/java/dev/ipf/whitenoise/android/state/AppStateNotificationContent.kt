@@ -15,6 +15,7 @@ import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.GroupAvatarImageLoader
 import dev.ipf.whitenoise.android.core.ReplyMediaKind
 import dev.ipf.whitenoise.android.core.encryptedGroupAvatarCacheKey
+import dev.ipf.whitenoise.android.core.withholdsPictures
 import dev.ipf.whitenoise.android.notifications.ActiveConversationCard
 import dev.ipf.whitenoise.android.notifications.LocalNotificationContent
 import dev.ipf.whitenoise.android.notifications.LocalNotificationFormatter
@@ -461,19 +462,9 @@ private suspend fun WhiteNoiseAppState.postNotificationContentCorrection(
     }
 
 /**
- * #3311: runs the post-write avatar prewarm and returns the late picture
- * refresh it enables for a card first drawn without its conversation or
- * sender picture, or null when no picture can still arrive. [content] is
- * what the card shows. Unless the card already shows it, the stored
- * picture the chat list draws is read first from MDK's copy (#3635), so a
- * picture already on the device needs no download and replaces one the
- * first post drew from elsewhere, such as a direct chat's published
- * sender picture on an account whose chat list was not loaded. The row's
- * peer, whose private picture the row shows instead, is carried along so
- * the rewrite records them. A missing sender picture gets a loader with
- * the late refresh's longer bound. A direct chat's sender slot reads MDK's
- * stored copy first too, and nothing then downloads it (#6081). Reaction
- * cards show only the reactor's picture.
+ * #3311: fills missing pictures after posting. Read MDK's stored picture first (#3635) and record
+ * the peer for private overrides. A direct chat without a readable row keeps its initials.
+ * Reaction cards show only the reactor's picture.
  */
 private suspend fun WhiteNoiseAppState.prepareLateNotificationIdentity(
     update: NotificationUpdateFfi,
@@ -485,8 +476,8 @@ private suspend fun WhiteNoiseAppState.prepareLateNotificationIdentity(
     val isDm = !content.isGroupConversation
     val storedShown = firstPost.avatars.storedConversationBitmap != null
     val row = if (storedShown) null else storedConversationIdentity(update)
-    val storedSender = firstPost.avatars.storedSenderPicture(row, update.sender.accountIdHex)
-    val warmed = notificationAvatarCoordinator.preWarm(update, firstPost.engineMuted, storedSender.held)
+    val storedSender = firstPost.avatars.storedSenderPicture(row, update.sender.accountIdHex, isDm)
+    val warmed = preWarmNotificationPictures(update, firstPost.engineMuted, storedSender.held)
     val pictures =
         firstPost.avatars
             .lateIdentitySources(
@@ -503,26 +494,25 @@ private suspend fun WhiteNoiseAppState.prepareLateNotificationIdentity(
                 storedShown = storedShown,
                 row = { row?.takeUnless { reaction && it.contact != null } },
                 encryptedGroupLoader = { encryptedGroupIdentityLoader(update) },
-                urlLoader = { url, domain, group -> latePictureLoader(url, domain, update.sender.accountIdHex, group) },
+                urlLoader = { url, domain, group -> latePictureLoader(url, domain, update, group) },
             ).copy(storedSenderLoader = storedSender.loader)
     return if (pictures.mayRefresh) LateNotificationIdentity(content, pictures) else null
 }
 
-/** Late refresh reuses the first post's cache and worker; device and App Lock gate remote fetch and publication. */
+/** Late refresh reuses the first post's cache and worker; device, App Lock and the chat gate fetch and publication. */
 private fun WhiteNoiseAppState.latePictureLoader(
     url: String,
     domain: dev.ipf.whitenoise.android.media.MediaTrustDomain,
-    sender: String?,
+    update: NotificationUpdateFfi,
     group: Boolean,
-): suspend () -> Bitmap? =
-    lockCheckedPictureLoader(url, domain, { !notificationRemoteAvatarFetchAllowed() }) { target, trust ->
-        AvatarImageLoader.loadBitmap(target, trust, sender, group, ::notificationRemoteAvatarFetchAllowed)
+): suspend () -> Bitmap? {
+    val mayRequest = notificationPicturePermission(update)
+    return lockCheckedPictureLoader(url, domain, { !notificationRemoteAvatarFetchAllowed() }) { target, trust ->
+        AvatarImageLoader.loadBitmap(target, trust, update.sender.accountIdHex, group, allowRemoteFetch = mayRequest)
     }
+}
 
-/**
- * #3635: [storedConversationIdentity] for a row already read. Once the loader decodes the row's stored picture, it
- * records that picture for the row's peer, so a cleared private choice shows it while no chat list holds the row.
- */
+/** Retains the row's stored peer picture so clearing a private override still works without a mounted list. */
 internal fun WhiteNoiseAppState.lateRowIdentity(
     account: String,
     item: ChatListItem,
@@ -534,11 +524,11 @@ internal fun WhiteNoiseAppState.lateRowIdentity(
             null
         } else {
             {
-                if (!appLock.screenVisible) contact?.let { contactDetails.warmPrivateContactAvatar(account, it) }
-                stored?.takeUnless { appLock.screenVisible }?.let { row ->
+                if (!appLock.coversApp) contact?.let { contactDetails.warmPrivateContactAvatar(account, it) }
+                stored?.takeUnless { appLock.coversApp }?.let { row ->
                     val picture =
                         durableAvatar(row.asset, account, acquireMissing = false, domain = row.domain)
-                            ?.takeUnless { appLock.screenVisible }
+                            ?.takeUnless { appLock.coversApp }
                     if (picture != null && contact != null) {
                         notificationContactRowPictures.record(account, contact, row.asset)
                     }
@@ -546,7 +536,7 @@ internal fun WhiteNoiseAppState.lateRowIdentity(
                 }
             }
         }
-    return LateRowIdentity(loader, contact, storedPeer = item.storedPicturePeer())
+    return LateRowIdentity(loader, contact, storedPeer = item.selectedPicturePeer())
 }
 
 /**
@@ -563,29 +553,24 @@ internal fun WhiteNoiseAppState.contactPictureOverride(
 
 /** #3311: resolves cached URL or encrypted group pictures while gating Blossom downloads on device and App Lock. */
 internal suspend fun WhiteNoiseAppState.encryptedGroupIdentityLoader(update: NotificationUpdateFfi): AvatarLoader? {
-    val group =
-        runCatchingCancellable { marmotIo { groupDetails(update.accountRef, update.groupIdHex) }.group }
-            .getOrNull()
-            ?.takeUnless { it.pendingConfirmation }
+    val group = notificationPictureGroup(update)
     val cachedUrl = group?.let(::cachedGroupUrlNotificationBitmap)
     val key = if (cachedUrl == null) group?.let { encryptedGroupAvatarCacheKey(update.accountRef, it) } else null
     val groupId = group?.groupIdHex
-    return cachedUrl?.let { cached -> { cached.takeUnless { appLock.screenVisible } } }
+    val mayRequest = notificationPicturePermission(update, checkUrl = false)
+    return cachedUrl?.let { cached -> { cached.takeUnless { appLock.coversApp } } }
         ?: if (groupId == null || key == null) {
             null
         } else {
             {
                 when {
-                    appLock.screenVisible -> null
+                    appLock.coversApp -> null
                     !notificationRemoteAvatarFetchAllowed() -> GroupAvatarImageLoader.peek(key)?.asAndroidBitmap()
                     else ->
                         runCatchingCancellable {
                             GroupAvatarImageLoader
-                                .load(key, ::notificationRemoteAvatarFetchAllowed) {
-                                    marmotTransfer {
-                                        takeIf { notificationRemoteAvatarFetchAllowed() }
-                                            ?.downloadGroupBlossomImage(update.accountRef, groupId)
-                                    }
+                                .load(key, allowRemoteFetch = mayRequest) { mayStart ->
+                                    downloadGroupPicture(update.accountRef, groupId, mayStart)
                                 }?.asAndroidBitmap()
                                 ?.takeUnless { !notificationRemoteAvatarFetchAllowed() }
                         }.getOrNull()
@@ -622,7 +607,7 @@ internal suspend fun WhiteNoiseAppState.writeInitialNotification(
     receivedAtElapsedMs: Long,
     onWritten: () -> Unit = {},
 ): Boolean {
-    val redactContent = appLock.screenVisible
+    val redactContent = appLock.coversApp
     val onNotificationWritten = {
         onWritten()
         noteNotificationWritten(update, receivedAtElapsedMs)
@@ -631,7 +616,7 @@ internal suspend fun WhiteNoiseAppState.writeInitialNotification(
     var postedRedacted = redactContent
     // Lock activation can race the suspending presenter setup. Retry only
     // as a redacted card, under the same generation and eligibility gates.
-    if (!posted && !redactContent && appLock.screenVisible) {
+    if (!posted && !redactContent && appLock.coversApp) {
         postedRedacted = true
         posted = showRedactedNotificationUpdate(update, firstPost, onNotificationWritten)
     }
@@ -767,7 +752,7 @@ internal fun WhiteNoiseAppState.scheduleNotificationEnrichment(
 
 /** Runs receipt scheduling beside the first post, so queueing media never delays the notification. */
 private fun WhiteNoiseAppState.scheduleIncomingAttachmentDownloadMaintenance(update: NotificationUpdateFfi) {
-    notificationScope.launch(notificationDispatcher) {
+    downloads.receiptDownloads.scheduleLookup(notificationScope, notificationDispatcher) {
         scheduleIncomingAttachmentDownloads(update)
     }
 }
@@ -855,7 +840,7 @@ internal suspend fun WhiteNoiseAppState.runMutedChatReceiptLoop(
                         if (received != null && received.mayCarryIncomingAttachments()) {
                             // A supervised child whose failure is logged, so one receipt can never cancel the
                             // loop or, through it, the notification listener.
-                            launch(notificationDispatcher) {
+                            downloads.receiptDownloads.scheduleLookup(this, notificationDispatcher) {
                                 runCatchingCancellable { scheduleRuntimeEventReceipt(received) }
                                     .onFailure { Log.w(INCOMING_ATTACHMENT_TAG, "muted_receipt_schedule_failed") }
                             }
@@ -883,14 +868,14 @@ internal suspend fun WhiteNoiseAppState.runMutedChatReceiptLoop(
  * follow-up after its latest request so a card not yet listed by the platform is also corrected. An in-flight
  * native read finishes before a dirty worker reads again. Failures are logged without cancelling the loop.
  */
-private fun WhiteNoiseAppState.handleNotificationContentEvent(
+internal fun WhiteNoiseAppState.handleNotificationContentEvent(
     event: MarmotEventFfi,
     readReconciliations: NotificationReadReconciliationCoordinator,
     scope: CoroutineScope,
 ) {
     removedNotificationMessages(event).forEach { message ->
         recordNotificationContentRemoval(message)
-        scope.launch {
+        mutationsScope.launchDeletedMessageCleanup {
             removeDeletedMessageMedia(message.accountRef, message.groupIdHex, message.messageIdHex)
         }
         scope.launch {
@@ -1041,6 +1026,7 @@ private suspend fun WhiteNoiseAppState.processNotificationUpdate(incoming: Notif
                     accountCacheEpoch,
                     engineMuted,
                     shouldPost,
+                    directConversation,
                     receivedAtElapsedMs,
                 ).copy(
                     contentRemovalVersion = contentRemovalVersion,
@@ -1122,18 +1108,23 @@ private suspend fun WhiteNoiseAppState.resolveNotificationFirstPost(
     accountCacheEpoch: Long,
     engineMuted: Boolean,
     shouldPost: Boolean,
+    directConversation: Boolean,
     receivedAtElapsedMs: Long,
 ): NotificationFirstPost {
     val stage = notificationFirstPostContentCoordinator.startStage()
+    val needsRow = directConversation && notificationChatListItem(update) == null
     val result =
-        if (shouldPost && !appLock.screenVisible) {
+        if (shouldPost && !appLock.coversApp) {
             notificationFirstPostContentCoordinator.resolve(stage) {
                 coroutineScope {
                     val avatar =
                         async(start = CoroutineStart.UNDISPATCHED) {
                             contactDetails.warmPrivateContactAvatar(update.accountRef, update.sender.accountIdHex)
                         }
-                    notificationContentResolution.firstPost.resolve(update, localOnly = true).also { avatar.await() }
+                    if (needsRow) launch { stage.recordPictureRow(presentedNotificationItem(update)) }
+                    val content = notificationContentResolution.firstPost.resolve(update, localOnly = true)
+                    avatar.await()
+                    stage.recordContent(content)
                 }
             }
         } else {
@@ -1147,11 +1138,7 @@ private suspend fun WhiteNoiseAppState.resolveNotificationFirstPost(
             outcome = it.timingOutcome(),
         )
     }
-    val content =
-        when (result) {
-            is NotificationFirstPostContentResult.Resolved -> result.value
-            else -> null
-        }
+    val content = stage.content
     val emojiLabel = appContext.notificationEmojiLabelFormatter()
     return NotificationFirstPost(
         epoch = postEpoch,
@@ -1162,31 +1149,31 @@ private suspend fun WhiteNoiseAppState.resolveNotificationFirstPost(
         presentation =
             notificationContentPresentation(appContext, update, content, emojiLabel, ::cachedShortNpubOrUnknown),
         emojiLabel = emojiLabel,
-        avatars = readyNotificationAvatars(update),
+        avatars = readyNotificationAvatars(update, stage.pictureRow, directConversation),
     )
 }
 
-/**
- * Snapshots decoded local imagery without hydration; the existing monogram covers misses. Every card's sender is
- * drawn, in a group too (#3635). The conversation picture prefers the pixels the chat list already decoded for the
- * row's stored selected avatar, before the URL and encrypted-image caches. The snapshot names the row's peer whose
- * private picture the row shows instead, but never holds that picture: the card and its shortcut apply the choice
- * current at each write.
- */
-internal fun WhiteNoiseAppState.readyNotificationAvatars(update: NotificationUpdateFfi): PreWarmedNotificationAvatars {
-    if (appLock.screenVisible) return PreWarmedNotificationAvatars(null, null)
-    val senderUrl =
-        profiles.cachedAvatarUrl(update.sender.accountIdHex) ?: update.sender.pictureUrl
-    val item = notificationChatListItem(update)
+/** A direct message needs its receiver's row before either slot can use cached public pixels. */
+internal fun WhiteNoiseAppState.readyNotificationAvatars(
+    update: NotificationUpdateFfi,
+    presented: ChatListItem? = null,
+    direct: Boolean = update.isDm,
+): PreWarmedNotificationAvatars {
+    val item = notificationChatListItem(update) ?: presented
+    if (appLock.coversApp || (direct && item?.group?.withholdsPictures != false)) {
+        return PreWarmedNotificationAvatars(null, null)
+    }
+    val sender = update.sender.accountIdHex
+    val url = profiles.cachedAvatarUrl(sender) ?: update.sender.pictureUrl
     val group = item?.group
-    val ready = readyNotificationAvatarSnapshot(senderUrl, group?.avatarUrl)
+    val ready = readyNotificationAvatarSnapshot(url.takeUnless { item.selectsPictureOf(sender) }, group?.avatarUrl)
     val encryptedKey = group?.let { encryptedGroupAvatarCacheKey(update.accountRef, it) }
     return ready
         .copy(
             groupAvatarBitmap =
                 ready.groupAvatarBitmap ?: GroupAvatarImageLoader.peek(encryptedKey)?.asAndroidBitmap(),
         ).withChatRow(item, update.accountRef)
-        .withStoredSender(item, update.sender.accountIdHex)
+        .withStoredSender(item, sender)
 }
 
 /**

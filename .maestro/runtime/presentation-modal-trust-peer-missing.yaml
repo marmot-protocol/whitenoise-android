@@ -7,9 +7,9 @@ name: presentation-modal-trust-peer-missing
 - tapOn:
     id: "peer.key.header.warning"
 - assertVisible:
-    text: ".*Ada.* needs to upgrade a device.*"
+    text: ".*Check .*Ada.*s devices.*"
 - assertVisible:
-    text: "One of .*Ada.*s devices isn’t quantum-safe yet. Your messages are still encrypted.*"
+    text: "One isn’t quantum-safe. Ask if they added a device. If not, someone else may have."
 - assertVisible:
     id: "confirmation.confirm"
     containsChild:

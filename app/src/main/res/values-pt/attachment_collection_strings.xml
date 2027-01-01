@@ -2,14 +2,15 @@
 <resources>
     <string name="attachment_collection_reselect">Selecione-os ou compartilhe-os de novo para enviá-los.</string>
     <string name="attachment_collection_progress">Enviando anexos: %1$d de %2$d enviados</string>
-    <string name="attachment_collection_blocked">Uma mensagem falhou. Os próximos anexos aguardam até você tentar de novo ou pulá-la.</string>
     <string name="attachment_collection_paused">O envio foi interrompido: %1$d de %2$d enviados.</string>
     <string name="attachment_collection_skip_failed">Pular com falha</string>
     <string name="attachment_collection_resume">Retomar</string>
     <string name="attachment_collection_cancel">Cancelar envio</string>
     <string name="attachment_collection_show_items">Mostrar itens</string>
     <string name="attachment_collection_hide_items">Ocultar itens</string>
-    <string name="attachment_collection_not_sent">%1$d de %2$d não enviados</string>
+    <string name="attachment_collection_sent_failed">%1$d de %2$d enviados, %3$d com falha</string>
+    <string name="attachment_collection_retry_failed">Reenviar com falha</string>
+    <string name="attachment_collection_waiting_connection">Aguardando conexão</string>
     <string name="attachment_collection_hide_details">Ocultar detalhes</string>
     <string name="attachment_collection_state_queued">Aguardando</string>
     <string name="attachment_collection_state_preparing">Preparando</string>

@@ -95,17 +95,11 @@ internal sealed interface LinkedDeviceActionFailure {
     ) : LinkedDeviceActionFailure
 }
 
-private const val DEVICE_GROUP_REFUSED_PREFIX = "device group refused: "
-
 /**
- * MDK's reason for refusing a device-group change, or null when [error] is some other failure. MDK reports the
- * refusal as its runtime error with details `device group refused: <reason>`; this is the one place that reads it.
+ * MDK's reason for refusing a device-group change, or null when [error] is some other failure. This is the one
+ * place that reads it.
  */
-internal fun deviceGroupRefusal(error: Throwable): String? =
-    (error as? MarmotKitException.Runtime)
-        ?.details
-        ?.takeIf { it.startsWith(DEVICE_GROUP_REFUSED_PREFIX) }
-        ?.removePrefix(DEVICE_GROUP_REFUSED_PREFIX)
+internal fun deviceGroupRefusal(error: Throwable): String? = (error as? MarmotKitException.Refused)?.code
 
 /** Sorts a failed [action] into the advice the screen gives for it. */
 internal fun linkedDeviceActionFailure(
@@ -178,17 +172,19 @@ internal class LinkedDeviceManagementController(
         }
     }
 
+    /** Whether [event] can change this account's roster, overdue-refresh flag, or closed-chat counts. */
+    fun matchesEvent(event: MarmotEventFfi): Boolean =
+        when (event) {
+            is MarmotEventFfi.LinkedDevicesChanged -> event.accountLabel == accountRef
+            is MarmotEventFfi.KeyPackageRefreshOverdueChanged -> event.accountLabel == accountRef
+            is MarmotEventFfi.GroupEvent ->
+                event.accountLabel == accountRef && event.event is GroupEventKindFfi.EpochChanged
+            else -> false
+        }
+
     /** Re-reads for this account's roster, overdue flag or group epoch changes that can change the closed chats. */
     suspend fun onEvent(event: MarmotEventFfi) {
-        val mine =
-            when (event) {
-                is MarmotEventFfi.LinkedDevicesChanged -> event.accountLabel == accountRef
-                is MarmotEventFfi.KeyPackageRefreshOverdueChanged -> event.accountLabel == accountRef
-                is MarmotEventFfi.GroupEvent ->
-                    event.accountLabel == accountRef && event.event is GroupEventKindFfi.EpochChanged
-                else -> false
-            }
-        if (mine) refresh()
+        if (matchesEvent(event)) refresh()
     }
 
     /** Renames a device. The name shown afterwards is the one MDK's roster returns, not the one typed. */

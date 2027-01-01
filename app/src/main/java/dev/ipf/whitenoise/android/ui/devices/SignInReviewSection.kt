@@ -2,10 +2,14 @@
 
 package dev.ipf.whitenoise.android.ui.devices
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -20,9 +24,12 @@ import dev.ipf.whitenoise.android.state.SignInListState
 import dev.ipf.whitenoise.android.ui.settings.SettingsCallout
 import dev.ipf.whitenoise.android.ui.settings.SettingsExplainer
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
-import dev.ipf.whitenoise.android.ui.settings.SettingsSection
+import dev.ipf.whitenoise.android.ui.settings.SettingsList
+import dev.ipf.whitenoise.android.ui.settings.SettingsScaffold
 import java.time.format.FormatStyle
 
+internal const val SIGN_INS_REVIEW_ROW_TAG = "sign_ins.review_row"
+internal const val SIGN_INS_PAGE_TAG = "sign_ins.page"
 internal const val SIGN_INS_CHECK_TAG = "sign_ins.check"
 internal const val SIGN_INS_CHECK_FAILED_TAG = "sign_ins.check_failed"
 internal const val SIGN_INS_START_FRESH_TAG = "sign_ins.start_fresh"
@@ -63,36 +70,52 @@ internal fun compromiseWarningText(reason: CompromiseWarningReasonFfi): Int =
         CompromiseWarningReasonFfi.FOREIGN_OWN_SLOT_KEY_PACKAGE -> R.string.compromise_warning_foreign_key
     }
 
+/** Counts only sign-ins still awaiting a Yes/No answer on this device. */
+internal fun pendingSignInCount(
+    list: SignInListState,
+    mine: Set<String> = emptySet(),
+): Int = list.signIns.count { signInAnswerChoice(it, it.slotIdHex in mine) == SignInAnswerChoice.YesOrNo }
+
 /**
- * The open compromise warning: one sentence per distinct reason and what to do about it, with the action that hides it
- * here. The wording never claims the account's devices stopped anything, and hiding is described as affecting this
- * device only.
+ * Status line for the compact Sign-ins to review hub row. Never claims "None found" before the first read finishes
+ * or after a failed check, and counts only rows still awaiting a Yes/No decision.
  */
-internal fun LazyListScope.compromiseWarning(
-    state: SignInReviewState,
-    onDismiss: () -> Unit,
-) {
-    if (state.warning.isEmpty()) return
-    item(key = "warning") {
-        SettingsCallout(
-            text = compromiseWarningBody(state.warning, steps = true),
-            title = stringResource(R.string.compromise_warning_title),
-            isError = true,
-            modifier = Modifier.testTag(COMPROMISE_WARNING_TAG).semantics { liveRegion = LiveRegionMode.Polite },
-        )
+@Composable
+internal fun signInReviewStatusSummary(
+    list: SignInListState,
+    mine: Set<String> = emptySet(),
+): String {
+    val pending = pendingSignInCount(list, mine)
+    return when {
+        !list.loaded && !list.failed -> stringResource(R.string.sign_ins_status_checking)
+        list.failed && pending > 0 ->
+            pluralStringResource(R.plurals.sign_ins_status_count_refresh_failed, pending, pending)
+        list.failed -> stringResource(R.string.sign_ins_status_check_failed)
+        pending > 0 -> pluralStringResource(R.plurals.sign_ins_status_count, pending, pending)
+        else -> stringResource(R.string.sign_ins_status_none)
     }
-    item(key = "warning.dismiss") {
-        SettingsGroup {
-            actionRow(
-                "dismiss_warning",
-                R.string.compromise_warning_dismiss,
-                onDismiss,
-                iconRes = R.drawable.ic_check,
-                explanationRes = R.string.compromise_warning_dismiss_detail,
-                subtitleRes = R.string.compromise_warning_dismiss_detail,
-                modifier = Modifier.testTag(COMPROMISE_WARNING_DISMISS_TAG),
-                enabled = !state.busy,
-            )
+}
+
+/**
+ * Pushed sub-page for checking and answering unrecognized sign-ins off the main hub, so confirming a rejection
+ * opens its dialog over a full page rather than stacking a dialog over a sheet.
+ */
+@Composable
+internal fun SignInReviewPage(
+    state: SignInReviewState,
+    actions: SignInReviewActions,
+    onBack: () -> Unit,
+) {
+    val listState = rememberLazyListState()
+    LaunchedEffect(state.list.failed, state.list.checking) {
+        if (state.list.failed && !state.list.checking) {
+            listState.scrollToItem(0)
+        }
+    }
+    BackHandler(onBack = onBack)
+    SettingsScaffold(title = stringResource(R.string.sign_ins_section), onBack = onBack) {
+        SettingsList(modifier = Modifier.testTag(SIGN_INS_PAGE_TAG), state = listState) {
+            signInReview(state, actions)
         }
     }
 }
@@ -107,8 +130,7 @@ internal fun LazyListScope.signInReview(
     state: SignInReviewState,
     actions: SignInReviewActions,
 ) {
-    item(key = "section.sign-ins") { SettingsSection(stringResource(R.string.sign_ins_section)) }
-    if (state.list.checkFailed) {
+    if (state.list.failed) {
         item(key = "sign-ins.check-failed") {
             SettingsCallout(
                 text = stringResource(R.string.sign_ins_check_failed),
@@ -120,6 +142,7 @@ internal fun LazyListScope.signInReview(
     if (state.startedFresh) {
         item(key = "sign-ins.started-fresh") { SettingsExplainer(stringResource(R.string.started_fresh_note)) }
     }
+    val checking = (!state.list.loaded && !state.list.failed) || state.list.checking
     item(key = "sign-ins.rows") {
         SettingsGroup {
             actionRow(
@@ -128,8 +151,9 @@ internal fun LazyListScope.signInReview(
                 actions.onCheck,
                 iconRes = R.drawable.ic_refresh,
                 explanationRes = R.string.sign_ins_check_detail,
+                subtitleRes = R.string.sign_ins_status_checking.takeIf { checking },
                 modifier = Modifier.testTag(SIGN_INS_CHECK_TAG),
-                enabled = !state.busy,
+                enabled = (state.list.loaded || state.list.failed) && !state.busy && !state.list.checking,
             )
             state.list.signIns.forEach { signIn ->
                 row(signIn.slotIdHex) { context -> SignInRow(context, signIn, state, actions) }

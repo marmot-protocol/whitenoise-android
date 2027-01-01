@@ -7,8 +7,7 @@ import androidx.compose.ui.window.SecureFlagPolicy
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 
 /**
- * The profile's banner and picture full-screen viewers. Each is composed only while the sheet passes its URL, which it
- * does while that viewer is open, so the sheet keeps the dismissal behavior it had inline (#4892 split).
+ * The sheet supplies the same selected picture and original byte reader to the full-screen viewer.
  */
 @Suppress("LongParameterList") // Both viewers' URLs and dismiss callbacks plus the sheet's title and seed.
 @Composable
@@ -18,7 +17,7 @@ internal fun ProfileSheetFullScreenViewers(
     seed: String,
     bannerUrl: String?,
     onDismissBanner: () -> Unit,
-    pictureUrl: String?,
+    picture: ProfileAvatar?,
     onDismissPicture: () -> Unit,
     securePolicy: SecureFlagPolicy,
 ) {
@@ -32,11 +31,13 @@ internal fun ProfileSheetFullScreenViewers(
             appState = appState,
         )
     }
-    if (pictureUrl != null) {
+    if (picture != null) {
         AvatarFullScreenViewer(
             title = title,
             seed = seed,
-            pictureUrl = pictureUrl,
+            pictureUrl = picture.url,
+            picture = picture.image,
+            readLocalBytes = picture.readBytes,
             onDismiss = onDismissPicture,
             securePolicy = securePolicy,
             appState = appState,

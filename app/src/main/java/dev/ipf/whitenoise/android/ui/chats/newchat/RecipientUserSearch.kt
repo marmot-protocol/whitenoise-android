@@ -13,6 +13,7 @@ import dev.ipf.marmotkit.UserSearchUpdateFfi
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.rethrowIfCancellation
+import dev.ipf.whitenoise.android.ui.common.SearchTypingPause
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -21,6 +22,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.util.Locale
+import kotlin.time.TimeSource
 
 internal data class RecipientUserSearchState(
     val candidates: List<RecipientSearch.Candidate> = emptyList(),
@@ -182,6 +184,7 @@ internal fun rememberRecipientUserSearchState(
     query: String,
     appState: WhiteNoiseAppState,
     retryKey: Int = 0,
+    clock: TimeSource = TimeSource.Monotonic,
 ): State<RecipientUserSearchState> {
     val trimmed = query.trim()
     val activeAccountRef = appState.activeAccountRef
@@ -203,11 +206,12 @@ internal fun rememberRecipientUserSearchState(
             activeAccountRef != null &&
             activeAccountIdHex != null &&
             follows != null
-    val lastQuery = remember(activeAccountRef, activeAccountIdHex, appState.runtimeGeneration) { arrayOf("") }
+    val typingPause =
+        remember(activeAccountRef, activeAccountIdHex, appState.runtimeGeneration, clock) { SearchTypingPause(clock) }
     val rawState =
         key(activeAccountRef, activeAccountIdHex, appState.runtimeGeneration) {
             produceState(initialValue = OwnedRecipientSearchState(), key1 = requestKey) {
-                runRecipientUserSearch(source, requestKey, activeSearch, follows, lastQuery)
+                runRecipientUserSearch(source, requestKey, activeSearch, follows, typingPause)
             }
         }
     return remember(rawState, requestKey, activeSearch) {
@@ -221,17 +225,16 @@ private suspend fun ProduceStateScope<OwnedRecipientSearchState>.runRecipientUse
     requestKey: RecipientSearchRequestKey,
     activeSearch: Boolean,
     follows: RecipientSearchFollows?,
-    lastQuery: Array<String>,
+    typingPause: SearchTypingPause,
 ) {
     val trimmed = requestKey.query
     val activeAccountIdHex = requestKey.activeAccountIdHex
-    val previousQuery = lastQuery[0]
-    lastQuery[0] = trimmed
+    val pauseMillis = typingPause.recipientMillisBefore(trimmed)
     if (!activeSearch || activeAccountIdHex == null || follows == null) {
         value = OwnedRecipientSearchState(requestKey, RecipientUserSearchState())
         return
     }
-    // Pending before the debounce elapses, not after — otherwise a query with
+    // Pending before the pause elapses, not after — otherwise a query with
     // no local matches reads as a completed empty search while it waits.
     val pending =
         RecipientUserSearchState(
@@ -240,11 +243,14 @@ private suspend fun ProduceStateScope<OwnedRecipientSearchState>.runRecipientUse
         )
     value = OwnedRecipientSearchState(requestKey, pending)
     follows.prefetch()
-    delay(recipientSearchDebounceMillis(previousQuery, trimmed))
+    delay(pauseMillis)
     try {
         val followedIds = awaitCurrentRecipientSearchValue { follows.await() }
         value = OwnedRecipientSearchState(requestKey, value.state.copy(followedAccountIds = followedIds))
-        val rows = awaitCurrentRecipientSearchValue { source.searchDevice(activeAccountIdHex, trimmed) }
+        val rows =
+            awaitCurrentRecipientSearchValue {
+                typingPause.measureDeviceSearch { source.searchDevice(activeAccountIdHex, trimmed) }
+            }
         val candidates = withContext(Dispatchers.Default) { RecipientSearch.discoveredCandidates(rows) }
         value =
             OwnedRecipientSearchState(

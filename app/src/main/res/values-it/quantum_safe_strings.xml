@@ -1,18 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="quantum_safe_ready">Aggiornato alla sicurezza quantistica</string>
+    <string name="quantum_safe_ready">Pronto per chat a sicurezza quantistica</string>
     <string name="quantum_safe_ready_details">Questo dispositivo è stato aggiornato. Le nuove chat possono essere a sicurezza quantistica quando anche tutti i membri hanno fatto questo aggiornamento.</string>
     <string name="quantum_safe_badge">Sicurezza quantistica</string>
-    <string name="classical_badge">Classico</string>
+    <string name="classical_badge">Standard</string>
     <string name="key_package_current_slots">Questo dispositivo</string>
     <string name="key_package_device_checking">Controllo di questo dispositivo…</string>
-    <string name="key_package_device_ready_detail">Le nuove chat possono essere a sicurezza quantistica quando tutti i membri hanno fatto questo aggiornamento.</string>
+    <string name="key_package_device_ready_detail">Le chat si aggiornano appena tutti aggiornano ogni dispositivo.</string>
     <string name="key_package_device_not_published">Non ancora aggiornato alla sicurezza quantistica</string>
     <string name="key_package_device_not_published_detail">Tieni White Noise aperto e online durante l’aggiornamento di questo dispositivo.</string>
     <string name="key_package_device_unavailable">Stato del dispositivo non disponibile</string>
     <string name="key_package_device_failed">Impossibile controllare questo dispositivo</string>
     <string name="key_package_device_refresh_detail">Aggiorna per controllare di nuovo.</string>
-    <string name="key_package_device_help">I pacchetti chiavi servono solo per i nuovi inviti. Per sapere se una chat è a sicurezza quantistica, aprila e tocca il suo nome.</string>
     <string name="key_package_other_relay">Altri pacchetti chiavi</string>
     <string name="key_package_status_published">Pubblicato</string>
     <string name="key_package_status_not_published">Non pubblicato</string>

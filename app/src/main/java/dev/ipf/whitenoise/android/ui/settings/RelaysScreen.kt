@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.settings
 
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -126,11 +127,7 @@ internal fun RelaysScreen(
                 failed = session.refresh == RelayListRefresh.Failed,
                 busy = busy,
                 onBack = onBack,
-                onRetry = {
-                    runRefresh {
-                        account?.let { appState.loadAccountRelayLists(it) }
-                    }
-                },
+                onRetry = { runRefresh { account?.let { appState.loadAccountRelayLists(it) } } },
             )
             return
         } else {
@@ -158,11 +155,11 @@ internal fun RelaysScreen(
         onBack = onBack,
         onOpenRelay = onOpenRelay,
         onAdd = { adding = true },
-        onRefresh = {
-            runRefresh { account?.let { appState.refreshAccountRelayLists(it) } }
-        },
+        onRefresh = { runRefresh { account?.let { appState.refreshAccountRelayLists(it) } } },
         onRestore = { restoreDialog = true },
-        health = relayHealth?.view(healthScope, repair),
+        health = relayHealth?.view(healthScope, appState.mutationsScope, repair),
+        revealReady = isRelaysSearchRevealReady(lists, relayHealth),
+        directory = { if (account != null) AccountDirectoryAction(appState, account, !busy) },
     )
     repair?.let { flow ->
         RelayRepairFlow(flow, busy, ownerKey = account to feedbackRuntime) { proposal, finish ->
@@ -314,36 +311,23 @@ internal fun RelaysContent(
     destination: SettingsDetail = SettingsDetail.Relays,
     health: RelayHealthView? = null,
     review: List<RelayListChange>? = null,
+    revealReady: Boolean = state.lists != null,
+    directory: (@Composable () -> Unit)? = null,
 ) {
     val lists = state.lists
     val relays = lists?.let(::accountRelays).orEmpty()
     val defaultsInUse = lists != null && lists.usesDefaultRelays()
     val busy = state.busy || state.refresh == RelayListRefresh.Running
     SettingsScaffold(title = stringResource(R.string.relays), onBack = onBack) {
-        SettingsList(state = rememberRelaysListState(health?.health, review, lists)) {
+        SettingsList(
+            state = rememberRelaysListState(health?.health, review, lists),
+            revealReady = revealReady,
+        ) {
             health?.let { relayHealthSection(it, busy, listsLoaded = lists != null) }
             review.orEmpty().forEach { change ->
                 item(key = "relay.review.${change.kind.name}") { RelayListChangeCallout(change) }
             }
-            // One callout per kind of concern, so an onion relay is never described as an insecure connection.
-            relays.map(AccountRelay::attention).distinct().sorted().forEach { attention ->
-                val callout = attention.callout() ?: return@forEach
-                item {
-                    SettingsCallout(
-                        text = stringResource(callout.detailRes),
-                        modifier = Modifier.testTag(callout.testTag),
-                        title = stringResource(callout.titleRes),
-                        icon = R.drawable.ic_warning,
-                    )
-                }
-            }
-            item(key = "search.Relays.2") { SettingsSection(stringResource(R.string.relay_lists_section)) }
-            item(key = "search.Relays.3") {
-                SettingsGroup(modifier = Modifier.testTag("relay.publication.group")) {
-                    relayPublicationRows(state, onRefresh)
-                }
-            }
-            item(key = "search.Relays.4") { SettingsExplainer(stringResource(relayListsHelpRes(lists))) }
+            relayAttentionCallouts(relays)
             accountRelaysHeading(relays.size.takeIf { lists != null }, health, busy)
             item(key = "search.Relays.6") {
                 SettingsGroup(
@@ -381,8 +365,11 @@ internal fun RelaysContent(
                 }
             }
             accountRelaysFooter()
+            item(key = "search.Relays.2") { SettingsSection(stringResource(R.string.relay_lists_section)) }
+            relayListsContent(state, lists, onRefresh)
             if (review == null) {
                 relayRestoreSection(lists != null && !busy, defaultsInUse, onRestore)
+                if (directory != null) item(key = "relay.directory") { directory() }
             }
         }
     }
@@ -486,5 +473,21 @@ internal fun RelayDetailsScreen(
             confirmModifier =
                 Modifier.explainOnLongPress(R.string.remove_relay, R.string.explanation_relays_remove_confirm),
         )
+    }
+}
+
+/** Group warnings by the concern rather than repeating them for each affected relay. */
+private fun LazyListScope.relayAttentionCallouts(relays: List<AccountRelay>) {
+    // One callout per kind of concern, so an onion relay is never described as an insecure connection.
+    relays.map(AccountRelay::attention).distinct().sorted().forEach { attention ->
+        val callout = attention.callout() ?: return@forEach
+        item {
+            SettingsCallout(
+                text = stringResource(callout.detailRes),
+                modifier = Modifier.testTag(callout.testTag),
+                title = stringResource(callout.titleRes),
+                icon = R.drawable.ic_warning,
+            )
+        }
     }
 }

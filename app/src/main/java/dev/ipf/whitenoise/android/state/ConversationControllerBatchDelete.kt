@@ -8,6 +8,8 @@ import dev.ipf.whitenoise.android.ui.conversation.BatchDeleteOperationKind
 import dev.ipf.whitenoise.android.ui.conversation.BatchDeleteOperationOutcome
 import dev.ipf.whitenoise.android.ui.conversation.BatchDeleteRetryState
 import dev.ipf.whitenoise.android.ui.conversation.executeBatchDelete
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
@@ -43,13 +45,13 @@ internal suspend fun ConversationController.deleteMessageResult(
             val target = message.messageIdHex
             optimisticDeleteTombstones = optimisticDeleteTombstones + target
             runCatchingCancellable(
-                onCancellation = { optimisticDeleteTombstones = optimisticDeleteTombstones - target },
+                onCancellation = { rollbackOptimisticDelete(target) },
             ) {
                 deleteMessageForEveryone(account, target) {
-                    appState.marmotIo { deleteMessage(account, group.groupIdHex, target) }
+                    appState.marmotIo { commit { deleteMessage(account, group.groupIdHex, target) } }
                 }
             }.onFailure { failure ->
-                optimisticDeleteTombstones = optimisticDeleteTombstones - target
+                rollbackOptimisticDelete(target)
                 if (presentFailure) {
                     appState.presentFailure(R.string.toast_couldnt_delete_message, "MESSAGE_DELETE", failure)
                 }
@@ -64,11 +66,12 @@ internal fun ConversationController.submitBatchDelete(
     priorRetryState: BatchDeleteRetryState?,
     onAccepted: () -> Unit,
 ) {
-    if (controllerCleared || attempts.isEmpty()) return
+    val unavailable = controllerCleared || attempts.isEmpty()
+    if (unavailable || !ownsPreparedBatchDelete() || restrictsLocalMessageActions) return
     val presentation = batchDeletePresentation
-    if (!ownsPreparedBatchDelete() || restrictsLocalMessageActions) return
     if (!presentation.submissionGuard.tryStart()) return
-    val distinctAttempts = attempts.distinctBy { it.selection.action.messageId }
+    val distinctAttempts = attempts.distinctBy { it.selection.action.messageId }.map { captureBatchTarget(it) }
+    val targets = distinctAttempts.associate { it.selection.action.messageId to it.collectionTarget }
     prepareBatchDelete(distinctAttempts)
     presentation.inFlight.value = true
     onAccepted()
@@ -90,15 +93,17 @@ internal fun ConversationController.submitBatchDelete(
                 ) {
                     executeBatchDelete(
                         attempts = distinctAttempts,
-                        deleteForEveryone = { commitPreparedBatchDelete(it, onDispatch) },
+                        deleteForEveryone = { commitPreparedBatchDelete(it, onDispatch, targets[it.messageIdHex]) },
                         hideLocally = { commitPreparedBatchLocalHide(it, onDispatch) },
                         onOutcome = { outcome ->
                             completedOutcomes += outcome
                             dispatched.set(false)
                             requirePreparedBatchDeleteOwner()
                             val target = outcome.attempt.selection.action.messageId
-                            presentation.pendingIds.value -= target
-                            presentation.pendingLocalHideIds.value -= target
+                            presentation.finishPendingRemoval(
+                                target,
+                                mayRestore = !outcome.succeeded && canRestoreMessageAfterRemoval(target),
+                            )
                         },
                     )
                 }.getOrThrow()
@@ -110,12 +115,20 @@ internal fun ConversationController.submitBatchDelete(
                 presentConversationTransient(R.string.batch_delete_complete)
             }
         } finally {
-            presentation.pendingIds.value = emptySet()
-            presentation.pendingLocalHideIds.value = emptySet()
+            presentation.releasePendingRemovals(this::canRestoreMessageAfterRemoval)
             presentation.submissionGuard.finish()
             presentation.inFlight.value = false
         }
     }
+}
+
+/** A published delete, timeline removal or durable hide still excludes the message after pending work stops. */
+internal fun ConversationController.canRestoreMessageAfterRemoval(messageId: String): Boolean {
+    val current = currentBatchDeleteConversation()
+    return ownsBatchDeleteAccount() &&
+        !current.hasBatchDeleteTombstone(messageId) &&
+        messageId !in current.pendingTimelineRemovedMessageIds &&
+        messageId !in appState.cachedHiddenMessageIdsInGroup(boundAccountRef, group.groupIdHex)
 }
 
 /** Admit every permitted scope in one presentation update before starting any I/O. */
@@ -129,7 +142,8 @@ internal fun ConversationController.prepareBatchDelete(attempts: List<BatchDelet
                 record.messageIdHex == attempt.selection.action.messageId &&
                 group.groupIdHex == record.groupIdHex &&
                 when (attempt.operation) {
-                    BatchDeleteOperationKind.DeleteForEveryone -> capability.canDeleteForEveryone
+                    BatchDeleteOperationKind.DeleteForEveryone ->
+                        capability.canDeleteForEveryone || canRetryWithdrawnFile(attempt)
                     BatchDeleteOperationKind.HideLocally -> capability.canDeleteForMe
                 }
         }
@@ -144,17 +158,18 @@ internal fun ConversationController.prepareBatchDelete(attempts: List<BatchDelet
 internal suspend fun ConversationController.commitPreparedBatchDelete(
     record: AppMessageRecordFfi,
     onDispatch: () -> Unit = {},
+    collectionTarget: CollectionDiscardTarget? = null,
 ): Result<Unit> =
     runCatchingCancellable {
         val account = requireNotNull(boundAccountRef)
         val target = record.messageIdHex
         checkPreparedBatchDelete(target)
         if (isOptimisticMessageId(target)) {
-            cancelOptimisticSendResult(record, beforeWithdrawal = {
+            cancelOptimisticSendResult(record, capturedTarget = collectionTarget) {
                 requirePreparedBatchDeleteOwner()
                 onDispatch()
                 true
-            }).getOrThrow()
+            }.getOrThrow()
         } else {
             commitPreparedBatchRemoteDelete(account, record, onDispatch)
         }
@@ -177,7 +192,7 @@ private suspend fun ConversationController.commitPreparedBatchRemoteDelete(
                 checkPreparedBatchDelete(target)
                 if (!latest.hasBatchDeleteTombstone(target)) {
                     latest.requireBatchDeleteAuthority(record)
-                    dispatchPreparedBatchDelete(account, target, onDispatch)
+                    dispatchPreparedBatchDelete(this, account, target, onDispatch)
                 }
             }
             if (ownsPreparedBatchDelete()) {
@@ -206,10 +221,6 @@ private fun ConversationController.requireBatchDeleteAuthority(record: AppMessag
     }
 }
 
-/** A disposed controller or terminal conversation open can no longer resolve a pending roster. */
-private fun ConversationController.isWaitingForBatchDeleteRoster(): Boolean =
-    !controllerCleared && !terminalLoadFailure && !membersVerified && memberRosterState == GroupRosterLoadState.LOADING
-
 /** Releases the commit lock while the live successor is still loading its roster. */
 private class BatchDeleteRosterPending(
     val controller: ConversationController,
@@ -237,8 +248,10 @@ internal suspend fun ConversationController.commitPreparedBatchLocalHide(
                     onDispatch()
                 },
             )
+        if (hidden && ownsPreparedBatchDelete()) currentBatchDeleteConversation().publishTimelineFromIndexes()
+        // The admitted write survives cancellation. Reconcile unresolved items before reporting ordinary failures.
+        currentCoroutineContext().ensureActive()
         if (!hidden) throw IOException("Local message hide was not persisted")
-        if (ownsPreparedBatchDelete()) currentBatchDeleteConversation().publishTimelineFromIndexes()
     }
 
 /** Returns the newest eligible remount, falling back to the admitted controller after Back. */

@@ -171,6 +171,7 @@ assert_release_apk() {
     assert_production_firebase_resources "$apk"
     assert_production_push_config "$apk"
   fi
+  bash "$REPO_DIR/scripts/verify-baseline-profile.sh" "$apk"
 }
 
 if [[ -n "$TARGET_ABI" ]]; then

@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.onboarding
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
@@ -28,6 +29,7 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseOutlinedButton
 import dev.ipf.whitenoise.android.ui.onboarding.remotesigner.RemoteSignerEntry
 import dev.ipf.whitenoise.android.ui.onboarding.remotesigner.isBunkerLink
+import dev.ipf.whitenoise.android.ui.onboarding.setup.DirectoryDraft
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
 import dev.ipf.whitenoise.android.ui.settings.SettingsLeadingIcon
 import dev.ipf.whitenoise.android.ui.settings.SettingsLink
@@ -62,7 +64,9 @@ internal fun SignInContent(
     onSignInValue: ((String) -> Unit)? = null,
     onSystemBackWhileBusy: (() -> Unit)? = null,
     onUseRemoteSigner: ((RemoteSignerEntry) -> Unit)? = null,
+    directory: DirectoryDraft? = null,
     groupSignerOptions: Boolean = false,
+    topBarActions: @Composable RowScope.() -> Unit = {},
 ) {
     SecureSecretSurface()
     // The real onboarding owner supplies the native state; the fallback retains existing standalone callers/tests.
@@ -104,9 +108,7 @@ internal fun SignInContent(
             }
         }
     }
-    BackHandler {
-        if (busy) onSystemBackWhileBusy?.invoke() else onBack()
-    }
+    BackHandler { if (busy) onSystemBackWhileBusy?.invoke() else onBack() }
     val grouped = groupSignerOptions && onUseRemoteSigner != null
     val amberLabel = amberSignInLabel(loggingInWithAmber, amberSignInStage)
     val inset = if (grouped) WhiteNoiseSpacing.CompactScreenMargin else 0.dp
@@ -115,6 +117,7 @@ internal fun SignInContent(
             contentHorizontalPadding = if (grouped) 0.dp else WhiteNoiseSpacing.CompactScreenMargin,
             title = stringResource(R.string.sign_in),
             onBack = { if (!busy) onBack() },
+            topBarActions = topBarActions,
             actions = {
                 if (amberSignerAvailable && !grouped) {
                     WhiteNoiseOutlinedButton(
@@ -145,6 +148,7 @@ internal fun SignInContent(
                     onBunkerClipboardPaste = { field.clipboardPaste = it },
                 )
             }
+            directory?.Action(enabled = !busy)
             if (grouped) {
                 SignerOptions(busy, onUseRemoteSigner, amberLabel.takeIf { amberSignerAvailable }, onLoginWithAmber)
             } else if (onUseRemoteSigner != null) {
@@ -160,11 +164,7 @@ internal fun SignInContent(
         }
     }
     if (recoveryConsentVisible && !busy) {
-        SignInRecoveryConsentDialog(
-            ownerKey = identity,
-            onConfirm = onRecoveryConsentConfirm,
-            onDismiss = onRecoveryConsentDismiss,
-        )
+        SignInRecoveryConsentDialog(identity, onRecoveryConsentConfirm, onRecoveryConsentDismiss)
     }
 }
 

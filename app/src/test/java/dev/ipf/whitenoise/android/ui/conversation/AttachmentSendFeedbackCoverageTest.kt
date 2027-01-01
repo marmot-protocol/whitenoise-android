@@ -29,11 +29,13 @@ import dev.ipf.whitenoise.android.state.FileBackedReplyFixtures.realAdmissionCon
 import dev.ipf.whitenoise.android.state.FileBackedReplyFixtures.replyAppState
 import dev.ipf.whitenoise.android.state.FileBackedReplyFixtures.storedDescriptor
 import dev.ipf.whitenoise.android.state.StagedAttachmentSendClaim
+import dev.ipf.whitenoise.android.state.StagedSendHandover
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.chatListItemFromProjection
 import dev.ipf.whitenoise.android.state.fakeFileTransferControl
 import dev.ipf.whitenoise.android.state.finishMediaFixture
 import dev.ipf.whitenoise.android.state.notificationChatListRow
+import dev.ipf.whitenoise.android.state.refuseAgentModelPrompt
 import dev.ipf.whitenoise.android.ui.conversation.media.ComposerPdfState
 import dev.ipf.whitenoise.android.ui.conversation.media.PendingMediaSlot
 import kotlinx.coroutines.Dispatchers
@@ -44,6 +46,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -89,6 +92,30 @@ class AttachmentSendFeedbackCoverageTest {
             shelf.assertRefusedWithNotice()
         }
 
+    /** Advancing a previously queued hidden failure notice during a pending send must not silence its refusal. */
+    @Test
+    fun advancingAQueuedHiddenNoticeDuringPendingSendDoesNotSilenceRefusal() =
+        eachDocument { shelf ->
+            shelf.state.queueHiddenMemberChangeFailure(
+                ACCOUNT_REF,
+                R.string.toast_couldnt_remove_member,
+                listOf("Group A"),
+            )
+            shelf.state.queueHiddenMemberChangeFailure(
+                ACCOUNT_REF,
+                R.string.toast_couldnt_remove_member,
+                listOf("Group B"),
+            )
+            val firstToast = requireNotNull(shelf.state.toast)
+            shelf.engine.onReadChunk = {
+                shelf.state.clearToast(firstToast)
+                shelf.awaitMediaSessionEnd()
+            }
+            shelf.tapSend()
+            assertEquals(listOf(false), shelf.results)
+            assertEquals(AppText.Resource(R.string.toast_send_failed), shelf.state.toast?.title)
+        }
+
     /** An earlier send, such as a reply that is still uploading, holds the shelf. */
     @Test
     fun aSendBehindAnUnfinishedOneIsReported() =
@@ -99,13 +126,19 @@ class AttachmentSendFeedbackCoverageTest {
             assertEquals(AppText.Resource(R.string.message_discard_still_sending), shelf.state.toast?.title)
         }
 
-    /** A dictation Send goes through the registered sender without a duplicate generic toast on refusal. */
+    /** A refused dictation Send raises no second notice, and its caption is never handed over. */
     @Test
     fun aQuietRefusalForDictationLeavesNoDuplicateToast() =
         eachDocument { shelf ->
             assertNotNull(shelf.claim.tryClaim())
-            shelf.tapRegisteredSend()
+            var handedOver = false
+            val claimHandover = {
+                handedOver = true
+                true
+            }
+            shelf.tapRegisteredSend(StagedSendHandover(claimHandover))
             assertEquals(listOf(false), shelf.results)
+            assertFalse("a refused send leaves the caption with the dictation", handedOver)
             assertNull(shelf.state.toast)
         }
 
@@ -166,6 +199,18 @@ class AttachmentSendFeedbackCoverageTest {
                 assertEquals(AppText.Resource(R.string.media_reply_draft_conflict), shelf.state.toast?.title)
             }
             assertEquals(listOf(false, false), shelf.results)
+        }
+
+    /** A send refused because the agent hasn't confirmed its model keeps that notice, not a generic failure. */
+    @Test
+    fun aModelRefusalKeepsItsOwnNotice() =
+        eachDocument { shelf ->
+            val attempt =
+                AttachmentSendAttempt(shelf.state, shelf.claim, ComposerAgentPrompt("")) { shelf.results += it }
+            shelf.state.refuseAgentModelPrompt()
+            attempt.settle(false)
+            assertEquals(AppText.Resource(R.string.agent_model_send_wait), shelf.state.toast?.title)
+            assertEquals(listOf(false), shelf.results)
         }
 
     /** Choosing not to send a PDF that keeps its metadata is the person's own answer and needs no notice. */
@@ -299,8 +344,8 @@ private class StagedDocumentShelf(
     }
 
     /** Sends through the registered non-composer sender path (dictation). */
-    fun tapRegisteredSend() {
-        attachments.dispatchRegisteredSend("") { results += it }
+    fun tapRegisteredSend(handover: StagedSendHandover) {
+        attachments.dispatchRegisteredSend("", handover) { results += it }
         settleSend()
     }
 

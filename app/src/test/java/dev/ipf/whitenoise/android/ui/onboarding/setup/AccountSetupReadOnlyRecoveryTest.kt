@@ -34,13 +34,26 @@ class AccountSetupReadOnlyRecoveryTest {
     @Test fun noActionApprovedRepairShowsNoticeAndReadOnlyProposal() {
         val client = showNative(approvedRepair())
         composeRule.onNodeWithText("Your approval is saved.", substring = true).assertExists()
-        composeRule.onNodeWithText("wss://read.example").performScrollTo().assertExists()
-        composeRule.onNodeWithText("wss://write.example").performScrollTo().assertExists()
+        composeRule.onNodeWithText("read.example").performScrollTo().assertExists()
+        composeRule.onNodeWithText("write.example").performScrollTo().assertExists()
         composeRule.onNodeWithTag("setup-details").performScrollTo().performClick()
         composeRule.onNodeWithTag("setup-action-APPROVE_REPAIR").assertDoesNotExist()
         composeRule.onNodeWithTag("setup-action-RETRY").assertDoesNotExist()
         assertTrue(client.requests.isEmpty())
         assertEquals(0, opens)
+    }
+
+    /** A resumed proposal without typed relayRepair still exposes exact raw addresses inside Technical details. */
+    @Test fun approvedProposalWithoutRelayRepairExposesRawAddressesInTechnicalDetails() {
+        showNative(approvedRepair())
+        composeRule.onNodeWithText("wss://read.example").assertDoesNotExist()
+        composeRule.onNodeWithText("wss://write.example").assertDoesNotExist()
+        composeRule.onNodeWithTag("setup-details").performScrollTo().performClick()
+        composeRule.onNodeWithText("wss://read.example").assertDoesNotExist()
+        composeRule.onNodeWithText("wss://write.example").assertDoesNotExist()
+        composeRule.onNodeWithTag("setup.repair.technical").performScrollTo().performClick()
+        composeRule.onNodeWithText("wss://read.example").performScrollTo().assertExists()
+        composeRule.onNodeWithText("wss://write.example").performScrollTo().assertExists()
     }
 
     /** Cold cancellation with no grants retains its own explanation on checklist and inspected checkpoint. */

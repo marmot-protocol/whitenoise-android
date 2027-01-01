@@ -48,6 +48,17 @@ class ContactPictureEditorScreenTest {
     /** Records the initial editor state without a saved private selection. */
     @Test fun noPrivatePicture() = screen("empty", picture = false)
 
+    /** Records the editor's missing-photo-picker message (#6392) in the light theme. */
+    @Test fun pickerUnavailable() = screen("picker_unavailable", pickerUnavailable = true)
+
+    /** Records the missing-photo-picker message with dark-theme contrast. */
+    @Test fun pickerUnavailableDark() = screen("picker_unavailable_dark", dark = true, pickerUnavailable = true)
+
+    /** Records the missing-photo-picker message under RTL and twice the default text scale. */
+    @Test fun pickerUnavailableLargeRtl() {
+        screen("picker_unavailable_large_rtl", scale = 2f, rtl = true, pickerUnavailable = true)
+    }
+
     /** Crop, Clear and Save expose distinct labeled actions rather than implicit storage mutations. */
     @Test fun cropClearAndSaveAreExplicitAccessibleActions() {
         var picked = 0
@@ -100,6 +111,7 @@ class ContactPictureEditorScreenTest {
         scale: Float = 1f,
         rtl: Boolean = false,
         picture: Boolean = true,
+        pickerUnavailable: Boolean = false,
     ) {
         val bytes = contactPicturePng(Color.rgb(20, 120, 110))
         val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size).asImageBitmap()
@@ -116,12 +128,17 @@ class ContactPictureEditorScreenTest {
                         { _, _ -> },
                         viewportInsets = WindowInsets(0),
                         pictureState =
-                            ContactPictureEditorState(hasPicture = picture, preview = bitmap.takeIf { picture }),
+                            ContactPictureEditorState(
+                                hasPicture = picture,
+                                preview = bitmap.takeIf { picture },
+                                pickerUnavailable = pickerUnavailable,
+                            ),
                     )
                 }
             }
         }
         composeRule.onNodeWithTag("person_profile.private_save").assertIsDisplayed()
+        if (pickerUnavailable) composeRule.onNodeWithTag("contact_picture.picker_unavailable").performScrollTo()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/contact_picture_$name.png")
         if (picture) composeRule.onNodeWithTag("contact_picture.clear").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("person_profile.notes").performScrollTo().assertIsDisplayed()

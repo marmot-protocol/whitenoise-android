@@ -22,21 +22,23 @@
         ]
       },
       {
+        "surface": "IdentityImageCropEditor",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/IdentityImageCropDialog.kt",
+        "anchor": "fun IdentityImageCropEditor(",
+        "test_ids": [
+          "PRO-002",
+          "GRP-003",
+          "AXY-027"
+        ]
+      },
+      {
         "surface": "IdentityImageCropCanvas",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/IdentityImageCropDialog.kt",
         "anchor": "fun IdentityImageCropCanvas(",
         "test_ids": [
           "PRO-002",
-          "GRP-003"
-        ]
-      },
-      {
-        "surface": "IdentityImageCropActions",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/IdentityImageCropDialog.kt",
-        "anchor": "fun IdentityImageCropActions(",
-        "test_ids": [
-          "PRO-002",
-          "GRP-003"
+          "GRP-003",
+          "AXY-027"
         ]
       },
       {
@@ -67,12 +69,11 @@
         ]
       },
       {
-        "surface": "string:identity_crop_rotate",
+        "surface": "R.string.identity_crop_area",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/IdentityImageCropDialog.kt",
-        "anchor": "R.string.photo_editor_rotate_clockwise",
+        "anchor": "R.string.identity_crop_area",
         "test_ids": [
-          "PRO-002",
-          "GRP-003"
+          "AXY-027"
         ]
       },
       {

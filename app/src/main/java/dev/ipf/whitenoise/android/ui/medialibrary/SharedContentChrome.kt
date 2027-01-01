@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.medialibrary
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.tween
@@ -20,6 +21,7 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -216,8 +218,17 @@ internal fun SharedContentDestination(
                 (it == SharedContentCategory.Links && selectedCategory == it && tiles.linkStatus?.loading == true)
         }
     val active = if (selectedCategory in categories) selectedCategory else categories.firstOrNull() ?: selectedCategory
+    val videoDownloads = rememberSharedVideoDownloads(controller, appState, active)
+    val leaveGallery = {
+        videoDownloads.stop()
+        onBack()
+    }
+    BackHandler(onBack = leaveGallery)
     // A fallback to Links also opens its history without changing the requested tab.
     SideEffect { if (active == SharedContentCategory.Links) tiles.linkStatus?.onOpen?.invoke() }
+    DisposableEffect(appState, active) {
+        onDispose { appState.attachmentOpens.retireRetryActions() }
+    }
     val title = if (categories.size > 1) stringResource(R.string.shared_content_in_chat) else null
     val tabBar: (@Composable () -> Unit)? =
         if (categories.size > 1) {
@@ -225,7 +236,10 @@ internal fun SharedContentDestination(
                 SharedContentCategoryTabs(
                     categories = categories,
                     selected = active,
-                    onSelect = onSelectCategory,
+                    onSelect = { category ->
+                        if (category != active) videoDownloads.stop()
+                        onSelectCategory(category)
+                    },
                 )
             }
         } else {
@@ -241,8 +255,12 @@ internal fun SharedContentDestination(
             controller = controller,
             appState = appState,
             category = active,
-            onBack = onBack,
-            onJumpToMessage = onJumpToMessage,
+            videoDownloads = videoDownloads,
+            onBack = leaveGallery,
+            onJumpToMessage = { messageId ->
+                videoDownloads.stop()
+                onJumpToMessage(messageId)
+            },
         )
     }
 }
@@ -332,12 +350,17 @@ internal fun SharedContentScaffold(
     onLoadMore: () -> Unit = {},
     selectionBar: (@Composable () -> Unit)? = null,
     filterRowAction: @Composable RowScope.() -> Unit = {},
+    mediaAction: @Composable RowScope.() -> Unit = {},
     showFilters: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val scaffoldTitle = LocalSharedContentTitle.current ?: stringResource(category.titleRes)
     val categoryBar = LocalSharedContentCategoryBar.current
-    SettingsScaffold(title = scaffoldTitle, onBack = onBack) {
+    SettingsScaffold(
+        title = scaffoldTitle,
+        onBack = onBack,
+        topBarActions = { if (category == SharedContentCategory.Media && selectionBar == null) mediaAction() },
+    ) {
         Column(Modifier.fillMaxSize().testTag("shared.destination.${category.name}")) {
             if (selectionBar != null) {
                 selectionBar()

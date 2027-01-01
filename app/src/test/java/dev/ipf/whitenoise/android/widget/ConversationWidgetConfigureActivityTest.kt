@@ -79,8 +79,6 @@ class ConversationWidgetConfigureActivityTest {
     /** All-accounts widget rows display sanitized profile titles and never leak raw account labels (#5136). */
     @Test
     fun allAccountsWidgetRowHidesRawAccountLabelAndSanitizesProfileTitle() {
-        val rawLabel = "internal-account-secret-ref"
-        val choice = ConversationWidgetChoice(account = rawLabel, unreadOnly = false, allAccounts = true)
         val cases =
             listOf(
                 "Alice\u202E" to "Alice: Team",
@@ -92,18 +90,9 @@ class ConversationWidgetConfigureActivityTest {
                 "A".repeat(64) to "${context.getString(R.string.profile)}: Team",
             )
         cases.forEach { (displayTitle, expected) ->
-            val row =
-                ConversationWidgetRow(
-                    account = rawLabel,
-                    group = "11".repeat(32),
-                    title = "Team",
-                    unread = false,
-                    accountDisplayTitle = displayTitle,
-                )
-            val root = conversationWidgetViews(context, 7, listOf(row), choice).apply(context, FrameLayout(context))
-            val titleText = root.findViewById<TextView>(R.id.widget_row_title).text.toString()
+            val titleText = allAccountsRowTitle(displayTitle)
             assertEquals(expected, titleText)
-            assertFalse(rawLabel in titleText)
+            assertFalse(RAW_LABEL in titleText)
             assertFalse("npub1" in titleText.lowercase(Locale.ROOT))
             assertFalse('\u202E' in titleText)
         }
@@ -112,6 +101,36 @@ class ConversationWidgetConfigureActivityTest {
         assertEquals("Alice", widgetProfileTitle("Alice\u202E", "Profile", 0))
     }
 
+    /** French separates the account from the chat with a no-break space before the colon. */
+    @Test
+    @Config(qualifiers = "fr")
+    fun allAccountsWidgetRowSpacesTheColonTheFrenchWay() {
+        assertEquals("Alice\u00A0: Team", allAccountsRowTitle("Alice"))
+    }
+
+    /** Chinese separates the account from the chat with a full-width colon and no space. */
+    @Test
+    @Config(qualifiers = "zh")
+    fun allAccountsWidgetRowUsesTheChineseFullWidthColon() {
+        assertEquals("Alice：Team", allAccountsRowTitle("Alice"))
+    }
+
+    /** The title an all-accounts widget shows for the chat "Team" of an account whose profile reads [displayTitle]. */
+    private fun allAccountsRowTitle(displayTitle: String?): String {
+        val choice = ConversationWidgetChoice(account = RAW_LABEL, unreadOnly = false, allAccounts = true)
+        val row =
+            ConversationWidgetRow(
+                account = RAW_LABEL,
+                group = "11".repeat(32),
+                title = "Team",
+                unread = false,
+                accountDisplayTitle = displayTitle,
+            )
+        val root = conversationWidgetViews(context, 7, listOf(row), choice).apply(context, FrameLayout(context))
+        return root.findViewById<TextView>(R.id.widget_row_title).text.toString()
+    }
+
+    /** True when the window hides non-system overlays, read through the platform's private layout flags. */
     private fun Window.hasHideOverlayWindowsFlag(): Boolean {
         val lpClass = WindowManager.LayoutParams::class.java
         val privateFlags = lpClass.getField("privateFlags").getInt(attributes)
@@ -121,5 +140,6 @@ class ConversationWidgetConfigureActivityTest {
 
     private companion object {
         const val UNREADABLE_EXTRA_ERROR = "ClassNotFoundException when unmarshalling"
+        const val RAW_LABEL = "internal-account-secret-ref"
     }
 }

@@ -2,11 +2,11 @@
 
 package dev.ipf.whitenoise.android.ui.conversation.composer
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -114,9 +114,10 @@ internal class ComposerSecretGuard(
     private val isEditing: () -> Boolean,
     private val onDraftChange: (TextFieldValue, Boolean) -> Unit,
 ) : SecretSendConfirmation(ownerKey) {
-    /** Cancels any pending send and strips detected secret keys from the active draft. */
+    /** Cancels any pending send and strips detected secret keys from the active draft and its edited translation. */
     fun removeKeyFromDraft() {
         dismissPendingSend()
+        textState.unsavedEdits.stripTranslationSecrets()
         val current = textState.valueState.value
         val cleaned = OutgoingSecretDetector.stripSecrets(current.text)
         if (cleaned == current.text) return
@@ -184,7 +185,9 @@ internal fun ComposerSecretWarningHost(
 ) {
     val detectedKind by remember(textState) {
         derivedStateOf(structuralEqualityPolicy()) {
+            val edited = textState.unsavedEdits.translation?.takeIf { it.open }
             OutgoingSecretDetector.detect(textState.valueState.value.text)
+                ?: edited?.let { OutgoingSecretDetector.detect(it.text) }
         }
     }
     detectedKind?.let { kind ->
@@ -202,6 +205,8 @@ internal fun ComposerSecretWarningHost(
 internal fun SecretSendConfirmationDialog(
     confirmation: SecretSendConfirmation,
     onRemoveKey: () -> Unit,
+    @StringRes privateKeyTitleRes: Int = R.string.composer_secret_send_title_nsec,
+    @StringRes encryptedKeyTitleRes: Int = R.string.composer_secret_send_title_ncryptsec,
 ) {
     val pending = confirmation.pendingSend ?: return
     ComposerSecretSendDialog(
@@ -210,6 +215,8 @@ internal fun SecretSendConfirmationDialog(
         onRemoveKey = onRemoveKey,
         onSendAnyway = confirmation::confirmPendingSend,
         onDismiss = confirmation::dismissPendingSend,
+        privateKeyTitleRes = privateKeyTitleRes,
+        encryptedKeyTitleRes = encryptedKeyTitleRes,
     )
 }
 
@@ -242,14 +249,10 @@ internal fun ComposerSecretWarningBanner(
         icon = R.drawable.ic_warning,
         isError = true,
     ) {
-        Button(
+        WhiteNoiseCompactButton(
             onClick = onRemoveKey,
             modifier = Modifier.testTag(COMPOSER_SECRET_BANNER_REMOVE_TAG),
-            colors =
-                ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.error,
-                    contentColor = MaterialTheme.colorScheme.onError,
-                ),
+            destructive = true,
         ) {
             Text(stringResource(R.string.composer_secret_remove_key))
         }
@@ -264,11 +267,13 @@ internal fun ComposerSecretSendDialog(
     onRemoveKey: () -> Unit,
     onSendAnyway: () -> Unit,
     onDismiss: () -> Unit,
+    @StringRes privateKeyTitleRes: Int = R.string.composer_secret_send_title_nsec,
+    @StringRes encryptedKeyTitleRes: Int = R.string.composer_secret_send_title_ncryptsec,
 ) {
     val titleRes =
         when (kind) {
-            OutgoingSecretKind.PrivateKey -> R.string.composer_secret_send_title_nsec
-            OutgoingSecretKind.EncryptedPrivateKey -> R.string.composer_secret_send_title_ncryptsec
+            OutgoingSecretKind.PrivateKey -> privateKeyTitleRes
+            OutgoingSecretKind.EncryptedPrivateKey -> encryptedKeyTitleRes
         }
     val bodyRes =
         when (kind) {

@@ -91,7 +91,6 @@ import dev.ipf.whitenoise.android.ui.conversation.share.ReceivedContactActions
 import dev.ipf.whitenoise.android.ui.conversation.share.SharedContact
 import dev.ipf.whitenoise.android.ui.conversation.share.SharedLocation
 import dev.ipf.whitenoise.android.ui.conversation.share.SharedUser
-import dev.ipf.whitenoise.android.ui.conversation.share.UserShareViewAction
 import dev.ipf.whitenoise.android.ui.conversation.share.VCARD_MIME_TYPE
 import dev.ipf.whitenoise.android.ui.conversation.share.openSharedLocation
 import dev.ipf.whitenoise.android.ui.conversation.traceConversationUiSection
@@ -300,12 +299,7 @@ internal fun ColumnScope.BubbleMediaBlocks(
     }
     if (!deleted && bubbleMedia.files.isNotEmpty()) {
         val visibleFiles = bubbleMedia.files.filterNot { it.index == contactAttachment?.index }
-        val fileOwnsFooter =
-            fileCardOwnsFooter(
-                deleted = deleted,
-                fileCount = visibleFiles.size,
-                hasCaption = hasCaption,
-            )
+        val fileOwnsFooter = fileCardOwnsFooter(deleted, visibleFiles.size, hasCaption)
         val fileTimestamp = if (fileOwnsFooter) rememberedMessageBubbleTime(record.recordedAt) else null
         visibleFiles.forEachIndexed { filePosition, entry ->
             val isFooterOwner = fileOwnsFooter && filePosition == visibleFiles.lastIndex
@@ -324,6 +318,7 @@ internal fun ColumnScope.BubbleMediaBlocks(
                 status = item.status,
                 footerWarningText = fileFooterWarning.takeIf { isFooterOwner },
                 awaitingDelivery = mine && controller.awaitingDelivery(item),
+                place = bubbleMedia.fileCardPlace(inMenu = focusedPreview),
             )
         }
     }
@@ -422,7 +417,7 @@ internal fun ColumnScope.BubbleBodyFooterAndRetry(
     onExpand: () -> Unit,
     onExpandAt: ((Rect?) -> Unit)? = null,
     statusContainerColor: Color? = null,
-    completedTranscript: String? = null,
+    completedTranscript: dev.ipf.whitenoise.android.ui.conversation.media.AudioTranscriptUi? = null,
     // Drawn at the start of a body-less footer row with the time at its end, or under a completed transcript.
     footerLeading: (@Composable () -> Unit)? = null,
 ) {
@@ -584,8 +579,8 @@ internal fun ColumnScope.BubbleBodyFooterAndRetry(
                                 },
                             useDecorativeBackgrounds = !customBubbleColorActive,
                             onNostrProfileTap =
-                                remember(appState) {
-                                    { bech32: String -> appState.presentNostrProfile(bech32) }
+                                remember(controller) {
+                                    { bech32: String -> controller.openMentionedProfile(bech32) }
                                 },
                             onLastTextLayout = { lastLineLayout = it },
                             onSelectableTextLayoutChanged = selectableTextLayoutReporter,
@@ -673,7 +668,7 @@ internal fun ColumnScope.BubbleBodyFooterAndRetry(
                     resolver = activeEventCardResolver,
                     authorDisplayName = appState::contactDisplayNameCached,
                     mentionDisplayName = appState::mentionDisplayName,
-                    onNostrProfileTap = appState::presentNostrProfile,
+                    onNostrProfileTap = controller::openMentionedProfile,
                     parseMarkdown = appState::parseMarkdownOrEmpty,
                     contentColor = bubbleContentColor,
                     allowAutomaticNetwork = { !controller.automaticMediaBlockedFor(record.sender) },
@@ -777,9 +772,3 @@ internal fun ColumnScope.BubbleBodyFooterAndRetry(
     // A dedicated file or GIF footer keeps recovery in the existing parent-level row.
     if (!recoveryInFooter) failedSendActions()
 }
-
-/** Footer content of an npub-only bubble: "View profile" beside the time, opening [user]'s profile. */
-internal fun sharedUserFooterAction(
-    user: SharedUser,
-    appState: WhiteNoiseAppState,
-): @Composable () -> Unit = { UserShareViewAction { appState.presentProfile(user.npub) } }

@@ -646,7 +646,7 @@ class GlobalSearchScopeCoverageTest {
 
     /** Lets the keystroke debounce elapse, so a search the current scope allows would start, then settles. */
     private fun afterDebounce() {
-        rule.mainClock.advanceTimeBy(CHAT_LIST_SEARCH_DEBOUNCE_MS * 2)
+        rule.mainClock.advanceTimeBy(CHAT_LIST_SEARCH_LONGEST_PAUSE_MS * 2)
         settle()
     }
 

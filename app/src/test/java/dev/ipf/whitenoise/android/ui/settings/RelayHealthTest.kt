@@ -57,6 +57,27 @@ class RelayHealthTest {
         assertNull(health(warnings = listOf(many)).inboxWarningTitleRes())
     }
 
+    /** Tiered warnings use distinct titles and details for warning vs notice severities. */
+    @Test fun tieredWarningsUseDistinctCopyPerSeverity() {
+        val sizeWarn =
+            warning(RelayWarningKindFfi.RELAY_EVENT_LIMIT_TOO_SMALL, RelayWarningSeverityFfi.WARNING).warningCopy()
+        val sizeNotice =
+            warning(RelayWarningKindFfi.RELAY_EVENT_LIMIT_TOO_SMALL, RelayWarningSeverityFfi.NOTICE).warningCopy()
+        assertEquals(R.string.relay_health_size_limit_title, sizeWarn.titleRes)
+        assertEquals(R.string.relay_health_size_limit_notice_title, sizeNotice.titleRes)
+        assertTrue(sizeWarn.titleRes != sizeNotice.titleRes)
+        assertTrue(sizeWarn.detailRes != sizeNotice.detailRes)
+
+        val powWarn =
+            warning(RelayWarningKindFfi.RELAY_REQUIRES_HIGH_POW, RelayWarningSeverityFfi.WARNING).warningCopy()
+        val powNotice =
+            warning(RelayWarningKindFfi.RELAY_REQUIRES_HIGH_POW, RelayWarningSeverityFfi.NOTICE).warningCopy()
+        assertEquals(R.string.relay_health_pow_title, powWarn.titleRes)
+        assertEquals(R.string.relay_health_pow_notice_title, powNotice.titleRes)
+        assertTrue(powWarn.titleRes != powNotice.titleRes)
+        assertTrue(powWarn.detailRes != powNotice.detailRes)
+    }
+
     /** An in-progress check can finish without a health change event, so the prior verdict stays visible. */
     @Test fun inboxWarningSubtitleKeepsTheLastVerdictDuringARecheck() {
         val row = healthRow(state = RelayHealthStateFfi.FAILING, checkedAtUnix = CHECKED_AT, checking = true)

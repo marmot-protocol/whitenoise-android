@@ -39,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
@@ -59,6 +60,7 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseDropdownMenu
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseMenuItem
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
+import dev.ipf.whitenoise.android.ui.common.formatFileSize
 import dev.ipf.whitenoise.android.ui.common.nativePageBody
 import dev.ipf.whitenoise.android.ui.common.publicSelectionClipboard
 import dev.ipf.whitenoise.android.ui.common.rememberClipboardCopier
@@ -78,7 +80,6 @@ private const val READER_ACTIONS_MAXIMUM_HEIGHT_FRACTION = 0.55f
 
 internal const val TEXT_ATTACHMENT_READER_TAG = "text-attachment-reader"
 internal const val TEXT_ATTACHMENT_READER_BODY_TAG = "text-attachment-reader-body"
-internal const val TEXT_ATTACHMENT_READER_RETRY_TAG = "text-attachment-reader-retry"
 internal const val TEXT_ATTACHMENT_READER_FILENAME_TAG = "text-attachment-reader-filename"
 internal const val TEXT_ATTACHMENT_READER_FILENAME_DIALOG_TAG = "text-attachment-reader-filename-dialog"
 internal const val TEXT_ATTACHMENT_READER_FULL_FILENAME_TAG = "text-attachment-reader-full-filename"
@@ -92,6 +93,7 @@ internal fun TextAttachmentReaderDialog(
     appState: WhiteNoiseAppState,
     speechContext: TextAttachmentSpeechContext?,
     loadBytes: suspend () -> ByteArray,
+    retryLoad: ReaderLoadRetry,
     onOpenExternal: (suspend () -> Unit)?,
     onDismiss: () -> Unit,
     origin: Rect? = null,
@@ -184,7 +186,7 @@ internal fun TextAttachmentReaderDialog(
             candidate = candidate,
             state = state,
             onDismiss = dismiss,
-            onRetry = { loadGeneration += 1 },
+            onRetry = { retryLoad { loadGeneration += 1 } },
             onCopy = { value ->
                 clipboard.copy(value, "text attachment")
             },
@@ -198,7 +200,7 @@ internal fun TextAttachmentReaderDialog(
                     { close { scope.launch { open() } } }
                 },
             mentionDisplayName = appState::mentionDisplayName,
-            onNostrProfileTap = appState::presentProfile,
+            onNostrProfileTap = textAttachmentProfileTap(appState),
             transport = {
                 val host = dev.ipf.whitenoise.android.ui.conversation.LocalShellPlaybackHost.current
                 val bodyClick = dev.ipf.whitenoise.android.ui.conversation.LocalPlaybackDialogBodyClickHost.current
@@ -443,9 +445,7 @@ private fun TextAttachmentMetadata(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        byteCount?.let {
-            Text(stringResource(R.string.bytes_count, it), style = MaterialTheme.typography.labelMedium)
-        }
+        byteCount?.let { Text(formatFileSize(LocalContext.current, it), style = MaterialTheme.typography.labelMedium) }
         TextButton(onClick = { showFullFilename = true }) {
             Text(viewFullFilenameLabel)
         }

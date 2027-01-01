@@ -24,7 +24,7 @@
       {
         "surface": "Replacement posted after the open cutoff survives",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/ConversationNotificationRetirement.kt",
-        "anchor": "ConversationCardPostedRegistry.hasPostedAfter(key.tag, key.id, cutoffMs)",
+        "anchor": "ConversationCardPostedRegistry.hasPostedAfter(key.tag, key.id, effectiveCutoffMs)",
         "test_ids": [
           "NTF-010"
         ]

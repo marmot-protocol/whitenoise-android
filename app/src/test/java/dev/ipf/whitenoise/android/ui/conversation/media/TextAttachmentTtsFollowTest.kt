@@ -13,6 +13,7 @@ import dev.ipf.whitenoise.android.ui.conversation.TtsFollowDirection
 import dev.ipf.whitenoise.android.ui.conversation.messages.RenderedTextHit
 import dev.ipf.whitenoise.android.ui.conversation.messages.TtsHighlightProjectionResolver
 import dev.ipf.whitenoise.android.ui.conversation.messages.preparedHitFromRenderedHit
+import dev.ipf.whitenoise.android.ui.conversation.messages.readerTextLeaves
 import dev.ipf.whitenoise.android.ui.conversation.messages.speakableProjection
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
@@ -113,7 +114,8 @@ class TextAttachmentTtsFollowTest {
             harness.speakEntries(listOf(entry))
             val prepared = requireNotNull(harness.controller.preparedSpeechFor(entry.messageIdHex, entry.projectionId))
             val resolver = TtsHighlightProjectionResolver(entry.speakableProjection(), prepared)
-            val tail = RenderedTextHit("plain", bounded.text, bounded.text.indexOf("Unloaded"))
+            val last = readerTextLeaves(bounded.text).last()
+            val tail = RenderedTextHit(last.leafId, last.text, last.text.indexOf("Unloaded"))
             assertNull(preparedHitFromRenderedHit(entry, tail))
             assertNull(resolver.sentenceIndexAtRenderedOffset(tail))
         }

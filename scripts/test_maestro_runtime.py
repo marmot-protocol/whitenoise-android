@@ -1635,14 +1635,21 @@ class RuntimeEvidenceTest(unittest.TestCase):
         self.assertEqual(workflow['jobs']['maestro-runtime']['strategy']['max-parallel'], 2)
 
     def test_every_main_and_settings_route_has_named_cases(self):
-        """Reject silent coverage drift in top-level and nested navigation destinations."""
+        """Reject silent coverage drift: a route has named cases, or says what is missing and which manual case has it."""
         path = runtime.ROOT / 'config/maestro-screen-coverage.json'
         mapping = json.loads(path.read_text())
         source = (runtime.ROOT / mapping['source']).read_text()
         for enum, key in [('MainSection', 'main_routes'), ('SettingsDetail', 'settings_routes')]:
             body = re.search(r'internal enum class ' + enum + r'\s*\{([^}]+)\}', source).group(1)
             routes = set(re.findall(r'^\s*(\w+),?\s*$', body, re.MULTILINE))
-            self.assertEqual(routes, set(mapping[key]))
+            without_case = mapping.get(f'{key}_without_case', {})
+            self.assertFalse(set(mapping[key]) & set(without_case))
+            self.assertEqual(routes, set(mapping[key]) | set(without_case))
+            for route, gap in without_case.items():
+                with self.subTest(enum=enum, route=route):
+                    self.assertTrue(gap['remaining'].strip())
+                    manual = runtime.ROOT / 'docs/manual-release-testing/cases' / f"{gap['manual_case']}.md"
+                    self.assertTrue(manual.is_file())
             for route, cases in mapping[key].items():
                 with self.subTest(enum=enum, route=route):
                     self.assertTrue(cases)

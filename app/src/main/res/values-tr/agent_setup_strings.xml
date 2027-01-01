@@ -1,8 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="ai_agents_setup_intro">Kurulum istemini kopyalayın ve bilgisayarınızdaki yapay zeka ajanına yapıştırın. Ajan, herhangi bir şeyi değiştirmeden önce her şeyi açıklar, ardından sohbet başlatmanız için size anahtarını verir.</string>
+    <string name="ai_agents_setup_requirement">Açık kalacak bir Linux bilgisayar veya Apple çipli Mac gerekir.</string>
     <string name="ai_agents_copy_setup_prompt">Kurulum istemini kopyala</string>
+    <string name="ai_agents_copy_my_public_key">Genel anahtarımı kopyala</string>
     <string name="ai_agents_setup_prompt_disclosure">İstem yalnızca açık anahtarınızı paylaşır.</string>
+    <string name="ai_agents_share_setup_prompt">Kurulum istemini paylaş</string>
     <string name="ai_agents_works_with">Şunlarla çalışır</string>
     <string name="ai_agents_setup_guide">Kurulum kılavuzunu oku</string>
     <string name="ai_agents_setup_guide_opened">Kurulum kılavuzu açılıyor.</string>

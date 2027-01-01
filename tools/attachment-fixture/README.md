@@ -487,8 +487,111 @@ installed on a disposable arm64 emulator, run the photo collection journey:
 python3 tools/attachment-fixture/photo_collection_runner.py --serial emulator-5554 --report /tmp/wn-photo-recovery.txt
 ```
 
-This runs three opt-in device cases against a generated chat on the loopback
-relay. The blob server fails immediately or after the first photo. The test
-returns to the conversation, retries the failed message, and checks the receiver's
+This runs opt-in device cases against a generated chat on the loopback
+relay. The blob server fails immediately or after the first photo. A photo that
+fails does not hold back the one behind it, so both are tried and the send ends
+on its summary. The test returns to the conversation, retries the failed message,
+uses Retry failed for a photo still waiting, and checks the receiver's
 native history and decrypted photos. Two cases exercise eviction from the bounded retry cache. One of those removes the first source before
 retry to exercise re-selection while the remaining photo can still send.
+
+`sendsEveryOtherFileWhenTwoOfThirteenFail` sends twelve generated PDFs and one
+EPUB while `POST /__reject-files/2,7` makes the blob server answer 503 to the
+second and seventh file. Files are numbered by their distinct upload sizes in
+arrival order, so a client that repeats an upload gets the same answer. The case
+checks that the receiver holds the other eleven before anyone acts, that the
+chat says "11 of 13 sent, 2 failed", and that Retry failed delivers exactly the
+two, with thirteen completed uploads in the server's ledger.
+
+One more case changes the emulator's radios, so it runs only when named:
+
+```bash
+python3 tools/attachment-fixture/photo_collection_runner.py --serial emulator-5554 --report /tmp/wn-connection.txt --method remainingFilesWaitForTheConnection
+```
+
+It turns Wi-Fi and mobile data off while the first of four files uploads and
+fails that upload. `adb reverse` still carries loopback traffic with the radios
+off, so the server's 503 stands in for the broken transfer. The device's own
+report of having no network is real. The case checks that no file is marked
+failed, that nothing is sent while the network is off, and that all four arrive
+once it is back.
+
+### GIF Retry after resizing
+
+These two connected cases cover file removal and resize end to end for a single
+attachment and an album tile. Both also passed on the emulator with the tap guard
+disabled. To check that the guard prevents a second download, run the JVM
+[HeldGifRetryTest](../../docs/invariant-gates/HeldGifRetryTest.md). Its regression
+cases fail with the guard disabled.
+
+For MED-099 on the managed device, dispatch **Android Instrumented Tests** on the
+reviewed branch with `document_provider_matrix=true`. Check that the successful
+run, the `android-instrumented-apks-<full SHA>` artifact and its
+`source-revision.txt` all match the reviewed commit. Use the matching universal
+Preview Play debug app and test APKs for `dev.ipf.whitenoise.android.preview.pr900000`
+and `dev.ipf.whitenoise.android.preview.pr900000.test` under the foreground
+secondary test user. Reserve that pair for this run. Keep any unrelated install
+untouched.
+
+Select each of these literal methods separately in the device lane, in a fresh
+instrumentation process. No port arguments, probe flag or ADB reverse are needed.
+
+- `dev.ipf.whitenoise.android.ui.conversation.media.HeldGifRetryDeviceTest#growingAlbumTileDoesNotDownloadAgain`
+- `dev.ipf.whitenoise.android.ui.conversation.media.HeldGifRetryDeviceTest#largerDisplaySizeDoesNotDownloadAgain`
+
+Require one passing test per invocation. The managed pair skips on the system
+user. A skip is not evidence. To launch the same two methods from a host with
+the isolated pair already installed on a dedicated test phone, run
+
+```sh
+python3 tools/attachment-fixture/gif_retry_runner.py --serial "$SERIAL" \
+  --physical-fixture-serial "$SERIAL" --package dev.ipf.whitenoise.android.preview.pr900000
+```
+
+For a disposable emulator, build the Dev Zapstore debug pair with
+`--init-script scripts/media-latency.init.gradle`, install both in place and run
+`python3 tools/attachment-fixture/gif_retry_runner.py --serial "$SERIAL"`.
+The runner supplies the opt-in for this debug pair. It never installs or clears apps.
+
+Each method starts a relay and blob server on the device and creates two generated
+accounts. After one Retry tap, the server holds the first GIF GET until MDK has
+handled two explicit demands for the same attachment. The decoder withholds pixels
+until the transfer closes the download intent. The test waits for playback, evicts
+the original while keeping the still, grows the album tile or increases the single image’s
+Compose density into a larger decode bucket, then rotates to landscape and back. Both cases must keep the still and Retry with just one GET.
+The phone's display preferences stay unchanged.
+
+## Same-process chat reopen traffic
+
+On a dedicated offline device connected by USB, install the app and instrumentation built
+with `scripts/media-latency.init.gradle`. Keep non-loopback interfaces off for the full run.
+The runner checks for external routes and instrumentation rejects default network changes.
+Only the owned reverse mappings carry traffic. The test creates two synthetic peers,
+sends a generated JPEG, signs the sender out, opens the real conversation controller,
+and opens a second controller against the same group, runtime, message and retained image.
+
+```sh
+python3 tools/attachment-fixture/warm_chat_traffic.py --serial "$SERIAL" \
+  --warm-limit "$BASELINE_BYTES" --output "$NEW_REPORT"
+```
+
+Use the same device, fixture revision and three-second idle windows on the reference
+and candidate. Freeze the maximum observed sum of warm WebSocket RX and TX across
+three clean reference runs before measuring the candidate. Keep the reference reports
+alongside the candidate. Never derive the limit from the run under test. The cold phase requires a quiet three-second interval.
+Require 20 consecutive idle seconds between closing and reopening so delayed setup
+subscriptions can settle. Abort after a minute if the fixture stays busy. A failed budget check still writes the counts with `passed`
+set to false. Never use a failed report as a reference.
+
+The media server counts HEAD and GET separately. A warm reopen must make neither request to that server.
+The relay counts WebSocket payload bytes after the upgrade. It excludes the HTTP handshake,
+NIP-11 requests and frame headers. A passing run does not establish zero HTTP traffic across the app.
+The report records the installed APK digests and checks the embedded MDK revision
+against the pin. It separates HTTP ciphertext body bytes, application WebSocket payload
+bytes at the relay, and whole-UID Android counters. These overlap and must never be added.
+Host monotonic nanoseconds bracket the commands. Android elapsed milliseconds bracket
+the actual open and close. The host uses app-private files to avoid control traffic.
+
+Use `--require-uid` on a lane that accounts for the fixture route. A zero, unsupported,
+reset or mismatched cold counter cannot qualify this lane. On other lanes the report
+marks unavailable UID measurements explicitly. The warm media-server and relay payload checks still apply.

@@ -43,7 +43,6 @@ import androidx.core.os.ConfigurationCompat
 import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.ContentReportFfi
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.ReactionTally
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.MessageStatusLabels
@@ -54,13 +53,14 @@ import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.MarkdownTimestampText
 import dev.ipf.whitenoise.android.ui.common.AdaptiveContent
 import dev.ipf.whitenoise.android.ui.common.AppDivider
-import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.SectionHeader
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseScaffold
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTopBar
 import dev.ipf.whitenoise.android.ui.common.currentDateTimeDisplay
+import dev.ipf.whitenoise.android.ui.common.rememberDisplayZone
 import dev.ipf.whitenoise.android.ui.common.trackWhiteNoiseHeader
+import dev.ipf.whitenoise.android.ui.conversation.ConversationParticipantAvatar
 import dev.ipf.whitenoise.android.ui.conversation.MeasuredPlaybackDialog
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
@@ -225,7 +225,7 @@ private fun MessageFactsSection(
 ) {
     val configuration = LocalConfiguration.current
     val locale = remember(configuration) { ConfigurationCompat.getLocales(configuration)[0] ?: Locale.ROOT }
-    val zone = remember { ZoneId.systemDefault() }
+    val zone = rememberDisplayZone()
     val display = currentDateTimeDisplay()
     val statusText = labelFor(status, messageStatusLabels())
     val timeLabel =
@@ -364,7 +364,7 @@ private fun MessageReportsSection(
 ) {
     MessageCardGroup(stringResource(R.string.message_reports_section)) {
         val locale = ConfigurationCompat.getLocales(LocalConfiguration.current)[0] ?: Locale.ROOT
-        val zone = ZoneId.systemDefault()
+        val zone = rememberDisplayZone()
         Surface(
             modifier = Modifier.fillMaxWidth().testTag("message.details.reports"),
             border = amoledOutlineBorder(),
@@ -444,13 +444,11 @@ private fun MessageSenderCard(
             headlineContent = { Text(stringResource(R.string.sent_from)) },
             supportingContent = { EmojiLabel(displayName) },
             leadingContent = {
-                Avatar(
+                ConversationParticipantAvatar(
                     title = displayName,
                     seed = seed,
                     size = DeliveryAvatarSize,
                     pictureUrl = avatarUrl,
-                    pictureDomain = AvatarImageLoader.publicProfiles(),
-                    followedAccount = seed,
                     allowRemoteFetch = allowRemoteAvatarFetch,
                 )
             },

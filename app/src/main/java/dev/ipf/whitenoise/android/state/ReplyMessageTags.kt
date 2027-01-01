@@ -77,21 +77,31 @@ internal fun ConversationController.confirmedReplyTarget(selected: String): Stri
  */
 internal fun ConversationController.replyTargetForSend(selected: String?): Result<String?> {
     val target = selected?.takeIf(String::isNotBlank)?.let { confirmedReplyTarget(it) }
+    // The row that maps a send token to this event ID can leave before the send is published.
+    if (selected != null && target != null && isPublishableReplyTarget(target)) window.sentReplyIds[selected] = target
     if (target == null || isPublishableReplyTarget(target)) return Result.success(target)
     appState.present(R.string.reply_target_not_sent)
     return Result.failure(IllegalStateException("reply target has no event id yet"))
 }
 
-/**
- * The reply tags a poll or sticker send carries for [reply]: none without a reply, or the `e` and `q` pair for the
- * event id [replyTargetForSend] resolves. While its message has none, the result is a failure after that notice, so
- * the send publishes nothing and the reply stays selected.
- */
-internal fun ConversationController.replyTagsForSend(reply: ReplySnapshot): Result<List<List<String>>> =
-    replyTargetForSend(reply.targetMessageIdHex).map { target -> target?.let(::replyMessageTags).orEmpty() }
-
 /** True when the composer's reply, if any, can be carried by a poll or sticker. */
 internal fun ConversationController.replyAllowsTaggedSend(): Boolean = !snapshotReply().unpublishable
+
+/** Roll back only the clear performed by this send. Deletion and any subsequent selection win. */
+internal fun ConversationController.captureReplyRollback(reply: ReplySnapshot = snapshotReply()): (Boolean) -> Unit {
+    val selected = replyingTo?.takeIf { reply.selectionVersion == replySelectionVersion } ?: return {}
+    val clearedVersion = replySelectionVersion + 1
+    unsavedEdits.pendingReply = reply
+    return finish@{ restore ->
+        if (unsavedEdits.pendingReply !== reply) return@finish
+        unsavedEdits.pendingReply = null
+        val ownsClear = replySelectionVersion == clearedVersion && replyingTo == null && editingMessageId == null
+        val available = !lostReplyTarget(reply.targetMessageIdHex) && !lostReplyTarget(selected.messageIdHex)
+        if (restore && ownsClear && available) {
+            replyingTo = selected
+        }
+    }
+}
 
 /** Clears the reply a send carried once MDK accepted it, unless the user picked another one since. */
 internal fun ConversationController.clearSentReply(reply: ReplySnapshot) {

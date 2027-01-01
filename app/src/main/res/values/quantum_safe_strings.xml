@@ -1,18 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="quantum_safe_ready">Upgraded to quantum-safe</string>
+    <string name="quantum_safe_ready">Ready for quantum-safe chats</string>
     <string name="quantum_safe_ready_details">This device is upgraded. New chats can be quantum-safe when everyone in them has upgraded too.</string>
     <string name="quantum_safe_badge">Quantum-safe</string>
-    <string name="classical_badge">Classical</string>
+    <string name="classical_badge">Standard</string>
     <string name="key_package_current_slots">This device</string>
     <string name="key_package_device_checking">Checking this device…</string>
-    <string name="key_package_device_ready_detail">New chats can be quantum-safe when everyone in them has upgraded.</string>
+    <string name="key_package_device_ready_detail">Chats upgrade once everyone updates every device.</string>
     <string name="key_package_device_not_published">Not upgraded to quantum-safe yet</string>
     <string name="key_package_device_not_published_detail">Keep White Noise open and online while this device upgrades.</string>
     <string name="key_package_device_unavailable">Device status unavailable</string>
     <string name="key_package_device_failed">Couldn’t check this device</string>
     <string name="key_package_device_refresh_detail">Refresh to check again.</string>
-    <string name="key_package_device_help">Key packages are used for new invites only. To see if a chat is quantum-safe, open it and tap its name.</string>
     <string name="key_package_other_relay">Other key packages</string>
     <string name="key_package_status_published">Published</string>
     <string name="key_package_status_not_published">Not published</string>

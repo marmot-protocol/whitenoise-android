@@ -13,6 +13,9 @@ import dev.ipf.whitenoise.android.ui.conversation.media.PendingMediaSlot
 import dev.ipf.whitenoise.android.ui.conversation.restoreCollectionOperations
 import dev.ipf.whitenoise.android.ui.conversation.resumeCollection
 import dev.ipf.whitenoise.android.ui.conversation.retryCollectionChunk
+import dev.ipf.whitenoise.android.ui.conversation.share.SharedContact
+import dev.ipf.whitenoise.android.ui.conversation.share.buildVCard
+import dev.ipf.whitenoise.android.ui.conversation.share.parseSharedContactFromText
 import dev.ipf.whitenoise.android.ui.conversation.skipCollectionChunk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -36,7 +39,7 @@ import java.util.Collections
 
 /**
  * Drives collection sends (#2576) through the shipping composer sender and conversation controller, with
- * scripted upload and publish seams: chunking, caption placement, the journal, blocking failures, retries,
+ * scripted upload and publish seams: chunking, caption placement, the journal, failures set aside, retries,
  * cancellation, account changes and restoration after the process ends.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -192,17 +195,17 @@ class AttachmentCollectionOperationLifecycleIntegrationTest {
         }
     }
 
-    /** A publish-only failure blocks later chunks; Retry reuses the uploaded blobs and publishes once. */
+    /** A publish-only failure is set aside for the later chunk; Retry reuses the uploaded blobs and publishes once. */
     @Test
-    fun publishOnlyFailureBlocksLaterChunksAndRetryReusesTheUpload() =
+    fun publishOnlyFailureIsSetAsideAndRetryReusesTheUpload() =
         lifecycle(publishFailures = setOf(2)) { fixture ->
             fixture.send(images = emptyList(), documents = List(3) { document(it) })
-            awaitUntil("second chunk blocked") { fixture.operation?.phase == CollectionOperationPhase.BLOCKED }
-            assertEquals(2, fixture.calls.uploads.size)
-            assertEquals(1, fixture.calls.publishes.size)
-            assertTrue("the record survives a block", fixture.journalFiles.isNotEmpty())
+            awaitUntil("only the failed chunk left") { fixture.operation?.phase == CollectionOperationPhase.BLOCKED }
+            assertEquals(3, fixture.calls.uploads.size)
+            assertEquals(2, fixture.calls.publishes.size)
+            assertTrue("the record survives a failure", fixture.journalFiles.isNotEmpty())
             val operation = requireNotNull(fixture.operation)
-            val blocked = requireNotNull(operation.nextChunk)
+            val blocked = operation.failedChunks.single()
             fixture.controller.retryCollectionChunk(operation.id, blocked.id)
             fixture.controller.retryCollectionChunk(operation.id, blocked.id)
             awaitUntil("operation finished") { fixture.operation == null }
@@ -216,14 +219,14 @@ class AttachmentCollectionOperationLifecycleIntegrationTest {
     fun repeatedRetryTapsAfterUploadFailureNeverDuplicate() =
         lifecycle(uploadFailures = setOf(1)) { fixture ->
             fixture.send(images = emptyList(), documents = List(2) { document(it) })
-            awaitUntil("first chunk blocked") { fixture.operation?.phase == CollectionOperationPhase.BLOCKED }
-            assertTrue("nothing after the failed chunk starts", fixture.calls.uploads.isEmpty())
+            awaitUntil("only the failed chunk left") { fixture.operation?.phase == CollectionOperationPhase.BLOCKED }
+            assertEquals("the chunk behind the failed one goes on", listOf(listOf("doc-1.pdf")), fixture.calls.uploads)
             val operation = requireNotNull(fixture.operation)
-            val blocked = requireNotNull(operation.nextChunk)
+            val blocked = operation.failedChunks.single()
             val token = requireNotNull(blocked.clientToken)
             repeat(3) { fixture.controller.retryCollectionChunk(operation.id, blocked.id) }
             awaitUntil("operation finished") { fixture.operation == null }
-            assertEquals(listOf(listOf("doc-0.pdf"), listOf("doc-1.pdf")), fixture.calls.uploads)
+            assertEquals(listOf(listOf("doc-1.pdf"), listOf("doc-0.pdf")), fixture.calls.uploads)
             assertEquals(2, fixture.calls.publishes.size)
             assertTrue(
                 "the retried chunk kept its token",
@@ -238,7 +241,7 @@ class AttachmentCollectionOperationLifecycleIntegrationTest {
             val picks = fixture.readableDocuments()
             fixture.send(images = emptyList(), documents = picks, caption = "First document")
             awaitUntil("second chunk blocked") { fixture.operation?.phase == CollectionOperationPhase.BLOCKED }
-            val token = requireNotNull(fixture.operation?.nextChunk?.clientToken)
+            val token = requireNotNull(fixture.operation?.controlChunk?.clientToken)
             val key = collectionChunkKey(token)
             val failed = fixture.controller.optimisticMessages.getValue(key)
             assertEquals(MessageStatus.Failed, failed.status)
@@ -253,14 +256,14 @@ class AttachmentCollectionOperationLifecycleIntegrationTest {
             assertEquals(1, fixture.calls.publishes.count { it == "First document" })
         }
 
-    /** A retry on an evicted, paused collection reports where the send stopped and leaves it ready to resume. */
+    /** Retry on an evicted, paused collection reports where the send stopped and leaves the file waiting for Resume. */
     @Test
     fun evictedPausedCollectionRetryReportsInterruptedProgress() =
         lifecycle(uploadFailures = setOf(2)) { fixture ->
             fixture.send(images = emptyList(), documents = fixture.readableDocuments())
             awaitUntil("second chunk blocked") { fixture.operation?.phase == CollectionOperationPhase.BLOCKED }
             val operation = requireNotNull(fixture.operation)
-            val token = requireNotNull(operation.nextChunk?.clientToken)
+            val token = requireNotNull(operation.failedChunks.single().clientToken)
             val key = collectionChunkKey(token)
             val failed = fixture.controller.optimisticMessages.getValue(key)
             fixture.registry.update(operation.id) { it.copy(paused = true) }
@@ -269,7 +272,7 @@ class AttachmentCollectionOperationLifecycleIntegrationTest {
             val notice = requireNotNull(fixture.state.transientNotice)
             assertEquals(AppText.Resource(R.string.attachment_collection_paused, listOf(1, 2)), notice.title)
             assertTrue(notice.isForConversation(operation.accountRef, operation.groupIdHex))
-            assertEquals(token, fixture.operation?.nextChunk?.clientToken)
+            assertEquals(CollectionChunkState.PLANNED, fixture.operation?.unsentChunk(token)?.state)
             assertEquals(CollectionOperationPhase.PAUSED, fixture.operation?.phase)
             assertEquals(MessageStatus.Failed, fixture.controller.optimisticMessages[key]?.status)
             assertEquals(1, fixture.calls.publishes.size)
@@ -319,13 +322,12 @@ class AttachmentCollectionOperationLifecycleIntegrationTest {
             fixture.send(images = emptyList(), documents = picks, caption = "Caption survives")
             awaitUntil("first chunk blocked") { fixture.operation?.phase == CollectionOperationPhase.BLOCKED }
             val operation = requireNotNull(fixture.operation)
-            val failed = requireNotNull(operation.nextChunk)
-            val key = collectionChunkKey(requireNotNull(failed.clientToken))
-            fixture.controller.retainedMediaUploads.remove(key)
+            val failed = operation.failedChunks.single()
+            assertNull("the caption moved on, and the failed message that held it was withdrawn", failed.clientToken)
+            assertFalse(fixture.controller.timeline.any { it.status == MessageStatus.Failed })
             assertTrue(File(requireNotNull(picks.first().first.path)).delete())
             fixture.controller.retryCollectionChunk(operation.id, failed.id)
             awaitUntil("retry finished") { fixture.operation == null }
-            assertFalse(fixture.controller.optimisticMessages.containsKey(key))
             assertEquals(listOf(listOf(picks.last().second.fileName)), fixture.calls.uploads)
             assertEquals(listOf("Caption survives"), fixture.calls.publishes)
             assertEquals(AppText.Resource(R.string.attachment_collection_reselect), fixture.state.toast?.detail)
@@ -377,7 +379,7 @@ class AttachmentCollectionOperationLifecycleIntegrationTest {
                 }
                 assertTrue(fixture.controller.optimisticMessages.isEmpty())
                 assertTrue(fixture.calls.uploads.isEmpty())
-                val failed = requireNotNull(fixture.operation?.nextChunk)
+                val failed = requireNotNull(fixture.operation?.failedChunks?.single())
                 assertNull(failed.clientToken)
                 assertTrue(blockedWrite.delete())
                 fixture.controller.retryCollectionChunk(operation.id, failed.id)
@@ -390,31 +392,31 @@ class AttachmentCollectionOperationLifecycleIntegrationTest {
             }
         }
 
-    /** Skipping a failed chunk names its items skipped and lets the later chunks go. */
+    /** Skipping a failed chunk names its items skipped and ends a send that had nothing else left. */
     @Test
-    fun skippingAFailedChunkSendsTheRest() =
+    fun skippingAFailedChunkEndsTheSend() =
         lifecycle(uploadFailures = setOf(2)) { fixture ->
             fixture.send(images = emptyList(), documents = List(3) { document(it) })
-            awaitUntil("second chunk blocked") { fixture.operation?.phase == CollectionOperationPhase.BLOCKED }
+            awaitUntil("only the failed chunk left") { fixture.operation?.phase == CollectionOperationPhase.BLOCKED }
             val operation = requireNotNull(fixture.operation)
-            val blocked = requireNotNull(operation.nextChunk)
+            val blocked = operation.failedChunks.single()
             fixture.controller.skipCollectionChunk(operation.id, blocked.id)
             awaitUntil("operation finished") { fixture.operation == null }
             assertEquals(listOf("doc-0.pdf", "doc-2.pdf"), fixture.calls.uploads.flatten())
             assertEquals(2, fixture.calls.publishes.size)
         }
 
-    /** Cancelling a blocked operation keeps the sent chunk, cancels the rest and deletes the journal. */
+    /** Cancelling after a failure keeps the sent chunks, cancels the failed one and deletes the journal. */
     @Test
     fun cancelStopsUnacceptedChunksAndClearsTheJournal() =
         lifecycle(uploadFailures = setOf(2)) { fixture ->
             fixture.send(images = emptyList(), documents = List(4) { document(it) })
-            awaitUntil("second chunk blocked") { fixture.operation?.phase == CollectionOperationPhase.BLOCKED }
+            awaitUntil("only the failed chunk left") { fixture.operation?.phase == CollectionOperationPhase.BLOCKED }
             val operation = requireNotNull(fixture.operation)
             fixture.controller.cancelCollection(operation.id)
             awaitUntil("operation finished") { fixture.operation == null }
-            assertEquals(listOf("doc-0.pdf"), fixture.calls.uploads.flatten())
-            assertEquals(1, fixture.calls.publishes.size)
+            assertEquals(listOf("doc-0.pdf", "doc-2.pdf", "doc-3.pdf"), fixture.calls.uploads.flatten())
+            assertEquals(3, fixture.calls.publishes.size)
             assertTrue(fixture.journalFiles.isEmpty())
             assertFalse(fixture.controller.timeline.any { it.status == MessageStatus.Failed })
         }
@@ -442,8 +444,8 @@ class AttachmentCollectionOperationLifecycleIntegrationTest {
             fixture.send(images = emptyList(), documents = List(2) { document(it) })
             awaitUntil("first chunk failed") { fixture.controller.timeline.any { it.status == MessageStatus.Failed } }
             val operation = requireNotNull(fixture.operation) { "the failed chunk keeps its operation" }
-            assertEquals(CollectionOperationPhase.BLOCKED, operation.phase)
-            assertEquals(CollectionChunkState.FAILED, operation.nextChunk?.state)
+            awaitUntil("the rest paused") { fixture.operation?.phase == CollectionOperationPhase.PAUSED }
+            assertEquals(listOf(0), fixture.operation?.failedChunks?.map { it.index })
             assertTrue(fixture.calls.publishes.isEmpty())
         }
     }
@@ -581,6 +583,131 @@ class AttachmentCollectionOperationLifecycleIntegrationTest {
             assertNull("no item is read, skipped or reported", fixture.state.toast)
             assertTrue("its record is deleted", fixture.journalFiles.isEmpty())
         }
+
+    /** Follow-up chunks carry the operation's agent mentions on initial runs without repeating caption prose. */
+    @Test
+    fun followUpChunksCarryAgentMentionsOnInitialRun() =
+        lifecycle { fixture ->
+            val agentNpub = "npub1agentaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            val docs = List(3) { document(it) }
+            val operation = addressedDocumentOperation(fixture, "addressed-collection", docs, listOf(agentNpub))
+            assertTrue(fixture.registry.start(operation))
+            val run =
+                CollectionRun(
+                    operation.id,
+                    operation.accountRef,
+                    operation.groupIdHex,
+                    fixture.state.mediaUploadSessionEpoch(),
+                    caption = "@$agentNpub inspect these files",
+                    preparedDocuments = docs.toMap(),
+                )
+            val job = launch { AttachmentCollectionSender { fixture.sender }.drive(run, null) }
+            try {
+                awaitUntil("addressed collection finished") { fixture.operation == null }
+                assertEquals(
+                    listOf("@$agentNpub inspect these files", "@$agentNpub", "@$agentNpub"),
+                    fixture.calls.publishes,
+                )
+            } finally {
+                job.cancel()
+            }
+        }
+
+    /** A resumed operation without caption prose still addresses every remaining chunk to its journaled mentions. */
+    @Test
+    fun resumedCollectionCarriesJournaledAgentMentions() =
+        lifecycle { fixture ->
+            val agentNpub = "npub1agentaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            val docs = List(3) { document(it) }
+            val operation = addressedDocumentOperation(fixture, "resumed-addressed", docs, listOf(agentNpub))
+            val resumedOp =
+                operation.withChunkState(
+                    operation.chunks[0].id,
+                    CollectionChunkState.ACCEPTED,
+                    CollectionItemState.PUBLISHED,
+                    fixture.registry.now() + 1,
+                )
+            assertTrue(fixture.registry.start(resumedOp))
+            val run =
+                CollectionRun(
+                    resumedOp.id,
+                    resumedOp.accountRef,
+                    resumedOp.groupIdHex,
+                    fixture.state.mediaUploadSessionEpoch(),
+                    caption = null,
+                    preparedDocuments = docs.toMap(),
+                )
+            val job = launch { AttachmentCollectionSender { fixture.sender }.drive(run, null) }
+            try {
+                awaitUntil("resumed addressed collection finished") { fixture.operation == null }
+                assertEquals(listOf("@$agentNpub", "@$agentNpub"), fixture.calls.publishes)
+            } finally {
+                job.cancel()
+            }
+        }
+
+    /**
+     * A vCard sent with a standalone agent mention (blank caption or follow-up chunk) keeps both the mention and
+     * contact preview fields.
+     */
+    @Test
+    fun addressedVCardChunksKeepBothAgentMentionAndContactFields() =
+        lifecycle { fixture ->
+            val agentNpub = "npub1agentaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            val contact = SharedContact(name = "Ada Lovelace", phone = "+1 555 0100", email = null)
+            val vcardBytes = buildVCard(contact).toByteArray()
+            val vcardDoc =
+                Uri.parse("content://collection.test/doc/ada.vcf") to
+                    PendingAttachment(vcardBytes, "text/vcard", "ada.vcf")
+            val secondVCard = vcardDoc.copy(first = Uri.parse("content://collection.test/doc/ada2.vcf"))
+            val docs = listOf(vcardDoc, document(1), secondVCard)
+            val operation = addressedDocumentOperation(fixture, "addressed-vcard", docs, listOf(agentNpub))
+            assertTrue(fixture.registry.start(operation))
+            val run =
+                CollectionRun(
+                    operation.id,
+                    operation.accountRef,
+                    operation.groupIdHex,
+                    fixture.state.mediaUploadSessionEpoch(),
+                    caption = "@$agentNpub",
+                    preparedDocuments = docs.toMap(),
+                )
+            val job = launch { AttachmentCollectionSender { fixture.sender }.drive(run, null) }
+            try {
+                awaitUntil("addressed vcard collection finished") { fixture.operation == null }
+                val expectedVCardCaption = "@$agentNpub\nAda Lovelace\n+1 555 0100"
+                assertEquals(
+                    listOf(expectedVCardCaption, "@$agentNpub", expectedVCardCaption),
+                    fixture.calls.publishes,
+                )
+                assertEquals(contact, parseSharedContactFromText(expectedVCardCaption))
+            } finally {
+                job.cancel()
+            }
+        }
+
+    private fun addressedDocumentOperation(
+        fixture: Fixture,
+        id: String,
+        docs: List<Pair<Uri, PendingAttachment>>,
+        mentions: List<String>,
+    ): AttachmentCollectionOperation {
+        val planned = docs.indices.map { PlannedCollectionItem("d$it", CollectionItemKind.DOCUMENT, 64L) }
+        val now = fixture.registry.now()
+        return AttachmentCollectionOperation(
+            id = id,
+            accountRef = requireNotNull(fixture.controller.boundAccountRef),
+            groupIdHex = fixture.controller.group.groupIdHex,
+            items =
+                planned.mapIndexed { index, item ->
+                    CollectionItem(item.id, docs[index].first.toString(), item.kind)
+                },
+            chunks = planAttachmentChunks(id, planned),
+            createdAtMs = now,
+            updatedAtMs = now,
+            followUpAgentMentions = mentions,
+        )
+    }
 
     private companion object {
         const val AWAIT_ROUNDS = 5_000

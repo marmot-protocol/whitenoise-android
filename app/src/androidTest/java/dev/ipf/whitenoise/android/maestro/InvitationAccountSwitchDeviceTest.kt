@@ -30,6 +30,7 @@ import dev.ipf.whitenoise.android.ManualDeviceFixture
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.AppPhase
+import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.LoopbackNostrRelay
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -215,7 +216,7 @@ class InvitationAccountSwitchDeviceTest {
                 ?.forEach { it.join() }
         }
         compose.waitForIdle()
-        assertNull("Old account failure must not appear on the replacement account", app.toast)
+        verifyNoticeAfterSwitch(app, accounts[0], group)
         assertEquals(other, app.activeAccountRef)
         assertTrue(native.chatList(other, true).isEmpty())
         assertEquals(before, native.chatList(owner, true).map { it.groupIdHex }.toSet())
@@ -236,6 +237,24 @@ class InvitationAccountSwitchDeviceTest {
         }
         assertTrue(peer.chatList(recipient.label, true).any { it.groupIdHex == acceptedGroup })
         assertTrue(native.chatList(other, true).isEmpty())
+    }
+
+    /** A failed invitation is reported once, naming its group and account. A failed creation shows nothing here. */
+    private suspend fun verifyNoticeAfterSwitch(
+        app: WhiteNoiseAppState,
+        owner: AccountSummaryFfi,
+        group: String?,
+    ) = withContext(Dispatchers.Main.immediate) {
+        if (group == null) {
+            assertNull("Old account failure must not appear on the replacement account", app.toast)
+        } else {
+            val names = listOf("Pixel invitation", app.accountDisplayNameCached(owner.accountIdHex))
+            val notice = requireNotNull(app.toast) { "The failed invitation must be reported" }
+            assertEquals(AppText.Resource(R.string.toast_couldnt_add_members), notice.title)
+            assertEquals(AppText.Resource(R.string.toast_member_change_check_group, names), notice.detail)
+            app.clearToast(notice)
+            assertNull("The failed invitation must be reported once", app.toast)
+        }
     }
 
     /** Selects the synthetic recipient using public Create/Add controls in MainActivity. */

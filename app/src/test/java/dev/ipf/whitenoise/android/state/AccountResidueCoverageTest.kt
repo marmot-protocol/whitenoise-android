@@ -78,7 +78,7 @@ class AccountResidueCoverageTest {
             "whitenoise.chat_folders.keystore" to Decision.Registry("chatFolderPreferences.removeAccounts("),
             "whitenoise.chat_mute" to Decision.Registry("chatMutePreferences.removeAccounts("),
             "whitenoise.composer_dictation" to Decision.Device("dictation setting"),
-            "whitenoise.contact_details.keystore" to Decision.Own("clearContactPrivateDetails("),
+            "whitenoise.contact_details.keystore" to Decision.Registry("contactPictureStore.removeAccounts("),
             "whitenoise.conversation_alerts" to Decision.Own("conversationAlertPreferences.clearAccount("),
             "whitenoise.conversation_channel_owners" to Decision.Own("deleteAccountNotificationChannels("),
             "whitenoise.conversation_notification_routing" to
@@ -97,6 +97,7 @@ class AccountResidueCoverageTest {
                 Decision.Registry("lookalikeDismissalPreferences.removeAccounts("),
             "whitenoise.member_mute" to Decision.Registry("memberMutePreferences.removeAccounts("),
             "whitenoise.member_mute.keystore" to Decision.Registry("memberMutePreferences.removeAccounts("),
+            "whitenoise.my_agents" to Decision.Registry("myAgentsStore.removeAccounts("),
             "whitenoise.notification_action_retries" to
                 Decision.Registry("NotificationActionRetryStore.create(appContext).removeAccounts("),
             "whitenoise.notification_profile_repeats" to Decision.Own("notificationProfileRepeats.retainAccounts("),
@@ -163,9 +164,9 @@ class AccountResidueCoverageTest {
             "collapse_long_messages:" to Decision.MainKey,
             "committed_message_id_" to Decision.OwnFile("whitenoise.notification_replies"),
             "completed_" to Decision.OwnFile("whitenoise.notification_replies"),
-            "contact_nickname:" to Decision.Own("clearContactPrivateDetails("),
-            "contact_notes:" to Decision.Own("clearContactPrivateDetails("),
-            "contact_picture:" to Decision.Own("clearContactPrivateDetails("),
+            "contact_nickname:" to Decision.Registry("contactPictureStore.removeAccounts("),
+            "contact_notes:" to Decision.Registry("contactPictureStore.removeAccounts("),
+            "contact_picture:" to Decision.Registry("contactPictureStore.removeAccounts("),
             "conversation-" to Decision.Device("conversation shortcut id prefix, not a preference key"),
             "default_disappearing_messages:" to Decision.MainKey,
             "failure_count_" to Decision.OwnFile("whitenoise.notification_action_retries"),
@@ -174,6 +175,7 @@ class AccountResidueCoverageTest {
             "known_agent_accounts." to Decision.OwnFile("whitenoise.known_agent_accounts"),
             "lock_started_at_" to Decision.OwnFile("whitenoise.notification_action_retries"),
             "media_auto_download_matrix:" to Decision.MainKey,
+            "my_agents." to Decision.OwnFile("whitenoise.my_agents"),
             "notification_action_account_" to Decision.Registry("cancelAccountNotificationActions("),
             // The account digest each action record and tap token carries, removed with its record.
             "owner_" to Decision.Registry("NotificationActionRetryStore.create(appContext).removeAccounts("),
@@ -227,7 +229,7 @@ class AccountResidueCoverageTest {
             "filesDir/startup_diagnostics" to Decision.Registry("StartupDiagnostics.clear("),
             "noBackupFilesDir/account-wipe-cleanup" to
                 Decision.Own("settleAccountWipeJournal("),
-            "noBackupFilesDir/contact-pictures" to Decision.Own("clearContactPrivateDetails("),
+            "noBackupFilesDir/contact-pictures" to Decision.Registry("contactPictureStore.removeAccounts("),
             "noBackupFilesDir/dictation-diagnostics" to Decision.Registry("DictationDiagnostics.wipe("),
             "noBackupFilesDir/display_avatars_dek_v1.bin" to Decision.Device("wrapping key of the avatar cache"),
             "noBackupFilesDir/dm-create-diagnostics" to Decision.Registry("DmCreationDiagnostics.wipe("),

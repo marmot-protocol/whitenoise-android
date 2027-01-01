@@ -2,6 +2,8 @@
 
 package dev.ipf.whitenoise.android.ui.profile
 
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -14,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.ui.common.Avatar
+import dev.ipf.whitenoise.android.ui.common.pickImageOrElse
 
 /** Accessible text actions remain vertically reachable at large font scales in the editor's scroll container. */
 @Composable
@@ -51,5 +54,18 @@ internal fun ContactPictureControls(
         }
         Text(stringResource(R.string.contact_picture_local_only), style = MaterialTheme.typography.bodySmall)
         if (state.failed) Text(stringResource(R.string.contact_picture_failed), color = MaterialTheme.colorScheme.error)
+        if (state.pickerUnavailable) {
+            Text(
+                stringResource(R.string.photo_picker_unavailable),
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.testTag("contact_picture.picker_unavailable"),
+            )
+        }
     }
+}
+
+/** Opens the photo picker through [picker], or shows in the editor that the device has no photo picker (#6392). */
+internal fun ContactPictureEditorController.choosePicture(picker: ActivityResultLauncher<PickVisualMediaRequest>) {
+    pickerUnavailable = false
+    picker.pickImageOrElse { pickerUnavailable = true }
 }

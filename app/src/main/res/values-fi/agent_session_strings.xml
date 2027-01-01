@@ -16,6 +16,7 @@
     <string name="agent_turn_finished">Valmis</string>
     <string name="agent_turn_failed">Jäi kesken</string>
     <string name="agent_turn_stopped">Pysäytetty</string>
+    <string name="agent_turn_ended">Päättynyt</string>
     <string name="agent_turn_stop">Pysäytä</string>
     <string name="agent_turn_stop_description">Pysäytä %1$s</string>
     <string name="agent_turn_stopping">Pysäytetään…</string>
@@ -25,7 +26,10 @@
     <string name="agent_tool_exit_code">Poistumiskoodi %1$d</string>
     <string name="agent_item_running">Käynnissä</string>
     <string name="agent_tool_cwd">Hakemistossa %1$s</string>
-    <string name="agent_tool_output_cut">Tuloste lyhennetty. Koko pituus: %1$d merkkiä.</string>
+    <plurals name="agent_tool_output_cut">
+        <item quantity="one">Tuloste lyhennetty. Koko pituus: %1$d merkki.</item>
+        <item quantity="other">Tuloste lyhennetty. Koko pituus: %1$d merkkiä.</item>
+    </plurals>
     <plurals name="agent_tool_diffs_cut">
         <item quantity="one">Vielä %1$d tiedosto jätetty pois</item>
         <item quantity="other">Vielä %1$d tiedostoa jätetty pois</item>
@@ -77,7 +81,6 @@
     <string name="agent_selector_description_waiting_for_you">%1$s, odottaa sinua. Agentin valinnat</string>
     <string name="agent_selector_description_waiting">%1$s, odottaa vastausta. Agentin valinnat</string>
     <string name="agent_selector_details">Agentin tiedot</string>
-    <string name="agent_selector_more_settings">Lisää asetuksia</string>
     <string name="agent_selector_loading">Ladataan…</string>
     <string name="agent_selector_model_not_reported">Mallia ei ole vielä ilmoitettu</string>
     <string name="agent_selector_description_unknown">%1$s. Agentin valinnat</string>
@@ -92,13 +95,6 @@
         <item quantity="one">%1$d pyyntö tarvitsee sinua</item>
         <item quantity="other">%1$d pyyntöä tarvitsee sinua</item>
     </plurals>
-    <string name="agent_working_two">%1$s ja %2$s työskentelevät</string>
-    <plurals name="agent_working_many">
-        <item quantity="one">%1$d agentti työskentelee</item>
-        <item quantity="other">%1$d agenttia työskentelee</item>
-    </plurals>
-    <string name="agent_working_show_stops">Näytä kunkin agentin pysäytyspainike</string>
-    <string name="agent_working_description">Työskentelevät: %1$s</string>
     <string name="agent_needs_you_review">Tarkista</string>
     <string name="agent_needs_you_review_description">Tarkista agentin %1$s pyyntö</string>
     <string name="agent_selector_description_several">%1$d agenttia tässä keskustelussa. Agentin valinnat</string>
@@ -120,6 +116,5 @@
     <string name="agent_model_follow_up_selected">Lähettäminen lisää viestin agentin %1$s nykyiseen vuoroon. Malli %2$s on seuraavaa vuoroa varten.</string>
     <string name="agent_model_follow_up">Jatka nykyisellä vuorolla</string>
     <string name="agent_model_use_current">Käytä mallia %1$s</string>
-    <string name="agent_model_send_with_current">Lähetä mallilla %1$s</string>
     <string name="agent_model_send_wait">Tarkista agentin malli ennen lähettämistä</string>
 </resources>

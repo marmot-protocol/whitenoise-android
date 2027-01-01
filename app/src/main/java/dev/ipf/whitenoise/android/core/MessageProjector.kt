@@ -158,7 +158,7 @@ object MessageProjector {
     private val KindReaction = 7uL
     private val KindChat = 9uL
     private val KindEdit = 1009uL
-    private const val KindPoll = 1068uL
+    internal const val KindPoll = 1068uL
     private const val KindAgentOperation = 1202uL
     private val KindGroupSystem = 1210uL
 
@@ -520,14 +520,7 @@ object MessageProjector {
         return when {
             body == null -> ForwardEligibility.Blocked(ForwardBlockedReason.Unsupported)
             exceedsOutgoingMessageLimit(body.trim()) -> ForwardEligibility.Blocked(ForwardBlockedReason.TooLong)
-            else ->
-                ForwardEligibility.Eligible(
-                    ForwardMessagePayload.Text(
-                        sourceGroupIdHex = message.groupIdHex,
-                        sourceMessageIdHex = message.messageIdHex,
-                        text = body,
-                    ),
-                )
+            else -> ForwardEligibility.Eligible(forwardTextPayload(message, body))
         }
     }
 

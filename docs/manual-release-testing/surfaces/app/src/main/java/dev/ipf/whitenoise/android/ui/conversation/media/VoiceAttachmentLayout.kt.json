@@ -22,6 +22,14 @@
           "MED-008",
           "MED-025"
         ]
+      },
+      {
+        "surface": "Voice message seek track",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/VoiceAttachmentLayout.kt",
+        "anchor": "fun Modifier.voiceSeekGesture(",
+        "test_ids": [
+          "AXY-031"
+        ]
       }
     ]
   },

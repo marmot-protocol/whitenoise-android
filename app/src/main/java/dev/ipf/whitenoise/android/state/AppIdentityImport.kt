@@ -15,7 +15,6 @@ import dev.ipf.whitenoise.android.amber.PendingSignerBinding
 import dev.ipf.whitenoise.android.core.DiagnosticFormatter
 import dev.ipf.whitenoise.android.core.MarmotClient
 import dev.ipf.whitenoise.android.ui.onboarding.setup.AccountSetupCoordinator
-import dev.ipf.whitenoise.android.ui.onboarding.setup.isFreshSetupAttempt
 import dev.ipf.whitenoise.android.ui.onboarding.setup.markPendingForAccount
 import dev.ipf.whitenoise.android.ui.onboarding.setup.prepareBeforeCheckpointPersistence
 import dev.ipf.whitenoise.android.ui.onboarding.setup.savedSelectedRelaysOnly
@@ -27,6 +26,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 
 /** Callbacks [AppIdentityImport] needs from the process-wide app state; every read is live at call time. */
+@Suppress("TooManyFunctions") // Process-wide state bridge for identity import, recovery, and wipe gating.
 internal interface AppIdentityImportHost {
     val runtimeGeneration: Int
 
@@ -34,6 +34,9 @@ internal interface AppIdentityImportHost {
     val amberPublicKeyRequest: () -> AmberPublicKeyResult
     val accountSession: AppAccountSessionCoordinator
     val accountSetup: AccountSetupCoordinator
+
+    /** Where an entered key is recorded as a saved copy, so a later wipe needs no backup step (#6379). */
+    val privateKeyReminders: PrivateKeyReminders
 
     /** The current runtime, failing like any native call when none is initialized. */
     fun marmot(): MarmotInterface
@@ -44,6 +47,9 @@ internal interface AppIdentityImportHost {
     suspend fun <T> marmotIo(block: suspend MarmotInterface.() -> T): T
 
     suspend fun <T> withAccountLifetime(block: suspend () -> T): T
+
+    /** Finishes or blocks interrupted wipes before a sign-in can restore a wiped account's label. */
+    suspend fun settleInterruptedWipes()
 
     suspend fun refreshAccounts()
 
@@ -107,11 +113,14 @@ internal class AppIdentityImport(
                     host.marmotOrNull() === originRuntime &&
                     host.accountSession.handoff.isCurrent(originSelection)
             }
+            host.settleInterruptedWipes()
             val setup = beginIdentitySetup(trimmed, originRuntime, originEpoch, ownsOrigin, selectedRelaysOnly)
             if (setup != null) {
+                recordEnteredKey(setup.accountIdHex)
                 IdentityImportOutcome.SetupStarted
             } else {
                 val summary = engineLogin(trimmed, selectedRelaysOnly, ownsOrigin)
+                recordEnteredKey(summary.accountIdHex)
                 activateImportedIdentity(summary, originRuntime, originEpoch, originSelection)
             }
         } catch (error: Throwable) {
@@ -148,7 +157,9 @@ internal class AppIdentityImport(
                     host.marmotOrNull() === originRuntime &&
                     host.accountSession.handoff.isCurrent(originSelection)
             }
+            host.settleInterruptedWipes()
             val summary = engineRecoveringLogin(trimmed, selectedRelaysOnly, ownsOrigin)
+            recordEnteredKey(summary.accountIdHex)
             activateImportedIdentity(summary, originRuntime, originEpoch, originSelection)
         } catch (error: Throwable) {
             rethrowIfCancellation(error)
@@ -156,6 +167,13 @@ internal class AppIdentityImport(
             identityImportOutcome(error)
         }
     }
+
+    /**
+     * MDK accepted the key the person just entered for [accountIdHex], so a copy exists outside the app and a later
+     * wipe needs no backup step (#6379). One-tap reactivation of a signed-out account enters no key and keeps the
+     * recorded stage.
+     */
+    private fun recordEnteredKey(accountIdHex: String) = host.privateKeyReminders.markKeySaved(accountIdHex)
 
     /** The import's captured runtime, failing like any native call when the import started without one. */
     @Suppress("MaxLineLength")
@@ -180,7 +198,7 @@ internal class AppIdentityImport(
                 }
             snapshot?.let {
                 val runtime = requireImportRuntime(originRuntime)
-                host.accountSetup.open(it, runtime, originEpoch, selectedRelaysOnly, ownsOrigin)
+                host.accountSetup.open(it, runtime, originEpoch, ownsOrigin)
             }
             return snapshot
         }
@@ -335,12 +353,7 @@ internal class AppIdentityImport(
             val runtime = host.marmot()
             val epoch = host.runtimeGeneration
             val selection = host.accountSession.handoff.capture()
-            amberSignInStage = 1
-            val reported = withContext(Dispatchers.IO) { host.amberPublicKeyRequest() }
 
-            // Normalize npub/hex to the canonical hex the account is keyed by, so
-            // the login-time signer and the startup re-registration signer share
-            // the same current_user.
             fun requireRuntime() {
                 if (
                     host.runtimeGeneration != epoch ||
@@ -350,6 +363,13 @@ internal class AppIdentityImport(
                     throw CancellationException("Amber owner was replaced")
                 }
             }
+            host.settleInterruptedWipes()
+            requireRuntime()
+            amberSignInStage = 1
+            val reported = withContext(Dispatchers.IO) { host.amberPublicKeyRequest() }
+
+            // Normalize npub/hex to the account's canonical hex so login and signer re-registration
+            // share the same current_user.
             val pubkeyHex =
                 host.withAccountLifetime {
                     requireRuntime()
@@ -366,9 +386,10 @@ internal class AppIdentityImport(
                 selectedRelaysOnly,
                 ::requireRuntime,
             )
+        } catch (cancel: CancellationException) {
+            throw cancel
         } catch (error: Throwable) {
-            rethrowIfCancellation(error)
-            host.presentAmberSignInFailure(error)
+            if (error !is AccountWipeCleanupPending) host.presentAmberSignInFailure(error)
         } finally {
             amberSignInStage = null
         }
@@ -399,10 +420,10 @@ internal class AppIdentityImport(
                     requireRuntime,
                 )
             if (started != null) {
-                val (snapshot, replaceSavedDiscovery) = started
+                val snapshot = started
                 requireRuntime()
                 host.rememberRemoteSignerAccount(pubkeyHex, remote = false)
-                host.accountSetup.open(snapshot, runtime, epoch, replaceSavedDiscovery) {
+                host.accountSetup.open(snapshot, runtime, epoch) {
                     host.accountSession.handoff.isCurrent(selection)
                 }
                 return
@@ -436,7 +457,7 @@ internal class AppIdentityImport(
         pendingBinding: PendingSignerBinding,
         selectedRelaysOnly: Boolean,
         requireRuntime: () -> Unit,
-    ): Pair<OnboardingSnapshotFfi, Boolean>? =
+    ): OnboardingSnapshotFfi? =
         try {
             host.withAccountLifetime {
                 requireRuntime()
@@ -452,9 +473,7 @@ internal class AppIdentityImport(
                     }
                     commitAmberSignerBinding(pubkeyHex, signerPackage)
                     pendingBinding.disarm()
-                    val replaceSavedDiscovery =
-                        selectedRelaysOnly || (savedRestricted && snapshot.isFreshSetupAttempt())
-                    snapshot to replaceSavedDiscovery
+                    snapshot
                 }
             }
         } catch (_: MarmotKitException.OnboardingActionUnavailable) {

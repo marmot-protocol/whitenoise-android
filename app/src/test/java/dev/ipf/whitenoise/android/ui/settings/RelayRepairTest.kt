@@ -259,7 +259,7 @@ class RelayRepairTest {
             assertEquals(listOf(RelayListChange(RelayListKind.Inbox, emptySet(), setOf(BROKEN))), edits)
         }
 
-    /** Another fault still takes a relay out of Where I post: only the size limit is held back. */
+    /** Another fault still takes a relay out of Profile relays: only the size limit is held back. */
     @Test fun postingRelayWithAnotherFaultIsStillOffered() =
         runTest {
             val retired = BOTH_LISTS.copy(nip65Changes = listOf(postingRemoval(BROKEN, RelayRepairReasonFfi.RETIRED)))
@@ -268,7 +268,7 @@ class RelayRepairTest {
             assertEquals(RelayRepairPreview(retired), repair.preview)
         }
 
-    /** Publishes only the inbox, then only Where I post, with [readBack] giving the lists readable after each. */
+    /** Publishes only the inbox, then only Profile relays, with [readBack] giving the lists readable after each. */
     private suspend fun assertPartialUnconfirmed(readBack: (RelayListKind) -> Map<RelayListKind, List<String>>) {
         openPreview()
         mapOf(

@@ -14,6 +14,32 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ConversationHistorySearchTest {
+    /** A match that passed page one's expiry check but expired before the last page is not published. */
+    @Test
+    fun aMatchThatExpiresBetweenPagesIsLeftOut() =
+        runTest {
+            var nowMillis = 99_000L
+            val result =
+                paginateHistoryMatches(nowMillis = { nowMillis }) { before, _ ->
+                    if (before == null) {
+                        HistoryScanPage(
+                            matches = listOf(30uL to "expiring", 25uL to "kept"),
+                            oldest = 25uL to "kept",
+                            hasMoreBefore = true,
+                            expiresAt = mapOf("expiring" to 100uL, "kept" to 200uL),
+                        )
+                    } else {
+                        nowMillis = 100_000L
+                        HistoryScanPage(
+                            matches = listOf(10uL to "older"),
+                            oldest = 10uL to "older",
+                            hasMoreBefore = false,
+                        )
+                    }
+                }
+            assertEquals(listOf("older", "kept"), result?.map { it.messageIdHex })
+        }
+
     @Test
     fun secondPageIsFetchedWithThePairedCursor() =
         runTest {

@@ -37,6 +37,7 @@ private val motionOwnerParts: Map<String, List<String>> =
                 "ChatListRowContent.kt",
                 "ChatsTopBarSlot.kt",
                 "ChatsBottomBarSlot.kt",
+                "ChatListWindowSearch.kt",
             ),
         "GroupDetailsScreen.kt" to
             listOf(

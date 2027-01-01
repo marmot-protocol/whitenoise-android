@@ -5,6 +5,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.marmotkit.PolicyBlockReasonFfi
@@ -32,21 +33,36 @@ internal fun fileCardObservesNativeProgress(
     awaitingDelivery: Boolean,
 ): Boolean = firstFrameCacheResolved && !awaitingDelivery && hostTransferState != AttachmentTransferState.Available
 
-/**
- * Observes native transfer progress for a file card only while [observing] holds, suppressing stale pre-tap
- * `POLICY_BLOCKED` / policy-`PAUSED` samples while an interactive user download is actively in flight.
- */
-@Suppress("LongParameterList") // Carries attachment identity, observation gate, and host transfer state.
+/** Keeps a refused Retry visible over the old body, while a newly claimed native body can report its own progress. */
+internal fun NativeAttachmentProgress?.afterUserCancellation(
+    host: AttachmentTransferState,
+    beforeRetry: NativeAttachmentProgress?,
+): NativeAttachmentProgress? {
+    val observed = this ?: return null
+    val superseded =
+        beforeRetry != null && observed.reference == beforeRetry.reference && observed.attempt <= beforeRetry.attempt
+    return observed.takeUnless {
+        superseded && (host == AttachmentTransferState.Failed || host == AttachmentTransferState.StorageBlocked)
+    }
+}
+
+/** Native progress for presentation and the action that records which native attempt a Retry replaces. */
+internal data class FileCardNativePresentation(
+    val progress: NativeAttachmentProgress?,
+    val captureRetry: (AttachmentTransferState) -> Unit,
+)
+
+/** Observes the current attempt, fencing stale policy blocks and progress replaced by a Retry after Cancel. */
 @Composable
 internal fun rememberFileCardNativeProgress(
-    controller: ConversationController,
-    messageIdHex: String,
-    attachmentIndex: Int,
-    reference: MediaAttachmentReferenceFfi,
+    target: FileCardTarget,
     observing: Boolean,
-    hostTransferState: AttachmentTransferState = AttachmentTransferState.Remote,
-): NativeAttachmentProgress? {
-    val pillKey = "$messageIdHex#$attachmentIndex"
+    hostTransferState: AttachmentTransferState,
+    cancelledByUser: Boolean,
+): FileCardNativePresentation {
+    val (controller, messageIdHex, attachmentIndex) = target
+    val reference = target.reference
+    val pillKey = target.pillKey
     val observed by remember(controller, pillKey, reference.ciphertextSha256, reference.sourceEpoch, observing) {
         if (observing) controller.attachmentNativeProgress(messageIdHex, attachmentIndex) else emptyFlow()
     }.collectAsStateWithLifecycle(initialValue = null)
@@ -54,11 +70,29 @@ internal fun rememberFileCardNativeProgress(
         controller.attachmentInteractiveActive(messageIdHex, attachmentIndex)
     }.collectAsStateWithLifecycle()
     val activeDownloading = hostTransferState == AttachmentTransferState.Downloading
+    var beforeRetry by remember(
+        controller,
+        pillKey,
+        reference.ciphertextSha256,
+        reference.sourceEpoch,
+        cancelledByUser,
+    ) {
+        mutableStateOf<NativeAttachmentProgress?>(null)
+    }
     // A collected sample outlives its flow, so drop it as soon as observation stops.
-    return observed.takeIf { observing }.suppressStalePolicyBlock(
-        interactive = interactiveActive && activeDownloading,
-        activeAttempt = activeDownloading,
-    )
+    val native =
+        observed.takeIf { observing }.suppressStalePolicyBlock(
+            interactive = interactiveActive && activeDownloading,
+            activeAttempt = activeDownloading,
+        )
+    return FileCardNativePresentation(native.afterUserCancellation(hostTransferState, beforeRetry)) { state ->
+        if (cancelledByUser &&
+            state != AttachmentTransferState.Available &&
+            state != AttachmentTransferState.Downloading
+        ) {
+            beforeRetry = native
+        }
+    }
 }
 
 /** Stable attachment identity and sender ownership shared by file-card observation and auto-download helpers. */

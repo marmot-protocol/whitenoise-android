@@ -6,6 +6,7 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -205,9 +206,9 @@ class DeviceLinkFlowTest {
         val request = mutableStateOf(DeviceLinkRequest("account", "first", 0L))
         var linked: DeviceLinkChoices? = null
         compose.setUiOtherContent {
-            DeviceLinkApprovalGate(1, request.value, blocked.value) { draft ->
+            DeviceLinkApprovalGate(1, request.value, blocked.value) { draft, _ ->
                 val state = DeviceLinkPromptStateFfi.Comparing(CODE)
-                DeviceLinkRequestContent(state, null, { linked = it }, {}, {}, draft = draft)
+                DeviceLinkRequestContent(state, null, { linked = it }, {}, {}, {}, draft = draft)
             }
         }
         compose.onNodeWithTag(DEVICE_LINK_BRING_HISTORY_TAG).performScrollTo().performClick()
@@ -263,7 +264,7 @@ class DeviceLinkFlowTest {
     /** The name is asked for only while the code is compared, not once the request is answered or over. */
     @Test fun theNameFieldShowsOnlyWhileComparing() {
         val state = mutableStateOf<DeviceLinkPromptStateFfi>(DeviceLinkPromptStateFfi.Preparing)
-        compose.setContent { WhiteNoiseTheme { DeviceLinkRequestContent(state.value, null, {}, {}, {}) } }
+        compose.setContent { WhiteNoiseTheme { DeviceLinkRequestContent(state.value, null, {}, {}, {}, {}) } }
         compose.onNodeWithTag(DEVICE_LINK_LABEL_TAG).assertDoesNotExist()
         compose.runOnIdle { state.value = DeviceLinkPromptStateFfi.Comparing(CODE) }
         compose.onNodeWithTag(DEVICE_LINK_LABEL_TAG).assertExists()
@@ -288,7 +289,7 @@ class DeviceLinkFlowTest {
     @Test fun anOverlongNameCannotTrapASettledRequest() {
         val state = mutableStateOf<DeviceLinkPromptStateFfi>(DeviceLinkPromptStateFfi.Comparing(CODE))
         var closes = 0
-        compose.setContent { WhiteNoiseTheme { DeviceLinkRequestContent(state.value, null, {}, {}, { closes++ }) } }
+        compose.setContent { WhiteNoiseTheme { DeviceLinkRequestContent(state.value, null, {}, {}, {}, { closes++ }) } }
         compose.onNodeWithTag(DEVICE_LINK_LABEL_TAG).performScrollTo().performTextReplacement("é".repeat(33))
         compose.onNodeWithTag(DEVICE_LINK_PRIMARY_TAG).performScrollTo().assertIsNotEnabled()
         listOf(DeviceLinkPromptStateFfi.Linked, DeviceLinkPromptStateFfi.Ended(DeviceLinkEndReasonFfi.TIMED_OUT))
@@ -312,6 +313,23 @@ class DeviceLinkFlowTest {
         compose.runOnIdle { assertEquals(1 to 0, declines to closes) }
     }
 
+    /** They don't match reports the mismatch and is neither a decline nor a close. */
+    @Test fun differentEmojiAreReportedAndNotDeclined() {
+        val answers = mutableListOf<String>()
+        request(
+            DeviceLinkPromptStateFfi.Comparing(CODE),
+            onMismatch = { answers += "mismatch" },
+            onDecline = { answers += "decline" },
+            onClose = { answers += "close" },
+        )
+        compose
+            .onNodeWithTag(DEVICE_LINK_MISMATCH_TAG)
+            .performScrollTo()
+            .assertTextEquals("They don’t match")
+            .performClick()
+        compose.runOnIdle { assertEquals(listOf("mismatch"), answers) }
+    }
+
     /** A request that cannot be linked offers only Close, which answers nothing. */
     @Test fun aRequestThatCannotBeLinkedOnlyCloses() {
         var declines = 0
@@ -327,6 +345,7 @@ class DeviceLinkFlowTest {
     @Test fun actionsAreDisabledWhileACommandRuns() {
         request(DeviceLinkPromptStateFfi.Comparing(CODE), running = DeviceLinkCommand.Link)
         compose.onNodeWithTag(DEVICE_LINK_PRIMARY_TAG).performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithTag(DEVICE_LINK_MISMATCH_TAG).performScrollTo().assertIsNotEnabled()
         compose.onNodeWithTag(DEVICE_LINK_SECONDARY_TAG).performScrollTo().assertIsNotEnabled()
     }
 
@@ -341,9 +360,15 @@ class DeviceLinkFlowTest {
                 onAction = { actions += it },
             )
         }
-        compose.onNodeWithTag(DEVICE_LINK_PRIMARY_TAG).assertIsEnabled().performClick()
-        compose.onNodeWithTag(DEVICE_LINK_SECONDARY_TAG).performClick()
-        compose.runOnIdle { assertEquals(listOf(DeviceLinkAction.ConfirmMatch, DeviceLinkAction.Cancel), actions) }
+        listOf(DEVICE_LINK_PRIMARY_TAG, DEVICE_LINK_MISMATCH_TAG, DEVICE_LINK_SECONDARY_TAG).forEach { tag ->
+            compose
+                .onNodeWithTag(tag)
+                .performScrollTo()
+                .assertIsEnabled()
+                .performClick()
+        }
+        val expected = listOf(DeviceLinkAction.ConfirmMatch, DeviceLinkAction.DontMatch, DeviceLinkAction.Cancel)
+        compose.runOnIdle { assertEquals(expected, actions) }
     }
 
     /** Link this device is offered once the roster is read and lists no sibling. */
@@ -437,6 +462,7 @@ class DeviceLinkFlowTest {
         val before = signIn("earlier", beforeThisDevice = true)
         val state = mutableStateOf(fixtureRosterState())
         val link = mutableStateOf<NewDeviceLinkStateFfi?>(null)
+        val showSignIns = mutableStateOf(false)
         compose.setUiOtherContent {
             val linkHere = state.value.showsLinkThisDevice(link.value)
             val review =
@@ -445,23 +471,28 @@ class DeviceLinkFlowTest {
                     mine = setOf("earlier"),
                     linkHere = linkHere,
                 )
-            LinkedDevicesContent(
-                state = state.value,
-                onBack = {},
-                linking = LinkedDevicesLinking(newDevice = link.value),
-                health = LinkedDevicesHealth(review = review),
-            )
+            if (showSignIns.value) {
+                SignInReviewPage(review, SignInReviewActions()) { showSignIns.value = false }
+            } else {
+                LinkedDevicesContent(
+                    state.value,
+                    onBack = {},
+                    linking = LinkedDevicesLinking(newDevice = link.value),
+                    health = LinkedDevicesHealth(review = review),
+                    onOpenSignInReview = { showSignIns.value = true },
+                )
+            }
         }
+        val linkRow = compose.onNodeWithText(context.getString(R.string.link_device_this_title))
+        linkRow.assertDoesNotExist()
+        compose.onNodeWithTag(SIGN_INS_REVIEW_ROW_TAG).performClick()
         val here = compose.onNodeWithText(context.getString(R.string.sign_in_link_here), substring = true)
         val elsewhere = compose.onNodeWithText(context.getString(R.string.sign_in_link_there), substring = true)
-        val linkRow = compose.onNodeWithText(context.getString(R.string.link_device_this_title))
         here.assertDoesNotExist()
         elsewhere.assertExists()
-        linkRow.assertDoesNotExist()
         compose.runOnIdle { link.value = NewDeviceLinkStateFfi.WaitingForAnswer }
         here.assertExists()
         elsewhere.assertDoesNotExist()
-        linkRow.assertExists()
         compose.runOnIdle {
             link.value = null
             state.value = LinkedDeviceRosterState()
@@ -472,7 +503,6 @@ class DeviceLinkFlowTest {
             state.value = LinkedDeviceRosterState(roster = LinkedDeviceRoster(self, emptyList(), emptyList()))
         }
         here.assertExists()
-        linkRow.assertExists()
     }
 
     /** Before an answer arrives there is no code to compare yet. */
@@ -520,6 +550,7 @@ class DeviceLinkFlowTest {
                     {},
                     {},
                     {},
+                    {},
                     externalSigner = external.value,
                 )
             }
@@ -545,11 +576,16 @@ class DeviceLinkFlowTest {
     @Test fun aRequestOnAnotherProfileIsAnnouncedNotAnswered() {
         var reviews = 0
         var hides = 0
+        val open = mutableStateOf(true)
         compose.setContent {
-            WhiteNoiseTheme { DeviceLinkOtherProfileDialog("Work", onReview = { reviews++ }, onNotNow = { hides++ }) }
+            WhiteNoiseTheme {
+                if (open.value) DeviceLinkOtherProfileDialog("Work", onReview = { reviews++ }, onNotNow = { hides++ })
+            }
         }
         compose.onNodeWithText(context.getString(R.string.link_request_other_profile, "Work")).assertIsDisplayed()
         compose.onNodeWithTag(DEVICE_LINK_REVIEW_TAG).performClick()
+        compose.runOnIdle { open.value = false }
+        compose.runOnIdle { open.value = true }
         compose.onNodeWithText(context.getString(R.string.link_request_not_now)).performClick()
         compose.runOnIdle { assertEquals(1 to 1, reviews to hides) }
     }
@@ -559,10 +595,13 @@ class DeviceLinkFlowTest {
         state: DeviceLinkPromptStateFfi,
         running: DeviceLinkCommand? = null,
         onLink: (DeviceLinkChoices) -> Unit = {},
+        onMismatch: () -> Unit = {},
         onDecline: () -> Unit = {},
         onClose: () -> Unit = {},
     ) {
-        compose.setContent { WhiteNoiseTheme { DeviceLinkRequestContent(state, running, onLink, onDecline, onClose) } }
+        compose.setContent {
+            WhiteNoiseTheme { DeviceLinkRequestContent(state, running, onLink, onMismatch, onDecline, onClose) }
+        }
     }
 
     /** Renders the roster screen with its linking section. */

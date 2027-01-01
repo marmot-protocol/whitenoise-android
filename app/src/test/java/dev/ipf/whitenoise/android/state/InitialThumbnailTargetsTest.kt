@@ -39,6 +39,40 @@ class InitialThumbnailTargetsTest {
         )
     }
 
+    /** Stills of HTML files are read with the photos, and no other file is. */
+    @Test
+    fun htmlFilesAreReadWithThePhotos() {
+        val page = reference(0).copy(mediaType = "text/html", fileName = "page.html")
+        val pdf = reference(1).copy(mediaType = "application/pdf", fileName = "paper.pdf")
+        val files =
+            eventCardTimelineRecord("files", "", timelineAt = 2uL)
+                .copy(media = MessageAttachments.acceptedOutcomes(listOf(pdf, page)))
+        val records = listOf(files, imageRow("photo", 1uL))
+
+        val targets = initialPresentationThumbnailTargets(records) { _, _ -> true }
+
+        assertEquals(
+            listOf(InitialThumbnailTarget("files", 1, page), InitialThumbnailTarget("photo", 0, reference(0))),
+            targets,
+        )
+    }
+
+    /** HTML files nobody opened have nothing to read, so however many there are, the photo above them is read. */
+    @Test
+    fun unopenedHtmlFilesLeaveTheRoomToPhotos() {
+        val page = reference(0).copy(mediaType = "text/html", fileName = "page.html")
+        val files =
+            List(8) { index ->
+                eventCardTimelineRecord("file$index", "", timelineAt = 2uL + index.toULong())
+                    .copy(media = MessageAttachments.acceptedOutcomes(listOf(page)))
+            }
+
+        val targets =
+            initialPresentationThumbnailTargets(files + imageRow("photo", 1uL)) { message, _ -> message == "file3" }
+
+        assertEquals(listOf("file3", "photo"), targets.map { it.messageIdHex })
+    }
+
     /** Only an album's visible frames are read, so its hidden photos never displace a visible older photo. */
     @Test
     fun hiddenAlbumPhotosDoNotDisplaceVisiblePhotos() {

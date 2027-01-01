@@ -1,18 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="quantum_safe_ready">Auf quantensicher umgestellt</string>
+    <string name="quantum_safe_ready">Bereit für quantensichere Chats</string>
     <string name="quantum_safe_ready_details">Dieses Gerät ist umgestellt. Neue Chats können quantensicher sein, wenn auch alle anderen darin umgestellt haben.</string>
     <string name="quantum_safe_badge">Quantensicher</string>
-    <string name="classical_badge">Klassisch</string>
+    <string name="classical_badge">Standard</string>
     <string name="key_package_current_slots">Dieses Gerät</string>
     <string name="key_package_device_checking">Dieses Gerät wird geprüft…</string>
-    <string name="key_package_device_ready_detail">Neue Chats können quantensicher sein, wenn alle darin umgestellt haben.</string>
+    <string name="key_package_device_ready_detail">Chats werden umgestellt, sobald alle jedes Gerät aktualisiert haben.</string>
     <string name="key_package_device_not_published">Noch nicht auf quantensicher umgestellt</string>
     <string name="key_package_device_not_published_detail">Lass White Noise geöffnet und online, während dieses Gerät umgestellt wird.</string>
     <string name="key_package_device_unavailable">Gerätestatus nicht verfügbar</string>
     <string name="key_package_device_failed">Dieses Gerät konnte nicht geprüft werden</string>
     <string name="key_package_device_refresh_detail">Aktualisiere, um erneut zu prüfen.</string>
-    <string name="key_package_device_help">Schlüsselpakete werden nur für neue Einladungen verwendet. Um zu sehen, ob ein Chat quantensicher ist, öffne ihn und tippe auf seinen Namen.</string>
     <string name="key_package_other_relay">Weitere Schlüsselpakete</string>
     <string name="key_package_status_published">Veröffentlicht</string>
     <string name="key_package_status_not_published">Nicht veröffentlicht</string>

@@ -10,12 +10,16 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.Espresso
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.notifications.NotificationConversationUnavailableException
+import dev.ipf.whitenoise.android.state.AccountSwitchLocalSnapshot
+import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds
 import dev.ipf.whitenoise.android.state.DestructiveAccountWipeRuntimeState
 import dev.ipf.whitenoise.android.state.ScriptedConversationTimelineSubscription
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.timelinePage
 import dev.ipf.whitenoise.android.state.timelineRecord
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -176,6 +180,56 @@ class ShellRestoreContractTest {
         return context.getString(R.string.appearance)
     }
 
+    /** Restoring an older chat uses MDK's exact row even when the first window stops before it. */
+    @Test fun processDeathReopensAChatOutsideTheLoadedRows() =
+        runTest {
+            val fixture = ReturnFixture()
+            val id = fixture.target.groupIdHex
+            val saved = savedRoute(id)
+            fixture.withOffscreenChat(saved) { holder, chats ->
+                val owner = ConversationTimelineTestIds.ACCOUNT_REF
+                holder.resolveSavedUpgrade(chats, owner, checkNotNull(holder.restoreConversationIfReady(chats, owner)))
+                assertEquals(id, holder.selectedChat.value?.id)
+                assertFalse(chats.containsGroup(id))
+            }
+        }
+
+    /** Only a confirmed absence retires a saved chat. A temporary failure must allow the next launch to retry. */
+    @Test fun missingAndUnavailableRowsHaveDifferentPersistence() =
+        runTest {
+            for (gone in listOf(false, true)) {
+                val fixture =
+                    ReturnFixture(beforeChatListRow = {
+                        if (gone) throw NotificationConversationUnavailableException()
+                        error("temporarily unavailable")
+                    })
+                val id = fixture.target.groupIdHex
+                val saved = savedRoute(id)
+                fixture.withOffscreenChat(saved) { holder, chats ->
+                    val owner = ConversationTimelineTestIds.ACCOUNT_REF
+                    val missing = checkNotNull(holder.restoreConversationIfReady(chats, owner))
+                    holder.resolveSavedUpgrade(chats, owner, missing)
+                    assertNull(holder.selectedChat.value)
+                    holder.persistConversationRoute(owner)
+                    assertEquals(if (gone) null else id, saved.get<String>("main_shell_selected_group_id"))
+                }
+            }
+        }
+
+    /** Don't consume a row read that completes after the active account changes. */
+    @Test fun lateSavedRowCannotCrossAccounts() =
+        runTest {
+            lateinit var fixture: ReturnFixture
+            fixture = ReturnFixture(beforeChatListRow = { fixture.appState.setActiveAccountForContract("another") })
+            val id = fixture.target.groupIdHex
+            fixture.withOffscreenChat(savedRoute(id)) { holder, chats ->
+                val owner = ConversationTimelineTestIds.ACCOUNT_REF
+                holder.resolveSavedUpgrade(chats, owner, checkNotNull(holder.restoreConversationIfReady(chats, owner)))
+                assertEquals("another", fixture.appState.activeAccountRef)
+                assertNull(holder.selectedChat.value)
+            }
+        }
+
     /** The saved state a process-killed Activity hands back: the open conversation and Settings on Appearance. */
     private fun savedRoute(groupIdHex: String) =
         SavedStateHandle(
@@ -212,5 +266,31 @@ class ShellRestoreContractTest {
         const val MESSAGE = "restore contract only message"
         const val OTHER_ACCOUNT_REF = "other-restore-account"
         const val OPEN_SCRIPTS = 3
+    }
+}
+
+/** Binds a real partial snapshot while leaving the target accessible only through the exact row lookup. */
+internal suspend fun ReturnFixture.withOffscreenChat(
+    saved: SavedStateHandle,
+    checkRoute: suspend (MainShellStateHolder, ChatsController) -> Unit,
+) {
+    val owner = ConversationTimelineTestIds.ACCOUNT_REF
+    val snapshot =
+        AccountSwitchLocalSnapshot(
+            accountRef = owner,
+            activeAccountIdHex = ConversationTimelineTestIds.ACCOUNT_ID,
+            rows = rows.dropLast(1),
+            groups = emptyList(),
+            memberIds = emptyList(),
+            profiles = emptyList(),
+        )
+    val holder = MainShellStateHolder(appState, saved)
+    val chats = ChatsController(appState, owner, initialLocalSnapshot = snapshot) { _, _ -> emptyList() }
+    try {
+        check(!chats.containsGroup(target.groupIdHex))
+        checkRoute(holder, chats)
+    } finally {
+        holder.release()
+        chats.onCleared()
     }
 }

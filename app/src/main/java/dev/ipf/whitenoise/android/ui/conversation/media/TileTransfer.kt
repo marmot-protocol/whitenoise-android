@@ -181,6 +181,7 @@ internal class TileTransfer(
  * host reports another surface downloading the attachment ([tileObservesNative]), so idle tiles in a long conversation
  * hold no subscription. Own sends have no download to show and ignore native phases. With [showIdleFailure] an idle
  * probe that finds a terminal `FAILED` or `RETRY_EXHAUSTED` keeps the tile on Retry.
+ * [showIdleStorageBlock] lets the gallery retain a storage-parked tile's Retry action after the batch advances.
  */
 @Composable
 @Suppress("LongParameterList")
@@ -198,6 +199,7 @@ internal fun rememberTileTransfer(
     policyBlockReason: PolicyBlockReasonFfi? = null,
     interactiveActive: Boolean = false,
     showIdleFailure: Boolean = false,
+    showIdleStorageBlock: Boolean = false,
 ): TileTransfer {
     val key = "$messageIdHex#$attachmentIndex"
     val host = rememberTileHostTransferState(controller, messageIdHex, attachmentIndex)
@@ -215,7 +217,12 @@ internal fun rememberTileTransfer(
     val probing = tileProbesNative(observing, mine, host, idleRemoteReady)
     val probed = rememberTileProbedPhase(controller, messageIdHex, attachmentIndex, reference, probing)
     val effectiveObserved = observed.suppressStalePolicyBlock(interactiveActive || retryPending, activeObserve)
-    val native = if (observing) effectiveObserved else probedTileProgress(probed, showIdleFailure)
+    val native =
+        when {
+            retryPending -> null
+            observing -> effectiveObserved
+            else -> probedTileProgress(probed, showIdleFailure, showIdleStorageBlock)
+        }
     val effectiveHost = tileHostState(host, native, activeObserve && !mine, retryPending && !mine)
     val state = attachmentFilePresentationState(effectiveHost, native, cancellation)
     val untrusted = !mine && controller.isSenderUntrustedForAutoDownload(controller.timelineMessageSender(messageIdHex))

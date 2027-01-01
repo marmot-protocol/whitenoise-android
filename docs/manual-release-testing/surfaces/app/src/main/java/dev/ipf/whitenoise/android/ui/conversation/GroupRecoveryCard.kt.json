@@ -76,7 +76,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/GroupRecoveryCard.kt",
         "anchor": "fun GroupRejoinInvitationDialog(",
         "test_ids": [
-          "GRP-021"
+          "GRP-021",
+          "GRP-078"
         ]
       },
       {
@@ -103,9 +104,26 @@
         "test_ids": [
           "GRP-021"
         ]
+      },
+      {
+        "surface": "GroupRejoinInvitations",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/GroupRecoveryCard.kt",
+        "anchor": "fun GroupRejoinInvitations(",
+        "test_ids": [
+          "GRP-021",
+          "GRP-078"
+        ]
       }
     ],
     "settings_controls": [
+      {
+        "surface": "setting:group_recovery_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/GroupRecoveryCard.kt",
+        "anchor": "R.string.group_recovery_title",
+        "test_ids": [
+          "GRP-021"
+        ]
+      },
       {
         "surface": "setting:group_recovery_automatic_failed",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/GroupRecoveryCard.kt",
@@ -184,6 +202,14 @@
         "anchor": "R.string.group_rejoin_title",
         "test_ids": [
           "GRP-021"
+        ]
+      },
+      {
+        "surface": "setting:chat_repair_messages_missing",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/GroupRecoveryCard.kt",
+        "anchor": "R.string.chat_repair_messages_missing",
+        "test_ids": [
+          "GRP-078"
         ]
       },
       {

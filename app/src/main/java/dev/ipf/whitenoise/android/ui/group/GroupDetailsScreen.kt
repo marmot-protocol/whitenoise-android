@@ -62,7 +62,6 @@ import dev.ipf.whitenoise.android.ui.medialibrary.SharedContentCategory
 import dev.ipf.whitenoise.android.ui.medialibrary.SharedContentDestination
 import dev.ipf.whitenoise.android.ui.medialibrary.rememberSharedAttachmentCategories
 import dev.ipf.whitenoise.android.ui.medialibrary.rememberSharedMediaTiles
-import dev.ipf.whitenoise.android.ui.profile.ProfileAddToGroupsScreen
 import dev.ipf.whitenoise.android.ui.profile.rememberProfileAccountWideGroups
 import dev.ipf.whitenoise.android.ui.profile.rememberProfileGroupPickerState
 import dev.ipf.whitenoise.android.ui.settings.LocalSettingsCardMorph
@@ -422,11 +421,10 @@ internal fun GroupDetailsScreen(
             detailsRoute {
                 val targetTitle =
                     rememberLiveConversationTitle(appState, controller, groupTitleCopy, dmPeerAccountIdHex)
-                ProfileAddToGroupsScreen(
-                    appState = appState,
+                DmAddToGroupsScreen(
+                    controller = controller,
                     target = RecipientSearch.Candidate(dmPeerAccountIdHex, targetTitle, dmPeerNpub.orEmpty()),
                     state = dmAddableGroupsState,
-                    busy = false,
                     onClose = { showDmAddToGroups = false },
                     onRetry = {
                         dmAccountWideGroups.requestMembers(dmAddableGroupsState.pendingGroupIds, retry = true)
@@ -435,7 +433,7 @@ internal fun GroupDetailsScreen(
                         if (appState.startProfileGroupInvites(dmPeerAccountIdHex, targetTitle, groups)) {
                             showDmAddToGroups = false
                             onProfileGroupInvitesStarted()
-                        } else if (appState.profileGroupInvites.isRunningForCurrentOwner()) {
+                        } else if (appState.profileGroupInvites.isRunning) {
                             appState.present(R.string.profile_group_invite_already_running)
                         }
                     },
@@ -546,7 +544,6 @@ internal fun GroupDetailsScreen(
         val showFolderPickerState = remember(controller.group.groupIdHex) { mutableStateOf(false) }
 
         mediaLibraryCategory?.let { category ->
-            BackHandler { mediaLibraryCategory = null }
             detailsRoute {
                 SharedContentDestination(
                     tiles = sharedMediaTiles,
@@ -682,7 +679,7 @@ internal fun GroupDetailsScreen(
             )
         val memberSections = groupDetailsMemberSections(memberInputs)
         if (membersExpanded && !isDm) {
-            GroupDetailsMembersPage(memberInputs, memberSections)
+            GroupDetailsMembersPage(memberInputs, memberSections, sheetActions)
             return@PreparedGroupAvatarContent
         }
         if (subScreens.current == ChatDetailsDestination.Relays) {

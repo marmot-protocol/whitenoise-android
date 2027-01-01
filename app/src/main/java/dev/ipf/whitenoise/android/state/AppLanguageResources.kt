@@ -6,6 +6,7 @@ import android.content.res.Configuration
 import android.content.res.Resources
 import android.os.Build
 import android.os.LocaleList
+import androidx.activity.ComponentActivity
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.os.LocaleListCompat
 
@@ -49,5 +50,16 @@ abstract class AppLanguageService : Service() {
     private val languageResources = AppLanguageResources()
 
     /** Reads this service's text in the app's language. */
+    override fun getResources(): Resources = languageResources.of(baseContext)
+}
+
+/**
+ * A screen outside AppCompat that shows its text in the app's language on every supported Android version. AppCompat's
+ * own activities already do.
+ */
+abstract class AppLanguageActivity : ComponentActivity() {
+    private val languageResources = AppLanguageResources()
+
+    /** Reads this screen's text in the app's language. */
     override fun getResources(): Resources = languageResources.of(baseContext)
 }

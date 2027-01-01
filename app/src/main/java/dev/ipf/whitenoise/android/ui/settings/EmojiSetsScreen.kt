@@ -94,7 +94,7 @@ internal fun EmojiSetsScreen(
         val personal = targetAccount == null && initialAddress == null && previewCoordinate == null
         val backend = remember { appState.emojiSetsBackend(account, generation, activeOwner) }
         val controller = remember { EmojiSetsController(backend, personal, appState.emojiSetLibrary::invalidate) }
-        val images = rememberEmojiSetImages(controller.state.preview, backend)
+        val images = rememberEmojiSetImages(controller.state.preview, backend, account)
         val scope = rememberCoroutineScope()
         val search = remember(scope) { EmojiSetSearchCoordinator(scope) }
         // The browser's last search, kept for the Back that returns from a set's page.
@@ -168,10 +168,11 @@ private fun suggestionActions(
 private fun rememberEmojiSetImages(
     set: EmojiSetFfi?,
     backend: EmojiSetsBackend,
+    account: String,
 ): EmojiSetImages? =
     set?.let {
-        remember(backend, set.coordinate, set.eventIdHex, set.installed?.eventIdHex) {
-            EmojiSetImages(set, backend.imageSource())
+        remember(backend, account, set.coordinate, set.eventIdHex, set.installed?.eventIdHex) {
+            EmojiSetImages(set, backend.imageSource(), account)
         }
     }
 

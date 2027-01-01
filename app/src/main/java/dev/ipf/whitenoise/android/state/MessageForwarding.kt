@@ -182,8 +182,8 @@ internal interface ForwardTransport {
     ): List<MediaAttachmentReferenceFfi>
 
     /**
-     * Admits [messages] from [startIndex] to [targetGroupIdHex], each under the stable token [clientTokenFor] returns
-     * for its index, so a retry of the same message to the same destination can never publish it twice.
+     * Admits [messages] from [startIndex] to [targetGroupIdHex], each under the stable token [clientTokenFor] returns,
+     * so a retry can never publish one twice. [onBeforeMessagePublished] runs right before each new admission.
      */
     @Suppress("LongParameterList")
     suspend fun publishBatch(
@@ -261,7 +261,7 @@ private suspend fun materializeForwardMediaMessage(
     onAttachmentPrepared: (Int) -> Unit,
 ): PreparedForwardMessage.Media =
     coroutineScope {
-        ensureForwardAttachmentNotExpired(message.expiresAtSeconds, clockSeconds)
+        ensureForwardSourceNotExpired(message.expiresAtSeconds, clockSeconds)
         val attachments =
             message.attachments
                 .map { source ->
@@ -279,7 +279,7 @@ private suspend fun materializeForwardMediaMessage(
                         }
                     }
                 }.awaitAll()
-        ensureForwardAttachmentNotExpired(message.expiresAtSeconds, clockSeconds)
+        ensureForwardSourceNotExpired(message.expiresAtSeconds, clockSeconds)
         PreparedForwardMessage.Media(message.caption, attachments, message.expiresAtSeconds)
     }
 
@@ -550,7 +550,7 @@ internal class ForwardSession(
                     if (message !is PreparedForwardMessage.Media || messageIndex in targetReferences) {
                         return@forEachIndexed
                     }
-                    ensureForwardAttachmentNotExpired(message.expiresAtSeconds, clockSeconds)
+                    ensureForwardSourceNotExpired(message.expiresAtSeconds, clockSeconds)
                     val references = transport.upload(targetGroupIdHex, message)
                     if (references.size != message.attachments.size) {
                         throw IllegalStateException("forward upload returned the wrong attachment count")
@@ -579,9 +579,7 @@ internal class ForwardSession(
                     startIndex = publishedMessageCountByTarget.getValue(targetGroupIdHex),
                     clientTokenFor = { messageIndex -> publishTokens.tokenFor(targetGroupIdHex, messageIndex) },
                     onBeforeMessagePublished = { messageIndex ->
-                        (prepared[messageIndex] as? PreparedForwardMessage.Media)?.let { message ->
-                            ensureForwardAttachmentNotExpired(message.expiresAtSeconds, clockSeconds)
-                        }
+                        ensureForwardSourceNotExpired(messages[messageIndex].expiresAtSeconds, clockSeconds)
                     },
                 ) { publishedIndex ->
                     val publishedCount = publishedIndex + 1
@@ -822,7 +820,8 @@ private fun targetFailureStage(
         else -> reached
     }
 
-private fun ensureForwardAttachmentNotExpired(
+/** Fails the forward as [ForwardFailureStage.Expired] once a text or media source's deadline has passed (#6383). */
+private fun ensureForwardSourceNotExpired(
     expiresAtSeconds: ULong?,
     clockSeconds: () -> ULong,
 ) {

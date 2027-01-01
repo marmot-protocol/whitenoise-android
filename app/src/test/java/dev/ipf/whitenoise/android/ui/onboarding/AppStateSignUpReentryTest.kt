@@ -7,6 +7,8 @@ import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -19,10 +21,12 @@ import dev.ipf.marmotkit.AccountSetupReadinessFfi
 import dev.ipf.marmotkit.AttachmentDownloadPolicyFfi
 import dev.ipf.marmotkit.IdentityCreationResultFfi
 import dev.ipf.marmotkit.MarmotInterface
+import dev.ipf.marmotkit.RelayEndpointClassificationFfi
 import dev.ipf.marmotkit.RelayListFfi
 import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.media.ImageUploadDraft
+import dev.ipf.whitenoise.android.state.AgentPromptAction
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.AppPhase
 import dev.ipf.whitenoise.android.state.AppProfileSignUp
@@ -33,6 +37,7 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.signUpProfileDelivery
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.WhiteNoiseApp
+import dev.ipf.whitenoise.android.ui.chats.WelcomeAction
 import dev.ipf.whitenoise.android.ui.navigation.MainShellStateHolder
 import dev.ipf.whitenoise.android.ui.profile.ProfileEditDraft
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
@@ -313,7 +318,7 @@ class AppStateSignUpReentryTest {
                 }
             preferences.registerOnSharedPreferenceChangeListener(listener)
             try {
-                f.app.startFirstRunSetup()
+                f.app.startFirstRunSetup(limit = false)
                 idleUntil { f.app.firstRunChats.nickname == null }
             } finally {
                 preferences.unregisterOnSharedPreferenceChangeListener(listener)
@@ -369,6 +374,65 @@ class AppStateSignUpReentryTest {
             assertEquals("ShareProfile", setup.pendingAction)
         }
 
+    /** Back leaves Connect your agent, so a Copy or Share press released before the next frame creates nothing. */
+    @Test fun anAgentPressAfterBackCreatesNothing() {
+        pressAfterBack("first_run.agent", "ai_agents.copy_setup_prompt", "ai_agents.share_setup_prompt")
+    }
+
+    /** Back leaves Find people, so a press released before the next frame creates nothing. */
+    @Test fun aFindPressAfterBackCreatesNothing() = pressAfterBack("first_run.find", "first_run.search_by_name")
+
+    /** Opens the page of [row], then delivers Back and presses of the still drawn [buttons] before the next frame. */
+    private fun pressAfterBack(
+        row: String,
+        vararg buttons: String,
+    ) = runTest {
+        val f = SetupWaitFixture { AccountSetupReadinessFfi.NETWORK_READY }
+        f.app.firstRunChats.prepare(freshInstall = true) { "Quiet Otter" }
+        f.app.dismissProfileSignUp()
+        var back: OnBackPressedDispatcher? = null
+        composeRule.setContent {
+            back = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+            WhiteNoiseTheme { OnboardingRoute(f.app) }
+        }
+        composeRule.onNodeWithTag(row).performClick()
+        val nodes = buttons.map { composeRule.onNodeWithTag(it).fetchSemanticsNode() }
+        composeRule.runOnIdle {
+            checkNotNull(back).onBackPressed()
+            nodes.forEach { checkNotNull(it.config[SemanticsActions.OnClick].action)() }
+        }
+        settle()
+        assertEquals(0, f.creations.get())
+        assertFalse(f.app.firstRunChats.started)
+    }
+
+    /** After a failed setup the Retry row names the agent, creates one account and keeps the tap for AI agents. */
+    @Test fun retryAfterAFailureKeepsThePromptTap() = retryOpensTheAgentPage(restarted = false)
+
+    /** Cold Retry keeps the restricted submission but never replays a prompt tap that could copy or share. */
+    @Test fun retryAfterARestartForgetsThePromptTap() = retryOpensTheAgentPage(restarted = true)
+
+    /** Fails the setup a Copy tap started, reads the saved attempt again when [restarted], and presses Retry. */
+    private fun retryOpensTheAgentPage(restarted: Boolean) =
+        runTest {
+            val failed = SetupWaitFixture { AccountSetupReadinessFfi.NETWORK_READY }
+            failed.app.firstRunChats.prepare(freshInstall = true) { "Quiet Otter" }
+            failed.app.firstRunChats.queue(WelcomeAction.ConnectAgent.name, prompt = AgentPromptAction.Copy)
+            assertFalse(failed.app.firstRunChats.connect(restricted = true) { error("Offline") })
+            val f = if (restarted) SetupWaitFixture { AccountSetupReadinessFfi.NETWORK_READY } else failed
+            val setup = f.app.firstRunChats
+            setup.prepare(freshInstall = false) { error("The saved name is used") }
+            f.app.dismissProfileSignUp()
+            composeRule.setContent { WhiteNoiseTheme { OnboardingRoute(f.app) } }
+            composeRule.onNodeWithTag("first_run.retry").assertTextEquals("Retry", "Connect your agent").performClick()
+            idleUntil { setup.nickname == null }
+            assertEquals(1, f.creations.get())
+            assertEquals("created", f.app.activeAccountRef)
+            assertEquals(WelcomeAction.ConnectAgent.name, setup.pendingAction)
+            assertTrue(f.submittedRestriction.get())
+            assertEquals(if (restarted) null else AgentPromptAction.Copy, setup.promptTap.action)
+        }
+
     /** Runs pending main-looper and frame work so a wrongly started setup sets its flags before a negative check. */
     private fun settle() {
         repeat(SETTLE_ROUNDS) {
@@ -395,6 +459,7 @@ class AppStateSignUpReentryTest {
         private val readiness: () -> AccountSetupReadinessFfi,
     ) {
         val creations = AtomicInteger()
+        val submittedRestriction = AtomicBoolean()
         val readinessReads = AtomicInteger()
         val starts = AtomicInteger()
         val publications = AtomicInteger()
@@ -423,11 +488,9 @@ class AppStateSignUpReentryTest {
                     when (method.name) {
                         "createIdentityWithInitialProfile" -> {
                             creations.incrementAndGet()
-                            IdentityCreationResultFfi(
-                                created,
-                                args!![0] as UserProfileMetadataFfi,
-                                AccountSetupReadinessFfi.LOCAL_READY,
-                            )
+                            submittedRestriction.set(args!![4] as Boolean)
+                            val profile = args[0] as UserProfileMetadataFfi
+                            IdentityCreationResultFfi(created, profile, AccountSetupReadinessFfi.LOCAL_READY)
                         }
                         "accountSetupReadiness" -> readinessReads.incrementAndGet().let { readiness() }
                         "start" -> starts.incrementAndGet().let { Unit }
@@ -451,6 +514,7 @@ class AppStateSignUpReentryTest {
                                 inbox = RelayListFfi(kind = 10_050uL, relays = listOf("wss://relay.example")),
                             )
                         "accountNip65Relays" -> listOf("wss://relay.example")
+                        "classifyRelayEndpoints" -> emptyList<RelayEndpointClassificationFfi>()
                         "listAccounts" -> listOf(created)
                         "attachmentDownloadPolicy" -> AttachmentDownloadPolicyFfi(true, 2_000uL, 300uL, 40uL)
                         "setAttachmentDownloadPolicy" -> Unit

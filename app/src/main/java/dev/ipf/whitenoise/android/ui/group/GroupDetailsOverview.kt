@@ -35,6 +35,7 @@ import dev.ipf.whitenoise.android.state.ChatFolder
 import dev.ipf.whitenoise.android.state.ErrorPresentation
 import dev.ipf.whitenoise.android.state.avatarColorSeed
 import dev.ipf.whitenoise.android.state.folderMemberIds
+import dev.ipf.whitenoise.android.state.openingProfile
 import dev.ipf.whitenoise.android.state.otherGroupMutationInFlight
 import dev.ipf.whitenoise.android.state.presentedDescription
 import dev.ipf.whitenoise.android.state.smartFolderAccountFacts
@@ -66,7 +67,8 @@ internal fun GroupDetailsOverview(
     actions: GroupDetailsActions,
 ) {
     val isDm = inputs.sheets.isDm
-    val encryptionStatus = rememberChatEncryptionStatus(inputs.sheets.appState, inputs.sheets.controller)
+    val encryption = rememberChatEncryptionStatus(inputs.sheets.appState, inputs.sheets.controller)
+    val encryptionStatus = encryption.status
     var headerBottom by inputs.headerBottomState
     val showHeaderIdentity by inputs.showHeaderIdentityState
     WhiteNoiseScaffold(
@@ -103,9 +105,12 @@ internal fun GroupDetailsOverview(
                         GroupPeopleAndContentGroup(inputs)
                     }
                     GroupDetailsOverviewLifecycle(inputs, actions)
-                    if (encryptionStatus == ChatEncryptionStatus.QUANTUM_SAFE) {
-                        ChatEncryptionStatusSection(encryptionStatus)
-                    }
+                    ChatEncryptionFooterSlot(
+                        encryptionStatus,
+                        inputs.sheets.controller,
+                        loading = encryption.loading,
+                        scrollState = inputs.detailsScrollState,
+                    )
                 }
             }
         }
@@ -206,6 +211,7 @@ private fun GroupDetailsHeroSection(inputs: GroupDetailsOverviewInputs) {
             seed = controller.avatarColorSeed,
             pictureUrl = groupAvatar.pictureUrl,
             picture = groupAvatar.image,
+            loadHeldPicture = groupAvatar.loadHeldPicture,
             groupAnimation = groupAvatar.groupAnimation,
             archived = controller.presentedArchived,
             readLocalBytes = groupAvatar.readOriginalBytes,
@@ -223,14 +229,13 @@ private fun GroupDetailsHeroSection(inputs: GroupDetailsOverviewInputs) {
                 },
             descriptionCopyValue = inputs.dmPeerNpub.takeIf { isDm },
             onNameBottom = { nameBottom = it },
-            accountDevicesActivation =
-                inputs.accountDevicesReadiness?.activation.takeUnless { isDm || inputs.groupTerminal },
+            accountDevicesActivation = inputs.accountDevicesActivation,
         )
     }
     ChatInfoQuickActions(
         onOpenProfile =
             inputs.dmPeerNpub?.takeIf { isDm }?.let { npub ->
-                { origin -> appState.presentProfile(npub, origin = origin) }
+                { origin -> controller.openingProfile { appState.presentProfile(npub, origin = origin) } }
             },
         onAddMembers = inputs.openAddMembers.takeIf { !isDm && inputs.canEdit },
         addMembersEnabled =
@@ -246,6 +251,14 @@ private fun GroupDetailsHeroSection(inputs: GroupDetailsOverviewInputs) {
         onOpenSearch = inputs.onOpenSearch,
     )
 }
+
+/** Account-device activation shown in the hero header, omitted for direct chats and terminal groups. */
+private val GroupDetailsOverviewInputs.accountDevicesActivation
+    get() =
+        sheets.controller.accountDevices.lastAnswer
+            ?.readiness
+            ?.activation
+            .takeUnless { sheets.isDm || groupTerminal }
 
 @Composable
 private fun GroupDetailsNoticesSection(
