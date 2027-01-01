@@ -98,6 +98,18 @@ internal fun AccountSelectorContent(
     )
 }
 
+/** Keep the latest tap callback without resetting a selection that is still preloading. */
+@Composable
+private fun rememberProfileSelection(
+    appState: WhiteNoiseAppState,
+    onAccepted: () -> Unit,
+): ProfileSwitcherSelection {
+    val accepted by rememberUpdatedState(onAccepted)
+    return remember(appState, appState.runtimeGeneration, appState.activeAccountRef) {
+        ProfileSwitcherSelection { accepted() }
+    }
+}
+
 /** Native refresh retains cached rows; the visible sheet owns guarded selection intent, never background completion. */
 @OptIn(ExperimentalMaterial3Api::class)
 // Refresh, selection and Material exit share one account-scoped composition.
@@ -108,13 +120,14 @@ internal fun AccountSelectorSheet(
     onDismiss: () -> Unit,
     onAddAccount: () -> Unit,
     onAccountSwitched: () -> Unit,
+    onSwitchAccepted: () -> Unit = {},
     onSettings: (() -> Unit)? = null,
     onAddAccountOrigin: (Rect?) -> Unit = {},
     onAddAccountContour: (SettingsContour?) -> Unit = {},
 ) {
     val runtime = appState.runtimeGeneration
     val sourceAccount = appState.activeAccountRef
-    val selection = remember(appState, runtime, sourceAccount) { ProfileSwitcherSelection() }
+    val selection = rememberProfileSelection(appState, onSwitchAccepted)
     val dismiss by rememberUpdatedState(onDismiss)
     val switched by rememberUpdatedState(onAccountSwitched)
     val add by rememberUpdatedState(onAddAccount)
