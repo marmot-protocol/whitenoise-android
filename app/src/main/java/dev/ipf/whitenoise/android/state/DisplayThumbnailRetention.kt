@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import android.os.SystemClock
+import dev.ipf.marmotkit.AttachmentTransferStateFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.whitenoise.android.media.DeletedMessageCleanups
 import dev.ipf.whitenoise.android.media.DisplayThumbnailSource
@@ -105,21 +106,22 @@ private suspend fun WhiteNoiseAppState.reconcileDisplayThumbnailBatch(
                 withContext(Dispatchers.IO) {
                     !item.state.keepsDisplayThumbnail { hostHoldsOriginal(source.attachmentKey) }
                 }
-        if (removed || unbacked) evictRemovedDisplaySource(source, tokens[index], stillOwned, unbacked)
+        if (removed || unbacked) evictRemovedDisplaySource(source, tokens[index], stillOwned, item.state)
     }
     return states != null
 }
 
 /**
- * Checks the snapshot owner before destructive cache work and fences all pending producers of that source. With
- * [derivativesOnly], the original caches are left alone and only the display thumbnails go.
+ * Checks the snapshot owner before destructive cache work and fences all pending producers of that source.
+ * Ordinary cleanup leaves a still already shown in chat in place. Explicit removal also retires that still.
  */
 private suspend fun WhiteNoiseAppState.evictRemovedDisplaySource(
     source: DisplayThumbnailSource,
     token: dev.ipf.whitenoise.android.media.DisplayThumbnailToken,
     stillOwned: () -> Boolean,
-    derivativesOnly: Boolean = false,
+    state: AttachmentTransferStateFfi,
 ) {
+    val derivativesOnly = !state.removesDisplayThumbnail()
     withContext(NonCancellable) {
         val accepted =
             withContext(Dispatchers.Main.immediate) {
@@ -132,7 +134,11 @@ private suspend fun WhiteNoiseAppState.evictRemovedDisplaySource(
                 when {
                     !stillOwned() -> Unit
                     derivativesOnly -> displayThumbnails.remove(source.attachmentKey)
-                    else -> removeMediaDiskCacheEntry(source.attachmentKey)
+                    else ->
+                        removeMediaDiskCacheEntry(
+                            source.attachmentKey,
+                            retireShown = state == AttachmentTransferStateFfi.REMOVED,
+                        )
                 }
             }
         }

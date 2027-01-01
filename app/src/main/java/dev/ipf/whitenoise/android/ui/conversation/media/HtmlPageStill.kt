@@ -149,20 +149,32 @@ internal fun Bitmap.lowestGap(
             val row = lower[y - top]
             row.all { it == row[0] }
         }
-    if (plain != null) return plain.takeUnless { startsSolidBand(it) }
+    if (plain != null) return plain.takeUnless { startsBand(it, repeatedRows = false) }
     // With a card's borders, a sidebar or a gradient, a gap is a line that comes back often.
-    return inner.firstOrNull { y -> lower.count(lower[y - top]::looksLike) > stillMargin }
+    return inner
+        .firstOrNull { y -> lower.count(lower[y - top]::looksLike) > stillMargin }
+        ?.takeUnless { startsBand(it, repeatedRows = true) }
 }
 
-/** Adjacent solid colours without a returning background may be bands in an image, so keep the full still. */
-private fun Bitmap.startsSolidBand(gap: Int): Boolean {
+/** Adjacent bands without a returning background may be an image, so keep the full still. */
+private fun Bitmap.startsBand(
+    gap: Int,
+    repeatedRows: Boolean,
+): Boolean {
     val ground = line(gap)
     var below = ground.copyOf()
     var scratch = IntArray(width)
     for (y in gap - 1 downTo 0) {
         val above = line(y, scratch)
         if (!above.looksLike(below)) {
-            return above.all { it == above[0] } && (0 until y).none { line(it, scratch).looksLike(ground) }
+            val first = y - stillMargin.coerceAtLeast(1) + 1
+            val priorBand =
+                if (repeatedRows) {
+                    first >= 0 && (first until y).all { line(it, below).looksLike(above) }
+                } else {
+                    above.all { it == above[0] }
+                }
+            return priorBand && (0 until y).none { line(it, scratch).looksLike(ground) }
         }
         scratch = below
         below = above

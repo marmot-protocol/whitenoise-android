@@ -121,7 +121,7 @@ class HtmlMissedPictureTest {
                 now += TimeUnit.SECONDS.toNanos(6)
                 refuse(bytes, rejected = false)
             }
-            open(picture(REFUSED_EDGE))
+            open(picture(TOO_LONG_EDGE))
             assertNotNull(state.page)
             assertNull(state.openingPage)
         }
@@ -188,5 +188,6 @@ class HtmlMissedPictureTest {
     private companion object {
         /** Only for refused pictures, because a refusal can outlast its test. */
         const val REFUSED_EDGE = 9
+        const val TOO_LONG_EDGE = 10
     }
 }

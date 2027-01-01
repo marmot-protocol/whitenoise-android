@@ -178,18 +178,42 @@ class HtmlPageStillTest {
         assertNull(chart.lowestGap(rows = 350))
     }
 
-    /** A full-width block with the page's background on either end trims even near the bottom of the still. */
+    /** A border creates repeating rows around each chart band without adding any background between bands. */
+    @Test
+    fun aBorderedChartKeepsItsVisibleBands() {
+        val chart = Bitmap.createBitmap(768, 512, Bitmap.Config.ARGB_8888)
+        val bands = listOf(0 until 200 to Color.BLUE, 200 until 330 to Color.RED, 330 until 512 to Color.GREEN)
+        for ((band, colour) in bands) {
+            val row =
+                IntArray(chart.width) { x ->
+                    if (x == 0 || x == chart.width - 1) Color.BLACK else colour
+                }
+            for (y in band) chart.setPixels(row, 0, chart.width, 0, y, chart.width, 1)
+        }
+
+        assertSame(chart, chart.finished())
+        assertNull(chart.lowestGap(rows = 350))
+    }
+
+    /** A block with the page's background on either end trims even near the bottom of the still. */
     @Test
     fun aSolidBlockLeavesNoEmptyBand() {
         val page = Bitmap.createBitmap(768, 512, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.WHITE) }
         val block = IntArray(page.width) { Color.RED }
         for (y in 20 until 420) page.setPixels(block, 0, page.width, 0, y, page.width, 1)
 
-        val still = page.finished()
+        val bordered = page.copy(Bitmap.Config.ARGB_8888, true)
+        for (y in 0 until bordered.height) {
+            bordered.setPixel(0, y, Color.BLACK)
+            bordered.setPixel(bordered.width - 1, y, Color.BLACK)
+        }
 
-        assertEquals(444, still.height)
-        assertEquals(Color.RED, still.getPixel(0, 419))
-        assertEquals(Color.WHITE, still.getPixel(0, 443))
+        for (fixture in listOf(page, bordered)) {
+            val still = fixture.finished()
+            assertEquals(444, still.height)
+            assertEquals(Color.RED, still.getPixel(1, 419))
+            assertEquals(Color.WHITE, still.getPixel(1, 443))
+        }
     }
 
     /** The colour of line [y] of a page that gets darker from top to bottom. */

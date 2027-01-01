@@ -55,6 +55,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -230,6 +231,14 @@ class HtmlFileStillTest {
             fixture.state.evictAttachmentBodies(MediaDownloadIntegrationFixture.ACCOUNT, listOf(removal)) { true }
         }
 
+    /** A foreground snapshot can find an explicit removal whose cleanup event the chat missed. */
+    @Test
+    fun reconcilingAnExplicitRemovalHidesOnlyTheChosenStill() =
+        assertExplicitRemoval {
+            fixture.setNativePhase(0, AttachmentTransferStateFfi.REMOVED)
+            fixture.state.reconcileDisplayThumbnails()
+        }
+
     /** A still stored without its shape would move the chat, so its card stays plain. */
     @Test
     fun aStillWithoutItsShapeDoesNotMoveTheChat() {
@@ -298,18 +307,19 @@ class HtmlFileStillTest {
     /** A page of one colour, a page that fails to draw and a file that is gone, even meanwhile, leave a plain card. */
     @Test
     fun nothingToShowKeepsThePlainCard() {
-        save(still = { picture().apply { eraseColor(Color.WHITE) } })
-        save(still = { null })
-        save(current = { false })
+        finishSaving { save(still = { picture().apply { eraseColor(Color.WHITE) } }) }
+        finishSaving { save(still = { null }) }
+        finishSaving { save(current = { false }) }
         var current = true
-        save(
-            still = {
-                current = false
-                picture()
-            },
-            current = { current },
-        )
-        settle()
+        finishSaving {
+            save(
+                still = {
+                    current = false
+                    picture()
+                },
+                current = { current },
+            )
+        }
         assertFalse(stored())
         assertPlain()
     }
@@ -334,9 +344,9 @@ class HtmlFileStillTest {
     @Test
     fun anAccountSwitchSavesNothing() {
         compose.runOnIdle { fixture.activateAccount(OTHER_ACCOUNT) }
-        save()
-        settle()
+        finishSaving { save() }
         assertFalse(stored())
+        assertNull(fixture.thumbnails.shapeOf(key(OTHER_ACCOUNT)))
         assertPlain()
     }
 
@@ -404,15 +414,16 @@ class HtmlFileStillTest {
     @Test
     fun anAccountSwitchDuringTheCopySavesNothing() {
         val copies = AtomicInteger()
-        save(
-            still = {
-                fixture.activateAccount(OTHER_ACCOUNT)
-                picture()
-            },
-            copied = { copies.incrementAndGet() },
-        )
-        await { copies.get() == 1 }
-        settle()
+        finishSaving {
+            save(
+                still = {
+                    fixture.activateAccount(OTHER_ACCOUNT)
+                    picture()
+                },
+                copied = { copies.incrementAndGet() },
+            )
+        }
+        assertEquals(1, copies.get())
         assertFalse(stored())
         assertNull(fixture.thumbnails.shapeOf(key(OTHER_ACCOUNT)))
         assertNull(compose.runOnIdle { fixture.state.cachedMediaThumbnail(key()) })
@@ -678,6 +689,15 @@ class HtmlFileStillTest {
     private fun awaitStill() = await { shown().fetchSemanticsNodes().isNotEmpty() && stored() }
 
     private fun awaitPlain() = await { shown().fetchSemanticsNodes().isEmpty() }
+
+    /** The copy starts any publication job before leaving its scope. Wait for both before checking for absence. */
+    private fun finishSaving(action: () -> Unit) {
+        val copies = scope.coroutineContext.job
+        val mutations = fixture.state.mutationsScope.coroutineContext.job
+        val existing = mutations.children.toSet()
+        action()
+        await { copies.children.none() && mutations.children.all { it in existing } }
+    }
 
     /** Gives work off the main thread time to be wrong. */
     private fun settle() {
