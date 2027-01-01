@@ -123,7 +123,8 @@ class StagedReplyTakenBackTest {
             assertEquals("spoken", boundary.currentDraft?.content)
             assertEquals(listOf(SHARED_DOC_ID), boundary.currentDraft?.mediaAttachments?.map { it.id })
             assertEquals(1, staged.pendingDocumentUris.size)
-            assertEquals(token, controller.replyingTo?.messageIdHex)
+            assertNull("the deleted target cannot become the next reply", controller.replyingTo)
+            assertNull("the restored PDF draft names no reply", boundary.currentDraft?.replyToMessageIdHex)
             assertEquals("no message is pending", emptySet<String>(), controller.optimisticMessages.keys)
         }
 

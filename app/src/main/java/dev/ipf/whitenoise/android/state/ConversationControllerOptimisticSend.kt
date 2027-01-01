@@ -36,6 +36,7 @@ internal fun ConversationController.removeCancelledOptimisticSend(
 ) {
     if (optimisticSendPhases[optimisticKey] == OptimisticSendPhase.CANCELLED) skipPausedPhotos(tempId)
     discardOptimisticSend(optimisticKey, tempId, OptimisticSendDiscard.CANCELLED)
+    noteMessagesGone(setOf(tempId))
 }
 
 /**
