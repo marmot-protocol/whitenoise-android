@@ -1556,6 +1556,7 @@ internal fun MainShell(
                                         }
                                     },
                                     onPresentProfile = { npub, visibleHead ->
+                                        shellStateHolder.listInput.changed()
                                         chatListReturnHeadSnap =
                                             presentProfileFromChatList(chatListReturnHeadSnap, visibleHead)
                                         shellNavState =

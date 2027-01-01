@@ -223,11 +223,7 @@ internal fun ChatsScreen(
     val presentedSearchOwner = { searchNavigationOwner().takeIf { globalSearchState == currentSearch() } }
     val searchOpen = globalSearchState.isOpen
     val searchQuery = globalSearchState.query
-    val globalSearchPresentationState =
-        reconcileGlobalSearchFilterSheet(
-            searchState = globalSearchState,
-            selectionMode = selectionMode,
-        )
+    val globalSearchPresentationState = reconcileGlobalSearchFilterSheet(globalSearchState, selectionMode)
     // Async message-body results retain their exact query/account/list key.
     // A superseding key therefore hides stale matches synchronously, before
     // the replacement effect gets its first post-composition frame (#2202).
@@ -1599,6 +1595,7 @@ internal fun ChatsScreen(
             appState = appState,
             targetChatIds = targets,
             onCreateFolder = {
+                onListNavigation()
                 folderHandoff.pickerChatIds = null
                 folderHandoff.editorChatIds = targets.toSet()
                 clearSelection()
