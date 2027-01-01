@@ -374,7 +374,12 @@ class ChatFolderOwnershipTest {
                     composeRule.waitForIdle()
                 }
                 store.secureStore.enqueueRead {
-                    order += ChatFolderPreferences(app).foldersFor(A).first { it.id == UNREAD }.name.orEmpty()
+                    order +=
+                        ChatFolderPreferences(app)
+                            .foldersFor(A)
+                            .first { it.id == UNREAD }
+                            .name
+                            .orEmpty()
                 }
             }
         } finally {
