@@ -21,14 +21,14 @@ abstract class ConversationDictationRecordedAudioHarness : ConversationDictation
         mountedEdit: ConversationUnsavedEdits? = null,
         replyDeleted: (String?) -> Boolean = { false },
         allowDraftWrite: () -> Boolean = { true },
-        replyAvailable: () -> Boolean = { true },
+        replyAvailable: (String?) -> Boolean? = { true },
     ): Fixture {
         val f =
             fixture(
                 draft = TextFieldValue(""),
                 finishAfterSilenceMillis = { finishAfterSilenceMillis },
                 mountedEdits = { mountedEdit },
-                targetReplyAvailable = { replyAvailable() },
+                targetReplyAvailable = replyAvailable,
                 targetReplyDeleted = replyDeleted,
                 allowDraftWrite = allowDraftWrite,
                 targetValidationScope = CoroutineScope(Dispatchers.Unconfined),

@@ -84,6 +84,28 @@ internal fun ConversationDictationController.keepEndedEditSpeech(
     }
 }
 
+/** A take that already opened its microphone can keep going when the timeline clears its deleted reply. */
+internal fun ConversationDictationController.recordingTargetAvailable(target: ConversationDictationTarget): Boolean =
+    recognitionTargetAvailable(target) ||
+        (
+            state.target == target &&
+                captureDeadlineElapsedMillis != null &&
+                !draftTargetRemoved &&
+                replyMessageGone(target) &&
+                targetAvailable(target.accountRef, target.groupIdHex) &&
+                targetReplyAvailable(target.accountRef, target.groupIdHex, null) == true
+        )
+
+/** A mounted chat can tell us that a message is gone even while its reply or edit remains selected. */
+internal fun ConversationDictationController.messageGone(target: ConversationDictationTarget): Boolean =
+    editedMessageDeleted(target) || replyMessageGone(target)
+
+/** Whether the mounted chat has confirmed deletion of this take's original reply. */
+internal fun ConversationDictationController.replyMessageGone(target: ConversationDictationTarget): Boolean =
+    target.replyToMessageIdHex != null &&
+        runCatching { targetReplyDeleted(target.accountRef, target.groupIdHex, target.replyToMessageIdHex) }
+            .getOrDefault(false)
+
 /**
  * Where a failing dictation keeps its words. When its message is gone, both recovery and the next Retry go to
  * the chat's draft, even if the first write is refused.

@@ -13,11 +13,17 @@ internal fun ConversationDictationController.validateAndDeliverTranscript(
     completion.recordTranscript(transcript)
     // Decided before the membership check, which Paste into an open draft does not need.
     keepForEditedTranslation(target)
+    val replyGone = replyMessageGone(target)
+    if (replyGone && requestedDeliveryMode == ConversationDictationDeliveryMode.SendOnFinish) {
+        blockSend(sessionId, target, transcript)
+        return
+    }
     if (usesLocalDraftOnlyDelivery(target)) {
+        val pasteTarget = if (replyGone) completion.draftRecovery.withoutReply(sessionId, target) else target
         conversationDictationDiagnostic(
             "event=target_validation phase=delivery result=Available source=draft_only",
         )
-        deliverTranscript(sessionId, target, transcript)
+        deliverTranscript(sessionId, pasteTarget, transcript)
         return
     }
     val validator = targetValidator

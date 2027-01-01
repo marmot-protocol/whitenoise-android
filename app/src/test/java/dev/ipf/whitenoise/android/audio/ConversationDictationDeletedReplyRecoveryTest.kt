@@ -264,6 +264,38 @@ class ConversationDictationDeletedReplyRecoveryTest : ConversationDictationRecor
         assertTrue(f.controller.state is ConversationDictationState.Idle)
     }
 
+    /** A reply cleared by the timeline leaves the same recording and its plain draft available. */
+    @Test
+    fun deletingTheMountedReplyKeepsTheRecordingAndPastesBothParts() {
+        val chat = mountedTarget(editing = false)
+        val f =
+            recording(dictationSpeech(12), replyTo = REPLY_MESSAGE_ID, replyDeleted = chat::lostReplyTarget) { reply ->
+                resolveConversationDictationReplyTarget(listOf(chat), ACCOUNT, GROUP, reply).available
+            }
+        val session = f.controller.state.sessionId
+        val captures = f.platform.captureSessionsStarted
+        val providers = f.platform.sessions.size
+        val first = dictationWords(30)
+        val second = dictationWords(20, 30)
+        capture(f, dictationSpeech(5))
+        f.platform.audioBuffer!!.sealCurrentIfAtLeast(2)
+
+        removeMountedMessage(chat)
+        // Model the timeline clearing the mounted reply when it removes the message.
+        chat.replyingTo = null
+        f.platform.listener.onResult(first)
+        f.scheduler.advanceBy(RESTART_MILLIS)
+
+        assertEquals(session, f.controller.state.sessionId)
+        assertEquals(captures, f.platform.captureSessionsStarted)
+        assertEquals(providers + 1, f.platform.sessions.size)
+        finish(f)
+        f.platform.listener.onResult(second)
+        assertDelivered(f, "$first $second")
+        assertEquals(1, f.writes)
+        chat.onCleared()
+    }
+
     /** Deleting the reply while the last piece is still playing leaves the next chunk for Retry. */
     @Test
     fun deletingTheReplyDuringTheLastPieceLeavesLaterAudioForRetry() {
@@ -298,34 +330,43 @@ class ConversationDictationDeletedReplyRecoveryTest : ConversationDictationRecor
         chat.onCleared()
     }
 
-    /** The transport refuses the lost reply, and the transcript is written and announced once. */
+    /** A deleted reply is refused before transport, and the transcript is written and announced once. */
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun sendToADeletedReplySavesTheTranscriptOnceAndShowsTheNotice() =
         runTest {
-            for (draft in listOf("", "Draft")) {
+            for (clearReply in listOf(false, true)) {
+                val draft = if (clearReply) "Draft" else ""
                 val chat = mountedTarget(editing = false)
-                var refusedSends = 0
+                var sendAttempts = 0
                 var notices = 0
                 val f =
                     fixture(
                         draft = TextFieldValue(draft, TextRange(draft.length)),
+                        targetReplyAvailable = { reply ->
+                            resolveConversationDictationReplyTarget(listOf(chat), ACCOUNT, GROUP, reply).available
+                        },
                         targetReplyDeleted = chat::lostReplyTarget,
                         targetValidationScope = this,
                         sendTranscriptIfOriginUnchanged = {
-                            refusedSends++
-                            false
+                            sendAttempts++
+                            true
                         },
                         onSendBlocked = { notices++ },
                     )
                 assertTrue(f.controller.requestStart(ACCOUNT, GROUP, f.drafts.getValue(key()), REPLY_MESSAGE_ID))
                 f.platform.listener.onReady()
                 f.controller.send()
-                removeMountedMessage(chat)
+                if (clearReply) {
+                    removeMountedMessage(chat)
+                    chat.replyingTo = null
+                } else {
+                    chat.deletedMessageIds += REPLY_MESSAGE_ID
+                }
                 f.platform.listener.onResult("hello")
                 advanceUntilIdle()
 
-                assertEquals(1, refusedSends)
+                assertEquals(0, sendAttempts)
                 assertEquals(1, notices)
                 val expected = listOf(draft, "hello").filter(String::isNotEmpty).joinToString(" ")
                 assertEquals(expected, f.drafts.getValue(key()).text)
@@ -333,6 +374,35 @@ class ConversationDictationDeletedReplyRecoveryTest : ConversationDictationRecor
                 chat.onCleared()
             }
         }
+
+    /** When timeline deletion closes an edit, its words and the remaining audio move to the chat draft. */
+    @Test
+    fun closingADeletedMountedEditKeepsTheDraftAndUnheardAudio() {
+        val chat = mountedTarget(editing = true)
+        val f = recording(dictationSpeech(12), mountedEdit = chat.unsavedEdits)
+        capture(f, dictationSpeech(12))
+        assertTrue(f.platform.audioBuffer!!.sealCurrentIfAtLeast(2))
+        val recognized = dictationWords(24)
+        f.platform.listener.onResult(recognized)
+
+        removeMountedMessage(chat)
+        chat.unsavedEdits.messageId = null
+        f.controller.endMessageEditDictation(
+            ACCOUNT,
+            GROUP,
+            REPLY_MESSAGE_ID,
+            endedByUser = false,
+            messageDeleted = true,
+        )
+
+        val failed = assertKeptForRetry(f)
+        assertNull(failed.target.editingMessageId)
+        assertEquals(recognized, f.drafts.getValue(key()).text)
+        f.controller.retryComposerAudio(f.controller.composerAccess(ACCOUNT, GROUP))
+        answerPieces(f, dictationWords(24, 24))
+        assertDelivered(f, dictationWords(48))
+        chat.onCleared()
+    }
 
     /** The saved prefix belongs to the same draft when Retry drops a reply that disappeared during recovery. */
     @Test

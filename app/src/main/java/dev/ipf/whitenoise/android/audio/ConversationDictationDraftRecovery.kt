@@ -141,7 +141,8 @@ internal class ConversationDictationDraftRecovery(
         val appendOnly: Boolean,
         val appendPayload: Boolean,
     ) {
-        fun value(
+        /** Preserve the draft's existing words while inserting only the unrepresented part of the recording. */
+        fun applyTo(
             target: ConversationDictationTarget,
             text: String,
         ): TextFieldValue {
@@ -253,7 +254,7 @@ internal class ConversationDictationDraftRecovery(
                 }
             }
             val insertion = planInsertion(previous, current, text, options) ?: return@run RecoveryAttempt.Unavailable
-            val value = insertion.value(target, text)
+            val value = insertion.applyTo(target, text)
             val revision =
                 runCatching { write(target, current.revision, value) }.getOrNull()
                     ?: return@run RecoveryAttempt.Retry

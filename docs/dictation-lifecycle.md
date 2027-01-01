@@ -287,9 +287,9 @@ known unless that service can record for itself. A speech service can record for
 if it is the one selected in Android settings or is preinstalled. Such a service uses
 its own microphone unless it is known to read app audio.
 
-If the reply or edit target disappears while audio is still pending, dictation stops
-visibly and keeps the text and the remaining audio. It does not continue on its own.
-Retry then recognizes that audio and writes the text into the chat draft. Retry in the
+During a second hearing after capture, if White Noise learns that the reply or edit
+target was deleted, it stops further requests and keeps recognized words and the
+remaining audio. Retry recognizes that audio and writes into the chat draft. Retry in the
 composer works for the current recording and for one that was set aside. When a queued
 recording's reply target is gone, White Noise recognizes it into the chat draft. If the
 user chose Send for it, White Noise sends nothing, and the words wait in the chat draft
@@ -326,6 +326,9 @@ automatically.
 
 The edited message can also be deleted or expire while its edit is still open in the
 chat. That edit can no longer be saved, so White Noise does not write into it anymore.
+Capture continues if the editor stays open. If timeline deletion closes the editor,
+capture stops, the app keeps the dictated words and remaining audio for Retry, and
+typed edit text is copied to the draft when the editor can preserve it there.
 When the dictation finishes, its words go into the chat draft. When it fails, the words
 recognized so far go into the chat draft at once, before Retry. If a recording has
 already been set aside, its recognized words go into the chat draft when the edit closes
@@ -421,11 +424,13 @@ When a fully fed replay leaves audio unheard, Retry sends the unresolved chunk o
 own and can include contiguous following audio within the normal request limit.
 A subsequent no-word outcome cannot reattach the same rejected full-word replay to that
 chunk. Where the provider uses leading acoustic context, the previous span still
-supplies it. Earlier words stay in the draft. Retry reads the sealed recording and
-recovers to the draft. After a failed Send, sending the recovered draft requires a new
-Send tap. A short, fully fed punctuation-only answer can be inserted and can gain a
-symbol from the next replay. Punctuation alone cannot set or replace the voice level
-used for room-noise decisions. A provider error counts toward the overall attempt limit.
+supplies it. Earlier words stay in the draft. A Retry on its own that returns no words
+after three fully fed attempts keeps the audio available for the next Retry. Discard
+drops that audio and leaves the recognized words in the draft. After a failed Send,
+sending the recovered draft requires a new Send tap. A short, fully fed punctuation-only
+answer can be inserted and can gain a symbol from the next replay. Punctuation alone
+cannot set or replace the voice level used for room-noise decisions. A provider error
+counts toward the overall attempt limit.
 
 A voiced piece can be let go in two cases after three fully fed attempts return no words. In the first case, the
 first transcript has words and the piece's place in it is known. The place is known only

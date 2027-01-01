@@ -125,7 +125,7 @@ internal fun ConversationDictationController.canContinueInto(
     val removedDuringSecondHearing = finishRequested && hearingAgain && messageGone(target)
     return !removedDuringSecondHearing &&
         (
-            targetAvailableForDrain(target) ||
+            runCatching { recordingTargetAvailable(target) }.getOrDefault(false) ||
                 (
                     finishRequested &&
                         recoveryHandedToComposer &&
@@ -134,15 +134,6 @@ internal fun ConversationDictationController.canContinueInto(
                 )
         )
 }
-
-/** A mounted chat can tell us that a message is gone even while its reply or edit remains selected. */
-internal fun ConversationDictationController.messageGone(target: ConversationDictationTarget): Boolean =
-    editedMessageDeleted(target) ||
-        (
-            target.replyToMessageIdHex != null &&
-                runCatching { targetReplyDeleted(target.accountRef, target.groupIdHex, target.replyToMessageIdHex) }
-                    .getOrDefault(false)
-        )
 
 /** Ends the take because its target is gone. Audio that nobody has recognized yet stays for Retry. */
 internal fun ConversationDictationController.endWithoutTarget(

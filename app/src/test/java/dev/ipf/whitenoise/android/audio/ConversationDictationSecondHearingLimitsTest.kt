@@ -48,6 +48,41 @@ class ConversationDictationSecondHearingLimitsTest : ConversationDictationRecord
         }
     }
 
+    /** Two explicit Retries exhaust their own attempts, and Discard keeps the saved words. */
+    @Test
+    fun repeatedBlankRetriesKeepTheDraftAndTheSameAudioUntilDiscard() {
+        for (mode in ConversationDictationDeliveryMode.entries) {
+            val f = recording(dictationSpeech(12), ConversationDictationAudioChunkBuffer(sessionId = 1L))
+            f.platform.useRealFollowingAudioRetry = true
+            val tail = dictationPcm(List(10) { 400 })
+            val words = dictationWords(18)
+            capture(f, tail)
+            finish(f, mode)
+            f.platform.listener.onResult(words)
+            answerPieces(f, null, words)
+            val failure = assertKeptForRetry(f)
+            repeat(2) {
+                val sessions = f.platform.sessions.size
+                f.controller.retry()
+                repeat(3) {
+                    f.scheduler.advanceBy(RESTART_MILLIS)
+                    val request = checkNotNull(f.platform.session.callerAudioRequest())
+                    assertNull(request.replacedSpanId)
+                    assertArrayEquals(tail, request.chunk.pcm)
+                    f.platform.listener.onError(ConversationDictationFailure.NoMatch)
+                }
+                f.scheduler.advanceBy(RESTART_MILLIS)
+                assertEquals(sessions + 3, f.platform.sessions.size)
+                assertEquals(failure.sessionId, assertKeptForRetry(f).sessionId)
+                assertEquals(words, f.drafts.getValue(key()).text)
+            }
+            f.platform.tracksCallerAudioDisposal = true
+            f.controller.discardComposerAudio(f.controller.composerAccess(ACCOUNT, GROUP))
+            assertEquals(1, f.platform.discardedCallerAudio)
+            assertDelivered(f, words)
+        }
+    }
+
     /** A correction over a brief click leaves the original voice level available for subsequent quiet speech. */
     @Test
     fun aBriefClickInACorrectionDoesNotRaiseTheVoiceReference() {
@@ -383,7 +418,7 @@ class ConversationDictationSecondHearingLimitsTest : ConversationDictationRecord
     fun aDeletedMountedReplyDoesNotStopOrdinaryRecording() {
         for (removeBeforeStart in listOf(false, true)) {
             val chat = mountedTarget(editing = false)
-            if (removeBeforeStart) removeMountedMessage(chat)
+            if (removeBeforeStart) chat.deletedMessageIds += REPLY_MESSAGE_ID
             val f =
                 recording(
                     dictationSpeech(12),
@@ -393,7 +428,7 @@ class ConversationDictationSecondHearingLimitsTest : ConversationDictationRecord
                     val target = resolveConversationDictationReplyTarget(listOf(chat), ACCOUNT, GROUP, REPLY_MESSAGE_ID)
                     target.available == true
                 }
-            if (!removeBeforeStart) removeMountedMessage(chat)
+            if (!removeBeforeStart) chat.deletedMessageIds += REPLY_MESSAGE_ID
             capture(f, dictationSpeech(12))
             assertTrue(f.platform.audioBuffer!!.sealCurrentIfAtLeast(2))
             f.platform.listener.onResult(dictationWords(24))
@@ -413,9 +448,9 @@ class ConversationDictationSecondHearingLimitsTest : ConversationDictationRecord
     fun aDeletedMountedEditDoesNotStopOrdinaryRecording() {
         for (removeBeforeStart in listOf(false, true)) {
             val chat = mountedTarget(editing = true)
-            if (removeBeforeStart) removeMountedMessage(chat)
+            if (removeBeforeStart) chat.deletedMessageIds += REPLY_MESSAGE_ID
             val f = recording(dictationSpeech(12), mountedEdit = chat.unsavedEdits)
-            if (!removeBeforeStart) removeMountedMessage(chat)
+            if (!removeBeforeStart) chat.deletedMessageIds += REPLY_MESSAGE_ID
             capture(f, dictationSpeech(12))
             assertTrue(f.platform.audioBuffer!!.sealCurrentIfAtLeast(2))
             f.platform.listener.onResult(dictationWords(24))
@@ -455,7 +490,7 @@ class ConversationDictationSecondHearingLimitsTest : ConversationDictationRecord
         val asked = f.platform.sessions.size
         val held = f.platform.audioBuffer!!.bufferedBytes
 
-        removeMountedMessage(chat)
+        chat.deletedMessageIds += REPLY_MESSAGE_ID
         assertEquals(REPLY_MESSAGE_ID, if (editing) chat.editingMessageId else chat.replyingTo?.messageIdHex)
         f.platform.listener.onError(ConversationDictationFailure.NoMatch)
         f.scheduler.advanceBy(RESTART_MILLIS)

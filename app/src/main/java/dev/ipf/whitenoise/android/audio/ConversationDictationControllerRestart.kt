@@ -14,7 +14,7 @@ private fun ConversationDictationController.verifyRestartPreconditions(
 ): Boolean {
     val targetStillAvailable =
         try {
-            recognitionTargetAvailable(target)
+            recordingTargetAvailable(target)
         } catch (_: RuntimeException) {
             if (state.sessionId == sessionId) {
                 failOrRetainTranscript(sessionId, target, ConversationDictationFailure.Unknown)
