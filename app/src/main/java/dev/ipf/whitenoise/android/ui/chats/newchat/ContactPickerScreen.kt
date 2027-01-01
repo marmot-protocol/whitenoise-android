@@ -512,7 +512,8 @@ private fun LazyListScope.pickedContactRows(
                 person.displayName ?: shortKey.ifBlank { stringResource(R.string.unknown) }
             }
         val nickname = person?.let { groupReviewNicknameLabel(it) }
-        val preview = appState.selectedRecipientPreview(member, publishedProfile)
+        val pictureRemoved = reviewPictures.published[hex]?.avatarExplicitlyAbsent == true
+        val preview = appState.selectedRecipientPreview(member, publishedProfile, pictureRemoved)
         val (profileModifier, profileClick) = rememberCandidateProfileClick(appState, preview)
         RecipientPersonRow(
             person =
@@ -531,7 +532,7 @@ private fun LazyListScope.pickedContactRows(
                     suggestionPictures = reviewPictures.permission,
                     selectedRecipient = member,
                     selectedPublishedProfile = publishedProfile,
-                    selectedPictureRemoved = reviewPictures.published[hex]?.avatarExplicitlyAbsent == true,
+                    selectedPictureRemoved = pictureRemoved,
                 ),
             modifier = profileModifier,
             index = index,

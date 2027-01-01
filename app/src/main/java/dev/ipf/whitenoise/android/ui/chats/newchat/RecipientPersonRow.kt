@@ -87,7 +87,9 @@ internal fun RecipientPersonRow(
             titleMaxLines = titleMaxLines,
             secondaryContent =
                 lookalikeSecondaryContent(
-                    warningCandidate.takeUnless { isFollowed }?.lookalikeCandidate(),
+                    warningCandidate
+                        .takeUnless { isFollowed }
+                        ?.lookalikeCandidate(selected = person.selectedRecipient != null),
                     secondaryContent,
                     candidatePictureUrl = candidate.searchProfile?.picture,
                     selectedTitle = title.takeIf { person.selectedRecipient != null },
@@ -108,12 +110,14 @@ internal fun RecipientSearch.Candidate.forSelection(appState: WhiteNoiseAppState
         copy(cachedProfileAtSelection = appState.profiles.cachedUserProfile(accountIdHex))
     }
 
-/** Only public names and addresses from the picker contribute to warnings. */
-private fun RecipientSearch.Candidate.lookalikeCandidate() =
+/** A selected row supplies its current sender hint separately from the captured public claims. */
+private fun RecipientSearch.Candidate.lookalikeCandidate(selected: Boolean) =
     LookalikeCandidate(
         accountIdHex,
         listOfNotNull(
-            displayName.takeIf { displayNameIsRealName && !hasNickname },
+            displayName.takeIf {
+                displayNameIsRealName && !hasNickname && !(selected && displayNameIsNotificationHint)
+            },
             searchProfile?.displayName,
             searchProfile?.name,
         ),
@@ -124,10 +128,12 @@ private fun RecipientSearch.Candidate.lookalikeCandidate() =
 internal fun WhiteNoiseAppState.selectedRecipientPreview(
     candidate: RecipientSearch.Candidate,
     publishedProfile: UserProfileMetadataFfi?,
+    pictureRemoved: Boolean,
 ): RecipientSearch.Candidate {
-    if (candidate.searchProfile == null) return candidate
+    val directory = candidate.searchProfile ?: return candidate
     val profile = profiles.cachedUserProfile(candidate.accountIdHex) ?: publishedProfile
-    return if (candidate.keepsCapturedName(profile)) candidate else candidate.copy(searchProfile = profile)
+    val preview = if (candidate.keepsCapturedName(profile)) directory else profile
+    return candidate.copy(searchProfile = if (pictureRemoved) preview?.copy(picture = null) else preview)
 }
 
 /** Reject callbacks from an old picker even before Compose disposes it. */

@@ -56,11 +56,12 @@ internal fun selectedGroupPickerPerson(
     val person =
         groupPickerPerson(appState, candidate, suggestionPictures = pictures?.permission, selectedPictures = pictures)
     val profile = pictures?.publishedProfiles?.get(candidate.accountIdHex)
+    val pictureRemoved = pictures?.published?.get(candidate.accountIdHex)?.avatarExplicitlyAbsent == true
     return person.copy(
-        candidate = appState.selectedRecipientPreview(person.candidate, profile),
+        candidate = appState.selectedRecipientPreview(person.candidate, profile, pictureRemoved),
         selectedRecipient = candidate,
         selectedPublishedProfile = profile,
-        selectedPictureRemoved = pictures?.published?.get(candidate.accountIdHex)?.avatarExplicitlyAbsent == true,
+        selectedPictureRemoved = pictureRemoved,
     )
 }
 

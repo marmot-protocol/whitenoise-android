@@ -147,6 +147,17 @@ class DirectChatPeersTest {
         assertEquals(emptyList<String>(), fixture.profileRequests.toList())
     }
 
+    /** A cold direct-chat name still protects against copies when the block list has not loaded. */
+    @Test
+    fun aCopyOfAnOlderPersonIsWarnedAboutWithoutABlockList() {
+        startCold(stored = mapOf(KNOWN to NAME))
+        val blocks = fixture.state.runtimeMirrors.blocks
+        blocks.stop()
+        fixture.complete = { listOf(directRow(OLDER, KNOWN)) }
+        showRows()
+        awaitWarned(STRANGER)
+    }
+
     /** An account with very many direct chats has a limited number of names read, the first of the list, each once. */
     @Test
     fun onlyTheFirstNamesOfAVeryLongListAreRead() {
@@ -299,22 +310,40 @@ class DirectChatPeersTest {
         assertKnownStaysWarned()
     }
 
-    /** Neither loaded nor older accepted chats suppress warnings without an available block list for this account. */
+    /** Loaded and older accepted chats still count if their account's block list cannot be read. */
     @Test
-    fun directChatsCountOnlyWhileTheBlockListIsAvailable() {
+    fun directChatsStayKnownWithoutABlockList() {
         val blocks = fixture.state.runtimeMirrors.blocks
         blocks.stop()
         fixture.load(OLDER, KNOWN)
-        fixture.complete = { listOf(directRow("c3".repeat(32), STRANGER)) }
+        val loadOlderChat = CompletableDeferred<Unit>()
+        fixture.complete = {
+            loadOlderChat.await()
+            listOf(directRow("c3".repeat(32), STRANGER))
+        }
         showRows()
-        awaitIdling("the complete chat list was read") { fixture.reads.get() == 1 }
-        settle()
-        awaitWarned(KNOWN, STRANGER)
+        awaitWarned(STRANGER)
+        loadOlderChat.complete(Unit)
+        awaitWarned()
 
         composeRule.runOnIdle { blocks.install(BlockListSnapshotFfi(0uL, emptyList()), ACCOUNT_REF) }
         awaitWarned()
         composeRule.runOnIdle { blocks.markUnavailable() }
-        awaitWarned(KNOWN, STRANGER)
+        settle()
+        assertEquals(emptySet<String>(), warned())
+    }
+
+    /** If the list fails after a block, that block still excludes the peer from direct-chat trust. */
+    @Test
+    fun aKnownBlockStillCountsWhenTheBlockListBecomesUnavailable() {
+        val blocks = fixture.state.runtimeMirrors.blocks
+        fixture.block(KNOWN)
+        fixture.complete = { listOf(directRow(OLDER, KNOWN)) }
+        assertKnownStaysWarned()
+
+        composeRule.runOnIdle { blocks.markUnavailable() }
+        settle()
+        assertEquals(setOf(KNOWN, STRANGER), warned())
     }
 
     /** Blocking someone while the list is open brings the warning back. */

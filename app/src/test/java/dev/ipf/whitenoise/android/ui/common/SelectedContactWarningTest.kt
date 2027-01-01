@@ -300,6 +300,25 @@ class SelectedContactWarningTest {
         composeRule.onNode(hasText("Another sender") and hasAnyAncestor(isDialog())).assertIsDisplayed()
     }
 
+    /** A directory match without a name cannot keep an older notification name in the warning. */
+    @Test
+    fun aNamelessDirectoryMatchDoesNotKeepAnOldSenderHintInTheWarning() {
+        profiles.recordNotificationDisplayNameHint(STRANGER, "White Noise")
+        val known = fixture.state.resolvedRecipient(STRANGER)
+        val directory = directorySelection("").copy(displayNameIsRealName = false)
+        val merged = RecipientSearch.merge(listOf(known), listOf(directory), activeAccountIdHex = null).single()
+        val selected = mutableStateListOf(merged)
+        fixture.show(composeRule) {
+            WhiteNoiseTheme { AddMembers(selected) }
+        }
+        awaitCount("White Noise", 1)
+        awaitCount("Unofficial account", 1)
+
+        composeRule.runOnIdle { profiles.recordNotificationDisplayNameHint(STRANGER, "Another sender") }
+        awaitCount("Another sender", 1)
+        awaitCount("Unofficial account", 0)
+    }
+
     @Test
     fun addMembersDoesNotSaveANotificationHintAsAPublicName() {
         assertNull(profiles.cachedUserProfile(STRANGER))
@@ -342,6 +361,34 @@ class SelectedContactWarningTest {
             assertNull(fixture.state.pendingProfileMetadata?.name)
             assertNull(fixture.state.pendingProfileMetadata?.displayName)
             assertNull(fixture.state.pendingProfileMetadata?.nip05)
+        }
+    }
+
+    /** A first unnamed profile removes the directory photo from the preview while leaving the captured name. */
+    @Test
+    fun aColdAddMemberPreviewKeepsTheNameButOmitsTheRemovedDirectoryPhoto() {
+        val npub = checkNotNull(canonicalNpubFromHex(STRANGER))
+        val friendUrl = "https://example.test/preview-warning-friend"
+        val directoryUrl = "https://example.test/preview-warning-directory"
+        seedMatchingPictures(friendUrl, directoryUrl)
+        val selection = directorySelection("Riley").copy(npub = npub)
+        val directory = checkNotNull(selection.searchProfile).copy(picture = directoryUrl)
+        val selected = mutableStateListOf(selection.copy(searchProfile = directory))
+        assertNull(profiles.cachedUserProfile(STRANGER))
+        fixture.show(composeRule) {
+            WhiteNoiseTheme { AddMembers(selected) }
+        }
+        awaitCount("Similar profile picture", 1)
+
+        composeRule.runOnIdle { unnamedProfile() }
+        awaitCount("Similar profile picture", 0)
+        awaitCount("Riley", 1)
+        val selectedRow = isSelected() and SemanticsMatcher.keyIsDefined(SemanticsActions.OnLongClick)
+        composeRule.onNode(selectedRow).performTouchInput { longClick() }
+        composeRule.runOnIdle {
+            assertEquals(npub, fixture.state.pendingProfileNpub)
+            assertEquals("Riley", fixture.state.pendingProfileMetadata?.name)
+            assertNull(fixture.state.pendingProfileMetadata?.picture)
         }
     }
 
@@ -466,11 +513,7 @@ class SelectedContactWarningTest {
     private fun checkPictureRemoval(content: @Composable (SnapshotStateList<RecipientSearch.Candidate>) -> Unit) {
         val friendUrl = "https://example.test/selected-warning-friend"
         val directoryUrl = "https://example.test/selected-warning-directory"
-        val pixels = IntArray(36 * 36) { if ((it / 36 / 4 + it % 36 / 4) % 2 == 0) Color.LTGRAY else Color.DKGRAY }
-        val avatar = Bitmap.createBitmap(pixels, 36, 36, Bitmap.Config.ARGB_8888).asImageBitmap()
-        AvatarImageLoader.putCached(friendUrl, avatar)
-        AvatarImageLoader.putCached(directoryUrl, avatar)
-        profiles.applyAccountSwitchProfileSeed(AccountSwitchProfileSeed(FRIEND, null, "Alice", friendUrl))
+        seedMatchingPictures(friendUrl, directoryUrl)
         val directory = profile("Riley", name = "Riley").copy(picture = directoryUrl)
         profiles.applyAccountSwitchProfileSeed(AccountSwitchProfileSeed(STRANGER, directory, "Riley", directoryUrl))
         val selected = mutableStateListOf(directorySelection("Riley").copy(searchProfile = directory))
@@ -491,6 +534,18 @@ class SelectedContactWarningTest {
         }
         awaitCount("Similar profile picture", 0)
         awaitCount("Riley", 1)
+    }
+
+    /** A single cached picture serves both public URLs so the warning needs no relay request. */
+    private fun seedMatchingPictures(
+        friendUrl: String,
+        directoryUrl: String,
+    ) {
+        val pixels = IntArray(36 * 36) { if ((it / 36 / 4 + it % 36 / 4) % 2 == 0) Color.LTGRAY else Color.DKGRAY }
+        val avatar = Bitmap.createBitmap(pixels, 36, 36, Bitmap.Config.ARGB_8888).asImageBitmap()
+        AvatarImageLoader.putCached(friendUrl, avatar)
+        AvatarImageLoader.putCached(directoryUrl, avatar)
+        profiles.applyAccountSwitchProfileSeed(AccountSwitchProfileSeed(FRIEND, null, "Alice", friendUrl))
     }
 
     private fun unnamedProfile(): UserProfileMetadataFfi {
