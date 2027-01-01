@@ -37,6 +37,7 @@ import dev.ipf.whitenoise.android.ui.common.ConfirmDialog
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseCallout
 import dev.ipf.whitenoise.android.ui.conversation.GroupRejoinInvitations
+import dev.ipf.whitenoise.android.ui.conversation.ownDeliveryAtRisk
 import dev.ipf.whitenoise.android.ui.settings.SettingsAction
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
 import dev.ipf.whitenoise.android.ui.theme.Dimens
@@ -169,13 +170,6 @@ private fun ChatRepairCheckButton(
         Text(stringResource(R.string.retry))
     }
 }
-
-/** A repair can leave delivery uncertain even when MDK cannot identify individual missing sends. */
-private val GroupRecoveryStatusFfi?.ownDeliveryAtRisk: Boolean
-    get() =
-        this?.siblingRecovery?.let {
-            it.deliveryUnverified || it.confirmedMissingOwnMessageIds.isNotEmpty()
-        } == true
 
 /** Announces [notice] politely, since it changes while the user waits without moving focus. */
 @Composable

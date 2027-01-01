@@ -98,7 +98,7 @@
       {
         "surface": "Unverified delivery after chat repair",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatRepairSection.kt",
-        "anchor": "it.deliveryUnverified",
+        "anchor": "status.ownDeliveryAtRisk",
         "test_ids": [
           "GRP-078"
         ]
