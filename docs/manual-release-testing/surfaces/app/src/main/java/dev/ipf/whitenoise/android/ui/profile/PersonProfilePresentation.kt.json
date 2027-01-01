@@ -6,7 +6,7 @@
       {
         "surface": "Start group recipient draft from profile and direct chat details",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonProfilePresentation.kt",
-        "anchor": "internal fun profileGroupRecipient(",
+        "anchor": "internal fun WhiteNoiseAppState.profileGroupRecipient(",
         "test_ids": [
           "SEC-028"
         ]

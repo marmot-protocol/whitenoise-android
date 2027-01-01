@@ -38,20 +38,14 @@ internal fun rememberRecipientProfileUpdates(
 
     fun stillOwnsVisit() = appState.ownsRecipientPicker(account, runtime) && appState.profiles.revisions.epoch == epoch
 
-    /** Retains the latest observed profile and attaches the first comparison to a cold selection. */
-    fun recordSelectedProfile(id: String) {
-        val profile = appState.profiles.cachedUserProfile(id) ?: return
-        selectedProfiles[id] = profile
-        currentSelection.value?.recordFirstSelectionProfile(id, profile)
-    }
-
     LaunchedEffect(updates, idSet, selectedIds) {
         updates.keys.retainAll(idSet)
         selectedProfiles.keys.retainAll(selectedIds)
         if (owns && stillOwnsVisit()) {
             appState.seedSelectedPresentations(selectedIds, updates)
             for (id in selectedIds) {
-                recordSelectedProfile(id)
+                val presentation = appState.profiles.cachedPresentation(id)
+                appState.recordSelectedProfile(id, presentation, selectedProfiles, currentSelection.value)
             }
         }
     }
@@ -63,7 +57,7 @@ internal fun rememberRecipientProfileUpdates(
                     if (eligible && stillOwnsVisit()) {
                         updates[id] = profile.withRetainedAvatar(updates[id])
                         if (id in currentSelectedIds.value) {
-                            recordSelectedProfile(id)
+                            appState.recordSelectedProfile(id, profile, selectedProfiles, currentSelection.value)
                         }
                     }
                 }
@@ -75,14 +69,44 @@ internal fun rememberRecipientProfileUpdates(
     return RecipientProfilePublications(updates.toMap(), selectedProfiles.toMap())
 }
 
-/** Updates only an active selection that has no local profile comparator yet. */
-private fun SnapshotStateList<RecipientSearch.Candidate>.recordFirstSelectionProfile(
+/** Keeps the selected claims current even if the cached profile is later cleared or evicted. */
+private fun WhiteNoiseAppState.recordSelectedProfile(
+    id: String,
+    presentation: ProfilePresentation?,
+    published: MutableMap<String, UserProfileMetadataFfi>,
+    selection: SnapshotStateList<RecipientSearch.Candidate>?,
+) {
+    val profile =
+        profiles.cachedUserProfile(id)
+            ?: presentation?.displayName?.let { name -> published[id].withPublishedName(name) }
+            ?: return
+    published[id] = profile
+    selection?.recordSelectionProfile(id, profile)
+}
+
+/** Commits each observed change to the active selection so a later clear cannot revive directory claims. */
+private fun SnapshotStateList<RecipientSearch.Candidate>.recordSelectionProfile(
     id: String,
     profile: UserProfileMetadataFfi,
 ) {
-    val index = indexOfFirst { it.accountIdHex == id && it.awaitsSelectionProfile }
-    if (index >= 0) this[index] = this[index].withObservedClaims(profile)
+    val index = indexOfFirst { it.accountIdHex == id }
+    if (index < 0) return
+    val previous = this[index]
+    val updated = previous.withObservedClaims(profile)
+    if (updated != previous) this[index] = updated
 }
+
+/** A name-only read updates the name without discarding other locally published fields already seen here. */
+private fun UserProfileMetadataFfi?.withPublishedName(name: String): UserProfileMetadataFfi =
+    this?.copy(name = null, displayName = name)
+        ?: UserProfileMetadataFfi(
+            name = null,
+            displayName = name,
+            about = null,
+            picture = null,
+            nip05 = null,
+            lud16 = null,
+        )
 
 /** Retains a warm selection's current picture data without starting any profile reads. */
 private fun WhiteNoiseAppState.seedSelectedPresentations(

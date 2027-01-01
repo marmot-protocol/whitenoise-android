@@ -509,7 +509,7 @@ internal fun ProfileSheet(
                         )
                     ProfileSheetPage.GROUPS_HUB -> {
                         val groupRecipient =
-                            hex?.let { profileGroupRecipient(it, displayTitle, npub, name, contactNickname) }
+                            hex?.let { appState.profileGroupRecipient(it, displayTitle, npub, name, contactNickname) }
                         val hasShared = sharedRows.isNotEmpty() || shared.readFailed
                         val promotablePending = promotableGroupsState.loadState != ProfileGroupPickerLoadState.READY
                         val canPromoteTarget =

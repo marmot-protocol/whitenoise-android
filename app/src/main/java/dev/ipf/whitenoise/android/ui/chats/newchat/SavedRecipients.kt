@@ -60,6 +60,7 @@ internal fun RecipientSearch.Candidate.withObservedClaims(profile: UserProfileMe
         displayNameIsRealName = name != null,
         searchProfile = profile,
         cachedProfileAtSelection = profile,
+        savedSelectionProfile = null,
         displayNameIsNotificationHint = false,
     )
 }
