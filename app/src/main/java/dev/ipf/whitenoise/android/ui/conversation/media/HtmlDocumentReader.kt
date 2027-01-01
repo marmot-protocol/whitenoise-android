@@ -34,9 +34,14 @@ import kotlinx.coroutines.launch
 /** Lends the HTML file to the reader for as long as `use` runs. */
 internal typealias HtmlReaderSource = suspend (use: suspend (HtmlReaderBytes) -> Unit) -> Unit
 
-/** What the HTML reader's body and its dialogs share. The dialogs keep the app theme that the body overrides. */
+/**
+ * What the HTML reader's body and its dialogs share. The dialogs keep the app theme that the body overrides.
+ *
+ * [waitForCopyTimeout] suspends until the opening page's copy budget has elapsed.
+ */
 internal class HtmlReaderSession(
     val state: HtmlDocumentState,
+    val waitForCopyTimeout: suspend (Long) -> Unit = { delay(it) },
 ) {
     var pendingLink by mutableStateOf<String?>(null)
     var namingWebsites by mutableStateOf(false)
@@ -107,7 +112,7 @@ internal fun HtmlDocumentReader(
     val pageToCopy = if (onPageDrawn == null) null else session.pageToCopy
     LaunchedEffect(pageToCopy) {
         if (pageToCopy == null) return@LaunchedEffect
-        delay(COVER_MILLIS)
+        session.waitForCopyTimeout(COVER_MILLIS)
         session.copiedPage = pageToCopy
     }
     HtmlPictureDownloads(session, actions, locked, copying = pageToCopy != null)

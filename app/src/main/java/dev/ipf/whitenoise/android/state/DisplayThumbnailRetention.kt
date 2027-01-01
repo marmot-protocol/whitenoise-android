@@ -126,7 +126,7 @@ private suspend fun WhiteNoiseAppState.evictRemovedDisplaySource(
         val accepted =
             withContext(Dispatchers.Main.immediate) {
                 (stillOwned() && displayThumbnails.isCurrent(token)).also { current ->
-                    if (current && !derivativesOnly) removeMediaMemoryCacheEntry(source.attachmentKey)
+                    if (current) removeMediaMemoryCacheEntry(source.attachmentKey, thumbnailsOnly = derivativesOnly)
                 }
             }
         if (accepted) {

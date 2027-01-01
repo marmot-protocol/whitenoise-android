@@ -18,6 +18,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import dev.ipf.whitenoise.android.media.DisplayBitmaps
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.ceil
@@ -34,7 +35,7 @@ internal fun HtmlStillPicture(bitmap: Bitmap) {
     val gap by produceState<Int?>(null, bitmap, rows) {
         value =
             withContext(Dispatchers.Default) {
-                bitmap.takeIf { rows < it.height }?.readable()?.lowestGap(rows)
+                if (rows < bitmap.height) DisplayBitmaps.withSoftwareCopy(bitmap) { it.lowestGap(rows) } else null
             }
     }
     Image(
@@ -69,10 +70,4 @@ private fun Bitmap.rowsIn(size: IntSize): Int {
     if (size.width == 0) return height
     val rows = (width.toLong() * size.height / size.width).toInt()
     return if (height - rows <= stillMargin) height else rows
-}
-
-/** The pixels of a stored still can be in graphics memory, which only a copy can be read from. */
-private fun Bitmap.readable(): Bitmap? {
-    val hidden = config == Bitmap.Config.HARDWARE
-    return if (hidden) copy(Bitmap.Config.ARGB_8888, false) else this
 }

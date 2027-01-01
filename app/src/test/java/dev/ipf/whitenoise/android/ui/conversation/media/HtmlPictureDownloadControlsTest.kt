@@ -39,7 +39,12 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.media.AttachmentPlaintext
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
+import kotlinx.coroutines.withContext
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
@@ -61,9 +66,12 @@ import java.util.Collections
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en-rUS-w360dp-h780dp-mdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
+@OptIn(ExperimentalCoroutinesApi::class)
 class HtmlPictureDownloadControlsTest {
     @get:Rule val compose = createComposeRule()
 
+    private val copyClock = TestCoroutineScheduler()
+    private val copyDispatcher = StandardTestDispatcher(copyClock)
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val requested = Collections.synchronizedList(mutableListOf<String>())
     private val cancelled = Collections.synchronizedList(mutableListOf<String>())
@@ -169,7 +177,7 @@ class HtmlPictureDownloadControlsTest {
         allowed.allow("account", listOf("a.example"))
         answer = testPicture()
         show("a.example", onPageDrawn = { _, _ -> })
-        compose.mainClock.advanceTimeBy(3_100)
+        advanceCopyTimeout(3_000)
         compose.mainClock.autoAdvance = true
         compose.waitUntil(10_000) {
             compose.waitForIdle()
@@ -190,8 +198,7 @@ class HtmlPictureDownloadControlsTest {
     @Config(shadows = [DrawnWebView::class])
     fun allowedPicturesWaitForTheCopy() {
         val copied = showWaiting()
-        compose.mainClock.advanceTimeBy(1_000)
-        compose.waitForIdle()
+        advanceCopyTimeout(1_000)
         assertTrue("nothing is requested before the copy", requested.isEmpty())
         compose.runOnIdle { copied.single()() }
         awaitRequest()
@@ -218,9 +225,9 @@ class HtmlPictureDownloadControlsTest {
         show("a.example", onPageDrawn = { _, _ -> })
         compose.runOnIdle { sourceTab = true }
         awaitBrowserCount(0)
-        compose.mainClock.advanceTimeBy(2_500)
+        advanceCopyTimeout(2_999)
         assertTrue(requested.isEmpty())
-        compose.mainClock.advanceTimeBy(700)
+        advanceCopyTimeout(1)
         awaitRequest()
     }
 
@@ -265,6 +272,7 @@ class HtmlPictureDownloadControlsTest {
             current = true
             owner.lifecycle.currentState = Lifecycle.State.RESUMED
         }
+        advanceCopyTimeout(3_000)
         compose.mainClock.advanceTimeBy(5_000)
         compose.waitForIdle()
         assertTrue("nothing may be requested any more", requested.isEmpty())
@@ -302,8 +310,10 @@ class HtmlPictureDownloadControlsTest {
             sendMotion(MotionEvent.ACTION_MOVE, InputDevice.SOURCE_TOUCHSCREEN, cover::dispatchTouchEvent)
             sendMotion(MotionEvent.ACTION_UP, InputDevice.SOURCE_TOUCHSCREEN, cover::dispatchTouchEvent)
         }
-        awaitBrowserCount(1)
-        assertTrue(compose.runOnIdle { allBrowsers().single() !== page })
+        compose.waitUntil(5_000) {
+            advanceReader()
+            compose.runOnIdle { allBrowsers().singleOrNull()?.let { it !== page } == true }
+        }
         assertEquals(listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP), received)
     }
 
@@ -546,6 +556,13 @@ class HtmlPictureDownloadControlsTest {
         compose.waitForIdle()
     }
 
+    /** Advances the timeout independently of the frames needed by the reader and its browsers. */
+    private fun advanceCopyTimeout(millis: Long) {
+        copyClock.advanceTimeBy(millis)
+        copyClock.runCurrent()
+        advanceReader()
+    }
+
     /** Shows the reader body with one linked picture from each of [websites] after the HTML in [before]. */
     private fun show(
         vararg websites: String,
@@ -574,8 +591,7 @@ class HtmlPictureDownloadControlsTest {
             )
         val linked = websites.withIndex().joinToString("") { (index, name) -> "<img src='https://$name/$index'>" }
         val html = before + linked
-        val session = HtmlReaderSession(state)
-        // A test driving the copy also drives its timeout.
+        val session = HtmlReaderSession(state) { millis -> withContext(copyDispatcher + copyClock) { delay(millis) } }
         if (onPageDrawn != null) compose.mainClock.autoAdvance = false
         compose.setContent {
             CompositionLocalProvider(LocalLifecycleOwner provides owner) {
@@ -603,10 +619,7 @@ class HtmlPictureDownloadControlsTest {
                 }
             }
         }
-        compose.waitUntil(5_000) {
-            advanceReader()
-            state.page != null && root?.let(::browserIn) != null
-        }
+        awaitBrowserCount(if (onPageDrawn == null) 1 else 2)
         return state
     }
 

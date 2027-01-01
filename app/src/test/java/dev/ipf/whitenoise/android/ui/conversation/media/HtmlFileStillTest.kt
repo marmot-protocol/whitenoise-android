@@ -262,13 +262,12 @@ class HtmlFileStillTest {
         awaitPlain()
     }
 
-    /** As [aCleanedUpFileKeepsItsStillOnScreen], for a file the device no longer has. Deleting its message ends it. */
+    /** Reopening the chat no longer shows a preview for a file that has no original left. */
     @Test
-    fun aFileThatIsGoneKeepsItsStillUntilItsMessageIsDeleted() {
+    fun aCleanedUpFileHasNoStillOnTheNextVisit() {
         assertStaysAfterCleaning(AttachmentTransferStateFfi.NOT_REQUESTED)
-        val (account, group) = MediaDownloadIntegrationFixture.ACCOUNT to MediaDownloadIntegrationFixture.GROUP
-        scope.launch { fixture.state.removeMessageDisplayThumbnails(account, group, messageId) }
-        awaitPlain()
+        reopenChat()
+        assertPlain()
     }
 
     /** A still whose file can be downloaded again shows a photo's control for that, without moving. */
@@ -549,7 +548,7 @@ class HtmlFileStillTest {
         fixture.setNativePhase(0, phase)
         scope.launch { fixture.state.reconcileDisplayThumbnails() }
         await { !stored() }
-        compose.runOnIdle { fixture.state.removeMediaMemoryCacheEntry(key()) }
+        compose.runOnIdle { assertNull(fixture.state.cachedMediaThumbnail(key())) }
         settle()
         assertEquals(before, still().getBoundsInRoot() to card().getBoundsInRoot())
     }

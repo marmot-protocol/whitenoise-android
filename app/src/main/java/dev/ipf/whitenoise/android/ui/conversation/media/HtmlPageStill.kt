@@ -168,19 +168,32 @@ private fun Bitmap.startsBand(
     for (y in gap - 1 downTo 0) {
         val above = line(y, scratch)
         if (!above.looksLike(below)) {
-            val first = y - stillMargin.coerceAtLeast(1) + 1
+            val plainBand = !repeatedRows && above.all { it == above[0] }
+
+            // Look past a thin divider for repeated rows only at a change across most of the page.
+            var previous = above
+            var next = below
+            val nearby = y - 1 downTo (y - stillMargin).coerceAtLeast(0)
             val priorBand =
-                if (repeatedRows) {
-                    first >= 0 && (first until y).all { line(it, below).looksLike(above) }
-                } else {
-                    above.all { it == above[0] }
+                when {
+                    plainBand -> true
+                    above.looksLike(below, allowedDifferences = width / 2) -> false
+                    else ->
+                        nearby.any {
+                            val matches = line(it, next).looksLike(previous)
+                            val used = previous
+                            previous = next
+                            next = used
+                            matches
+                        }
                 }
             return priorBand && (0 until y).none { line(it, scratch).looksLike(ground) }
         }
         scratch = below
         below = above
     }
-    return false
+    // The candidate row belongs to the opening band. There is no content above it for a crop to preserve.
+    return true
 }
 
 /** The lines that text and pictures keep from a still's lower edge. */
@@ -192,10 +205,21 @@ private fun Bitmap.line(
     row: IntArray = IntArray(width),
 ): IntArray = row.also { getPixels(it, 0, width, 0, y, width, 1) }
 
-/** True when both lines look the same. The browser varies the colours of a gradient a little from line to line. */
-private fun IntArray.looksLike(other: IntArray): Boolean =
-    indices.all { x ->
+/** Compares lines with room for small gradient variations and up to [allowedDifferences] changed pixels. */
+private fun IntArray.looksLike(
+    other: IntArray,
+    allowedDifferences: Int = 0,
+): Boolean {
+    var differences = 0
+    for (x in indices) {
         val one = this[x]
         val two = other[x]
-        one == two || COLOUR_SHIFTS.all { abs((one shr it and COLOUR_MASK) - (two shr it and COLOUR_MASK)) <= SAME }
+        if (one == two) continue
+        val different = COLOUR_SHIFTS.any { abs((one shr it and COLOUR_MASK) - (two shr it and COLOUR_MASK)) > SAME }
+        if (different) {
+            differences++
+            if (differences > allowedDifferences) return false
+        }
     }
+    return true
+}

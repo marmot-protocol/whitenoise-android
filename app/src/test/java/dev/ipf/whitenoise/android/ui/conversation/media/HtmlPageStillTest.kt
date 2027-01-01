@@ -181,8 +181,23 @@ class HtmlPageStillTest {
     /** A border creates repeating rows around each chart band without adding any background between bands. */
     @Test
     fun aBorderedChartKeepsItsVisibleBands() {
+        assertKeepsBorderedBands(middleStarts = 200, divider = false)
+        assertKeepsBorderedBands(middleStarts = 200, divider = true)
+        assertKeepsBorderedBands(middleStarts = 320, divider = false)
+    }
+
+    /** Tests both full capture and wide-card cropping for a bordered chart with no returning background. */
+    private fun assertKeepsBorderedBands(
+        middleStarts: Int,
+        divider: Boolean,
+    ) {
         val chart = Bitmap.createBitmap(768, 512, Bitmap.Config.ARGB_8888)
-        val bands = listOf(0 until 200 to Color.BLUE, 200 until 330 to Color.RED, 330 until 512 to Color.GREEN)
+        val bands =
+            listOf(
+                0 until middleStarts to Color.BLUE,
+                middleStarts until 330 to Color.RED,
+                330 until 512 to Color.GREEN,
+            )
         for ((band, colour) in bands) {
             val row =
                 IntArray(chart.width) { x ->
@@ -190,6 +205,7 @@ class HtmlPageStillTest {
                 }
             for (y in band) chart.setPixels(row, 0, chart.width, 0, y, chart.width, 1)
         }
+        if (divider) chart.setPixels(IntArray(chart.width) { Color.BLACK }, 0, chart.width, 0, 329, chart.width, 1)
 
         assertSame(chart, chart.finished())
         assertNull(chart.lowestGap(rows = 350))
