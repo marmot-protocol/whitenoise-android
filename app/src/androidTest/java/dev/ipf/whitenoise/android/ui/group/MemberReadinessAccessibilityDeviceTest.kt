@@ -65,11 +65,10 @@ class MemberReadinessAccessibilityDeviceTest {
         val section = context.getString(R.string.group_account_devices_title)
         awaitNode(section) { it.isHeading }
         val update = context.getString(R.string.group_member_device_filter_update)
+        awaitNode(update) { label -> radioFor(label)?.isChecked == false }
         click(update)
         // Compose may expose selection on the radio row while its text lives in a separate child.
-        awaitNode(update) { label ->
-            generateSequence(label) { it.parent }.any { it.isChecked || it.isSelected }
-        }
+        awaitNode(update) { label -> radioFor(label)?.isChecked == true }
         assertEquals(GroupMemberDeviceFilter.NeedsUpdate, view.value.devices)
         assertTrue(automation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK))
         awaitNode(context.resources.getQuantityString(R.plurals.member_list_sort_and_filter_active, 1, 1))
@@ -77,6 +76,12 @@ class MemberReadinessAccessibilityDeviceTest {
         awaitNode(filters)
         assertTrue(view.value.isDefault)
     }
+
+    /** Stop at the first control, even when a selected radio button no longer accepts clicks. */
+    private fun radioFor(label: AccessibilityNodeInfo): AccessibilityNodeInfo? =
+        generateSequence(label) { it.parent }
+            .firstOrNull { it.isCheckable || it.isClickable }
+            ?.takeIf { it.isCheckable }
 
     /** Accept a label on a child of the button, as exported by the Android Compose delegate. */
     private fun click(label: String) {
