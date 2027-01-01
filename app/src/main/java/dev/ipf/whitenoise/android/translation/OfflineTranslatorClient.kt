@@ -179,6 +179,7 @@ private val perfectRequests = Semaphore(1)
 
 // A synchronous Binder stall can outlive cancellation. Each provider has its own bounded workers,
 // so switching to another app can still translate while the original provider is stalled.
+@Suppress("MissingUseCall") // The app process owns the pools and idle workers time out.
 private val translatorBinderExecutors =
     TranslationProvider.entries.associateWith { provider ->
         ThreadPoolExecutor(2, 2, 30L, TimeUnit.SECONDS, ArrayBlockingQueue(2)) { operation ->
