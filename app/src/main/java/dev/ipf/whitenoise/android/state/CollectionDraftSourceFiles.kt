@@ -51,7 +51,8 @@ internal class CollectionDraftSourceFiles(
 
     /** The outgoing file behind [uri], or null when it is not one of this app's. */
     private fun outgoingFile(uri: String): File? {
-        val parsed = Uri.parse(uri).takeIf { it.scheme == "content" && it.authority == fileAuthority } ?: return null
+        val authority = fileAuthority ?: return null
+        val parsed = Uri.parse(uri).takeIf { it.scheme == "content" && it.authority == authority } ?: return null
         val segments = parsed.pathSegments
         val directory = providerRoots[segments.firstOrNull()]
         return directory?.let { File(it, segments.drop(1).joinToString("/")) }
