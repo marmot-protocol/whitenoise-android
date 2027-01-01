@@ -93,9 +93,17 @@ class ConversationDictationTranscriptMergeTest {
     /** The words of a piece that did not fail stay as that piece heard them. */
     @Test
     fun aDifferentReadingAwayFromTheGapIsWrittenOnce() {
-        val misheard = "We met at the station this mourning. $train $home"
+        val misheard = "We waited at the station this morning. $train $home"
 
-        assertEquals("$station $train $home", fill(misheard, "$station $train", null, home))
+        assertEquals("$station $train $home", fill(misheard, station, null, home))
+    }
+
+    /** A later match can use every remaining first-pass word without filling the gap. */
+    @Test
+    fun anEmptyGapBetweenMatchedPiecesStaysUnfilled() {
+        val firstPass = "We met at the station this mourning. $train $home"
+
+        assertNull(fill(firstPass, "$station $train", null, home))
     }
 
     /** A phrase that is said twice does not move the words between its two places. */

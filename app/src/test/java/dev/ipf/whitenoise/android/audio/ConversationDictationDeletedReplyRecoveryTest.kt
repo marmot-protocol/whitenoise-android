@@ -347,6 +347,7 @@ class ConversationDictationDeletedReplyRecoveryTest : ConversationDictationRecor
                             resolveConversationDictationReplyTarget(listOf(chat), ACCOUNT, GROUP, reply).available
                         },
                         targetReplyDeleted = chat::lostReplyTarget,
+                        targetValidator = { _, _ -> ConversationDictationTargetValidation.Available },
                         targetValidationScope = this,
                         sendTranscriptIfOriginUnchanged = {
                             sendAttempts++

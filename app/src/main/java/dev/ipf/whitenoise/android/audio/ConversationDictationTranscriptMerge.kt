@@ -39,9 +39,9 @@ private class SharedRun(
  * appear twice are better than lost ones. Elsewhere the longer reading stays, or both readings with
  * [preserveBothReadings].
  *
- * Null means that a gap has text of the pieces before it but no shared run, so its place in [first] is unknown. With
- * [endNeedsWords] it also means that [first] has no word left for a gap at the end. Oversized alignments
- * leave the gap unresolved as well.
+ * Null means that the alignment cannot fill a gap with words from [first]. This includes a gap behind unmatched
+ * words, a gap left empty by a later match, and oversized alignments. With [endNeedsWords], the alignment must
+ * also leave words from [first] at the end.
  */
 internal fun fillConversationDictationGaps(
     first: String,
@@ -65,8 +65,9 @@ internal fun fillConversationDictationGaps(
         for (run in SharedRuns(firstWords, pieceWords).find() + SharedRun(firstWords.size, pieceWords.size, 0)) {
             val stretch = pieceWords.subList(pieceEnd, run.second)
             val inFirst = firstWords.subList(firstEnd, run.first)
-            val nothingLeft = endNeedsWords && run.second == pieceWords.size && inFirst.isEmpty()
-            if (nothingLeft || stretch.lastIndexOf(null) > 0) return null
+            val gap = stretch.lastIndexOf(null)
+            val gapNeedsWords = gap == 0 || (endNeedsWords && run.second == pieceWords.size)
+            if (gap > 0 || (gapNeedsWords && inFirst.isEmpty())) return null
             merged += mergeStretch(inFirst, stretch, preserveBothReadings)
             firstEnd = run.first + run.length
             pieceEnd = run.second + run.length

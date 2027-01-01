@@ -205,6 +205,25 @@ class ConversationDictationHalfHeardRequestCoverageTest : ConversationDictationR
         assertDelivered(f, recovered)
     }
 
+    /** A later piece can match the start of the first transcript and leave no words for the opening gap. */
+    @Test
+    fun anEmptyOpeningGapKeepsTheWordsFromBothHearings() {
+        val f = recording(dictationSpeech(60))
+        val shared = "start the morning meeting right now"
+        val firstPass = "$shared before lunch"
+        val secondPiece = "$shared with the revised agenda"
+        val lastPiece = "bring the printed copies for the whole team"
+        f.controller.paste()
+        f.platform.listener.onResult(firstPass)
+
+        answerPieces(f, null, null, null, secondPiece, lastPiece)
+
+        val recovered = f.drafts.getValue(key()).text
+        assertTrue(conversationDictationKeepsWords(recovered, firstPass))
+        assertTrue(conversationDictationKeepsWords(recovered, "$secondPiece $lastPiece"))
+        assertDelivered(f, recovered)
+    }
+
     /** The first transcript stopped inside the first piece, so nothing else has the words of the second. */
     @Test
     fun aSpokenPieceWithoutWordsIsTriedAgainAfterTheFirstTranscriptHadSome() {

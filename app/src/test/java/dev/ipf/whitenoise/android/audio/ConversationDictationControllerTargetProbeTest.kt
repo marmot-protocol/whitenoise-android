@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.audio
 import android.os.Looper
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -1128,6 +1129,39 @@ class ConversationDictationControllerTargetProbeTest : ConversationDictationCont
             assertEquals("Draft", f.drafts.getValue(key()).text)
             f.controller.onAppForegrounded()
             advanceUntilIdle()
+            assertEquals("Draft", f.drafts.getValue(key()).text)
+        }
+
+    /** A deleted reply still waits for the chat's membership check before recovering a refused Send. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun aDeletedReplyCannotRecoverIntoAnAuthoritativelyRemovedChat() =
+        runTest {
+            val membership = CompletableDeferred<ConversationDictationTargetValidation>()
+            var replyDeleted = false
+            val f =
+                fixture(
+                    draft = TextFieldValue("Draft", TextRange(5)),
+                    targetAvailable = { true },
+                    targetReplyAvailable = { it == null || !replyDeleted },
+                    targetReplyDeleted = { it != null && replyDeleted },
+                    targetValidator = { _, _ -> membership.await() },
+                    targetValidationScope = this,
+                )
+            f.controller.requestStart(ACCOUNT, GROUP, f.drafts.getValue(key()), REPLY_MESSAGE_ID)
+            f.controller.send()
+            replyDeleted = true
+            f.platform.listener.onResult("recognized")
+            assertEquals(0, f.writes)
+            assertTrue(f.controller.state is ConversationDictationState.Processing)
+
+            membership.complete(ConversationDictationTargetValidation.DefinitelyRemoved)
+            advanceUntilIdle()
+
+            val failed = f.controller.state as ConversationDictationState.Failed
+            assertEquals("recognized", failed.retainedTranscript)
+            assertFalse(failed.draftRecovered)
+            assertEquals(0, f.writes)
             assertEquals("Draft", f.drafts.getValue(key()).text)
         }
 
