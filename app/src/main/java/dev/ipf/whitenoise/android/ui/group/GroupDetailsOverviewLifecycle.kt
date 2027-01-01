@@ -46,6 +46,7 @@ internal fun GroupDetailsOverviewLifecycle(
             subScreens.open(ChatDetailsDestination.GroupInfo)
         }
     }
+    ChatRepairSection(inputs)
     GroupDetailsDangerGroup(inputs, actions)
 }
 

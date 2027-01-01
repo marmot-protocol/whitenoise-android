@@ -145,7 +145,6 @@ internal fun GroupRecoveryCard(
     modifier: Modifier = Modifier,
 ) {
     if (!hasVisibleGroupRecoveryCard(status, readFailed, convergence.parked, refusal.refusedRelays.isNotEmpty())) return
-    var selectedInvitation by remember(status?.groupIdHex) { mutableStateOf<GroupRejoinInvitationFfi?>(null) }
     val showRecoveryTitle =
         readFailed ||
             status != null &&
@@ -165,19 +164,7 @@ internal fun GroupRecoveryCard(
         RecoveryStatusLine(R.string.group_recovery_pending_reinvites, (status?.pendingReinvites ?: 0u) > 0u)
         RecoveryStatusLine(R.string.group_recovery_failed_reinvites, (status?.failedReinvites ?: 0u) > 0u)
         GroupHistoryNotice(status, historyRejoined, busy, onDismissHistoryNotices)
-        status?.rejoinInvitations.orEmpty().forEach { invitation ->
-            WhiteNoiseOutlinedButton(
-                onClick = { selectedInvitation = invitation },
-                enabled = !busy,
-            ) {
-                Text(
-                    stringResource(
-                        R.string.group_recovery_review_invitation_from,
-                        inviterName(invitation.welcomerAccountIdHex),
-                    ),
-                )
-            }
-        }
+        GroupRejoinInvitations(status, busy, inviterName, inviterIdentity, onConfirm, onDecline)
         if (readFailed) {
             Text(
                 stringResource(R.string.group_recovery_check_failed),
@@ -188,7 +175,33 @@ internal fun GroupRecoveryCard(
             }
         }
     }
+}
 
+/** One review button per rejoin invitation in [status]. Nothing is replaced until the user confirms in its dialog. */
+@Composable
+@Suppress("FunctionNaming", "LongParameterList")
+internal fun GroupRejoinInvitations(
+    status: GroupRecoveryStatusFfi?,
+    busy: Boolean,
+    inviterName: (String) -> String,
+    inviterIdentity: (String) -> String,
+    onConfirm: (GroupRejoinInvitationFfi) -> Unit,
+    onDecline: (GroupRejoinInvitationFfi) -> Unit,
+) {
+    var selectedInvitation by remember(status?.groupIdHex) { mutableStateOf<GroupRejoinInvitationFfi?>(null) }
+    status?.rejoinInvitations.orEmpty().forEach { invitation ->
+        WhiteNoiseOutlinedButton(
+            onClick = { selectedInvitation = invitation },
+            enabled = !busy,
+        ) {
+            Text(
+                stringResource(
+                    R.string.group_recovery_review_invitation_from,
+                    inviterName(invitation.welcomerAccountIdHex),
+                ),
+            )
+        }
+    }
     selectedInvitation?.takeIf { it in status?.rejoinInvitations.orEmpty() }?.let { invitation ->
         GroupRejoinInvitationDialog(
             invitation = invitation,

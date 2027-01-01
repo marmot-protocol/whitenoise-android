@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_repair_action">Reparar desde otro dispositivo</string>
+    <string name="chat_repair_confirm_title">¿Reparar desde otro dispositivo?</string>
+    <string name="chat_repair_confirm_message">Se pedirá a tus otros dispositivos vinculados una copia de este chat que funcione. Mantén White Noise abierto en uno donde el chat funcione. Tu historial de mensajes se conserva.</string>
+    <string name="chat_repair_confirm">Reparar</string>
+    <string name="chat_repair_looking">Buscando una copia que funcione. Mantén White Noise abierto en un dispositivo donde este chat funcione.</string>
+    <string name="chat_repair_running">Otro dispositivo tiene una copia que funciona. Reparando este chat…</string>
+    <string name="chat_repair_needs_confirmation">Otro dispositivo tiene una copia que funciona. Revísala para terminar la reparación.</string>
+    <string name="chat_repair_done">Este chat se reparó desde otro dispositivo.</string>
+    <string name="chat_repair_already_matches">Este dispositivo ya coincide con los demás. No se cambió nada.</string>
+    <string name="chat_repair_needs_admin">Tus otros dispositivos no pueden reparar este chat. Un administrador debe volver a añadir este dispositivo.</string>
+    <string name="chat_repair_no_working_copy">No se encontró ninguna copia que funcione. Abre este chat en otro dispositivo e inténtalo de nuevo.</string>
+    <string name="chat_repair_needs_invitation">Tus otros dispositivos no pudieron reparar este chat. Es posible que necesites una nueva invitación.</string>
+    <string name="chat_repair_failed">La reparación no terminó. Inténtalo de nuevo.</string>
+    <string name="chat_repair_messages_missing">Es posible que algunos de tus mensajes no hayan llegado a los demás. No se volverán a enviar automáticamente.</string>
+    <string name="chat_repair_refused_not_linked">Este dispositivo aún no está vinculado a tus otros dispositivos. Vincúlalo e inténtalo de nuevo.</string>
+    <string name="chat_repair_refused_setting_up">Este dispositivo aún se está configurando con tus otros dispositivos. Inténtalo de nuevo en unos minutos.</string>
+    <string name="chat_repair_refused_unavailable">Este chat no se puede reparar desde otro dispositivo.</string>
+    <string name="chat_repair_start_failed">No se pudo iniciar la reparación. Inténtalo de nuevo.</string>
+</resources>

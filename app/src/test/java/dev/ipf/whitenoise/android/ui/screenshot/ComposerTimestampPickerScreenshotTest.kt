@@ -17,10 +17,6 @@ import dev.ipf.whitenoise.android.ui.conversation.composer.COMPOSER_TIMESTAMP_DA
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerTimestampPickerContent
 import org.junit.Test
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.Implementation
-import org.robolectric.annotation.Implements
-import org.robolectric.annotation.RealObject
-import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.util.Locale
@@ -38,17 +34,13 @@ class ComposerTimestampPickerScreenshotTest : ShotsComposeTest() {
     }
 
     /** The native calendar uses the app's AMOLED selection tint. */
-    @Config(
-        instrumentedPackages = ["androidx.compose.material3.internal.CalendarModelImpl"],
-        shadows = [TimestampCalendarToday::class],
-    )
-    @Test
-    fun expandedCalendarAmoled() {
-        render(ShotsLook.Amoled)
+    @Test fun expandedCalendarAmoled() {
+        // Material marks the current year from the system clock. Keep it outside the visible year grid.
+        render(ShotsLook.Amoled, year = 2000)
         // Invoke the accessible actions directly so the snapshots exclude transient touch ripples.
         composeRule.onNodeWithTag(COMPOSER_TIMESTAMP_DATE_BUTTON_TAG).performSemanticsAction(SemanticsActions.OnClick)
         capture("composer_timestamp_calendar_amoled")
-        composeRule.onNodeWithText("June 2026").performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.onNodeWithText("June 2000").performSemanticsAction(SemanticsActions.OnClick)
         capture("composer_timestamp_calendar_year_amoled")
     }
 
@@ -57,9 +49,13 @@ class ComposerTimestampPickerScreenshotTest : ShotsComposeTest() {
         capture("composer_timestamp_picker_large_font")
     }
 
-    private fun render(look: ShotsLook) {
+    /** Opens the timestamp picker with a fixed date in [year] for the requested theme. */
+    private fun render(
+        look: ShotsLook,
+        year: Int = 2026,
+    ) {
         val zone = ZoneId.of("America/New_York")
-        val initial = ZonedDateTime.of(2026, 6, 15, 14, 30, 0, 0, zone)
+        val initial = ZonedDateTime.of(year, 6, 15, 14, 30, 0, 0, zone)
         val now = initial.minusHours(2).toEpochSecond()
         composeRule.setScaledSurface(
             look = look,
@@ -86,17 +82,4 @@ class ComposerTimestampPickerScreenshotTest : ShotsComposeTest() {
     private companion object {
         const val TAG = "composer-timestamp-picker"
     }
-}
-
-/** Fixes the native calendar's highlight for the current year in the screenshot fixture. */
-@Implements(className = "androidx.compose.material3.internal.CalendarModelImpl", isInAndroidSdk = false)
-class TimestampCalendarToday {
-    @RealObject private lateinit var model: Any
-
-    /** Uses the calendar model to convert the fixture instant to its internal date type. */
-    @Implementation
-    fun getToday(): Any =
-        model.javaClass
-            .getMethod("getCanonicalDate", Long::class.javaPrimitiveType)
-            .invoke(model, Instant.parse("2026-01-01T00:00:00Z").toEpochMilli())
 }
