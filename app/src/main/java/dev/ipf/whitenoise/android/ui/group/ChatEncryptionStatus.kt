@@ -16,6 +16,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -237,6 +238,7 @@ internal fun ChatEncryptionStatusSection(
             ChatEncryptionStatus.UPGRADED_NOT_RECEIVED -> MaterialTheme.statusColors.warning
             ChatEncryptionStatus.UPGRADED_DISMISSED -> MaterialTheme.colorScheme.onSurfaceVariant
         }
+    val openRelays = onOpenAccountRelays?.takeIf { status == ChatEncryptionStatus.UPGRADED_NOT_RECEIVED }
     SettingsGroup(
         modifier = modifier.padding(top = WhiteNoiseSpacing.FormField).testTag(CHAT_ENCRYPTION_STATUS_TAG),
     ) {
@@ -244,10 +246,24 @@ internal fun ChatEncryptionStatusSection(
             SettingsGroupPanel(context) {
                 SettingsRichRow(
                     headlineContent = { Text(stringResource(status.titleRes)) },
-                    supportingContent = { status.subtitleRes?.let { Text(stringResource(it)) } },
+                    supportingContent = {
+                        if (openRelays != null) {
+                            Column {
+                                Text(stringResource(R.string.chat_encryption_relay_hint))
+                                TextButton(
+                                    onClick = openRelays,
+                                    modifier = Modifier.testTag("chat_info.open_relays"),
+                                ) {
+                                    Text(stringResource(R.string.support_open_relays))
+                                }
+                            }
+                        } else {
+                            status.subtitleRes?.let { Text(stringResource(it)) }
+                        }
+                    },
                     leadingContent = {
-                        if (status == ChatEncryptionStatus.UPGRADED_NOT_RECEIVED && onOpenAccountRelays != null) {
-                            UpgradeRecoveryWarning(onOpenAccountRelays)
+                        if (openRelays != null) {
+                            UpgradeRecoveryWarning(openRelays)
                         } else {
                             Icon(
                                 painter = painterResource(status.iconRes),
@@ -263,7 +279,7 @@ internal fun ChatEncryptionStatusSection(
     }
 }
 
-/** Keeps the missing-invitation warning compact and puts recovery guidance behind its icon. */
+/** The warning icon opens the longer explanation, including what to do if the invitation never arrives. */
 @Composable
 private fun UpgradeRecoveryWarning(onOpenAccountRelays: () -> Unit) {
     var showHelp by rememberSaveable { mutableStateOf(false) }

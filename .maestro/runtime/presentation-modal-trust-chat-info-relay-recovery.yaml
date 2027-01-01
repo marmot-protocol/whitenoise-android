@@ -4,23 +4,26 @@ name: presentation-modal-trust-chat-info-relay-recovery
 - runFlow: ../fixtures/emulator-interruption.yaml
 - assertVisible:
     id: chat_info.relay_recovery
+- assertVisible:
+    id: chat_info.open_relays
+    text: Open relays
 - assertNotVisible:
-    text: Everyone should check their inbox relays.*
+    text: Everyone should check their inbox relays.*Start a new chat.*
 - tapOn:
     id: chat_info.relay_recovery
 - assertVisible:
-    text: Everyone should check their inbox relays.*
+    text: Everyone should check their inbox relays.*Start a new chat.*
 - assertVisible:
     text: Relays
     id: confirmation.confirm
 - tapOn:
     id: confirmation.cancel
 - assertNotVisible:
-    text: Everyone should check their inbox relays.*
+    text: Everyone should check their inbox relays.*Start a new chat.*
 - tapOn:
     id: chat_info.relay_recovery
 - assertVisible:
-    text: Everyone should check their inbox relays.*
+    text: Everyone should check their inbox relays.*Start a new chat.*
 - tapOn:
     id: confirmation.confirm
 - assertVisible:

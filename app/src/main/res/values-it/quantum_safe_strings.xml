@@ -28,6 +28,7 @@
     <string name="chat_encryption_upgrading_subtitle">In attesa che arrivi la nuova versione di questa chat.</string>
     <string name="chat_encryption_unavailable_title">Aggiornamento non completato</string>
     <string name="chat_encryption_not_received_subtitle">La chat aggiornata non è ancora arrivata su questo dispositivo.</string>
+    <string name="chat_encryption_relay_hint">Tutti dovrebbero controllare i propri relay della posta in arrivo.</string>
     <string name="chat_encryption_relay_recovery">Tutti dovrebbero controllare i propri relay della posta in arrivo. Avvia una nuova chat se l’aggiornamento non è ancora arrivato.</string>
     <string name="chat_encryption_dismissed_subtitle">Hai smesso di attendere la chat aggiornata.</string>
     <string name="required_components_detail">Ciò che questa chat si aspetta che l’app di ogni membro supporti. Non indica quale crittografia è in uso.</string>

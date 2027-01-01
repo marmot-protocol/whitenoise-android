@@ -28,6 +28,7 @@
     <string name="chat_encryption_upgrading_subtitle">正在等待此聊天的新版本送達。</string>
     <string name="chat_encryption_unavailable_title">升級未完成</string>
     <string name="chat_encryption_not_received_subtitle">升級後的聊天尚未送達此裝置。</string>
+    <string name="chat_encryption_relay_hint">所有人都應檢查各自的收件匣中繼站。</string>
     <string name="chat_encryption_relay_recovery">所有人都應檢查各自的收件匣中繼站。如果升級仍未送達，請開始新聊天。</string>
     <string name="chat_encryption_dismissed_subtitle">你已停止等待升級後的聊天。</string>
     <string name="required_components_detail">此聊天要求每位成員的應用程式支援的功能。這不表示目前使用的加密方式。</string>

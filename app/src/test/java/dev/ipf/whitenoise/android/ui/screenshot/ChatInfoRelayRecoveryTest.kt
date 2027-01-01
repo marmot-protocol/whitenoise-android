@@ -82,10 +82,29 @@ class ChatInfoRelayRecoveryTest : ShotsComposeTest() {
             composeRule.runOnIdle { status.value = state }
             composeRule.onNodeWithText(context.getString(state.titleRes)).assertIsDisplayed()
             warning.assertDoesNotExist()
+            composeRule.onNodeWithTag("chat_info.open_relays").assertDoesNotExist()
+            composeRule.onNodeWithText(context.getString(R.string.chat_encryption_relay_hint)).assertDoesNotExist()
         }
     }
 
-    /** Exercises both exits from the real Chat Info recovery dialog. */
+    /** The normal and large RTL cards offer direct navigation without first opening the warning dialog. */
+    private fun openRelaysFromCard() {
+        composeRule
+            .onNodeWithText(context.getString(R.string.chat_encryption_relay_hint))
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule
+            .onNodeWithTag("chat_info.open_relays")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertHasClickAction()
+            .assertHeightIsAtLeast(48.dp)
+            .assertWidthIsAtLeast(48.dp)
+            .performClick()
+        composeRule.onNodeWithTag("confirmation.confirm").assertDoesNotExist()
+    }
+
+    /** Exercises both exits from the real Chat Info recovery dialog and the inline shortcut. */
     @OptIn(ExperimentalRoborazziApi::class)
     private fun verifyRecovery(
         look: ShotsLook,
@@ -137,6 +156,8 @@ class ChatInfoRelayRecoveryTest : ShotsComposeTest() {
             relays.performClick()
             guide.assertDoesNotExist()
             assertEquals(1, relaysOpened)
+            openRelaysFromCard()
+            assertEquals(2, relaysOpened)
         } finally {
             composeRule.runOnIdle { fixture.controller.onCleared() }
         }

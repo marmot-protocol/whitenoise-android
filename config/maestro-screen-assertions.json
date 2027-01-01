@@ -2614,7 +2614,7 @@
           },
           "scope": "The missing-successor status row opens the recovery dialog, which dismisses on Cancel and invokes its Relays callback on confirmation.",
           "entry_assertion": {
-            "text": "Everyone should check their inbox relays.*"
+            "text": "Everyone should check their inbox relays.*Start a new chat.*"
           },
           "opened_by": {
             "id": "chat_info.relay_recovery"

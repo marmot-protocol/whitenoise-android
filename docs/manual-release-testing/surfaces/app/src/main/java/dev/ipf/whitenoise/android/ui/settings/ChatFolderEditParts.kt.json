@@ -30,7 +30,7 @@
           "FLD-003",
           "FLD-009",
           "FLD-013",
-          "GRP-077"
+          "GRP-079"
         ]
       },
       {
@@ -50,7 +50,7 @@
         "anchor": "fun folderEditError(",
         "test_ids": [
           "FLD-009",
-          "GRP-077"
+          "GRP-079"
         ]
       }
     ],
@@ -248,7 +248,7 @@
         "anchor": "R.string.folder_autosave_failed",
         "test_ids": [
           "FLD-009",
-          "GRP-077"
+          "GRP-079"
         ]
       },
       {
