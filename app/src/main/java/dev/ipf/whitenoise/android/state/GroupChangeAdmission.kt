@@ -163,7 +163,7 @@ internal class GroupChangeConfirmations {
     ): GroupChangeAnswer {
         var shown: GroupChangeConfirmation? = null
         return askWhileWanted({ shown?.waitChosen == true || wanted() }) {
-            askAllAnswers(cautions, invite, target) { shown = it }
+            askAllAnswers(cautions, invite, target, wanted) { shown = it }
         }
     }
 
@@ -172,10 +172,12 @@ internal class GroupChangeConfirmations {
         cautions: List<GroupChangeCaution>,
         invite: Boolean,
         target: GroupChangeTarget,
+        wanted: () -> Boolean = { true },
         onShown: (GroupChangeConfirmation) -> Unit = {},
     ): GroupChangeAnswer =
         questions.withLock {
             for (caution in cautions) {
+                if (!wanted()) return@withLock GroupChangeAnswer.Withdrawn
                 val answer = show(caution, invite, target, onShown)
                 if (answer != GroupChangeAnswer.Continue) return@withLock answer
             }
@@ -213,7 +215,8 @@ internal class GroupChangeConfirmations {
  * again before the acknowledgement, so no other change can spend that one-attempt acknowledgement before the retry.
  * MDK checks the retried change against the group as it is then.
  *
- * The question belongs to [accountRef] in the current runtime. When that account is not the active one, when
+ * A [QueuedRosterCheck] lets the confirmed operation catch up in the background and waits for the owner before
+ * asking. For other changes, when that account is not the active one, when
  * a switch away from it is under way, or when [askUser] is false for a change the user never asked for, nothing is
  * shown and the refusal is reported as an ordinary failure. The question is withdrawn as soon as its account,
  * runtime or [stillWanted] no longer holds, and all three are checked again just before acknowledging, so an answer
@@ -234,13 +237,15 @@ internal suspend fun <T> WhiteNoiseAppState.runGroupChange(
     change: suspend () -> T,
 ): T {
     val generation = runtimeGeneration
-    val turn = accountSwitchHandoff.capture()
+    val queued = stillWanted as? QueuedRosterCheck
+    val turn = if (queued == null) accountSwitchHandoff.capture() else null
     val runtime = marmotOrNull()
     val reviewedMembers = affectedMemberIds.map { resolveReviewedMemberRef(it) }
     val reviewedAdmins = initialAdminIds.map { resolveReviewedMemberRef(it) }.toSet()
     // The caller's check comes first: it may pause the change for a teardown that also ends the other conditions.
     val wanted = {
-        stillWanted() && activeAccountRef == accountRef && runtimeGeneration == generation && marmotOrNull() === runtime
+        stillWanted() && marmotOrNull() === runtime &&
+            (queued != null || (activeAccountRef == accountRef && runtimeGeneration == generation))
     }
     return withGroupCommitLockHeld(accountRef, groupIdHex) {
         admitGroupChange(
@@ -264,7 +269,7 @@ internal suspend fun <T> WhiteNoiseAppState.runGroupChange(
                         chatItem(accountRef, groupIdHex)?.avatarColorSeed ?: groupIdHex,
                         switchGeneration,
                     )
-                askAboutChange(target, cautions, invite, askUser, wanted)
+                askAboutChange(target, cautions, invite, askUser, wanted, queued)
             },
             acknowledge = { cautions ->
                 recheckBeforeAcknowledgement() &&

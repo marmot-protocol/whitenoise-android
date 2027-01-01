@@ -118,9 +118,45 @@ class GroupChangeCommitLockTest {
             )
         }
 
-    /** A switch request invalidates the wait even if the original account stays active. */
+    /** Catch-up is for the original account even if the initial refusal arrives after a switch. */
     @Test
-    fun switchingDuringCatchUpWithdrawsTheChangeWithoutBlockingSends() = interruptCatchUp(cancel = false)
+    fun queuedInviteRecoversWhileAnotherAccountIsActive() =
+        runBlocking {
+            val state =
+                appState(
+                    runtime { name ->
+                        check(name == "catchUpGroup")
+                        GroupCatchUpOutcomeFfi.CAUGHT_UP
+                    },
+                )
+            var checks = 0
+            var attempts = 0
+            withTimeout(TIMEOUT_SECONDS * MILLIS_PER_SECOND) {
+                state.runGroupChange(
+                    ACCOUNT,
+                    GROUP,
+                    invite = true,
+                    stillWanted = QueuedRosterCheck { true },
+                    recheckBeforeAcknowledgement = { ++checks == 1 },
+                ) {
+                    attempts++
+                    if (attempts == 1) {
+                        switchActiveAccount(state, "bob")
+                        throw MarmotKitException.GroupCatchingUp(GROUP)
+                    }
+                    assertEquals("bob", state.activeAccountRef)
+                    assertFalse(isAdmittedGroupChange())
+                }
+            }
+            assertEquals(2, attempts)
+            assertEquals(1, checks)
+            assertEquals(listOf(listOf(ACCOUNT, GROUP, null)), catchUpRequests.toList())
+            assertNull(state.groupChangeConfirmations.pending)
+        }
+
+    /** A confirmed change survives an account switch while MDK catches up. */
+    @Test
+    fun switchingDuringCatchUpRetriesOnceWithoutBlockingSends() = interruptCatchUp(cancel = false)
 
     /** Cancelling a suspended caller cannot leave a retry, a question or a held lock behind. */
     @Test
@@ -145,9 +181,9 @@ class GroupChangeCommitLockTest {
             val change =
                 async(Dispatchers.Default) {
                     runCatching {
-                        state.runGroupChange(ACCOUNT, GROUP) {
+                        state.runGroupChange(ACCOUNT, GROUP, stillWanted = QueuedRosterCheck { true }) {
                             attempts++
-                            throw MarmotKitException.GroupCatchingUp(GROUP)
+                            if (attempts == 1) throw MarmotKitException.GroupCatchingUp(GROUP)
                         }
                     }.exceptionOrNull().also { observed.complete(it) }
                 }
@@ -176,9 +212,9 @@ class GroupChangeCommitLockTest {
             if (cancel) {
                 assertTrue(failure is CancellationException && failure !is GroupChangeDeclinedException)
             } else {
-                assertTrue(failure is GroupChangeDeclinedException && failure.withdrawn)
+                assertNull(failure)
             }
-            assertEquals(1, attempts)
+            assertEquals(if (cancel) 1 else 2, attempts)
             assertNull(state.groupChangeConfirmations.pending)
         }
 

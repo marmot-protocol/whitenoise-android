@@ -343,14 +343,6 @@ internal class HeldRosterRemoval(
         assertNull(appState.toast)
     }
 
-    /** Checks that the refused change was not tried again and that the other account shows its notice. */
-    fun assertGivenUp(title: Int) {
-        assertEquals(1, refusals.size)
-        assertEquals(0, acknowledgements.size)
-        assertNull(appState.groupChangeConfirmations.pending)
-        assertEquals(hiddenFailure(title), appState.toast)
-    }
-
     /** Lets bob's removal return and gives the waiting change's own outcome. */
     suspend fun finish(second: Deferred<Boolean>): Boolean {
         releaseFirst.complete(Unit)

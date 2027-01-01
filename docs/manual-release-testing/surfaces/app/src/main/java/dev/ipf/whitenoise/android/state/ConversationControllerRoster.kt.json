@@ -8,7 +8,8 @@
         "surface": "Refresh full group details after a local profile edit",
         "anchor": "private fun ConversationController.resolveGroupDetails(",
         "test_ids": [
-          "GRP-002"
+          "GRP-002",
+          "GRP-032"
         ]
       }
     ]
