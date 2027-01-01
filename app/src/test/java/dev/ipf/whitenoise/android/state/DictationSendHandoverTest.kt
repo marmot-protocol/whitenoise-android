@@ -238,7 +238,8 @@ internal class DictationSendHandoverTest : ComposerExpansionDestructiveLifecycle
                 val failed = dictation.state as? ConversationDictationState.Failed
                 assertEquals(ConversationDictationFailure.SendBlocked, failed?.reason)
                 assertTrue(app.draftFor(ACCOUNT_REF, GROUP_ID).orEmpty().contains("next"))
-                assertEquals("Hello dictated friend", fixture.conversationController.timeline.single().record.plaintext)
+                val attempted = fixture.conversationController.timeline.single()
+                assertEquals("Hello dictated friend", attempted.record.plaintext)
             } finally {
                 answer.countDown()
             }

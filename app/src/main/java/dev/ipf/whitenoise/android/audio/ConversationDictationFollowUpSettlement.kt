@@ -107,40 +107,6 @@ internal fun ConversationDictationController.promoteFollowUp(previousDelivered: 
     startPromotedFollowUp(pending, target, sendBlocked)
 }
 
-/** A Send chosen before a failed message restored its draft needs another confirmation. */
-internal fun ConversationDictationController.holdSendsAfterDraftRestored(
-    restoredSessionId: Long,
-    target: ConversationDictationTarget,
-) {
-    val key = ConversationDictationKey.from(target.accountRef, target.groupIdHex)
-    fun follows(
-        sessionId: Long?,
-        origin: ConversationDictationTarget?,
-    ) = sessionId != null && sessionId > restoredSessionId &&
-        origin?.matchesConversation(key.accountRef, key.groupIdHex) == true
-
-    if (follows(state.sessionId, state.target) &&
-        requestedDeliveryMode == ConversationDictationDeliveryMode.SendOnFinish &&
-        !completion.dispatch.launched
-    ) {
-        completion.sendNeedsDraftReview = true
-    }
-    for (delivery in asideDeliveries.all) {
-        if (delivery.sessionId > restoredSessionId && delivery.key == key && !delivery.completion.dispatch.launched) {
-            delivery.completion.sendNeedsDraftReview = true
-        }
-    }
-    followUp.queue = followUp.queue.map { pending ->
-        if (pending.sessionId > restoredSessionId && pending.key == key &&
-            pending.mode == ConversationDictationDeliveryMode.SendOnFinish
-        ) {
-            pending.copy(sendNeedsDraftReview = true)
-        } else {
-            pending
-        }
-    }
-}
-
 internal fun ConversationDictationController.clearConsumedFollowUpReply(target: ConversationDictationTarget) {
     val reply = target.replyToMessageIdHex ?: return
     val key = ConversationDictationKey.from(target.accountRef, target.groupIdHex)

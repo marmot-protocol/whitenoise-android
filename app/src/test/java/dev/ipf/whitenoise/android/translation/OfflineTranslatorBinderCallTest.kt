@@ -53,19 +53,21 @@ class OfflineTranslatorBinderCallTest {
         runBlocking {
             val release = CountDownLatch(1)
             val entered = List(2) { CompletableDeferred<Unit>() }
-            val stalled = entered.map { started ->
-                async {
-                    runTranslatorBinderCall(TranslationProvider.PERFECT_OFFLINE_TRANSLATOR) {
-                        started.complete(Unit)
-                        check(release.await(5, TimeUnit.SECONDS))
+            val stalled =
+                entered.map { started ->
+                    async {
+                        runTranslatorBinderCall(TranslationProvider.PERFECT_OFFLINE_TRANSLATOR) {
+                            started.complete(Unit)
+                            check(release.await(5, TimeUnit.SECONDS))
+                        }
                     }
                 }
-            }
             try {
                 withTimeout(2_000L) { entered.forEach { it.await() } }
-                val translated = withTimeout(2_000L) {
-                    runTranslatorBinderCall(TranslationProvider.OFFLINE_TRANSLATOR) { "Translated" }
-                }
+                val translated =
+                    withTimeout(2_000L) {
+                        runTranslatorBinderCall(TranslationProvider.OFFLINE_TRANSLATOR) { "Translated" }
+                    }
                 assertEquals("Translated", translated)
             } finally {
                 release.countDown()

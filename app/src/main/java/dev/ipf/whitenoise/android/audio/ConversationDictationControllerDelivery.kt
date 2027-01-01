@@ -76,21 +76,8 @@ internal fun ConversationDictationController.sendTranscriptOnFinish(
     }
     // A saved recovery already holds the transcript in the draft, so the composer is the whole payload.
     val recovered = owner.draftRecovery.owns(sessionId, target)
-    val recoveryHeld =
-        !recovered ||
-            recoverRecognizedDraftResult(sessionId, target, transcript) !=
-            ConversationDictationDraftRecovery.Result.Unavailable
-    val admission = owner.draftRecovery.sendTarget(sessionId, target, honorEdits = true)
-    val current = runCatching { readDraft(target.accountRef, target.groupIdHex) }.getOrNull()
-    val sendTarget =
-        when {
-            current == null || admission == null || !recoveryHeld -> null
-            recovered -> admission.takeIf { it.capturedDraftRevision == current.revision }
-            else -> target.rebasedOnto(current)
-        }
+    val sendTarget = selectDictationSendTarget(sessionId, target, transcript, owner, recovered)
     if (sendTarget == null) {
-        val reason = if (current == null) "draft_unreadable" else "recovery_superseded"
-        conversationDictationDiagnostic("event=send_outcome outcome=retained reason=$reason")
         blockSend(sessionId, target, transcript)
         return
     }
@@ -107,6 +94,33 @@ internal fun ConversationDictationController.sendTranscriptOnFinish(
     showSendInSlot(sessionId, target)
     launchGuardedDispatch(sessionId, target, transcript, sendRequest, sendTarget)
     stepAsideForWaitingRecording()
+}
+
+/** Keeps an existing recovery receipt fenced to the draft, or rebases new dictation onto the current field. */
+private fun ConversationDictationController.selectDictationSendTarget(
+    sessionId: Long,
+    target: ConversationDictationTarget,
+    transcript: String,
+    owner: ConversationDictationCompletionOwner,
+    recovered: Boolean,
+): ConversationDictationTarget? {
+    val recoveryHeld =
+        !recovered ||
+            recoverRecognizedDraftResult(sessionId, target, transcript) !=
+            ConversationDictationDraftRecovery.Result.Unavailable
+    val admission = owner.draftRecovery.sendTarget(sessionId, target, honorEdits = true)
+    val current = runCatching { readDraft(target.accountRef, target.groupIdHex) }.getOrNull()
+    val sendTarget =
+        when {
+            current == null || admission == null || !recoveryHeld -> null
+            recovered -> admission.takeIf { it.capturedDraftRevision == current.revision }
+            else -> target.rebasedOnto(current)
+        }
+    if (sendTarget == null) {
+        val reason = if (current == null) "draft_unreadable" else "recovery_superseded"
+        conversationDictationDiagnostic("event=send_outcome outcome=retained reason=$reason")
+    }
+    return sendTarget
 }
 
 /** A Send in the session slot releases its recognizer and shows as processing. One beside the slot has neither. */
