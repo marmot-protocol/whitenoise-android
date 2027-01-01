@@ -244,7 +244,8 @@ internal suspend fun <T> WhiteNoiseAppState.runGroupChange(
     val reviewedAdmins = initialAdminIds.map { resolveReviewedMemberRef(it) }.toSet()
     // The caller's check comes first: it may pause the change for a teardown that also ends the other conditions.
     val wanted = {
-        stillWanted() && marmotOrNull() === runtime &&
+        stillWanted() &&
+            marmotOrNull() === runtime &&
             (queued != null || (activeAccountRef == accountRef && runtimeGeneration == generation))
     }
     return withGroupCommitLockHeld(accountRef, groupIdHex) {

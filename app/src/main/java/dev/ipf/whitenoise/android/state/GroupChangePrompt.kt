@@ -3,54 +3,7 @@ package dev.ipf.whitenoise.android.state
 import dev.ipf.marmotkit.GroupCatchUpOutcomeFfi
 import dev.ipf.marmotkit.MarmotKitException
 import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
-
-/**
- * Keeps a queued roster attempt tied to its original account until MDK needs consent. After that, losing the
- * answering visit restarts admission under [withMemberChangeLock], discarding every answer from that visit.
- */
-internal class QueuedRosterCheck(
-    private val kept: () -> Boolean,
-) : () -> Boolean {
-    private var consentVisit: (() -> Boolean)? = null
-
-    /** Recheck the original queue owner, including sign-out, before using even a previously accepted answer. */
-    override fun invoke(): Boolean {
-        if (!kept()) return false
-        if (consentVisit?.invoke() == false) throw MemberChangePausedException(kept)
-        return true
-    }
-
-    /** A switch withdraws the question, not its change. Never repeat the native attempt just to re-open it. */
-    suspend fun ask(
-        state: WhiteNoiseAppState,
-        target: GroupChangeTarget,
-        cautions: List<GroupChangeCaution>,
-        invite: Boolean,
-        wanted: () -> Boolean,
-    ): GroupChangeAnswer {
-        while (wanted()) {
-            val question =
-                target.copy(
-                    runtimeGeneration = state.runtimeGeneration,
-                    switchGeneration = state.accountSwitchHandoff.capture(),
-                )
-            val current = { wanted() && state.mayAskAbout(question) }
-            if (current()) {
-                val answer = state.groupChangeConfirmations.askAllWhileWanted(current, cautions, invite, question)
-                if (answer == GroupChangeAnswer.Wait) return answer
-                if (answer == GroupChangeAnswer.Continue && current()) {
-                    consentVisit = { state.mayAskAbout(question) }
-                    return answer
-                }
-            } else {
-                delay(GROUP_CHANGE_RECHECK_MILLIS)
-            }
-        }
-        return GroupChangeAnswer.Withdrawn
-    }
-}
 
 /** Releases the group lock for the questions and discards answers from a superseded account turn. */
 internal suspend fun WhiteNoiseAppState.askAboutChange(
@@ -110,7 +63,7 @@ internal suspend fun WhiteNoiseAppState.catchUpForChange(
 ): Boolean {
     if (teardownRunning(accountRef) || (turn != null && !staysInView(accountRef))) return false
     val current = {
-        wanted() && (turn == null || accountSwitchHandoff.captureForAccount(accountRef) == turn) && !teardownRunning(accountRef)
+        wanted() && stillOnCatchUpTurn(accountRef, turn)
     }
     val outcome =
         outsideGroupCommitLock(accountRef, groupIdHex) {
@@ -129,3 +82,9 @@ internal suspend fun WhiteNoiseAppState.catchUpForChange(
     if (recovered && (!recheck() || !current())) throw GroupChangeDeclinedException(refusal, withdrawn = true)
     return recovered
 }
+
+/** A queued change keeps its account through a switch. Teardown invalidates both kinds of change. */
+private fun WhiteNoiseAppState.stillOnCatchUpTurn(
+    accountRef: String,
+    turn: Long?,
+): Boolean = (turn == null || accountSwitchHandoff.captureForAccount(accountRef) == turn) && !teardownRunning(accountRef)

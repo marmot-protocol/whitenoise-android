@@ -37,7 +37,12 @@ internal suspend fun <T> WhiteNoiseAppState.withMemberChangeLock(
             }
             val ran =
                 withGroupCommitLock(accountRef, groupIdHex) {
-                    if (teardownRunning(accountRef)) null else Result.success(block())
+                    if (teardownRunning(accountRef)) {
+                        null
+                    } else {
+                        waitForOwner = null
+                        Result.success(block())
+                    }
                 }
             if (ran != null) return ran.getOrThrow()
         } catch (paused: MemberChangePausedException) {
