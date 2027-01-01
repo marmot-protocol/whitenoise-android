@@ -9,6 +9,7 @@ import dev.ipf.marmotkit.AppBlobEndpointFfi
 import dev.ipf.marmotkit.AttachmentPageReadFfi
 import dev.ipf.marmotkit.MarmotAndroid
 import dev.ipf.marmotkit.MediaAttachmentOutcomeFfi
+import dev.ipf.marmotkit.MediaFileTransferControlFfi
 import dev.ipf.whitenoise.android.ManualDeviceFixture
 import dev.ipf.whitenoise.android.media.FixturePeers
 import dev.ipf.whitenoise.android.media.FixtureSession
@@ -44,6 +45,7 @@ import org.junit.runner.RunWith
 import java.io.File
 import java.net.ServerSocket
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicReference
 
 private const val MIB = 1024L * 1024L
 private const val CANCEL_BYTES = 256L * MIB
@@ -116,6 +118,29 @@ class FileBackedLargeSendDeviceTest {
             }
         }
 
+    /**
+     * The control closes after its last progress report and before successful settlement clears the flow.
+     * Capture that reading synchronously. The asynchronous recorder can skip straight to the cleared value.
+     */
+    private suspend fun uploadAndCaptureFinalPhase(
+        controller: ConversationController,
+        queued: ConversationController.QueuedAttachmentSend,
+    ): FileUploadPhase? =
+        withContext(Dispatchers.Main.immediate) {
+            val retained = checkNotNull(controller.retainedMediaUploads.get(queued.key))
+            val terminal = AtomicReference<FileUploadPhase?>()
+            retained.newTransferControl = {
+                object : MediaFileTransferControlFfi() {
+                    override fun close() {
+                        terminal.set(retained.uploadProgress.value?.phase)
+                        super.close()
+                    }
+                }
+            }
+            controller.uploadQueued(queued)
+            terminal.get()
+        }
+
     /** Sends one file at the ceiling and reports heap, progress, exactness and cleanup. */
     private suspend fun largeSend(
         session: FixtureSession,
@@ -131,7 +156,7 @@ class FileBackedLargeSendDeviceTest {
         val started = SystemClock.elapsedRealtime()
         val queued = queue(harness.controller, staged.attachment)
         val progress = ProgressRecorder(progressOf(harness.controller, queued))
-        withContext(Dispatchers.Main.immediate) { harness.controller.uploadQueued(queued) }
+        val finalPhase = uploadAndCaptureFinalPhase(harness.controller, queued)
         val sent = awaitAndroidFixtureReferences(session.marmot, peers.sender.label, peers.group, listOf("large.bin"))
         val elapsed = SystemClock.elapsedRealtime() - started
         val peak = sampler.stop()
@@ -156,7 +181,7 @@ class FileBackedLargeSendDeviceTest {
                 .put("native_peak_bytes", peak.native)
                 .put("phases", JSONArray(samples.map { it.phase.name }.distinct()))
                 .put("monotonic", monotonicWithinSteps)
-                .put("final_phase", samples.lastOrNull()?.phase?.name ?: JSONObject.NULL)
+                .put("final_phase", finalPhase?.name ?: JSONObject.NULL)
                 .put("snapshot_deleted", awaitDeleted(staged.file)),
         )
     }

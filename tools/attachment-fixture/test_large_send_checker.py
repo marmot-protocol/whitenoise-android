@@ -116,6 +116,14 @@ class LargeSendCheckerTest(unittest.TestCase):
             metrics[0]["phases"], metrics[0]["final_phase"] = phases, final
             self.assertFalse(check_large_send(metrics, PASSING_LEDGER)["passed"], phases)
 
+    def test_terminal_reading_survives_a_conflated_last_step(self):
+        """A slow collector can miss finishing. The synchronous reading must still prove it."""
+        metrics = passing_metrics()
+        metrics[0]["phases"] = ["PREPARING", "ENCRYPTING", "UPLOADING"]
+        self.assertTrue(check_large_send(metrics, PASSING_LEDGER)["passed"])
+        metrics[0]["final_phase"] = None
+        self.assertFalse(check_large_send(metrics, PASSING_LEDGER)["passed"])
+
     def test_a_published_cancel_fails(self):
         """The cancelled send must never reach the group."""
         metrics = passing_metrics()
