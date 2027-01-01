@@ -277,8 +277,13 @@ internal class AccountWideForwardTargets(
      */
     suspend fun readMembersLocally(groupIds: Set<String>): Set<String> {
         if (!isCurrent) return emptySet()
-        val requested = presented.filter { it.row.groupIdHex in groupIds }
-        controller.readPickerMembersLocally(requested.map { it.row })
+        // A new direct chat can arrive in the window before the account-wide read includes it.
+        val retained = groupIds.mapNotNull { controller.chatRowsByGroup[controller.chatRowKey(it)] }
+        val older =
+            presented.mapNotNull { entry ->
+                entry.row.takeIf { it.groupIdHex in groupIds && !controller.containsGroup(it.groupIdHex) }
+            }
+        controller.readPickerMembersLocally(retained + older)
         return groupIds.filterTo(linkedSetOf()) { isCurrent && !controller.hasMemberSnapshot(it) }
     }
 }
