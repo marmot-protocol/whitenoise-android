@@ -66,7 +66,10 @@ class MemberReadinessAccessibilityDeviceTest {
         awaitNode(section) { it.isHeading }
         val update = context.getString(R.string.group_member_device_filter_update)
         click(update)
-        awaitNode(update) { it.isChecked || it.isSelected }
+        // Compose may expose selection on the radio row while its text lives in a separate child.
+        awaitNode(update) { label ->
+            generateSequence(label) { it.parent }.any { it.isChecked || it.isSelected }
+        }
         assertEquals(GroupMemberDeviceFilter.NeedsUpdate, view.value.devices)
         assertTrue(automation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK))
         awaitNode(context.resources.getQuantityString(R.plurals.member_list_sort_and_filter_active, 1, 1))
