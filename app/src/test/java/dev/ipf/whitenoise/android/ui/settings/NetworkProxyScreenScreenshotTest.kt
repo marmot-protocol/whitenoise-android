@@ -43,6 +43,7 @@ import dev.ipf.marmotkit.NetworkStatusFfi
 import dev.ipf.marmotkit.NotificationSettingsFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.notifications.NativePushCapability
+import dev.ipf.whitenoise.android.notifications.PushTokenKeyRule
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.DEFAULT_CUSTOM_SOCKS5_ENDPOINT
@@ -72,8 +73,10 @@ import dev.ipf.whitenoise.android.ui.onboarding.WelcomeScreen
 import dev.ipf.whitenoise.android.ui.onboarding.assertWelcomeActionsAtBottom
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
+import dev.ipf.whitenoise.android.ui.screenshot.awaitDeliveryStatus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Rule
 import org.junit.Test
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
@@ -82,6 +85,10 @@ import java.lang.reflect.Proxy
 /** Visual and layout coverage for Tor (Orbot) and SOCKS5 proxy UI, pre-login entry, push hint, and recovery. */
 @Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class NetworkProxyScreenScreenshotTest : ShotsComposeV2Test() {
+    /** Without a key the push store reports a failed import, and its Retry card appears once that check finishes. */
+    @get:Rule
+    val pushTokenKey = PushTokenKeyRule()
+
     /** Renders Tor (Orbot) mode with Orbot installed and a successful Tor probe on AMOLED. */
     @Test fun torOrbotConnectedAmoled() {
         val tor = NetworkStatusFfi(NetworkModeFfi.REQUIRED, ORBOT_DEFAULT_ENDPOINT, false, true)
@@ -276,7 +283,7 @@ class NetworkProxyScreenScreenshotTest : ShotsComposeV2Test() {
                 )
             }
         }
-        composeRule.waitForIdle()
+        composeRule.awaitDeliveryStatus(state)
         composeRule.onNodeWithTag("notification-delivery.fcm").assertIsDisplayed()
         composeRule.onNodeWithTag("notification-delivery.proxy-hint").performScrollTo().assertIsDisplayed()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/notification_delivery_push_proxy_hint_amoled.png")

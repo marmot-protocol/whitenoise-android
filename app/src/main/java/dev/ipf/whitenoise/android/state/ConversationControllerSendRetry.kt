@@ -6,13 +6,23 @@ import dev.ipf.whitenoise.android.R
 
 /**
  * Retries a failed media send [current] through the shared upload path. A collection can prepare its chunk
- * from the original selection after the bounded retry cache evicts the failed upload.
+ * from the original selection after the bounded retry cache evicts the failed upload. A message its collection
+ * set aside is retried by that collection's runner, one message at a time.
  */
 internal suspend fun ConversationController.retryFailedMediaSend(
     account: String,
     key: String,
     current: TimelineMessage,
+    claimedCollectionId: String?,
 ) {
+    val mayUpload =
+        if (claimedCollectionId == null) {
+            !requeueSetAsideChunk(account, current)
+        } else {
+            val owner = appState.attachmentCollections.operations.value[claimedCollectionId]
+            owner?.ownsRetry(account, group.groupIdHex, current.record.messageIdHex) == true
+        }
+    if (!mayUpload) return
     if (recoverCollectionRetry(account, key, current)) return
     val mediaOrder = retriedTimelineOrder(current.timelineOrder) { nextOptimisticTimelineOrder() }
     val mediaTempId = current.record.messageIdHex
@@ -41,6 +51,95 @@ internal suspend fun ConversationController.retryFailedMediaSend(
 }
 
 /**
+ * Hands a Retry on a failed message to the collection that holds its chunk, and tells whether the caller has nothing
+ * left to do. The collection's runner sends one message at a time and retries this one when its turn comes, so a
+ * second tap while it waits changes nothing. A paused collection has no runner: its chunk goes back to waiting with
+ * its message and the paused notice shows, and Resume sends it. No Retry uploads beside the runner.
+ */
+private fun ConversationController.requeueSetAsideChunk(
+    account: String,
+    failed: TimelineMessage,
+): Boolean {
+    val registry = appState.attachmentCollections
+    val token = failed.record.messageIdHex
+    // A failed bubble is actionable while the runner is still checking for a lost connection.
+    val waiting = setOf(CollectionChunkState.FAILED, CollectionChunkState.PLANNED, CollectionChunkState.UPLOADING)
+    val operation =
+        registry.operations.value.values.firstOrNull { candidate ->
+            !candidate.cleanupOnly &&
+                candidate.accountRef == account &&
+                candidate.groupIdHex == group.groupIdHex &&
+                candidate.unsentChunk(token) != null
+        } ?: return false
+    var paused: AttachmentCollectionOperation? = null
+    registry.update(operation.id) { current ->
+        val chunk = current.unsentChunk(token) ?: return@update current
+        if (current.cancelRequested || (!current.paused && chunk.state !in waiting)) return@update current
+        if (current.paused && collectionResumeInProgress(current.id)) return@update current
+        paused = current.takeIf { it.paused }
+        val now = registry.now()
+        current.withChunkState(chunk.id, CollectionChunkState.PLANNED, CollectionItemState.QUEUED, now)
+    }
+    paused?.let { held ->
+        val notice = AppText.Resource(R.string.attachment_collection_paused, listOf(held.published, held.total))
+        appState.presentConversationTransient(account, held.groupIdHex, notice, kind = TransientNoticeKind.Information)
+    }
+    // A competing cancellation or withdrawal must never turn a collection Retry into a standalone upload.
+    return true
+}
+
+/** The runner may bypass the queue only for its own live, claimed upload. */
+private fun AttachmentCollectionOperation.ownsRetry(
+    account: String,
+    group: String,
+    token: String,
+): Boolean {
+    val chunk = nextChunk
+    return accountRef == account &&
+        groupIdHex == group &&
+        !paused &&
+        !cancelRequested &&
+        chunk?.state == CollectionChunkState.UPLOADING &&
+        chunk.clientToken == token
+}
+
+/**
+ * Skips the chunk whose message [token] was withdrawn while the chunk still named it, which is what a discard by the
+ * person does, and tells whether it skipped one. The skip happens in the same step as the withdrawal and its journal
+ * write is queued at once, so the runner never resumes a discarded file, and a restart does not either once that
+ * write succeeds — a failed write leaves the file eligible after a restart, see below. That holds for a failed or
+ * waiting message and for one still uploading: a restart that found the file uploading would send it again.
+ * A collection that withdraws its own message clears the chunk's token first and is left alone, and so is a send
+ * being cancelled, whose runner settles the chunk as cancelled.
+ *
+ * The caller waits for that journal write but cannot undo the withdrawal when the write fails, for example with
+ * storage full. The skip then holds for the running app, and the send's next change writes the whole record again,
+ * skip included. A restart before a write succeeds reads the older record, in which the file is still unsent.
+ */
+internal fun ConversationController.skipDiscardedCollectionChunk(token: String): Boolean {
+    val registry = appState.attachmentCollections
+    val waiting = setOf(CollectionChunkState.FAILED, CollectionChunkState.PLANNED)
+    val discarded = { candidate: AttachmentCollectionOperation ->
+        val chunk = candidate.unsentChunk(token)
+        val uploading = chunk?.state == CollectionChunkState.UPLOADING && !candidate.cancelRequested
+        chunk?.takeIf { it.state in waiting || uploading }
+    }
+    val operation =
+        registry.operations.value.values.firstOrNull { candidate ->
+            candidate.groupIdHex == group.groupIdHex && discarded(candidate) != null
+        }
+    var skipped = false
+    if (operation != null) {
+        registry.update(operation.id) { current ->
+            val chunk = discarded(current)
+            skipped = chunk != null
+            if (chunk == null) current else current.skipItems(chunk.itemIds.toSet(), registry.now())
+        }
+    }
+    return skipped
+}
+
+/**
  * Recovers an evicted upload for a user-visible collection. Paused collections keep the failed row and show
  * their interrupted progress, and standalone sends keep their ordinary reattach path.
  */
@@ -58,7 +157,7 @@ private suspend fun ConversationController.recoverCollectionRetry(
                 !it.cleanupOnly &&
                     it.accountRef == account &&
                     it.groupIdHex == groupId &&
-                    it.nextChunk?.clientToken == token
+                    it.unsentChunk(token) != null
             }
         } else {
             null
@@ -70,10 +169,8 @@ private suspend fun ConversationController.recoverCollectionRetry(
         } else {
             var replanned = false
             registry.update(operation.id) { current ->
-                val chunk =
-                    current.nextChunk?.takeIf {
-                        !current.cleanupOnly && !current.cancelRequested && it.clientToken == token
-                    }
+                val open = !current.cleanupOnly && !current.cancelRequested
+                val chunk = current.chunks.firstOrNull { open && !it.state.isSettled && it.clientToken == token }
                 when {
                     chunk == null -> current
                     current.paused -> {

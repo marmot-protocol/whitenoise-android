@@ -97,6 +97,7 @@ class LinkedDeviceQuestionsDeviceTest {
                         state = DeviceLinkPromptStateFfi.Comparing(List(7) { DeviceLinkEmojiFfi("🦊", "fox") }),
                         running = null,
                         onLink = { linked++ },
+                        onMismatch = {},
                         onDecline = { declined++ },
                         onClose = {},
                         repeated = true,

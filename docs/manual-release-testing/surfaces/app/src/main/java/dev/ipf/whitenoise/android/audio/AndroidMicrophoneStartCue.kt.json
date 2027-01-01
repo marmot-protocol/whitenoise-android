@@ -1,0 +1,33 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/AndroidMicrophoneStartCue.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Microphone start cue follows silent, vibrate and Do Not Disturb",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/AndroidMicrophoneStartCue.kt",
+        "anchor": ".setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)",
+        "test_ids": [
+          "DIC-042"
+        ]
+      },
+      {
+        "surface": "No microphone start cue plays while a screen reader is on or accessibility speech is playing",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/AndroidMicrophoneStartCue.kt",
+        "anchor": "spokenFeedbackOn() || screenReaderSpeaking() -> \"screen_reader\"",
+        "test_ids": [
+          "DIC-042"
+        ]
+      },
+      {
+        "surface": "A start cue that comes too late or whose dictation ended never sounds",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/AndroidMicrophoneStartCue.kt",
+        "anchor": "fun startIfAllowed(",
+        "test_ids": [
+          "DIC-042"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

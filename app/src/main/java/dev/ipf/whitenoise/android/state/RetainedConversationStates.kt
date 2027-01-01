@@ -185,10 +185,24 @@ internal class RetainedConversationStates(
         groupIdHex: String,
     ) {
         synchronized(lock) {
-            val key = retain(accountRef, groupIdHex)
-            nativeComposerCleanupSequence += 1
-            nativeComposerCleanupRevisions[key] = nativeComposerCleanupSequence
+            advanceNativeComposerCleanup(retain(accountRef, groupIdHex))
         }
+    }
+
+    /** Wakes a retained composer without evicting an unrelated chat for an owner that has left. */
+    fun recordRetainedNativeComposerCleanup(
+        accountRef: String,
+        groupIdHex: String,
+    ) {
+        synchronized(lock) {
+            val key = key(accountRef, groupIdHex)
+            if (retention.contains(key)) advanceNativeComposerCleanup(key)
+        }
+    }
+
+    private fun advanceNativeComposerCleanup(key: String) {
+        nativeComposerCleanupSequence += 1
+        nativeComposerCleanupRevisions[key] = nativeComposerCleanupSequence
     }
 
     /** Retains an accepted reply's staging fingerprints when CAS contention deferred its sent-row cleanup. */

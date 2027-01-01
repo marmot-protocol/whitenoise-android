@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="agent_permission_ask_first">Спрашивать при новом типе действий</string>
+    <string name="agent_permission_plan">Сначала чтение и план</string>
+    <string name="agent_permission_accept_edits">Разрешить изменение файлов, иначе спрашивать</string>
+    <string name="agent_permission_auto">Решает автопроверка безопасности</string>
+    <string name="agent_permission_dont_ask">Не спрашивать, отказ без одобрения</string>
+    <string name="agent_permission_bypass">Без проверок, запускать всё</string>
+    <string name="agent_approval_policy_untrusted">Спрашивать, кроме заведомо безопасных</string>
+    <string name="agent_approval_policy_on_request">Агент сам решает, когда спросить</string>
+    <string name="agent_approval_policy_on_failure">Спрашивать только при сбое команды</string>
+    <string name="agent_approval_policy_never">Никогда не просить одобрения</string>
+    <string name="agent_sandbox_read_only">Только чтение файлов</string>
+    <string name="agent_sandbox_workspace_write">Запись в рабочую папку</string>
+    <string name="agent_sandbox_full_access">Без песочницы, полный доступ</string>
+</resources>

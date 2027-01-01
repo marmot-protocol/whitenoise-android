@@ -93,6 +93,14 @@
         "test_ids": [
           "DIC-009"
         ]
+      },
+      {
+        "surface": "Tapping Dictate vibrates once when its dictation starts to listen",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ConversationDictationComposerRecovery.kt",
+        "anchor": "haptics.value.performHapticFeedback(HapticFeedbackType.LongPress)",
+        "test_ids": [
+          "DIC-042"
+        ]
       }
     ]
   }

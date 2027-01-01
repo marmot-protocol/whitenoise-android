@@ -103,18 +103,15 @@ internal class DiskByteCache(
     private val expirySweeps = StalenessGuard()
     private val entryByteLimit = minOf(maxBytes, maxEntryBytes).coerceAtLeast(1L)
 
-    // contains() runs inside composition for every media tile, so repeated
-    // lookups of the same key must not re-allocate a digest and re-hash on
-    // the main thread during fast scrolls. Access-ordered and bounded. The
-    // epoch (fileNameMemoLifetime, guarded by the memo's monitor) makes clear() authoritative: a
-    // lookup that was hashing while clear() ran must not re-insert its key,
-    // or account/blob identifiers would stay reachable after a wipe.
+    // contains() runs inside composition for every media tile, so repeated lookups of the same key must not
+    // re-allocate a digest and re-hash on the main thread during fast scrolls. Access-ordered and bounded. The
+    // epoch (fileNameMemoLifetime, guarded by the memo's monitor) makes clear() authoritative: a lookup that was
+    // hashing while clear() ran must not re-insert its key, or account/blob identifiers stay reachable after a wipe.
     private val fileNameMemo = LinkedHashMap<String, String>(16, 0.75f, true)
     private val fileNameMemoLifetime = StalenessGuard()
 
-    // No directory I/O in the constructor. AppState calls prepare() on
-    // Dispatchers.IO at launch, and the first cache operation remains a lazy
-    // fallback for tests or other callers. See #100.
+    // No directory I/O in the constructor. AppState calls prepare() on Dispatchers.IO at launch, and the first
+    // cache operation remains a lazy fallback for tests or other callers. See #100.
 
     /** Performs deferred disk initialization. Call from an I/O dispatcher. */
     fun prepare() = ensureHydrated()
@@ -160,6 +157,9 @@ internal class DiskByteCache(
         return synchronized(this) { hydrated && index.containsKey(hashed) }
     }
 
+    /** The note that [put]'s tag carried for [key], under the same limits as [contains]. It counts as a use. */
+    fun noteOf(key: String): String? = if (contains(key)) synchronized(this) { index[fileNameFor(key)]?.note } else null
+
     /** Definitive off-main probe awaiting hydration and in-flight publications without decrypting. */
     fun containsAfterHydration(key: String): Boolean = presenceAfterHydration(key) == DiskByteCachePresence.Present
 
@@ -180,12 +180,12 @@ internal class DiskByteCache(
         }
     }
 
-    /** The plaintext size recorded for [key] in the index, read without decrypting anything, or null on a miss. */
+    /** The plaintext size indexed for [key], read without decrypting, or null on a miss or when its file is gone. */
     fun plaintextSizeOf(key: String): Long? {
         if (!isDiskCacheBodyReadable(key, bodyFenceAccount)) return null
         ensureHydrated()
         val hashed = fileNameFor(key)
-        return synchronized(this) { index[hashed]?.plaintextSize }
+        return synchronized(this) { index[hashed] }?.takeIf { it.file.isFile }?.plaintextSize
     }
 
     /** Returns an authenticated entry when its bounded allocation fits current heap headroom. */
@@ -452,8 +452,7 @@ internal class DiskByteCache(
         runCatchingEnvelopeFaults {
             putContext.output.use { writeEncrypted(it, hashed, bytes, ciphertextTag) }
         } ?: run {
-            // Disk full / permission error. L1 still holds the bytes; this
-            // entry just won't survive restart. Silent fail is acceptable.
+            // Disk full / permission error. L1 still holds the bytes; only surviving a restart is lost.
             abortPut(putContext.tmp)
             null
         }

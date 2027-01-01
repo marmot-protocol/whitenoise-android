@@ -30,18 +30,20 @@ import dev.ipf.whitenoise.android.state.GroupInviteDeliveries
 import dev.ipf.whitenoise.android.state.GroupInviteNotice
 import dev.ipf.whitenoise.android.state.GroupInviteNotices
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.cachedContactAvatarSource
+import dev.ipf.whitenoise.android.state.cachedRosterTitle
 import dev.ipf.whitenoise.android.state.inboxRelayInstructionsRes
 import dev.ipf.whitenoise.android.state.inviteDeliveryNote
 import dev.ipf.whitenoise.android.state.memberInviteNotice
 import dev.ipf.whitenoise.android.state.openingProfile
 import dev.ipf.whitenoise.android.state.presentProfileInGroup
 import dev.ipf.whitenoise.android.state.profileGroupContextFor
-import dev.ipf.whitenoise.android.state.remotePictureBlockedFor
 import dev.ipf.whitenoise.android.ui.chats.newchat.PersonRow
 import dev.ipf.whitenoise.android.ui.common.abbreviatesPublicKey
 import dev.ipf.whitenoise.android.ui.common.lookalikeSecondaryContent
 import dev.ipf.whitenoise.android.ui.common.publicKeyCopyAction
 import dev.ipf.whitenoise.android.ui.common.rememberMeasuredControlClick
+import dev.ipf.whitenoise.android.ui.conversation.rememberRosterPicture
 import dev.ipf.whitenoise.android.ui.settings.LocalSettingsNativeViewport
 import dev.ipf.whitenoise.android.ui.settings.rememberSettingsNativeSurface
 import dev.ipf.whitenoise.android.ui.settings.rememberViewport
@@ -289,7 +291,7 @@ internal fun GroupMemberRosterRow(
                 if (expired) {
                     MemberExpiredInviteDismissAction(
                         member.memberIdHex,
-                        controller.memberDisplayName(member),
+                        appState.cachedRosterTitle(controller.boundAccountRef, member.memberIdHex),
                         inviteNotices,
                         onDismissExpired,
                         modifier = Modifier.padding(end = Dimens.spaceXs),
@@ -338,7 +340,12 @@ private fun GroupMemberPersonRow(
     val start = selection?.onSelect?.takeIf { open == null }
     val profileNpub = if (isSelfRow) "" else appState.npubForDisplay(member.memberIdHex)
     val opensProfile = profileNpub.isNotBlank()
-    val memberTitle = if (isSelfRow) stringResource(R.string.you) else controller.memberDisplayName(member)
+    val memberTitle =
+        if (isSelfRow) {
+            stringResource(R.string.you)
+        } else {
+            appState.cachedRosterTitle(controller.boundAccountRef, member.memberIdHex)
+        }
     val titleIsKey = opensProfile && abbreviatesPublicKey(memberTitle, profileNpub)
     val copyKey = if (titleIsKey) publicKeyCopyAction(profileNpub) else null
     val profileLaunch =
@@ -351,6 +358,8 @@ private fun GroupMemberPersonRow(
                 )
             }
         }
+    val source = appState.cachedContactAvatarSource(member.memberIdHex, controller.boundAccountRef)
+    val picture = rememberRosterPicture(member.memberIdHex, source, controller)
     PersonRow(
         segmented = false,
         title = memberTitle,
@@ -363,7 +372,8 @@ private fun GroupMemberPersonRow(
         publicKey = profileNpub.takeIf { titleIsKey },
         publicKeyInTitle = true,
         avatarSeed = member.memberIdHex,
-        avatarUrl = controller.memberAvatarUrl(member),
+        avatarUrl = picture.url,
+        avatarImage = picture.image,
         followedAccount = member.memberIdHex,
         officialAccount = member.memberIdHex,
         agentAccount = member.memberIdHex.takeUnless { isSelfRow },
@@ -378,7 +388,7 @@ private fun GroupMemberPersonRow(
         trailing = memberRowTrailing(memberTitle, deviceBlock, chevron = !expired && opensProfile && open == null),
         titleMaxLines = if (expired) Int.MAX_VALUE else 1,
         avatarDomain = AvatarImageLoader.publicProfiles(),
-        allowRemoteAvatarFetch = !controller.remotePictureBlockedFor(member.memberIdHex),
+        allowRemoteAvatarFetch = picture.allowed,
     )
 }
 

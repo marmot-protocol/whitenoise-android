@@ -1,0 +1,98 @@
+package dev.ipf.whitenoise.android.ui.conversation.agent
+
+import androidx.compose.runtime.Immutable
+import dev.ipf.marmotkit.TimelineMessageRecordFfi
+import dev.ipf.marmotkit.TimelinePageFfi
+import dev.ipf.whitenoise.android.core.agent.AgentItem
+import dev.ipf.whitenoise.android.core.agent.AgentItemBody
+import dev.ipf.whitenoise.android.core.agent.AgentItemReader
+import dev.ipf.whitenoise.android.state.AGENT_TURN_ITEM
+import dev.ipf.whitenoise.android.state.retentionDeadlineForSearch
+
+/**
+ * The [turns] the chat's latest activity page has held, oldest first, which can be outside the loaded rows, and the
+ * turn rows it has shown to be [gone] from the chat.
+ */
+@Immutable
+internal data class AgentPageTurns(
+    val turns: List<AgentItem> = emptyList(),
+    val gone: Set<String> = emptySet(),
+) {
+    /**
+     * The same after the page shows [items] and the rows [nowGone] have left the chat or no longer count. A turn that
+     * newer messages push off the page is kept, so that one seen to end or to be replaced stays so while the agent's
+     * reads fail. One that left the chat goes, whether or not it was still running.
+     */
+    fun next(
+        items: List<AgentItem>,
+        nowGone: Set<String>,
+    ): AgentPageTurns {
+        val onPage = items.filter { it.body is AgentItemBody.Turn }
+        val rows = onPage.mapTo(HashSet()) { it.rowId }
+        val left = gone + nowGone - rows
+        return AgentPageTurns(turns.filterNot { it.rowId in rows || it.rowId in left } + onPage, left)
+    }
+}
+
+/** What an activity page gives the overview: its decoder fields, the local deletions and the turn rows now [gone]. */
+internal data class AgentOverviewPage(
+    val inputs: List<AgentItemReader.Input>?,
+    val deleted: Set<String>,
+    val gone: Set<String> = emptySet(),
+)
+
+/**
+ * What an activity window's pages have shown about turn rows that are no longer on them: those [removed] from the chat,
+ * unlike the ones newer messages pushed off, and the unix second at which each disappearing one expires.
+ */
+internal data class AgentTurnRemovals(
+    private val removed: Set<String> = emptySet(),
+    private val deadlines: Map<String, ULong> = emptyMap(),
+) {
+    /** The same once [page] has replaced [previous]. */
+    fun next(
+        previous: TimelinePageFfi?,
+        page: TimelinePageFfi,
+    ): AgentTurnRemovals {
+        val expiring = HashMap(deadlines)
+        page.messages.filter { it.isAgentTurn() }.forEach { row ->
+            val deadline = retentionDeadlineForSearch(row)
+            if (deadline == null) expiring.remove(row.messageIdHex) else expiring[row.messageIdHex] = deadline
+        }
+        val here = page.messages.mapTo(HashSet()) { it.messageIdHex }
+        return AgentTurnRemovals(removed + page.turnsRemovedSince(previous) - here, expiring)
+    }
+
+    /** The turn rows that have left the chat or expired by [nowMillis]. */
+    fun gone(nowMillis: Long): Set<String> {
+        val now = (nowMillis.coerceAtLeast(0L) / MILLIS_PER_SECOND).toULong()
+        return removed + deadlines.filterValues { it <= now }.keys
+    }
+}
+
+/**
+ * The turn rows of [previous] that have left the chat, now that this page replaces it. A row missing between two that
+ * remain has. One missing at either end can have been pushed off, unless the page reaches the end of the chat there.
+ */
+internal fun TimelinePageFfi.turnsRemovedSince(previous: TimelinePageFfi?): Set<String> {
+    val here = messages.mapTo(HashSet()) { it.messageIdHex }
+    val before = previous?.messages.orEmpty()
+    val first = before.indexOfFirst { it.messageIdHex in here }
+    val last = before.indexOfLast { it.messageIdHex in here }
+    val removed =
+        before.filterIndexed { place, row ->
+            val left =
+                when {
+                    first < 0 || place < first -> !hasMoreBefore
+                    place > last -> !hasMoreAfter
+                    else -> row.messageIdHex !in here
+                }
+            left && row.isAgentTurn()
+        }
+    return removed.mapTo(HashSet()) { it.messageIdHex }
+}
+
+/** True for a turn item's row, whether or not it still counts. */
+internal fun TimelineMessageRecordFfi.isAgentTurn(): Boolean = agentItem?.itemType == AGENT_TURN_ITEM
+
+private const val MILLIS_PER_SECOND = 1_000L

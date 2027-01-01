@@ -23,7 +23,7 @@
     <string name="explanation_privacy_blocked_users">Engellediğin kişilerin listesini açar. Sayı kaç kişi olduğunu gösterir ve o listeden birinin engelini kaldırabilirsin.</string>
     <string name="explanation_privacy_default_disappearing">Bu profilin başlattığı yeni sohbetler ve gruplar için kaybolan mesaj zamanlayıcısını ayarlar. Yine de her sohbette değiştirebilirsin.</string>
     <string name="explanation_privacy_diagnostics_link">Kullanım verilerini ve tanılama günlüklerini paylaşma seçeneklerini ve bu cihazda saklanan günlükleri yönetmeyi açar. Değer geçerli ayarı gösterir.</string>
-    <string name="explanation_privacy_data_media_type">Bu tür medyanın otomatik indirilmesi için ağ seçeneklerini açar. Eşleşen her ağ kuralı bir indirmeye izin vermelidir; elle yapılan indirmeler her zaman çalışır.</string>
+    <string name="explanation_privacy_data_media_type">Otomatik indirme için ağları seçin. Dolaşımdayken dolaşım ayarı geçerlidir. Her zaman elle indirebilirsiniz.</string>
     <string name="explanation_privacy_data_reset">Tüm medya türleri için varsayılan otomatik indirme kurallarını geri yükler. Yalnızca bunları değiştirdikten sonra kullanılabilir.</string>
     <string name="explanation_privacy_data_queue_stop">Onayını ister, sonra bu profilin kuyruktaki otomatik indirmelerini temizler. Zaten süren indirmeler ve elle yapılanlar devam eder.</string>
     <string name="explanation_privacy_data_queue_restart">Otomatik indirmeleri yeniden açar; böylece yeniden ağ kurallarını izlerler.</string>

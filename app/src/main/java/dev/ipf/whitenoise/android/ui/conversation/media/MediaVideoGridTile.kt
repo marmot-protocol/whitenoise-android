@@ -3,6 +3,8 @@ package dev.ipf.whitenoise.android.ui.conversation.media
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
@@ -10,6 +12,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -34,12 +37,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Single video tile in an album grid. Auto-materialises on first
- * composition (mine + cached short-circuit; otherwise FFI download honoring
- * the auto-download policy), decodes a scaled poster, overlays a centered
- * play affordance. An own video still being sent from its staged file is
- * neither materialized nor opened until MDK confirms it. Tap delegates the logical attachment immediately so a
- * conversation-owned viewer can continue materialization after this lazy tile is disposed.
+ * Inline albums prepare video bodies according to download policy. Shared media uses existing previews and opens
+ * retained videos on tap. A video still being sent from a staged file waits for MDK confirmation.
+ * The conversation viewer can continue opening a video after the tile is disposed.
  */
 @Suppress("FunctionNaming", "LongMethod", "CyclomaticComplexMethod")
 @Composable
@@ -56,6 +56,8 @@ internal fun MediaVideoGridTile(
     onLongPress: () -> Unit = {},
     uploading: Boolean = false,
     sender: String = "",
+    materializeAutomatically: Boolean = true,
+    batchDownloading: Boolean = false,
     videoFileResolver: VideoViewerFileResolver = ::resolveVideoViewerFile,
     cacheFileProbe: VideoAttachmentCacheProbe = ::cachedVideoAttachmentFile,
 ) {
@@ -81,10 +83,21 @@ internal fun MediaVideoGridTile(
                 cacheAvailability = cacheAvailability,
                 videoFileResolver = videoFileResolver,
                 gridTile = true,
+                materializeAutomatically = materializeAutomatically,
+                batchDownloading = batchDownloading,
             ),
         )
 
     val state = load.state
+    val readyPlay = load.readyToPlay(localFile, includeRetained = !materializeAutomatically)
+    val hasPreview = state.posterBitmap != null || load.thumbhashImage != null
+    val downloadOverPreview =
+        !materializeAutomatically &&
+            hasPreview &&
+            !readyPlay &&
+            !state.failed &&
+            load.cacheProbeReady &&
+            !load.startDownload
 
     /**
      * Opens a clip on the device or downloads one that is not, in place. The explicit Retry control lands here
@@ -160,10 +173,11 @@ internal fun MediaVideoGridTile(
         )
         if (load.transferShown) {
             TileTransferControl(load.transfer, ::downloadOrOpen, Modifier.align(Alignment.Center))
-        }
-        if (!load.transferShown) {
+        } else if (downloadOverPreview) {
+            VideoPreviewDownloadGlyph(Modifier.align(Alignment.TopEnd).padding(6.dp))
+        } else {
             VideoGridTilePlayDisc(
-                readyPlay = load.readyToPlay(localFile),
+                readyPlay = readyPlay,
                 failed = state.failed,
                 cacheProbeReady = load.cacheProbeReady,
                 startDownload = load.startDownload,
@@ -172,32 +186,42 @@ internal fun MediaVideoGridTile(
             )
         }
         VideoDurationChip(durationMs = state.durationMs, modifier = Modifier.align(Alignment.BottomEnd))
-        // An unplayable clip is dimmed rather than left looking merely slow; the centred Retry control already carries
-        // the failure glyph without stacking a second icon on top of it.
-        if (state.failed) {
-            Box(
-                modifier =
-                    Modifier
-                        .matchParentSize()
-                        .background(Color.Black.copy(alpha = VIDEO_UNAVAILABLE_SCRIM_ALPHA)),
+        VideoGridTileScrims(state.failed, overflowCount)
+        if (uploading) MediaTileUploadingScrim(Modifier.matchParentSize())
+    }
+}
+
+/** Dims an unavailable clip and draws the album overflow count above it when needed. */
+@Suppress("FunctionNaming")
+@Composable
+@NonRestartableComposable
+private fun BoxScope.VideoGridTileScrims(
+    failed: Boolean,
+    overflowCount: Int,
+) {
+    // The centered Retry control already shows the failure glyph.
+    if (failed) {
+        Box(
+            modifier =
+                Modifier
+                    .matchParentSize()
+                    .background(Color.Black.copy(alpha = VIDEO_UNAVAILABLE_SCRIM_ALPHA)),
+        )
+    }
+    if (overflowCount > 0) {
+        Box(
+            modifier =
+                Modifier
+                    .matchParentSize()
+                    .background(Color.Black.copy(alpha = ALBUM_OVERFLOW_SCRIM_ALPHA)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                "+$overflowCount",
+                color = Color.White,
+                style = MaterialTheme.typography.titleLarge,
             )
         }
-        if (overflowCount > 0) {
-            Box(
-                modifier =
-                    Modifier
-                        .matchParentSize()
-                        .background(Color.Black.copy(alpha = ALBUM_OVERFLOW_SCRIM_ALPHA)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    "+$overflowCount",
-                    color = Color.White,
-                    style = MaterialTheme.typography.titleLarge,
-                )
-            }
-        }
-        if (uploading) MediaTileUploadingScrim(Modifier.matchParentSize())
     }
 }
 
@@ -222,6 +246,26 @@ private suspend fun reopenGridTileVideo(
         onOpen = { onOpen() },
         onRemoteMissing = onMissing,
     )
+}
+
+/** A compact indicator leaves the poster readable. The entire tile remains the download control. */
+@Suppress("FunctionNaming")
+@Composable
+private fun VideoPreviewDownloadGlyph(modifier: Modifier = Modifier) {
+    Surface(
+        color = MaterialTheme.colorScheme.inverseSurface.copy(alpha = VIDEO_PLAY_DISC_ALPHA),
+        contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+        shape = CircleShape,
+        modifier = modifier.size(26.dp),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                Icons.Default.ArrowDownward,
+                contentDescription = stringResource(R.string.media_tap_to_download),
+                modifier = Modifier.size(16.dp),
+            )
+        }
+    }
 }
 
 /** Centered play/download/retry/progress disc for one album video tile. */

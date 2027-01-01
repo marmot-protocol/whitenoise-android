@@ -55,14 +55,17 @@ private val startupExport = StartupDiagnosticExportCoordinator(CoroutineScope(Su
 /** Opens only the system chooser after a tap; late completion cannot present through lock or navigation. */
 internal suspend fun shareStartupDiagnostics(
     context: Context,
+    captureSnapshot: () -> (() -> String)? = StartupDiagnostics::snapshot,
+    nativeSnapshot: () -> String? = StartupDiagnostics::nativeSnapshot,
+    exporter: StartupDiagnosticExportCoordinator = startupExport,
     canPresent: () -> Boolean,
 ) {
-    val snapshot = StartupDiagnostics.snapshot() ?: return
+    val buildSnapshot = captureSnapshot() ?: return
     val result =
-        startupExport.export {
+        exporter.export {
             createStartupDiagnosticShareIntent(
                 context.applicationContext,
-                withNativeStartupSnapshot(snapshot, StartupDiagnostics.nativeSnapshot()),
+                withNativeStartupSnapshot(buildSnapshot(), nativeSnapshot()),
             )
         }
     if (!canPresent()) return

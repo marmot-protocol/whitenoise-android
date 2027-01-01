@@ -379,12 +379,34 @@ internal class MessageDraftCoordinatedOperations(
                 }
                 // A lost revision race, such as a send saving its caption, re-reads and saves once more while the
                 // text is still current; a pass superseded meanwhile does not.
-                var result = runDraftMutation { saveDraftText(gateway, accountRef, groupIdHex, content) }
+                val superseded = MessageDraftConditionalSaveResult.Superseded
+                var result = saveOriginalText(accountRef, groupIdHex, content) ?: return@withLock superseded
                 if (result.isRevisionConflict() && mutationGenerations.isTextCurrent(key, generation)) {
-                    result = runDraftMutation { saveDraftText(gateway, accountRef, groupIdHex, content) }
+                    result = saveOriginalText(accountRef, groupIdHex, content) ?: return@withLock superseded
                 }
                 MessageDraftConditionalSaveResult.Applied(result)
             }
+        }
+
+    /** An upgrade can redirect even a queued clear. Check the owner of the exact revision we would write. */
+    @Suppress("TooGenericExceptionCaught") // Match runDraftMutation on a failed native read.
+    private fun saveOriginalText(
+        accountRef: String,
+        groupIdHex: String,
+        content: String,
+    ): MessageDraftMutationResult? =
+        try {
+            val base = gateway.readRevisioned(accountRef, groupIdHex, InlineBodies.None)
+            val owner = base.draft?.groupIdHex
+            if (owner == null || owner.equals(groupIdHex, ignoreCase = true)) {
+                saveDraftText(gateway, accountRef, groupIdHex, content, base)
+            } else {
+                null
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (cause: Exception) {
+            MessageDraftMutationResult.Failure(cause)
         }
 
     /** Merges [incoming] once per [receipt], so a retried merge does not repeat the text. */

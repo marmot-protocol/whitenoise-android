@@ -3,6 +3,8 @@
 from pathlib import Path
 import subprocess
 import tempfile
+import threading
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -10,6 +12,13 @@ import photo_collection_runner as runner
 
 
 class PhotoCollectionRunnerTest(unittest.TestCase):
+    def test_a_rejected_file_stays_rejected_when_the_client_repeats_its_upload(self):
+        """Count files by their distinct sizes, so a repeated upload is the same file and not the next one."""
+        server = SimpleNamespace(upload_lock=threading.Lock(), upload_sizes={}, rejected_files=frozenset({2}))
+        arrivals = ["100", "200", "200", "200", "300", "200"]
+        rejected = [runner.rejected_file(server, size) for size in arrivals]
+        self.assertEqual([False, True, True, True, False, True], rejected)
+
     def test_only_selected_failures_reach_the_error_message(self):
         """Keep the detailed instrumentation output in the report artifact."""
         selected, unselected, *_ = runner.METHODS

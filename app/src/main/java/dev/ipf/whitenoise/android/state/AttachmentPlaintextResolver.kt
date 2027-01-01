@@ -61,7 +61,7 @@ internal suspend fun WhiteNoiseAppState.downloadAttachmentPlaintext(
         reference = reference,
         priority = priority,
         persistInteractiveIntent = persistInteractiveIntent,
-        nativeReadBudget = maxBytes,
+        readBudget = maxBytes,
         allowAutomaticNetwork = allowAutomaticNetwork,
         automaticNetworkHold = automaticNetworkHold,
         onCacheMiss = onCacheMiss,
@@ -74,13 +74,15 @@ internal suspend fun WhiteNoiseAppState.downloadAttachmentPlaintext(
 /**
  * Returns bounded memory or an owner-private file lease that the caller must close.
  *
- * [nativeReadBudget] is set only by byte-returning callers: a MarmotKit-retained source declaring more is returned
- * as [AttachmentPlaintext.Oversized] instead of a full lease, after the same bookkeeping as any retained source.
+ * [readBudget] is set only by byte-returning callers: a file retained by MarmotKit, or the user's own upload in the
+ * host disk cache, whose recorded size is larger is returned as [AttachmentPlaintext.Oversized] instead of a full
+ * lease, after the same bookkeeping as any retained source.
  * [allowAutomaticNetwork] and [automaticNetworkHold] gate uncached automatic fetches so opened pending invites and
  * blocked senders still serve already-local bytes while refusing automatic network transfers. [onCacheMiss]
  * precedes acquisition, never a retained read.
  * The request's Cancel ticket is taken before the cache probes, so a Cancel made while they run also refuses
  * every native admission and shared owner the request would use.
+ * [allowNativeDemand] is checked at the engine boundary for scoped callers whose shared owner can outlive them.
  */
 @Suppress(
     "UnusedParameter",
@@ -94,21 +96,22 @@ internal suspend fun WhiteNoiseAppState.downloadAttachmentPlaintextSource(
     priority: AttachmentDownloadPriority = AttachmentDownloadPriority.Interactive,
     persistInteractiveIntent: Boolean = true,
     demandIntent: AttachmentDemandIntent = AttachmentDemandIntent.Join,
-    nativeReadBudget: Long? = null,
+    readBudget: Long? = null,
     allowAutomaticNetwork: () -> Boolean = { true },
     automaticNetworkHold: () -> AutomaticAttachmentHold? = {
         if (allowAutomaticNetwork()) null else AutomaticAttachmentHold.PendingInvite
     },
     onCacheMiss: suspend () -> Unit = {},
     requireVerification: Boolean = false,
+    allowNativeDemand: (() -> Boolean)? = null,
 ): AttachmentPlaintext {
     val diagnostics = AttachmentFetchDiagnostics.begin(priority)
     val nativeBodyUnreadable = AtomicBoolean(false)
-    val openNative = nativeAttachmentOpener(nativeReadBudget) { nativeBodyUnreadable.set(true) }
+    val openNative = nativeAttachmentOpener(readBudget) { nativeBodyUnreadable.set(true) }
     val cacheKey = request.run { mediaCacheKey(accountRef, groupIdHex, messageIdHex, attachmentIndex) }
     val bodyToken = AttachmentBodyFence.capture(request.accountRef)
     val ticket = attachmentUserActions.ticket()
-    promoteQueuedAttachmentAcquisition(cacheKey, priority, demandIntent, ticket)
+    if (allowNativeDemand == null) promoteQueuedAttachmentAcquisition(cacheKey, priority, demandIntent, ticket)
     return diagnostics.recordAttachmentFetchOutcome {
         resolveAttachmentPlaintext(
             loadMemory = {
@@ -119,7 +122,7 @@ internal suspend fun WhiteNoiseAppState.downloadAttachmentPlaintextSource(
             loadDisk = { cancellationCheck, onAcquired ->
                 measureCacheRead(diagnostics, PerformancePhase.ATTACHMENT_DISK_LOOKUP) {
                     outgoingAttachmentCachePublications.await(cacheKey)
-                    loadAttachmentDiskPlaintext(cacheKey, cancellationCheck, onAcquired)
+                    loadAttachmentDiskPlaintext(cacheKey, readBudget, cancellationCheck, onAcquired)
                 }
             },
             cacheMemory = { bytes ->
@@ -146,6 +149,7 @@ internal suspend fun WhiteNoiseAppState.downloadAttachmentPlaintextSource(
                     ticket = ticket,
                     automaticNetworkHold = automaticNetworkHold,
                     onCacheMiss = onCacheMiss,
+                    allowNativeDemand = allowNativeDemand,
                     redownloadUnreadableNative = nativeBodyUnreadable.get(),
                 )
             },
@@ -191,6 +195,7 @@ private suspend fun WhiteNoiseAppState.loadAttachmentPlaintextMiss(
     ticket: Long,
     automaticNetworkHold: () -> AutomaticAttachmentHold?,
     onCacheMiss: suspend () -> Unit,
+    allowNativeDemand: (() -> Boolean)?,
     redownloadUnreadableNative: Boolean = false,
 ): AttachmentPlaintext {
     val tappedDuringProbe = currentCoroutineContext()[AttachmentTapSignal]?.joined?.invoke() == true
@@ -222,6 +227,7 @@ private suspend fun WhiteNoiseAppState.loadAttachmentPlaintextMiss(
             diagnostics = diagnostics,
             openNative = openNative,
             ticket = ticket,
+            allowNativeDemand = allowNativeDemand,
             redownloadUnreadableNative = redownloadUnreadableNative,
         )
     }
@@ -269,20 +275,29 @@ private fun WhiteNoiseAppState.promoteQueuedAttachmentAcquisition(
 ) {
     if (
         priority == AttachmentDownloadPriority.Interactive &&
-        demandIntent != AttachmentDemandIntent.Observe &&
+        demandIntent.isIndividualAction &&
         hasActiveAttachmentAcquisition(cacheKey)
     ) {
         downloads.promoteAdmittedAttachmentAcquisition(cacheKey) { attachmentUserActions.admissible(cacheKey, ticket) }
     }
 }
 
-/** Loads one Android-retained cache entry while exposing lease acquisition to cancellation cleanup. */
+/**
+ * Loads one Android-retained cache entry while exposing lease acquisition to cancellation cleanup. An entry whose
+ * recorded size exceeds [readBudget] comes back as [AttachmentPlaintext.Oversized] without being decrypted.
+ */
+@Suppress("MissingUseCall") // Ownership passes to the reader, and an oversized answer holds nothing to release.
 private suspend fun WhiteNoiseAppState.loadAttachmentDiskPlaintext(
     cacheKey: String,
+    readBudget: Long?,
     cancellationCheck: () -> Unit,
     onAcquired: (AttachmentPlaintext?) -> Unit,
 ): AttachmentPlaintext? =
     withContext(Dispatchers.IO) {
+        val size = readBudget?.let { diskMediaCache.plaintextSizeOf(cacheKey) }
+        if (readBudget != null && size != null && size > readBudget) {
+            return@withContext AttachmentPlaintext.Oversized(size, readBudget)
+        }
         val loaded =
             diskMediaCache.getIfSmall(cacheKey)?.let(AttachmentPlaintext::Bytes)
                 ?: diskMediaCache
@@ -318,6 +333,7 @@ private suspend fun WhiteNoiseAppState.acquireAttachmentPlaintextSource(
     diagnostics: AttachmentFetchDiagnostics?,
     openNative: suspend (AttachmentTransferRequest) -> AttachmentPlaintext?,
     ticket: Long,
+    allowNativeDemand: (() -> Boolean)?,
     redownloadUnreadableNative: Boolean = false,
 ): AttachmentPlaintext {
     // An automatic transfer a tap joined while it probed the caches acquires as the tap's own (#4901).
@@ -327,10 +343,15 @@ private suspend fun WhiteNoiseAppState.acquireAttachmentPlaintextSource(
     val acquiredNative = AtomicBoolean(false)
     var onOwnerFailed: () -> Unit = {}
     val acquire: suspend (AttachmentDownloadPriority) -> AttachmentAcquisitionOutcome = { asked ->
-        val foreground = isForegroundAutomatic(asked, demandIntent)
-        val admissible = { attachmentUserActions.admissible(cacheKey, ticket) }
         val owner =
-            downloads.memoizedAttachmentAcquisition(cacheKey, request, asked, foreground, admissible) {
+            downloads.memoizedAttachmentAcquisition(
+                cacheKey,
+                request,
+                asked,
+                foreground = isForegroundAutomatic(asked, demandIntent),
+                admissible = { attachmentUserActions.admissible(cacheKey, ticket) },
+                skipWhenOwned = demandIntent == AttachmentDemandIntent.BatchJoin,
+            ) {
                 val target = resolveNativeAttachmentTarget(request) ?: throw AttachmentReferenceNotReadyException()
                 val qualifiedRequest = request.copy(sourceMessageIdHex = target.sourceMessageIdHex)
                 if (redownloadUnreadableNative || !hasNativeAttachment(qualifiedRequest)) {
@@ -342,6 +363,7 @@ private suspend fun WhiteNoiseAppState.acquireAttachmentPlaintextSource(
                         diagnostics,
                         ticket,
                         redownloadUnreadableNative = redownloadUnreadableNative,
+                        allowNativeDemand = allowNativeDemand,
                     ) {
                         downloads.acquisitionEscalated(cacheKey) || tapSignal?.joined?.invoke() == true
                     }
@@ -361,6 +383,7 @@ private suspend fun WhiteNoiseAppState.acquireAttachmentPlaintextSource(
             onOwnerFailed = markOwnerFailed
             acquireOrRecoverByTap(
                 tapped = { acquiring == AttachmentDownloadPriority.Interactive || tapSignal?.joined?.invoke() == true },
+                demandIntent = demandIntent,
             ) { recovering ->
                 if (recovering) acquiring = AttachmentDownloadPriority.Interactive
                 acquire(acquiring)
@@ -386,10 +409,9 @@ internal suspend fun WhiteNoiseAppState.promoteActiveAttachmentAcquisition(
     demandIntent: AttachmentDemandIntent,
     ticket: Long,
 ) {
+    if (priority != AttachmentDownloadPriority.Interactive || !demandIntent.isIndividualAction) return
     val owner = downloads.inFlightAttachmentAcquisitions.owner(cacheKey)
-    val automaticOwner = downloads.inFlightAttachmentAcquisitions.isAutomatic(cacheKey)
-    val promotes = priority == AttachmentDownloadPriority.Interactive && demandIntent != AttachmentDemandIntent.Observe
-    if (!promotes || owner == null || !automaticOwner) return
+    if (owner == null || !downloads.inFlightAttachmentAcquisitions.isAutomatic(cacheKey)) return
     val admissible = { attachmentUserActions.admissible(cacheKey, ticket) }
     val admitted = downloads.promoteAdmittedAttachmentAcquisition(cacheKey, admissible)
     // A registered owner can still be waiting behind the bounded host gate. Promotion moves it to the front and marks

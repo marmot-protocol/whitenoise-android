@@ -112,14 +112,14 @@ class OpenedPeerPictureTest {
         assertEquals(listOf(PHOTO_URL), fetchedUrls.toList())
     }
 
-    /** A held URL is never fetched by the row. Only an explicit profile open can reveal its cached pixels. */
+    /** A URL-only presentation can reuse a preview. An MDK selection immediately takes precedence. */
     @Test
-    fun heldDmAvatarReusesOnlyTheOpenedProfileUntilTheCacheIsCleared() {
+    fun legacyDmAvatarReusesOnlyTheOpenedProfileUntilTheCacheIsCleared() {
         val state = viewerWithSyntheticProfile()
-        chats = state.attachChatListKnowing(heldDm().group)
+        chats = state.attachChatListKnowing(legacyDm().group)
         val stale = "https://profiles.example/older.png"
         assertNotNull(AvatarImageLoader.decodeAndCache(stale, TINY_PNG, AvatarImageLoader.currentCacheLifetime()))
-        val row = mutableStateOf<ChatListItem?>(heldDm(url = stale, acquisition = null))
+        val row = mutableStateOf<ChatListItem?>(heldRow(stale))
         val opened = mutableStateOf(false)
         val owner = PersonProfileOwner { true }
         composeRule.setContent {
@@ -144,24 +144,24 @@ class OpenedPeerPictureTest {
         composeRule.waitUntil(5_000) { state.profiles.openedPeerAvatars[PEER] != null }
         composeRule.runOnIdle {
             opened.value = false
-            row.value = heldDm(url = stale)
+            row.value = heldRow(stale)
         }
         assertTrue("The stale row must not reveal unrelated cached pixels", !showsPhoto())
-        composeRule.runOnIdle { row.value = heldDm() }
+        composeRule.runOnIdle { row.value = legacyDm() }
         assertTrue("The profile's picture should replace the monogram", showsPhoto())
         composeRule.runOnIdle {
             row.value = null
             AvatarImageLoader.clearStoredAvatarsWithPrefix(ContactPictureReference.cacheKeyPrefix("owner", "other"))
         }
-        composeRule.runOnIdle { row.value = heldDm() }
+        composeRule.runOnIdle { row.value = legacyDm() }
         assertTrue("Changing another contact's private photo must preserve the opened photo", showsPhoto())
-        composeRule.runOnIdle { row.value = heldDm(url = "https://profiles.example/replacement.png") }
+        composeRule.runOnIdle { row.value = heldRow("https://profiles.example/replacement.png") }
         assertTrue("A changed photo must not inherit the reveal", !showsPhoto())
-        composeRule.runOnIdle { row.value = heldDm(acquisition = AvatarAcquisitionStateFfi.HELD_FOR_BLOCKED_ACCOUNT) }
+        composeRule.runOnIdle { row.value = legacyDm(acquisition = AvatarAcquisitionStateFfi.HELD_FOR_BLOCKED_ACCOUNT) }
         assertTrue(!showsPhoto())
-        composeRule.runOnIdle { row.value = heldDm().copy(inviteConfirmationUnresolved = true) }
+        composeRule.runOnIdle { row.value = legacyDm().copy(inviteConfirmationUnresolved = true) }
         assertTrue(!showsPhoto())
-        composeRule.runOnIdle { row.value = heldDm() }
+        composeRule.runOnIdle { row.value = legacyDm() }
         assertTrue(showsPhoto())
         composeRule.runOnIdle {
             state.runtimeMirrors.blocks.install(
@@ -171,16 +171,16 @@ class OpenedPeerPictureTest {
         }
         assertTrue(!showsPhoto())
         composeRule.runOnIdle {
+            row.value = heldRow(PHOTO_URL)
             state.runtimeMirrors.blocks.install(BlockListSnapshotFfi(2uL, emptyList()), accountRef = ACCOUNT_REF)
             AvatarImageLoader.clear()
         }
-        val nextLifetime = AvatarImageLoader.currentCacheLifetime()
-        assertNotNull(AvatarImageLoader.decodeAndCache(PHOTO_URL, TINY_PNG, nextLifetime))
+        assertNotNull(AvatarImageLoader.decodeAndCache(PHOTO_URL, TINY_PNG, AvatarImageLoader.currentCacheLifetime()))
         assertTrue(!showsPhoto())
         assertEquals(listOf(PHOTO_URL), fetchedUrls.toList())
     }
 
-    /** A runtime reset preserves public bytes but revokes permission to reuse them on a held row. */
+    /** A runtime reset preserves public bytes but revokes permission to reuse them on a legacy row. */
     @Test
     fun runtimeChangeRetiresTheOpenedPhoto() = assertHandoffRetired { AvatarImageLoader.clearStoredAvatars() }
 
@@ -198,19 +198,21 @@ class OpenedPeerPictureTest {
         composeRule.setContent { rememberOpenedProfileAvatar(state, owner, PEER, PHOTO_URL) }
         composeRule.waitUntil(5_000) { state.profiles.openedPeerAvatars[PEER] != null }
         composeRule.runOnIdle {
-            assertNotNull(state.openedPeerPicture(heldDm(), ACCOUNT_REF, PHOTO_URL))
+            assertNotNull(state.openedPeerPicture(legacyDm(), ACCOUNT_REF, PHOTO_URL))
             clear()
         }
         composeRule.runOnIdle {
             assertNotNull(AvatarImageLoader.peek(PHOTO_URL))
-            assertNull(state.openedPeerPicture(heldDm(), ACCOUNT_REF, PHOTO_URL))
+            assertNull(state.openedPeerPicture(legacyDm(), ACCOUNT_REF, PHOTO_URL))
         }
     }
 
-    /** An accepted peer whose profile picture was withheld by the native acquisition policy. */
-    private fun heldDm(
+    private fun heldRow(url: String) = legacyDm(url, AvatarAcquisitionStateFfi.HELD_FOR_POLICY)
+
+    /** An accepted peer with a URL-only presentation unless an acquisition is specified. */
+    private fun legacyDm(
         url: String = PHOTO_URL,
-        acquisition: AvatarAcquisitionStateFfi? = AvatarAcquisitionStateFfi.HELD_FOR_POLICY,
+        acquisition: AvatarAcquisitionStateFfi? = null,
     ): ChatListItem =
         ChatListItem(
             group = ShotsFixtures.group("44".repeat(32), "", emptyList(), "22".repeat(32)),
@@ -219,14 +221,16 @@ class OpenedPeerPictureTest {
             memberCount = 2,
             memberSnapshot = null,
             selectedAvatarAsset =
-                AvatarAssetFfi(
-                    target = "profile:$PEER",
-                    reference = null,
-                    availability = AvatarAvailabilityFfi.MISSING,
-                    acquisition = acquisition,
-                    contentRevision = 1uL,
-                    byteCount = 0uL,
-                ),
+                acquisition?.let {
+                    AvatarAssetFfi(
+                        target = "profile:$PEER",
+                        reference = null,
+                        availability = AvatarAvailabilityFfi.MISSING,
+                        acquisition = acquisition,
+                        contentRevision = 1uL,
+                        byteCount = 0uL,
+                    )
+                },
             selectedPresentation =
                 ConversationPresentationFfi(
                     title = PresentationTextFfi.Literal("Alice"),

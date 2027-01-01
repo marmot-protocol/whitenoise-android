@@ -176,9 +176,9 @@
         ]
       },
       {
-        "surface": "setting:copy_public_key",
+        "surface": "setting:ai_agents_copy_my_public_key",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsSearchCatalog.kt",
-        "anchor": "R.string.copy_public_key",
+        "anchor": "R.string.ai_agents_copy_my_public_key",
         "test_ids": [
           "SET-042",
           "SET-043",

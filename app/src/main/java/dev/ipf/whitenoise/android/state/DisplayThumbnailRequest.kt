@@ -10,6 +10,7 @@ import dev.ipf.whitenoise.android.media.MediaThumbnail
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.job
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.lang.ref.WeakReference
@@ -34,6 +35,22 @@ internal fun recordDisplayThumbnailEvent(event: DisplayThumbnailEvent) {
     if (Log.isLoggable(DISPLAY_THUMBNAIL_STATS_TAG, Log.DEBUG)) {
         Log.println(Log.DEBUG, DISPLAY_THUMBNAIL_STATS_TAG, event.name)
     }
+}
+
+/** Shares the single write permit and keeps completed HTML captures across chat closures. */
+internal class DisplayThumbnailWrites {
+    val permit = Semaphore(1)
+
+    /** Main-confined. Each capture checks its source, account session and generation before use. */
+    val pendingHtmlStills = mutableMapOf<String, PendingHtmlStill>()
+}
+
+/** A captured still may be shown by a later chat visit while its write is in flight. */
+internal class PendingHtmlStill(
+    val request: DisplayThumbnailRequest,
+    val visit: Any,
+) {
+    var bitmap: Bitmap? = null
 }
 
 /** A producer's immutable account/session and cache-generation fences, captured before any original read. */
@@ -135,7 +152,7 @@ internal suspend fun WhiteNoiseAppState.persistDisplayThumbnail(
                 target.takeIf { backed }
             }.getOrNull()
         } ?: return
-    displayThumbnailWritePermit.withPermit {
+    displayThumbnailWrites.permit.withPermit {
         if (!displayThumbnailRequestCurrent(request)) return@withPermit
         withContext(Dispatchers.IO) {
             runCatchingCancellable {
@@ -160,11 +177,14 @@ internal suspend fun WhiteNoiseAppState.persistDisplayThumbnail(
 }
 
 /** All original-removal callers also retire every derivative size, including in-flight producers. Run off main. */
-internal fun WhiteNoiseAppState.removeMediaDiskCacheEntry(key: String) {
+internal fun WhiteNoiseAppState.removeMediaDiskCacheEntry(
+    key: String,
+    retireShown: Boolean = false,
+) {
     try {
         diskMediaCache.remove(key)
     } finally {
-        displayThumbnails.remove(key)
+        displayThumbnails.remove(key, retireShown)
     }
 }
 

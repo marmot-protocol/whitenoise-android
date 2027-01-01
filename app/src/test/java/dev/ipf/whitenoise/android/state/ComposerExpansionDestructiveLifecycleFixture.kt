@@ -156,16 +156,16 @@ internal abstract class ComposerExpansionDestructiveLifecycleFixture : Lifecycle
         leaveResultHook: () -> Unit = {},
         groupRecord: AppGroupRecordFfi = group(),
         missingProjection: MissingProjection = MissingProjection.NONE,
+        drafts: MessageDraftRepository = draftRepository(failDraftDelete),
     ): LifecycleFixture {
-        val context = ApplicationProvider.getApplicationContext<Context>()
         val appState =
             WhiteNoiseAppState(
-                context = context,
+                context = ApplicationProvider.getApplicationContext<Context>(),
                 draftStore = DraftStore(LifecycleDraftPersistence),
                 accountIdHexResolver = { ACCOUNT_ID },
                 accounts = listOf(account()),
                 activeAccountRef = ACCOUNT_REF,
-                messageDraftRepository = draftRepository(failDraftDelete),
+                messageDraftRepository = drafts,
                 appLockPersistenceDispatcher = Dispatchers.Unconfined,
             ).joinedByMainLoop()
         val calls = LifecycleCalls()
@@ -236,7 +236,7 @@ internal abstract class ComposerExpansionDestructiveLifecycleFixture : Lifecycle
         ) { proxy, method, arguments ->
             when (method.name.substringBefore('-')) {
                 "recordHostTiming" -> ProductRecordResultFfi.IGNORED_DISABLED
-                "selectedMessageDraft" -> SelectedMessageDraftFfi(emptyDraftRevision, calls.selectedDraft)
+                "selectedMessageDraft" -> SelectedMessageDraftFfi(emptyDraftRevision, calls.readSelectedDraft())
                 "localSendStatus" -> readLocalSendStatus(calls, arguments)
                 "sendTextWithClientToken" -> tokenTextSend(arguments, calls, sendResult)
                 "replyToMessageWithClientToken" -> tokenReplySend(arguments, calls, sendResult)
@@ -590,6 +590,7 @@ internal abstract class ComposerExpansionDestructiveLifecycleFixture : Lifecycle
     /** Counts authoritative native mutations so false results cannot pass via an earlier guard. */
     protected class LifecycleCalls {
         var selectedDraft: SelectedMessageDraftContentFfi? = null
+        var onSelectedDraftRead: () -> Unit = {}
         var onChatListRow: () -> Unit = {}
         var onDeleteAttempt: () -> Unit = {}
         var onTokenSendAttempt: () -> Unit = {}
@@ -607,6 +608,12 @@ internal abstract class ComposerExpansionDestructiveLifecycleFixture : Lifecycle
         val delete = AtomicInteger()
         val chatList = AtomicInteger()
         val chatListRow = AtomicInteger()
+
+        /** Names the saved draft after a test has done what must happen just before that read. */
+        fun readSelectedDraft(): SelectedMessageDraftContentFfi? {
+            onSelectedDraftRead()
+            return selectedDraft
+        }
     }
 
     protected companion object {

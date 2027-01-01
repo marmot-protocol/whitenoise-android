@@ -14,7 +14,7 @@ private fun ConversationDictationController.verifyRestartPreconditions(
 ): Boolean {
     val targetStillAvailable =
         try {
-            targetAvailable(target, allowDetachedReply = true)
+            recognitionTargetAvailable(target)
         } catch (_: RuntimeException) {
             if (state.sessionId == sessionId) {
                 failOrRetainTranscript(sessionId, target, ConversationDictationFailure.Unknown)
@@ -113,11 +113,18 @@ internal fun ConversationDictationController.resolvedFailure(error: Conversation
         else -> error
     }
 
-/** Retries provider disconnects with one logical-session-wide bounded backoff budget. */
+/**
+ * Retries provider disconnects with one logical-session-wide bounded backoff budget. White Noise's own recording
+ * goes on without the provider and has a budget of its own.
+ */
 internal fun ConversationDictationController.recoverProviderDisconnect(
     sessionId: Long,
     target: ConversationDictationTarget,
 ) {
+    if (generation.callerAudioEndpointingActive) {
+        recoverRecordingOrFail(sessionId, target, ConversationDictationFailure.ProviderDisconnected)
+        return
+    }
     val disconnectDelays = ConversationDictationController.PROVIDER_DISCONNECT_RETRY_DELAYS_MILLIS
     val delayMillis = restart.nextDisconnectDelay(disconnectDelays)
     if (delayMillis == null) {
@@ -163,6 +170,7 @@ internal fun ConversationDictationController.resumeRecognitionAfterDelay(
     sessionId: Long,
     target: ConversationDictationTarget,
 ) {
+    if (finishRetainedCutShort(sessionId)) return
     if (verifyRestartPreconditions(sessionId, target)) startRecognition(sessionId, target)
 }
 

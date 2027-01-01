@@ -36,6 +36,7 @@ internal fun parseAgentSetting(
         suggested = suggested.isNotEmpty(),
         requiredOwner = if (setting.optBoolean("owner_only")) owner?.takeIf { it.isNotBlank() } else null,
         optionLabels = parseOptionLabels(setting, options, value),
+        harness = harness,
     )
 }
 

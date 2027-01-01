@@ -1614,6 +1614,9 @@
     <string name="media_upload_body_known">Uploading %1$s of %2$s</string>
     <string name="media_upload_preparing">Preparing</string>
     <string name="media_upload_encrypting">Encrypting</string>
+    <string name="media_upload_mirroring">Mirroring</string>
+    <string name="media_upload_mirroring_body">Mirroring %1$s of %2$s</string>
+    <string name="media_upload_finishing">Finishing</string>
     <string name="media_upload_bytes">%1$s of %2$s</string>
     <string name="media_verifying_download">Verifying download</string>
     <string name="media_decrypting_download">Decrypting download</string>
@@ -1728,7 +1731,10 @@
     <string name="network_wifi">Wi-Fi</string>
     <string name="network_mobile">Mobile data</string>
     <string name="network_roaming">Roaming</string>
-    <string name="network_metered">Metered network</string>
+    <string name="network_metered">Other metered networks</string>
+    <string name="network_metered_excluding_wifi">Other metered networks except Wi-Fi</string>
+    <string name="download_unmetered_only">%1$s (unmetered only)</string>
+    <string name="download_mobile_notice">Photos and audio now download on mobile data. Change this in Data and storage.</string>
     <string name="data_usage_title">Data &amp; storage</string>
     <string name="download_automatic">Automatic downloads</string>
     <string name="download_photos">Photos</string>
@@ -1738,7 +1744,7 @@
     <string name="download_never">Never</string>
     <string name="download_reset">Reset download settings</string>
     <string name="download_reset_help">Restores the default for every media type.</string>
-    <string name="download_rules_help">Every matching network rule must allow it. Manual downloads always work.</string>
+    <string name="download_rules_help">Other metered networks include paid Wi-Fi. Roaming has its own setting. You can always download manually.</string>
     <string name="download_queue">Download queue</string>
     <string name="download_stop">Stop automatic downloads</string>
     <string name="download_restart">Restart automatic downloads</string>
@@ -1884,6 +1890,9 @@
     <string name="shared_media">Shared media</string>
     <string name="shared_media_tab_images">Images</string>
     <string name="shared_media_tab_videos">Videos</string>
+    <string name="shared_video_download_all">Download all</string>
+    <string name="shared_video_download_unmetered">Unmetered connection required</string>
+    <string name="shared_video_download_none">No videos to download</string>
     <string name="shared_media_tab_voice">Voice</string>
     <string name="shared_media_empty_voice">No voice messages yet</string>
     <string name="shared_media_empty_files">No files yet</string>
@@ -2506,7 +2515,7 @@
     <string name="setup_action_edit_discovery_relays">Try another discovery relay</string>
     <string name="setup_action_continue_anyway">I understand — continue</string>
     <string name="setup_action_cancel_onboarding">Cancel setup</string>
-    <string name="setup_finding_missing">No published record was found.</string>
+    <string name="setup_finding_missing">No record was found on the relays checked.</string>
     <string name="setup_finding_malformed">The published record could not be read.</string>
     <string name="setup_finding_future_dated">The record has a future timestamp.</string>
     <string name="setup_finding_invalid_relay">This relay address is invalid.</string>
@@ -3138,7 +3147,6 @@
     <string name="emoji_name_marmot_angry">Angry marmot</string>
     <string name="document_rendered">Rendered</string>
     <string name="document_source">Source</string>
-    <string name="document_html_omitted">Images, styles and embedded content are omitted.</string>
     <string name="document_html_unavailable">This HTML cannot be previewed. It may be too large, too complex or use an unsupported encoding.</string>
     <string name="document_pdf_unavailable">This PDF cannot be previewed. It may be damaged, protected or too large.</string>
     <string name="document_pdf_page">Page %1$d of %2$d</string>
@@ -3439,5 +3447,11 @@
     <string name="explanation_privacy_network_custom">Route app connections through a SOCKS5 proxy at a numeric IP address and port. Push still uses Google Play Services, and authenticated proxies block maps, image search, address lookups, public media, and update checks.</string>
     <string name="explanation_privacy_network_orbot">Opens Orbot if it’s installed, or opens orbot.app in your browser to install it.</string>
     <string name="explanation_privacy_network_tor_dns">Asks the proxy to resolve hostnames over Tor so DNS lookups don’t leave your device directly.</string>
+    <string name="setup_directory">Setup relays</string>
+    <string name="setup_directory_limit">Selected relays only</string>
+    <string name="setup_directory_account">Account relays</string>
+    <string name="setup_directory_extra">Additional public directories</string>
+    <string name="setup_directory_retry">Retry loading setup relays</string>
+    <string name="setup_directory_explanation">Additional directories help find and publish public records. With fewer relays, existing lists may go undetected. Your published lists can name other relays. Cancelling won’t undo earlier posts.</string>
 </resources>
 

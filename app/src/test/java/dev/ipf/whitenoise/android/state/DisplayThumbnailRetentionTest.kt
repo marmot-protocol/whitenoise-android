@@ -16,6 +16,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -103,6 +104,26 @@ class DisplayThumbnailRetentionTest {
             assertEquals(1, snapshots)
             assertEquals(0, fixture.nativeAssetReads.get())
             assertTrue(fixture.calls.isEmpty())
+        }
+
+    /** When neither store keeps the photo, reconciliation clears its cached previews and leaves its plaintext. */
+    @Test
+    fun unbackedPhotoLosesItsThumbnailAndKeepsItsPlaintext() =
+        runTest(dispatcher) {
+            val source = source(0)
+            val key = source.attachmentKey
+            val plaintext = byteArrayOf(1, 2, 3)
+            seed(source)
+            assertTrue(fixture.state.cacheMediaPlaintext(key, plaintext))
+            assertTrue(fixture.state.cacheMediaThumbnail(key, bitmap))
+            assertNotNull(fixture.state.cachedMediaThumbnail(key))
+
+            fixture.setNativePhase(0, AttachmentTransferStateFfi.FAILED)
+            fixture.state.reconcileDisplayThumbnails()
+
+            assertNull(fixture.state.cachedMediaThumbnail(key))
+            assertTrue(fixture.thumbnails.storedSources().isEmpty())
+            assertArrayEquals(plaintext, fixture.state.cachedMediaPlaintext(key))
         }
 
     /** Removing originals by ciphertext tag, or clearing them all, retires the paired derivatives too. */

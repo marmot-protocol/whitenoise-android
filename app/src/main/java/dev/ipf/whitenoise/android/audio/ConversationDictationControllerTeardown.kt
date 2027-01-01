@@ -1,5 +1,7 @@
 package dev.ipf.whitenoise.android.audio
 
+import dev.ipf.whitenoise.android.audio.ConversationDictationController.Companion.CALLER_AUDIO_FAILURE_CLOSE_TIMEOUT_MILLIS
+
 /** Releases recognition and microphone ownership, optionally retaining the durable service lease. */
 internal fun ConversationDictationController.clearRecognitionSession(
     cancel: Boolean,
@@ -54,7 +56,36 @@ internal fun ConversationDictationController.clearRecognitionSession(
         cancel = cancel,
         onAudioCaptureFinished = onGenerationClosed,
     )
+    if (cancel && platformOwnsCaptureClosure == true) {
+        retryDeferredRecorderClose(closingCaptureGeneration, onCaptureFinished)
+    }
     if (releaseDurableSession && !releaseAfterCaptureClosure) releaseDurableSessionLease()
+}
+
+/**
+ * Discard already interrupted the recorder, but native release can throw. Retry once on that capture only.
+ * Neither a deadline nor an absent recorder proves closure. The original callback also stays registered.
+ */
+private fun ConversationDictationController.retryDeferredRecorderClose(
+    generation: Long,
+    onClosed: () -> Unit,
+) {
+    fun stillClosing(): Boolean {
+        val deferred = foregroundLease.deferredReleaseCaptureGeneration
+        return captureClosureGeneration == generation && deferred == generation
+    }
+
+    if (!stillClosing()) return
+    captureClosureTimeoutHandle?.cancel()
+    captureClosureTimeoutHandle =
+        scheduleTimeout(CALLER_AUDIO_FAILURE_CLOSE_TIMEOUT_MILLIS) {
+            if (stillClosing()) {
+                requestForcedRecoveryCaptureClosure(
+                    onClosed = { if (stillClosing()) onClosed() },
+                    acknowledgeAbsentCapture = false,
+                )
+            }
+        }
 }
 
 /** Delivery, explicit dismissal and expiry end the logical foreground lease. */
@@ -126,9 +157,10 @@ internal fun ConversationDictationController.fail(
     if (state.sessionId != sessionId) return
     val failure = completedTranscriptFailure(reason, retainedTranscript)
     conversationDictationDiagnostic("event=session_failed failure=${failure.name}")
+    val reachable = if (retainedTranscript.isNullOrBlank()) target else reachableTarget(target)
     val recovery =
         if (attemptRecovery) {
-            recoverRecognizedDraftResult(sessionId, target, retainedTranscript)
+            recoverRecognizedDraftResult(sessionId, reachable, retainedTranscript)
         } else {
             ConversationDictationDraftRecovery.Result.Unavailable
         }
@@ -156,7 +188,7 @@ internal fun ConversationDictationController.fail(
     val failed =
         ConversationDictationState.Failed(
             sessionId,
-            target,
+            reachable,
             failure,
             retainedTranscript,
             cause = cause,

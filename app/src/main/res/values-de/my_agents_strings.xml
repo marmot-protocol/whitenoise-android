@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="my_agent_badge_label">Dein Agent</string>
+    <string name="my_agent_badge_description">Dein KI-Agent</string>
+    <string name="my_agent_private">Nur du siehst diese Markierung</string>
+    <string name="my_agent_confirm_title">Ist das dein Agent?</string>
+    <string name="my_agent_confirm_message">Vergleiche diesen Schlüssel mit dem deines Agenten auf deinem Computer.</string>
+    <string name="my_agent_confirm_action">Schlüssel stimmen überein</string>
+    <string name="agent_list_title">Agenten in deinen Unterhaltungen</string>
+    <string name="agent_can_reply">Du kannst ihm schreiben</string>
+    <string name="agent_view_only">Nur ansehen</string>
+    <string name="agent_offline">Offline</string>
+    <string name="agent_standing_ask_and_approve">Du kannst Anweisungen geben und genehmigen</string>
+    <string name="agent_standing_ask">Du kannst Anweisungen geben</string>
+    <string name="agent_standing_approve">Du kannst genehmigen</string>
+    <string name="agent_standing_not_reported">Nicht angegeben</string>
+</resources>

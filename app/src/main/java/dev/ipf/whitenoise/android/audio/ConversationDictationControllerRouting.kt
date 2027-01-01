@@ -319,16 +319,17 @@ internal fun ConversationDictationController.ensureDurableSession(
     return false
 }
 
-/** A rejected retry promotion cannot discard the sealed recording it was asked to transcribe. */
+/** A service that does not start cannot discard a recording that is already there, sealed or still going on. */
 internal fun ConversationDictationController.failDurableSessionStart(
     sessionId: Long,
     target: ConversationDictationTarget,
     failure: ConversationDictationFailure,
 ) {
     releaseDurableSessionLease()
-    // A foreground recovery reattach must not replace or erase the retained failure.
-    if (state is ConversationDictationState.Failed) return
-    if (finishRequested && runCatching(platform::callerAudioHasPending).getOrDefault(false)) {
+    // A foreground recovery reattach must not replace or erase the retained failure, and a send that came back to
+    // the slot goes on without the service.
+    if (leaseOnlyProtects) return
+    if (runCatching(platform::callerAudioHasPending).getOrDefault(false)) {
         failWithRetainedCallerAudio(sessionId, target, failure)
     } else {
         fail(sessionId, target, failure)

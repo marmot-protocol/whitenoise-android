@@ -46,6 +46,28 @@ class AccountSetupAutomaticRetryCoverageTest {
             controller.close()
         }
 
+    /** A retry can start after the last enabled frame but before Save reaches the controller. */
+    @Test fun directorySaveWhileRetryingStaysAvailable() =
+        runTest {
+            val client = FakeSetupClient(inboxDiscoveryIncompleteSnapshot()).apply { savedSelectedRelaysOnly = true }
+            val restored = MutableSharedFlow<Long>(extraBufferCapacity = 1)
+            val controller = connectivityController(client, restored)
+            controller.reconnect()
+            runCurrent()
+            val release = CompletableDeferred<Unit>()
+            client.hold = release
+            restored.tryEmit(1L)
+            runCurrent()
+            assertTrue(controller.state.value.busy)
+            assertFalse(controller.reconnect(change = false))
+            release.complete(Unit)
+            runCurrent()
+            assertTrue(controller.reconnect(change = false))
+            runCurrent()
+            assertEquals(false, controller.state.value.selectedRelaysOnly)
+            controller.close()
+        }
+
     /** A change waiting to publish, or a proposal under review, waits for the user. */
     @Test fun regainedConnectionLeavesPendingDecisionsToTheUser() =
         runTest {
@@ -273,6 +295,32 @@ class AccountSetupAutomaticRetryCoverageTest {
             runCurrent()
             assertEquals(true, restarted.state.value.selectedRelaysOnly)
             assertEquals(3, client.selectedRelaysOnlyReads)
+            restarted.close()
+        }
+
+    /** Widening must come from a live setup and be confirmed by MDK, even when the network is down. */
+    @Test fun directoryChangeSurvivesRemountAndRejectsLateActions() =
+        runTest {
+            val client = FakeSetupClient(inboxDiscoveryIncompleteSnapshot()).apply { savedSelectedRelaysOnly = true }
+            val controller = connectivityController(client, MutableSharedFlow())
+            controller.reconnect()
+            runCurrent()
+            client.failDirectoryChange = true
+            controller.reconnect(change = false)
+            runCurrent()
+            assertEquals(true, controller.state.value.selectedRelaysOnly)
+            assertTrue(controller.state.value.error)
+            client.failDirectoryChange = false
+            controller.reconnect(change = false)
+            runCurrent()
+            assertEquals(false, controller.state.value.selectedRelaysOnly)
+            controller.close()
+            controller.reconnect(change = true)
+            runCurrent()
+            val restarted = connectivityController(client, MutableSharedFlow())
+            restarted.reconnect()
+            runCurrent()
+            assertEquals(false, restarted.state.value.selectedRelaysOnly)
             restarted.close()
         }
 

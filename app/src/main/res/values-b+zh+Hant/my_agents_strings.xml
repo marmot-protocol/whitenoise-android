@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="my_agent_badge_label">你的代理</string>
+    <string name="my_agent_badge_description">你的 AI 代理</string>
+    <string name="my_agent_private">只有你能看到此標記</string>
+    <string name="my_agent_confirm_title">這是你的代理嗎？</string>
+    <string name="my_agent_confirm_message">請比對此公鑰與你電腦上代理的公鑰。</string>
+    <string name="my_agent_confirm_action">公鑰相同</string>
+    <string name="agent_list_title">聊天中的代理</string>
+    <string name="agent_can_reply">你可以傳送訊息</string>
+    <string name="agent_view_only">僅可檢視</string>
+    <string name="agent_offline">離線</string>
+    <string name="agent_standing_ask_and_approve">你可以發出指令和核准</string>
+    <string name="agent_standing_ask">你可以發出指令</string>
+    <string name="agent_standing_approve">你可以核准</string>
+    <string name="agent_standing_not_reported">未說明</string>
+</resources>

@@ -4,9 +4,9 @@ import dev.ipf.whitenoise.android.audio.ConversationDictationController.Companio
 import dev.ipf.whitenoise.android.audio.ConversationDictationFollowUpOwner.Pending
 import dev.ipf.whitenoise.android.audio.ConversationDictationFollowUpOwner.Phase
 
-/** Cancel during the overlap discards only the newest recording. */
+/** Cancel during the overlap discards only the newest recording, while that one owns the controls. */
 internal fun ConversationDictationController.cancelFollowUp(): Boolean {
-    if (followUp.pending == null) return false
+    if (controlledFollowUp == null) return false
     discardFollowUp()
     return true
 }
@@ -43,6 +43,7 @@ internal fun ConversationDictationController.forgetConversationAudio(
 ) {
     discardParkedRecordings { it.belongsTo(accountRef, groupIdHex) }
     discardFollowUps("target_removed") { it.target.matchesConversation(accountRef, groupIdHex) }
+    stopAsideDeliveriesFor(accountRef, groupIdHex)
 }
 
 /** An account that became unavailable loses its retained audio and waiting recordings in every chat. */
@@ -52,6 +53,7 @@ internal fun ConversationDictationController.forgetAccountAudio(accountRef: Stri
             .equals(accountRef, ignoreCase = true)
     }
     discardFollowUps("account_unavailable") { it.target.accountRef.equals(accountRef, ignoreCase = true) }
+    dropAsideDeliveriesOf(accountRef)
 }
 
 private fun ConversationDictationController.discardFollowUpCapture(pending: Pending) {
@@ -69,50 +71,32 @@ private fun ConversationDictationController.discardFollowUpCapture(pending: Pend
  * Moves the oldest waiting recording into the free session slot once the previous session has left it.
  *
  * The draft is read now, after the previous text was written or sent, so the recording lands at the
- * cursor as it stands and in order without any transcript stitching.
+ * cursor as it stands and in order without any transcript stitching. A recording whose chat still has a
+ * send beside the slot waits for that message. When no recording can take the slot, such a send comes back to it.
+ * Nothing takes the slot while the recorder of the session that left it is still closing: its service keeps the
+ * microphone type until then, and [takeSlotAfterCaptureClosed] goes on once it is closed.
  */
 @Suppress("ReturnCount")
 internal fun ConversationDictationController.promoteFollowUp(previousDelivered: Boolean) {
-    if (state !is ConversationDictationState.Idle || followUp.head == null) return
-    val finished = followUp.drainingKey
-    if (draftTargetRemoved) {
-        draftTargetRemoved = false
-        discardFollowUps("target_removed") { it.key == finished }
-    }
-    val pending = followUp.head ?: return
-    if (finished != null && !previousDelivered) followUp.undelivered += finished
+    if (state !is ConversationDictationState.Idle || followUp.held) return
+    if (followUp.queue.isEmpty()) return returnAsideDelivery()
+    settleFinishedForFollowUps(previousDelivered)
+    if (foregroundLease.releaseDeferred) return
+    val pending = nextFollowUp() ?: return returnAsideDelivery()
     followUp.drainingKey = pending.key
     val queuedTarget = pending.target
     val draft = runCatching { readTargetDraft(queuedTarget) }.getOrNull()
     val sendBlocked = pending.key in followUp.undelivered
     if (pending.phase == Phase.Arming) {
-        dequeueFollowUpHead()
-        if (draft != null) {
-            requestStart(
-                queuedTarget.accountRef,
-                queuedTarget.groupIdHex,
-                draft.value,
-                queuedTarget.replyToMessageIdHex,
-                queuedTarget.restartChoice,
-                queuedTarget.editingMessageId,
-            )
-        }
+        dequeueFollowUp(pending)
+        startUnopenedFollowUp(queuedTarget, draft)
         return
     }
-    val target =
-        draft?.let {
-            queuedTarget.copy(
-                capturedDraft = it.value.copy(composition = null),
-                capturedDraftRevision = it.revision,
-                finishAfterSilenceMillis = finishAfterSilenceMillis()?.takeIf { millis -> millis > 0L },
-                silenceDeliveryMode = silenceDeliveryMode(),
-            )
-        }
+    val target = draft?.let { promotedTarget(queuedTarget, it) }
     val adopted =
         target != null &&
-            runCatching { targetAvailable(target, allowDetachedReply = true) }.getOrDefault(false) &&
             runCatching { platform.followUpCaptures()?.adoptFollowUp(pending.sessionId) }.getOrNull() == true
-    dequeueFollowUpHead()
+    dequeueFollowUp(pending)
     if (target == null || !adopted) {
         discardFollowUpCapture(pending)
         conversationDictationDiagnostic("event=follow_up action=discarded reason=promotion")
@@ -137,11 +121,13 @@ internal fun ConversationDictationController.clearConsumedFollowUpReply(target: 
         }
 }
 
-private fun ConversationDictationController.dequeueFollowUpHead() {
-    followUp.queue = followUp.queue.drop(1)
+/** Takes [pending] out of the queue, which is not always its oldest recording. */
+private fun ConversationDictationController.dequeueFollowUp(pending: Pending) {
+    followUp.queue = followUp.queue - pending
     if (followUp.queue.isEmpty()) followUp.resetChain()
 }
 
+/** Makes an already adopted follow-up the current session, live if it still records and finishing if it is sealed. */
 private fun ConversationDictationController.startPromotedFollowUp(
     pending: Pending,
     target: ConversationDictationTarget,
@@ -154,8 +140,13 @@ private fun ConversationDictationController.startPromotedFollowUp(
     DictationDiagnostics.activeSession = sessionId
     DictationDiagnostics.record("event=session_started session=$sessionId mode=FollowUp phase=${pending.phase.name}")
     state = ConversationDictationState.Starting(sessionId, target)
-    if (pending.phase == Phase.Capturing) {
+    // A recorder that ended by itself reported that to nobody yet. The next request must recognize its audio, not fail.
+    val cutShort = takeEndedRecorder(sessionId)
+    // Without its reply the message is not the one the person meant to send either, so Send leaves it for review.
+    if (target.replyChangedSince) followUp.blockedSendSessionId = sessionId
+    if (pending.phase == Phase.Capturing && !cutShort) {
         // Still recording: from here this is an ordinary live session over the already open capture.
+        followUp.promotedRecordingSessionId = sessionId
         foregroundMicrophoneRequired = true
         captureDeadlineElapsedMillis = elapsedRealtime() + MAX_SESSION_MILLIS
         armSessionTimeout(sessionId, MAX_SESSION_MILLIS, "capture") {

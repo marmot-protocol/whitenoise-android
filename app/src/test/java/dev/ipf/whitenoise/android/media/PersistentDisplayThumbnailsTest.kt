@@ -243,6 +243,21 @@ class PersistentDisplayThumbnailsTest {
         assertNull(cache.read(source, 128, cache.captureGeneration(source)))
     }
 
+    /** A bitmap allocation failure leaves the authenticated bytes available to a later ordinary or warm read. */
+    @Test
+    fun allocationFailureKeepsTheStoredThumbnail() {
+        val writer = cache()
+        writer.write(source, MediaThumbnail(bitmap, 128), writer.captureGeneration(source))
+        val pressured = cache(decodePixels = { _, _, _ -> throw OutOfMemoryError() })
+
+        assertNull(pressured.read(source, 128, pressured.captureGeneration(source)))
+        assertNull(pressured.readStoredByAttachmentKey(source.attachmentKey))
+        assertTrue(pressured.hasMatching(source, 128, pressured.captureGeneration(source)))
+        val reader = cache()
+        assertNotNull(reader.read(source, 128, reader.captureGeneration(source)))
+        assertNotNull(reader.readStoredByAttachmentKey(source.attachmentKey))
+    }
+
     /** The derivative budget applies to encrypted bytes and evicts older entries instead of growing unbounded. */
     @Test
     fun encryptedFootprintIsBounded() {
@@ -387,6 +402,7 @@ class PersistentDisplayThumbnailsTest {
     private fun cache(
         budget: Long = PersistentDisplayThumbnails.MAX_BYTES,
         keyUses: AtomicInteger = AtomicInteger(),
+        decodePixels: (ByteArray, Int, Int) -> Bitmap? = ::decodePersistentDisplayThumbnail,
     ): PersistentDisplayThumbnails =
         PersistentDisplayThumbnails(
             DiskByteCache(
@@ -398,5 +414,6 @@ class PersistentDisplayThumbnailsTest {
                         SecretKeySpec(ByteArray(32) { 7 }, "AES")
                     },
             ),
+            decodePixels,
         )
 }

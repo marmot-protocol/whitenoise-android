@@ -33,7 +33,15 @@ internal class ComposerDocumentSelection(
     ): Boolean = !sending && uri in uris && documents[uri] === prepared
 }
 
-/** The shelf can open inline reader types and a materialized draft PDF within the renderer's file limit. */
+/** The largest draft kept only as a file that its reader opens, or null for a reader that needs inline bytes. */
+private fun DocumentAttachmentKind?.fileLimit(): Long? =
+    when (this) {
+        DocumentAttachmentKind.Pdf -> PdfPagePolicy.MAX_INPUT.toLong()
+        DocumentAttachmentKind.Html -> HTML_READER_MAX_BYTES.toLong()
+        null -> null
+    }
+
+/** The shelf can open inline reader types and a materialized draft PDF or HTML file within its reader's limit. */
 internal fun composerDocumentReaderTarget(
     context: Context,
     uri: Uri,
@@ -42,10 +50,11 @@ internal fun composerDocumentReaderTarget(
     val document = prepared ?: return null
     val attachment = document.attachment
     return attachmentReaderTarget(attachment.mediaType, attachment.fileName)?.takeIf { target ->
+        val limit = target.documentKind.fileLimit()
         attachment.hasInlineBody() ||
             (
-                target.documentKind == DocumentAttachmentKind.Pdf &&
-                    document.storedBytes in 1..PdfPagePolicy.MAX_INPUT &&
+                limit != null &&
+                    document.storedBytes in 1..limit &&
                     draftPresentationFile(context, attachment, createDirectory = false)
                         ?.let { draftPresentationUri(context, it, attachment) } == uri
             )
@@ -63,14 +72,42 @@ internal suspend fun withComposerPdfFile(
         withPrivatePdfFile(context.cacheDir, { AttachmentPlaintext.Bytes(attachment.plaintext) }, use)
     } else {
         withContext(Dispatchers.IO) {
-            require(document.storedBytes in 1..PdfPagePolicy.MAX_INPUT)
-            val file = checkNotNull(draftPresentationFile(context, attachment, createDirectory = false))
-            check(file.isFile && file.length() == document.storedBytes)
-            use(file)
+            use(composerPresentationFile(context, document, DocumentAttachmentKind.Pdf))
         }
     }
 }
 
+/** Lends the draft's HTML to the reader, from its inline bytes or the exact restored presentation file. */
+internal suspend fun withComposerHtmlBytes(
+    context: Context,
+    document: DraftPreparedPhoto,
+    use: suspend (HtmlReaderBytes) -> Unit,
+) {
+    val attachment = document.attachment
+    use(
+        if (attachment.hasInlineBody()) {
+            readForHtmlReader(AttachmentPlaintext.Bytes(attachment.plaintext))
+        } else {
+            withContext(Dispatchers.IO) {
+                HtmlReaderBytes(composerPresentationFile(context, document, DocumentAttachmentKind.Html))
+            }
+        },
+    )
+}
+
+/** The stored copy of a file that is not sent yet, checked against the size the draft recorded. */
+private fun composerPresentationFile(
+    context: Context,
+    document: DraftPreparedPhoto,
+    kind: DocumentAttachmentKind,
+): File {
+    require(document.storedBytes in 1..checkNotNull(kind.fileLimit()))
+    val file = checkNotNull(draftPresentationFile(context, document.attachment, createDirectory = false))
+    check(file.isFile && file.length() == document.storedBytes)
+    return file
+}
+
+/** Opens a file that is not sent yet in the same reader as a received one, without sharing or saving. */
 @Composable
 @Suppress("FunctionNaming")
 internal fun ComposerDocumentReader(
@@ -110,7 +147,10 @@ internal fun ComposerDocumentReader(
             account = account,
             source = selection.uri.toString(),
             actions = actions,
-            loadBytes = loadBytes,
+            withHtmlBytes = { use ->
+                withComposerHtmlBytes(context, selection.prepared) { if (actions.isCurrent()) use(it) }
+            },
+            retryLoad = { reload -> reload() },
             withPdfFile = { use ->
                 check(actions.isCurrent())
                 withComposerPdfFile(context, selection.prepared) { file ->
@@ -118,6 +158,7 @@ internal fun ComposerDocumentReader(
                     use(file)
                 }
             },
+            locked = { appState.appLock.screenVisible },
             onOpenExternal = null,
             onDismiss = onDismiss,
         )
@@ -128,6 +169,7 @@ internal fun ComposerDocumentReader(
             appState = appState,
             speechContext = null,
             loadBytes = loadBytes,
+            retryLoad = { reload -> reload() },
             onOpenExternal = null,
             onDismiss = onDismiss,
         )

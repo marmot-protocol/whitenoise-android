@@ -144,8 +144,10 @@ internal fun AgentSessionSettingControl(
                 setting.choiceNotice?.let { AgentSessionHelp(stringResource(it)) }
                 Column(Modifier.selectableGroup()) {
                     setting.options.forEach { value ->
+                        val words = setting.optionText(value)
                         WhiteNoiseChoiceRow(
-                            title = setting.displayOption(value),
+                            title = words.shown,
+                            subtitle = words.exact,
                             selected = value == setting.value,
                             onClick = { apply(value) },
                             enabled = actions.canSend && value != setting.value,
@@ -158,8 +160,8 @@ internal fun AgentSessionSettingControl(
 }
 
 /**
- * A setting as a disclosure row: its name, its current value beneath, and the shared chevron. The row carries the
- * expanded or collapsed state for assistive technologies.
+ * A setting as a disclosure row: its name, its current value beneath with the exact id or mode, and the shared
+ * chevron. The row carries the expanded or collapsed state for assistive technologies.
  */
 @Composable
 private fun AgentSessionSettingRow(
@@ -187,12 +189,15 @@ private fun AgentSessionSettingRow(
                 color =
                     if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            setting.displayValue?.let { value ->
-                Text(
-                    text = value,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            setting.value?.let { value ->
+                val words = setting.optionText(value)
+                listOfNotNull(words.shown, words.exact).forEach { line ->
+                    Text(
+                        text = line,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
         DisclosureChevron(expanded, tint = MaterialTheme.colorScheme.onSurfaceVariant)

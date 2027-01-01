@@ -117,6 +117,16 @@
           "SET-061"
         ]
       }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Device-link request watcher filters MDK events on IO before waking Main",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkRequestHost.kt",
+        "anchor": "deviceLinkRequestEventAccount(",
+        "test_ids": [
+          "SET-061"
+        ]
+      }
     ]
   },
   "discovery_exceptions": []

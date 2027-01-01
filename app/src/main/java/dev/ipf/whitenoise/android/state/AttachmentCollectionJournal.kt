@@ -5,6 +5,7 @@ import org.json.JSONObject
 import java.io.File
 import java.io.IOException
 import java.nio.charset.StandardCharsets
+import java.nio.file.Files
 import java.security.MessageDigest
 
 /** The largest serialized journal record one operation may write. */
@@ -33,6 +34,8 @@ internal class AttachmentCollectionJournal(
     private val clock: () -> Long = System::currentTimeMillis,
     private val ttlMs: Long = ATTACHMENT_COLLECTION_JOURNAL_TTL_MS,
     private val draftSources: CollectionDraftSourceFiles? = null,
+    private val unlinkMetadata: (File) -> Unit = { Files.deleteIfExists(it.toPath()) },
+    private val removeDirectory: (File) -> Boolean = File::deleteRecursively,
     private val readFileBytes: (File) -> ByteArray = File::readBytes,
 ) {
     private val root = File(noBackupDirectory, JOURNAL_DIRECTORY)
@@ -92,15 +95,13 @@ internal class AttachmentCollectionJournal(
             }.sortedBy { it.createdAtMs }
     }
 
-    /** Deletes one operation's record, after terminal success, discard or destination invalidation. */
+    /** Reports whether one operation's record is gone after terminal success, discard or invalidation. */
     @Synchronized
     fun delete(
         accountRef: String,
         groupIdHex: String,
         operationId: String,
-    ) {
-        deleteRecord(fileFor(accountRef, groupIdHex, operationId))
-    }
+    ): Boolean = deleteRecord(fileFor(accountRef, groupIdHex, operationId))
 
     /** Deletes every record of a conversation whose destination is gone. */
     @Synchronized
@@ -160,30 +161,30 @@ internal class AttachmentCollectionJournal(
         return when {
             operation.outlivesExpiry || now - operation.updatedAtMs <= ttlMs -> RecordReadOutcome.Valid(operation)
             !operation.mayNeedStoredDraftCleanup -> RecordReadOutcome.Removable
-            else -> {
-                val metadata = operation.copy(items = operation.items.map { it.copy(uri = "") })
-                val retained =
-                    if (metadata == operation || write(metadata)) {
-                        draftSources?.deleteKey(file.nameWithoutExtension)
-                        metadata
-                    } else {
-                        operation
-                    }
-                RecordReadOutcome.Valid(retained)
-            }
+            else -> RecordReadOutcome.Valid(retainSettlementMetadata(operation))
         }
     }
 
+    /** Keep the token and original draft IDs durable before releasing private sources. */
+    @Synchronized
+    fun retainSettlementMetadata(operation: AttachmentCollectionOperation): AttachmentCollectionOperation {
+        val metadata = operation.copy(items = operation.items.map { it.copy(uri = "") })
+        if (metadata != operation && !write(metadata)) return operation
+        draftSources?.deleteKey(journalHash(operation.id))
+        return metadata
+    }
+
     /** Removes a metadata record and the corresponding operation's private plaintext sources. */
-    private fun deleteRecord(file: File) {
+    private fun deleteRecord(file: File): Boolean {
+        // A failed metadata unlink must not leave a discarded upload readable after restart.
         if (file.extension == "json") draftSources?.deleteKey(file.nameWithoutExtension)
-        file.delete()
+        return runCatching { unlinkMetadata(file) }.isSuccess
     }
 
     /** Releases every operation-owned body before removing the enclosing account or conversation metadata. */
     private fun deleteRecordsUnder(directory: File) {
-        directory.walkBottomUp().filter(File::isFile).forEach(::deleteRecord)
-        directory.deleteRecursively()
+        directory.walkBottomUp().filter(File::isFile).forEach { deleteRecord(it) }
+        removeDirectory(directory)
     }
 
     /** The directory that holds one conversation's records, named by hashes rather than raw ids. */

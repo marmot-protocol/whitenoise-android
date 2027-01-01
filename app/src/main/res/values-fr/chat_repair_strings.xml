@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_repair_action">Réparer depuis un autre appareil</string>
+    <string name="chat_repair_confirm_title">Réparer depuis un autre appareil ?</string>
+    <string name="chat_repair_confirm_message">Vos autres appareils associés recevront une demande de copie fonctionnelle de cette discussion. Gardez White Noise ouvert sur un appareil où la discussion fonctionne. Votre historique de messages est conservé.</string>
+    <string name="chat_repair_confirm">Réparer</string>
+    <string name="chat_repair_looking">Recherche d’une copie fonctionnelle. Gardez White Noise ouvert sur un appareil où cette discussion fonctionne.</string>
+    <string name="chat_repair_running">Un autre appareil a une copie fonctionnelle. Réparation de cette discussion…</string>
+    <string name="chat_repair_needs_confirmation">Un autre appareil a une copie fonctionnelle. Examinez-la pour terminer la réparation.</string>
+    <string name="chat_repair_done">Cette discussion a été réparée depuis un autre appareil.</string>
+    <string name="chat_repair_already_matches">Cet appareil correspond déjà aux autres. Rien n’a été modifié.</string>
+    <string name="chat_repair_needs_admin">Vos autres appareils ne peuvent pas réparer cette discussion. Un administrateur doit ajouter à nouveau cet appareil.</string>
+    <string name="chat_repair_no_working_copy">Aucune copie fonctionnelle n’a été trouvée. Ouvrez cette discussion sur un autre appareil, puis réessayez.</string>
+    <string name="chat_repair_needs_invitation">Vos autres appareils n’ont pas pu réparer cette discussion. Il vous faudra peut-être une nouvelle invitation.</string>
+    <string name="chat_repair_failed">La réparation n’est pas terminée. Réessayez.</string>
+    <string name="chat_repair_messages_missing">Certains de vos messages ne sont peut-être pas parvenus aux autres. Ils ne seront pas renvoyés automatiquement.</string>
+    <string name="chat_repair_refused_not_linked">Cet appareil n’est pas encore associé à vos autres appareils. Associez-le, puis réessayez.</string>
+    <string name="chat_repair_refused_setting_up">La configuration de cet appareil avec vos autres appareils est encore en cours. Réessayez dans quelques minutes.</string>
+    <string name="chat_repair_refused_unavailable">Cette discussion ne peut pas être réparée depuis un autre appareil.</string>
+    <string name="chat_repair_start_failed">Impossible de démarrer la réparation. Réessayez.</string>
+</resources>

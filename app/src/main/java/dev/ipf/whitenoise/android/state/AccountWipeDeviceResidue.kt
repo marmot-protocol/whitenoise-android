@@ -27,7 +27,7 @@ internal suspend fun WhiteNoiseAppState.runAccountPrivateCleanupSteps(
             } ?: true
     val needsEditor = !voiceOnlyAttempt && pending.editorPending
     val editor = !needsEditor || purgeWipedAccountEditorState(cleanup.account).complete
-    // Records and picture files both have to go; a same-label sign-in waits on this.
+    // Records, picture files and agent marks all have to go; a same-label sign-in waits on this.
     val contacts =
         voiceOnlyAttempt ||
             !pending.contactPending ||
@@ -35,6 +35,7 @@ internal suspend fun WhiteNoiseAppState.runAccountPrivateCleanupSteps(
             runCatching {
                 val departing = AccountResidueMatch.departing(cleanup.account, cleanup.shareAccount)
                 contactPictureStore.removeAccounts(departing)
+                myAgentsStore.removeAccounts(departing)
             }.isSuccess
     val scopedSettingsCleared =
         voiceOnlyAttempt ||

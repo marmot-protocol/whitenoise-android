@@ -326,8 +326,9 @@ class ChatsScreenSelectionActionsCoverageTest {
             "state = chatListState" in source,
         )
         assertTrue(
-            "a folder-chip edit must activate the in-place editor handoff",
-            "onEditFolder = { folderHandoff.editingFolderId = it }" in source,
+            "a folder-chip edit must claim navigation before the in-place editor handoff",
+            "onEditFolder = { onListNavigation() folderHandoff.editingFolderId = it }" in
+                source.replace(Regex("""\s+"""), " "),
         )
         assertTrue(
             "closing the folder editor must clear both create and edit handoff state",

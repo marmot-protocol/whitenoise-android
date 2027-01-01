@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.whitenoise.android.core.ReplyMediaKind
 import dev.ipf.whitenoise.android.notifications.LocalNotificationContent
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -23,6 +24,28 @@ import java.util.concurrent.atomic.AtomicInteger
 /** Deterministic scheduler coverage for the absolute deadline and single-correction contract. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class NotificationFirstPostContentCoordinatorTest {
+    /** A slow picture lookup cannot replace timely text or publish pixels at the deadline. */
+    @Test
+    fun slowPicturePreservesTextAndRejectsLateRow() =
+        runTest {
+            val coordinator = defaultCoordinator()
+            val stage = coordinator.startStage()
+            val text = NotificationFirstPostContent(null, "Alice", "Message", null, ReplyMediaKind.None, null)
+            val row = chatListItemFromProjection(directNotificationRow())
+            val result =
+                coordinator.resolve(stage) {
+                    stage.recordContent(text)
+                    withContext(NonCancellable) {
+                        delay(75)
+                        stage.recordPictureRow(row)
+                    }
+                }
+            runCurrent()
+            assertEquals(NotificationFirstPostContentResult.TimedOut, result)
+            assertEquals(text, stage.content)
+            assertEquals(null, stage.pictureRow)
+        }
+
     /** Keeps every observable coordinator outcome fixed and free of user content. */
     @Test
     fun timingOutcomesAreFixedAndPrivacySafe() {

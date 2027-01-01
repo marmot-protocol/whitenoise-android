@@ -114,11 +114,12 @@ internal class MountedContractShell(
      * composition's saved instance state and the holder's saved keys survive into a fresh holder over a fresh
      * process state, so nothing process-retained, the route owner included, comes back. The saved section is marked
      * as written by another process, as it is after a real process death, so the section state takes its
-     * different-process branch. Returns the fresh holder.
+     * different-process branch. Returns the fresh holder. [shell] mounts the shell for a holder.
      */
     fun withRestartableShell(
         width: MutableState<Dp>,
         fixture: ReturnFixture,
+        shell: @Composable (MainShellStateHolder) -> Unit = { MainShell(fixture.appState, stateHolder = it) },
         exercise: (ReturnFixture, MainShellStateHolder, () -> MainShellStateHolder) -> Unit,
     ) {
         withGlobalSnapshotApply {
@@ -135,7 +136,7 @@ internal class MountedContractShell(
                 if (mounted.value) {
                     CompositionLocalProvider(
                         LocalWindowLayout provides WindowLayout.fromSize(DpSize(width.value, SHELL_HEIGHT)),
-                    ) { WhiteNoiseTheme { MainShell(appState = fixture.appState, stateHolder = current) } }
+                    ) { WhiteNoiseTheme { shell(current) } }
                 }
             }
             val restart = {

@@ -16,6 +16,7 @@ internal suspend fun ConversationController.publishQueuedMedia(
     appState.withGroupCommitLock(account, group.groupIdHex) {
         val accepted =
             admitComposerMediaAgentPrompt(account, retained) {
+                if (!retained.admissionDispatched) retained.detachedAlbum?.requireOriginal(this@publishQueuedMedia, key)
                 requireOptimisticSendNotCancelled(key)
                 currentCoroutineContext().ensureActive()
                 retained.admissionDispatched = true

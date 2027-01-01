@@ -11,12 +11,13 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import dev.ipf.marmotkit.HostPerformanceOperationFfi
+import dev.ipf.whitenoise.android.core.AccountChatTitles
+import dev.ipf.whitenoise.android.core.ChatListSearchIndex
 import dev.ipf.whitenoise.android.core.ChatListSearchSections
 import dev.ipf.whitenoise.android.core.GroupTitleCopy
 import dev.ipf.whitenoise.android.core.SmartFolderAccountFacts
 import dev.ipf.whitenoise.android.core.canonicalChatListGroupId
 import dev.ipf.whitenoise.android.core.chatFolderChatIds
-import dev.ipf.whitenoise.android.core.chatListItemDisplayTitle
 import dev.ipf.whitenoise.android.core.memberCandidateIds
 import dev.ipf.whitenoise.android.core.projectChatListSearchSections
 import dev.ipf.whitenoise.android.core.unreadNeedsMembers
@@ -326,15 +327,23 @@ private fun rememberResolvedScope(
                 // A late result for a fence that has moved on is dropped; a failed refresh withdraws the old scope.
                 if (fence == currentFence) value = ResolvedScope(fence, snapshot, status)
             }
+            val titles = fence.chatTitles(appState, titleCopy)
             val status =
                 runCatchingCancellable {
                     CompleteScopeRows(appState, controller, owner, snapshot, items + archived, attempted)
-                        .resolve(titleCopy, fence, smartFolderFacts) { publish(GlobalSearchScopeStatus.Pending) }
+                        .resolve(titles::title, fence, smartFolderFacts) { publish(GlobalSearchScopeStatus.Pending) }
                 }.getOrDefault(GlobalSearchScopeStatus.Failed)
+            titles.requestMissingNames()
             publish(if (controller.chatListActionIsCurrent(owner)) status else GlobalSearchScopeStatus.Pending)
         }
     return produced.value
 }
+
+/** Titles for this fence's account only. A worker reads them, and the names it misses are asked for on main after. */
+private fun GlobalSearchScopeFence.chatTitles(
+    appState: WhiteNoiseAppState,
+    copy: GroupTitleCopy,
+) = AccountChatTitles(appState, activeAccountRef, runtimeGeneration, copy)
 
 /** One folder's inputs, read on the main thread so matching can run elsewhere without touching shared state. */
 private class FolderInput(
@@ -388,12 +397,11 @@ private class CompleteScopeRows(
      * pending state while rosters resolve.
      */
     suspend fun resolve(
-        titleCopy: GroupTitleCopy,
+        displayTitle: (ChatListItem) -> String,
         fence: GlobalSearchScopeFence,
         accountFacts: SmartFolderAccountFacts,
         onResolving: () -> Unit,
     ): GlobalSearchScopeStatus {
-        val displayTitle: (ChatListItem) -> String = { chatListItemDisplayTitle(it, appState, titleCopy) }
         var inputs = capture(fence, accountFacts)
         val missing = inputs.missingRosters(displayTitle)
         if (missing.isNotEmpty()) {
@@ -516,22 +524,29 @@ internal fun rememberCompleteChatSearchSections(
     searchActive: Boolean,
 ): ChatListSearchSections<ChatListItem>? {
     val messageCopy = rememberMessageTextCopy()
-    val token =
+    // Titles and previews don't depend on the query, so further keys only compare with them.
+    val held =
         remember(
-            scope,
-            normalizedQuery,
+            appState,
             titleCopy,
             messageCopy,
             profileRevision,
-            messageOnly,
+            state.isOpen,
             state.chatTypeFilters,
             state.chatFilters,
-        ) { Any() }
+        ) {
+            HeldSearchIndex {
+                ChatListSearchIndex({ it.scopedChats(state) }, it.fence.chatTitles(appState, titleCopy), messageCopy)
+            }
+        }
+    val index = scope?.let(held::over)
+    val token = remember(index, normalizedQuery, messageOnly) { Any() }
     // The query the sections answer; while a new scope for the same query re-projects, the previous sections stay.
     val query = listOf(scope?.fence, normalizedQuery, messageOnly, state.chatTypeFilters, state.chatFilters)
     val produced =
         produceState<ProjectedSections?>(null, token) {
             val complete = scope ?: return@produceState
+            val chats = index ?: return@produceState
             val sections =
                 withContext(Dispatchers.Default) {
                     val attempt =
@@ -543,11 +558,8 @@ internal fun rememberCompleteChatSearchSections(
                     var succeeded = false
                     try {
                         projectChatListSearchSections(
-                            source = complete.scopedChats(state),
+                            index = chats,
                             rawQuery = rawQuery,
-                            appState = appState,
-                            titleCopy = titleCopy,
-                            messageCopy = messageCopy,
                             folderChatIds = complete.folderChatIds,
                             messageOnly = messageOnly,
                         ).also {
@@ -559,8 +571,25 @@ internal fun rememberCompleteChatSearchSections(
                     }
                 }
             value = ProjectedSections(token, query, sections)
+            chats.requestMissingNames(rawQuery)
         }
     return produced.value?.takeIf { scope != null && (it.token === token || it.query == query) }?.sections
+}
+
+/**
+ * The index over the last scope of one open search. An empty field has no scope, so typing again resolves a new one;
+ * when that holds the same chats with the same rows, the titles and previews already prepared stay in use.
+ */
+private class HeldSearchIndex(
+    private val prepare: (GlobalSearchCompleteScope) -> ChatListSearchIndex,
+) {
+    private var last: Pair<GlobalSearchCompleteScope, ChatListSearchIndex>? = null
+
+    /** The index over [scope], which is the previous one while the chats are the same. Each scope is compared once. */
+    fun over(scope: GlobalSearchCompleteScope): ChatListSearchIndex {
+        val kept = last?.let { (held, index) -> index.takeIf { held === scope || held.sameAs(scope) } }
+        return (kept ?: prepare(scope)).also { last = scope to it }
+    }
 }
 
 /** Sections projected for [token], and the [query] they answer. */

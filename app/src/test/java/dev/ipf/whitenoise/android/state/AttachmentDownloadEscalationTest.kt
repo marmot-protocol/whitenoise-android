@@ -6,6 +6,7 @@ import dev.ipf.marmotkit.AttachmentTransferStateFfi.POLICY_BLOCKED
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.qualifiedRequest
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.reference
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.request
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
@@ -34,6 +35,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -53,6 +55,92 @@ class AttachmentDownloadEscalationTest {
         Dispatchers.setMain(dispatcher)
         fixture = MediaDownloadIntegrationFixture()
     }
+
+    /** Receipt can own a video by the time batch cache checks return, even after its network permission is revoked. */
+    @Test
+    fun galleryBatchLeavesTheAutomaticOwnerAloneAfterItsCacheMiss() =
+        runTest(dispatcher) {
+            val afterProbe = CompletableDeferred<Unit>()
+            val allowAdmission = CompletableDeferred<Unit>()
+            val batch =
+                async {
+                    runCatching {
+                        fixture.state
+                            .downloadAttachmentPlaintextSource(
+                                request(0),
+                                reference(0),
+                                persistInteractiveIntent = false,
+                                demandIntent = AttachmentDemandIntent.BatchJoin,
+                                readBudget = 0L,
+                                onCacheMiss = {
+                                    afterProbe.complete(Unit)
+                                    allowAdmission.await()
+                                },
+                                allowNativeDemand = { false },
+                            ).close()
+                    }.exceptionOrNull()
+                }
+
+            afterProbe.await()
+            val receipt = async { download(0) }
+            val transfer = withContext(Dispatchers.Default) { withTimeout(5_000L) { fixture.entered.receive() } }
+            allowAdmission.complete(Unit)
+            val skipped = withContext(Dispatchers.Default) { withTimeoutOrNull(5_000L) { batch.await() } }
+
+            assertEquals(0, fixture.explicitDemands.get())
+            assertTrue(
+                "the batch must leave the occupied slot immediately",
+                skipped is AttachmentAcquisitionAlreadyOwnedException,
+            )
+            assertFalse("the original transfer stays active", receipt.isCompleted)
+            transfer.succeed(bytes(reference(0).fileName))
+            assertArrayEquals(bytes(reference(0).fileName), receipt.await())
+        }
+
+    /** A receipt that joined a queued gallery slot can take its own permit after that gallery stops. */
+    @Test
+    fun automaticReceiptReacquiresWhenTheQueuedGalleryOwnerStops() =
+        runTest(dispatcher) {
+            val occupants = (1..4).map { index -> async { download(index) } }
+            val occupying = List(4) { fixture.entered.receive() }
+            val allowed = AtomicBoolean(true)
+            val batch =
+                async {
+                    runCatching {
+                        fixture.state
+                            .downloadAttachmentPlaintextSource(
+                                request(0),
+                                reference(0),
+                                persistInteractiveIntent = false,
+                                demandIntent = AttachmentDemandIntent.BatchJoin,
+                                readBudget = 0L,
+                                allowNativeDemand = allowed::get,
+                            ).close()
+                    }.exceptionOrNull()
+                }
+            val gate = fixture.state.downloads.attachmentDownloadGate
+            withContext(Dispatchers.IO) {
+                withTimeout(5_000L) { while (!gate.isQueuedForTest(request(0).cacheKey())) delay(1) }
+            }
+            val joined = AtomicInteger()
+            val receipt = async { download(0, misses = joined) }
+            withContext(Dispatchers.IO) { withTimeout(5_000L) { while (joined.get() == 0) delay(1) } }
+            runCurrent()
+            assertFalse("receipt is waiting for the same queued slot", receipt.isCompleted)
+            allowed.set(false)
+            occupying.first().succeed(bytes(occupying.first().reference.fileName))
+
+            assertTrue(batch.await() is NativeBatchAdmissionRevokedException)
+            val reacquired = withContext(Dispatchers.Default) { withTimeout(5_000L) { fixture.entered.receive() } }
+            assertEquals(reference(0), reacquired.reference)
+            assertEquals(5, fixture.automaticDemands.get())
+            assertEquals(0, fixture.explicitDemands.get())
+            val expected = bytes(reference(0).fileName)
+            reacquired.succeed(expected)
+            occupying.drop(1).forEach { it.succeed(bytes(it.reference.fileName)) }
+            assertArrayEquals(expected, receipt.await())
+            occupants.awaitAll()
+        }
 
     /** Releases only this test's work, files, and dispatcher. */
     @After

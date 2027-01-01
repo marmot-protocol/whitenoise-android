@@ -91,6 +91,30 @@ class ConversationDictationForegroundLeaseTest {
         assertEquals(1, stops)
     }
 
+    /** A handed-over lease keeps its token until it is released, and only its own closure hands it over. */
+    @Test
+    fun aHandedOverLeaseKeepsItsTokenUntilItIsReleased() {
+        assertTrue(lease.begin())
+        lease.markReady()
+        lease.deferReleaseUntilCaptureClosed(captureGeneration = 4L, token = "token")
+
+        assertFalse(lease.handOverAfterCaptureClosed(3L))
+        assertTrue(lease.releaseDeferred)
+        assertTrue(lease.handOverAfterCaptureClosed(4L))
+
+        assertTrue(lease.active)
+        assertFalse(lease.releaseDeferred)
+        assertEquals("token", lease.heldToken)
+        assertEquals(0, stops)
+        lease.releaseAfterCaptureClosed(4L)
+        assertTrue(lease.active)
+
+        lease.release()
+        assertNull(lease.heldToken)
+        assertEquals(1, stops)
+        assertFalse(lease.handOverAfterCaptureClosed(4L))
+    }
+
     /** A stop failure still ends the logical lease. */
     @Test
     fun stopFailureStillEndsTheLease() {

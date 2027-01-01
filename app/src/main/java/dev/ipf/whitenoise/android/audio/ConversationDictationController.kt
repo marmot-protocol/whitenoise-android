@@ -224,12 +224,10 @@ internal class ConversationDictationController internal constructor(
         )
     internal val foregroundLease =
         ConversationDictationForegroundLease(stopDurableSession, ::conversationDictationDiagnostic)
-    internal val completion =
-        ConversationDictationCompletionOwner(
-            readDraft = { readTargetDraft(it) },
-            writeDraft = { target, revision, value -> writeTargetDraft(target, revision, value) },
-            completionWrite = { target, revision, value -> completeTargetDraft(target, revision, value) },
-        )
+    internal var completion = newCompletionOwner()
+
+    /** The sends that left the session slot so that a recording for another chat could be transcribed. */
+    internal val asideDeliveries = ConversationDictationAsideDeliveries()
 
     /** Recordings set aside for their chats, oldest first. Only a user decision or a lost origin destroys one. */
     internal val parkedRecoveries = mutableStateListOf<ParkedRecovery>()
@@ -263,7 +261,7 @@ internal class ConversationDictationController internal constructor(
     var foregroundRefreshRevision by mutableLongStateOf(0L)
         private set
     internal val recognition = ConversationDictationRecognitionCoordinator()
-    internal val generation = ConversationDictationGenerationOwner(recognitionDeadlines::cancelGeneration)
+    internal val generation = ConversationDictationGenerationOwner(recognitionDeadlines)
     internal val restart = ConversationDictationRestartOwner()
     internal val followUp = ConversationDictationFollowUpOwner()
     internal val accumulatedTranscript: String get() = recognition.transcript
@@ -315,7 +313,7 @@ internal class ConversationDictationController internal constructor(
     /** Opaque process-and-session identity; delayed notification taps cannot target a later draft. */
     val notificationSessionToken: String?
         get() =
-            foregroundLease.deferredReleaseToken
+            foregroundLease.heldToken
                 ?: state.sessionId?.let { "$notificationInstanceId:${foregroundLease.generation}:$it" }
 
     val deliveryInProgress: Boolean
@@ -336,7 +334,7 @@ internal class ConversationDictationController internal constructor(
     val processingDeliveryMode: ConversationDictationDeliveryMode?
         get() =
             when {
-                followUp.pending != null -> followUp.processingMode
+                controlledFollowUp != null -> followUp.processingMode
                 finishRequested && inActiveRecognitionState ->
                     requestedDeliveryMode ?: ConversationDictationDeliveryMode.PasteIntoDraft
                 else -> null
@@ -378,14 +376,14 @@ internal class ConversationDictationController internal constructor(
 
     val completionActionsEnabled: Boolean
         get() =
-            followUp.acceptsCompletion
+            followUpAcceptsCompletion
                 ?: (!deliveryInProgress && completion.intent.canChooseExplicit && hasPendingCompletion)
 
     private val hasPendingCompletion: Boolean
         get() =
             inActiveRecognitionState &&
                 (
-                    generation.activeId != null ||
+                    generation.inProgress ||
                         state is ConversationDictationState.Starting ||
                         finishRequested
                 )
@@ -730,7 +728,7 @@ internal class ConversationDictationController internal constructor(
 
     /** Dismisses a terminal failure and discards any caller audio retained for an explicit retry. */
     fun dismissFailure() {
-        if (state is ConversationDictationState.Failed) cancelSession()
+        (state as? ConversationDictationState.Failed)?.let(::discardFailedRecording)
     }
 
     /** Arms one return from settings only for the failure whose recovery the user chose. */
@@ -739,7 +737,7 @@ internal class ConversationDictationController internal constructor(
     /** Recreates a failed session against the origin's current authoritative draft. */
     fun retry() {
         expireRetainedRecoveryIfDue()
-        val failed = state as? ConversationDictationState.Failed
+        val failed = failureToRetry()
         if (failed == null) {
             conversationDictationDiagnostic("event=retry accepted=false reason=not_failed")
             return
@@ -872,7 +870,7 @@ internal class ConversationDictationController internal constructor(
             retryForegroundDeferredDraft(failed)
             return
         }
-        if (failed != null && !failed.draftRecovered) {
+        if (failed != null && !failed.draftRecovered && !leaveDeletedEdit(failed.target)) {
             val recovery = recoverRecognizedDraftResult(failed.sessionId, failed.target, failed.retainedTranscript)
             if (state !== failed) return
             state =
@@ -934,7 +932,7 @@ internal class ConversationDictationController internal constructor(
         "ReturnCount",
     )
     fun onDurableServiceReady(sessionToken: String) {
-        if (state is ConversationDictationState.Failed &&
+        if (leaseOnlyProtects &&
             foregroundLease.active &&
             notificationSessionToken == sessionToken
         ) {
@@ -953,12 +951,12 @@ internal class ConversationDictationController internal constructor(
         }
         if (!foregroundLease.notePromotion()) return
         try {
-            if (!targetAvailable(current.target, allowDetachedReply = true)) {
-                if (ownsDurableSession(current.sessionId, sessionToken)) cancel()
-                return
-            }
             if (retryingSealedAudio) {
                 acknowledgeSealedAudioReady(current, sessionToken)
+                return
+            }
+            if (!recognitionTargetAvailable(current.target)) {
+                endUnavailableStart(current.sessionId, sessionToken)
                 return
             }
             val accessFailure =
@@ -973,7 +971,7 @@ internal class ConversationDictationController internal constructor(
                         ConversationDictationFailure.MicrophoneMuted
                 }
             if (accessFailure != null) {
-                fail(current.sessionId, current.target, accessFailure)
+                failDurableSessionStart(current.sessionId, current.target, accessFailure)
                 return
             }
         } catch (_: RuntimeException) {
@@ -990,11 +988,9 @@ internal class ConversationDictationController internal constructor(
     fun onDurableServiceStartFailed(sessionToken: String) {
         val current = state
         if (!foregroundLease.active || foregroundLease.ready || notificationSessionToken != sessionToken) return
-        failDurableSessionStart(
-            requireNotNull(current.sessionId),
-            requireNotNull(current.target),
-            ConversationDictationFailure.Unknown,
-        )
+        if (closingRecorder) return releaseDurableSessionLease()
+        val session = requireNotNull(current.sessionId)
+        failDurableSessionStart(session, requireNotNull(current.target), ConversationDictationFailure.Unknown)
     }
 
     /** An explicit finish can still use committed text during a transient reconnect. */

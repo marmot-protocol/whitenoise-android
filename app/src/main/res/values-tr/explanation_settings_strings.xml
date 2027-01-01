@@ -25,5 +25,5 @@
     <string name="explanation_diagnostics_usage">Bu cihazdaki tüm profiller için özellik kullanımını ve uygulama performansını, geçici bir oturum kimliği ve sıfırlanabilir bir kurulum kimliğiyle paylaşır. Hesap veya grup kimlikleri asla dahil edilmez.</string>
     <string name="explanation_diagnostics_logs">Bu cihazdaki tüm profillerin gruplarına ait temizlenmiş teknik günlükleri, kullanım paylaşımından ayrı olarak White Noise ile paylaşır. Kapatmak yeni kaydı ve yüklemeleri durdurur.</string>
     <string name="explanation_gestures_pull_unread">Sohbet listesini aşağı çekmek yalnızca okunmamış sohbetleri gösterir. Tümünü göster, tam listeyi geri getirir.</string>
-    <string name="explanation_data_usage_download_switch">Bu tür ağda otomatik indirmelere izin verir. Eşleşen her ağ kuralı buna izin vermelidir; elle indirmeler her zaman çalışır.</string>
+    <string name="explanation_data_usage_download_switch">Otomatik indirme için ağları seçin. Dolaşımdayken dolaşım ayarı geçerlidir. Her zaman elle indirebilirsiniz.</string>
 </resources>

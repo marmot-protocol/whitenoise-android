@@ -39,7 +39,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.VoicePlaybackController
-import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.media.EphemeralPlaybackStore
 import dev.ipf.whitenoise.android.media.isEphemeralPlaybackFileName
 import dev.ipf.whitenoise.android.state.AttachmentTransferCancelledByUserException
@@ -51,9 +50,9 @@ import dev.ipf.whitenoise.android.state.remotePictureBlockedFor
 import dev.ipf.whitenoise.android.state.retryAttachmentTransfer
 import dev.ipf.whitenoise.android.state.voicePlaybackSource
 import dev.ipf.whitenoise.android.ui.EmojiLabel
-import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.pressFeedbackInsideClip
 import dev.ipf.whitenoise.android.ui.common.rememberGroupTitleCopy
+import dev.ipf.whitenoise.android.ui.conversation.ConversationParticipantAvatar
 import dev.ipf.whitenoise.android.ui.conversation.media.RetireEphemeralPlaybackFileOnDispose
 import dev.ipf.whitenoise.android.ui.conversation.media.TileTransfer
 import dev.ipf.whitenoise.android.ui.conversation.media.TileTransferGlyph
@@ -478,13 +477,12 @@ private fun SenderAvatar(
     controller: ConversationController,
     appState: WhiteNoiseAppState,
 ) {
-    Avatar(
+    ConversationParticipantAvatar(
         title = appState.displayName(sender),
         seed = sender,
         size = 36.dp,
-        pictureUrl = appState.contactAvatarSource(sender),
-        pictureDomain = AvatarImageLoader.publicProfiles(),
-        followedAccount = sender,
+        pictureUrl = appState.contactAvatarSource(sender, controller.boundAccountRef),
+        page = controller,
         allowRemoteFetch = !controller.remotePictureBlockedFor(sender),
     )
 }

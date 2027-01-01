@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.navigation
 
+import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
@@ -13,10 +14,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.SavedStateHandle
 import dev.ipf.whitenoise.android.search.GlobalSearchContentFilterSelection
 import dev.ipf.whitenoise.android.search.GlobalSearchContentKind
 import dev.ipf.whitenoise.android.search.GlobalSearchDateFilterSelection
+import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds
 import dev.ipf.whitenoise.android.ui.chats.ChatListDatasetKey
 import dev.ipf.whitenoise.android.ui.chats.ChatListSearchTopResetEffect
 import dev.ipf.whitenoise.android.ui.chats.GlobalSearchAccountScope
@@ -27,21 +32,196 @@ import dev.ipf.whitenoise.android.ui.chats.GlobalSearchRecentsOwner
 import dev.ipf.whitenoise.android.ui.chats.GlobalSearchSelectedResult
 import dev.ipf.whitenoise.android.ui.chats.GlobalSearchSenderFilter
 import dev.ipf.whitenoise.android.ui.chats.GlobalSearchState
+import dev.ipf.whitenoise.android.ui.chats.rememberFolderChoice
 import dev.ipf.whitenoise.android.ui.chats.viewportFilters
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.GraphicsMode
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class MainShellGlobalSearchStateRestorationTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
+
+    /** Closing broader search consumes the handoff before its off-window lookup returns. */
+    @Test fun closingSearchRestoresAnOffscreenConversation() =
+        runBlocking {
+            val fixture = ReturnFixture()
+            fixture.withOffscreenChat(SavedStateHandle()) { shell, chats ->
+                var search: MainShellGlobalSearchStateHolder? = null
+                var reopened: String? = null
+                var folder: String? = null
+                composeRule.setContent {
+                    val state = rememberMainShellGlobalSearchState(ConversationTimelineTestIds.ACCOUNT_REF, 1)
+                    SideEffect { search = state }
+                    shell.ReturnFromChatSearch(chats, state, { 1L }, { folder = it }, { reopened = it.id })
+                }
+                composeRule.runOnIdle {
+                    val state = checkNotNull(search)
+                    assertTrue(state.beginConversationSearch(fixture.target.groupIdHex, state.scopedState(), "saved"))
+                }
+                composeRule.runOnIdle { checkNotNull(search).update { it.copy(isOpen = false) } }
+                composeRule.waitUntil(timeoutMillis = 5_000) {
+                    shadowOf(Looper.getMainLooper()).idle()
+                    reopened != null
+                }
+                composeRule.runOnIdle {
+                    assertEquals(fixture.target.groupIdHex, reopened)
+                    assertEquals("saved", folder)
+                    assertNull(search?.conversationReturn)
+                }
+            }
+        }
+
+    /** App Lock removes the composition while the Activity and the off-window search origin survive. */
+    @Test fun unlockingRetriesAnInterruptedReturnOnlyOnce() =
+        runBlocking {
+            val reads = AtomicInteger()
+            val release = CountDownLatch(1)
+            lateinit var rebind: () -> Unit
+            val fixture =
+                ReturnFixture(beforeChatListRow = {
+                    when (reads.incrementAndGet()) {
+                        1 -> check(release.await(15, TimeUnit.SECONDS))
+                        2 -> rebind()
+                    }
+                })
+            fixture.withOffscreenChat(SavedStateHandle()) { shell, chats ->
+                // The shell reuses the controller on unlock. bind() advances the epoch even for the same account.
+                rebind = { chats.bindLifetime.advance() }
+                val mounted = mutableStateOf(true)
+                var search: MainShellGlobalSearchStateHolder? = null
+                val opened = mutableListOf<String>()
+                composeRule.setContent {
+                    if (mounted.value) {
+                        val state = rememberMainShellGlobalSearchState(ConversationTimelineTestIds.ACCOUNT_REF, 1)
+                        SideEffect { search = state }
+                        shell.ReturnFromChatSearch(chats, state, { 1L }, {}, { opened += it.id })
+                    }
+                }
+                try {
+                    composeRule.runOnIdle {
+                        val state = checkNotNull(search)
+                        assertTrue(state.beginConversationSearch(fixture.target.groupIdHex, state.scopedState(), null))
+                    }
+                    composeRule.runOnIdle { checkNotNull(search).update { it.copy(isOpen = false) } }
+                    composeRule.waitUntil(timeoutMillis = 5_000) {
+                        shadowOf(Looper.getMainLooper()).idle()
+                        reads.get() == 1
+                    }
+                    composeRule.runOnIdle { mounted.value = false }
+                    composeRule.waitForIdle()
+                } finally {
+                    release.countDown()
+                }
+                composeRule.runOnIdle {
+                    assertTrue(opened.isEmpty())
+                    assertEquals(fixture.target.groupIdHex, shell.listInput.pendingReturn?.groupId)
+                    mounted.value = true
+                }
+                composeRule.waitUntil(timeoutMillis = 5_000) {
+                    shadowOf(Looper.getMainLooper()).idle()
+                    opened.isNotEmpty()
+                }
+                composeRule.runOnIdle {
+                    assertNull(shell.listInput.pendingReturn)
+                    assertEquals(listOf(fixture.target.groupIdHex), opened)
+                    assertEquals(3, reads.get())
+                }
+            }
+        }
+
+    /** Opening the composer must supersede a lookup even before the user chooses a recipient. */
+    @Test fun startingNewMessageClaimsTheList() {
+        MountedContractShell(composeRule).withMountedShell(mutableStateOf(360.dp), ReturnFixture()) { _, holder ->
+            val before = holder.listInput.revision
+            composeRule.onNodeWithContentDescription("New message").performClick()
+            composeRule.runOnIdle { assertTrue(holder.listInput.revision > before) }
+        }
+    }
+
+    /** A home search takes precedence even without a change to the shell's selected section. */
+    @Test fun homeSearchCancelsSavedRowLookup() =
+        runBlocking {
+            val owner = ConversationTimelineTestIds.ACCOUNT_REF
+            var search: MainShellGlobalSearchStateHolder? = null
+            lateinit var actions: ChatListActions
+            composeRule.setContent {
+                val state = rememberMainShellGlobalSearchState(owner, 1, onInput = { actions.changed() })
+                SideEffect { search = state }
+            }
+            val state = composeRule.runOnIdle { checkNotNull(search) }
+            val fixture = ReturnFixture(beforeChatListRow = { state.update { it.copy(isOpen = true) } })
+            val saved =
+                SavedStateHandle(
+                    mapOf(
+                        "main_shell_selected_account_ref" to owner,
+                        "main_shell_selected_group_id" to fixture.target.groupIdHex,
+                    ),
+                )
+            fixture.withOffscreenChat(saved) { shell, chats ->
+                actions = shell.listInput
+                val id = checkNotNull(shell.restoreConversationIfReady(chats, owner))
+                shell.resolveSavedUpgrade(chats, owner, id)
+                assertTrue(state.scopedState().isOpen)
+                assertNull(shell.selectedChat.value)
+                assertNull(saved.get<String>("main_shell_selected_group_id"))
+            }
+        }
+
+    /** Changing the folder does not change the shell route or search revision. */
+    @Test fun selectingFolderCancelsOriginLookup() =
+        runBlocking {
+            lateinit var choose: (String?) -> Unit
+            val fixture = ReturnFixture(beforeChatListRow = { choose("family") })
+            fixture.withOffscreenChat(SavedStateHandle()) { shell, chats ->
+                var search: MainShellGlobalSearchStateHolder? = null
+                var folder: String? = null
+                composeRule.setContent {
+                    val state = rememberMainShellGlobalSearchState(ConversationTimelineTestIds.ACCOUNT_REF, 1)
+                    val select = rememberFolderChoice(emptyList(), null, shell.listInput::changed) { folder = it }
+                    SideEffect {
+                        search = state
+                        choose = select
+                    }
+                }
+                val state = composeRule.runOnIdle { checkNotNull(search) }
+                shell.reopenSearchOrigin(chats, fixture.target.groupIdHex, state, { 1L }) { error("unexpected return") }
+                assertEquals("family", folder)
+                assertEquals(1L, shell.listInput.revision)
+            }
+        }
+
+    /** A newer list action wins even if MDK has just located the old search's origin. */
+    @Test fun lateOriginCannotReplaceNewNavigation() =
+        runBlocking {
+            var navigation = 1L
+            val fixture = ReturnFixture(beforeChatListRow = { navigation++ })
+            fixture.withOffscreenChat(SavedStateHandle()) { shell, chats ->
+                var search: MainShellGlobalSearchStateHolder? = null
+                composeRule.setContent {
+                    val state = rememberMainShellGlobalSearchState(ConversationTimelineTestIds.ACCOUNT_REF, 1)
+                    SideEffect { search = state }
+                }
+                val state = composeRule.runOnIdle { checkNotNull(search) }
+                shell.reopenSearchOrigin(chats, fixture.target.groupIdHex, state, { navigation }) {
+                    error("late chat was opened")
+                }
+                assertEquals(2L, navigation)
+            }
+        }
 
     /** Broader chat search restores its origin and independent home filters only within the same account. */
     @Test fun conversationSearchHandoffPreservesOriginAndIndependentHomeFilters() {

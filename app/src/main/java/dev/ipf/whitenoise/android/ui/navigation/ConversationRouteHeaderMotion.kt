@@ -87,6 +87,7 @@ internal fun MainShellStateHolder.dispatchShellNav(
         val leavesTarget =
             event is ShellNavEvent.AccountSwitched && event.previous == pendingStagedShareOpen?.accountRef
         if (leavesTarget || event is ShellNavEvent.OpenSettings) pendingStagedShareOpen = null
+        if (event is ShellNavEvent.OpenSettings) listInput.changed()
         if (reveal) revealRequestedTranscript(event)
         shellNavigator.dispatch(event)
         if (reveal) paneStops.revealConversation()
@@ -113,15 +114,17 @@ internal fun MainShellStateHolder.conversationRoute(
 
 /**
  * The route for [item] restored after process death, owned by [accountRef], the account its saved key was just
- * validated against. It does not read the route owner, which a fresh holder may not have bound yet.
+ * validated against. It does not read the route owner, which a fresh holder may not have bound yet. The page of
+ * [openedFromAgent], when a chat came from one, is still the step before it.
  */
 internal fun restoredConversationRoute(
     item: ChatListItem,
     accountRef: String,
+    openedFromAgent: String? = null,
 ): ShellRoute.Conversation =
     ShellRoute.Conversation(
         accountRef = accountRef,
         groupIdHex = item.group.groupIdHex,
-        open = ConversationOpenContext(),
+        open = ConversationOpenContext(openedFromAgent = openedFromAgent),
         item = item,
     )

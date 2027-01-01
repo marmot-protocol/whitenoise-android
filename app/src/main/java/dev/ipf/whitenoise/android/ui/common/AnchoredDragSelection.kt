@@ -6,14 +6,25 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.AwaitPointerEventScope
+import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
+import androidx.compose.ui.input.pointer.indexOfLastPressed
+import androidx.compose.ui.input.pointer.isOutOfBounds
+import androidx.compose.ui.input.pointer.isPrimaryPressed
+import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.layout.LocalPinnableContainer
 import androidx.compose.ui.layout.PinnableContainer
+import dev.ipf.whitenoise.android.ui.keyboard.MouseButtonChords
+import dev.ipf.whitenoise.android.ui.keyboard.currentHardwareShortcutRouter
 import kotlin.math.abs
 
 /** A visible lazy-list item expressed in the list's local coordinate space. */
@@ -22,6 +33,18 @@ internal data class DragSelectionVisibleItem<T>(
     val start: Float,
     val end: Float,
 )
+
+private data class SecondaryClickAction(
+    val accepts: () -> Boolean,
+    val onClick: () -> Unit,
+    val mouseButtonChords: MouseButtonChords?,
+)
+
+/** Shares the row's native primary hold with child controls on the same pointer path. */
+internal class MousePrimaryHold {
+    var press: MouseButtonChords.Press? = null
+    val interrupted: Boolean get() = press?.interrupted == true
+}
 
 /**
  * Select the inclusive anchor-to-endpoint interval without toggling rows as the
@@ -109,6 +132,9 @@ internal fun dragSelectionAutoScrollDelta(
  *
  * [acceptsInput], when given, is watched without a recomposition. While it is false no hold starts, and turning
  * false cancels a running one.
+ * [onSecondaryClick] lets an enabled row handle secondary mouse clicks before child tap handlers.
+ * [acceptsSecondaryClick] checks whether that row may open actions at both ends of a secondary press.
+ * [mousePrimaryHold] lets descendants check for chords even when they own the hold.
  */
 
 @Composable
@@ -126,22 +152,23 @@ internal fun Modifier.longPressOrVerticalDrag(
     onDrag: (Offset) -> Boolean,
     onDragEnd: () -> Unit,
     onGestureCancel: () -> Unit,
+    onSecondaryClick: (() -> Unit)? = null,
+    acceptsSecondaryClick: () -> Boolean = { true },
+    mousePrimaryHold: MousePrimaryHold? = null,
 ): Modifier {
-    val currentEnabled by rememberUpdatedState(enabled)
+    val currentEnabled = rememberUpdatedState(enabled)
     val currentLongPressStart by rememberUpdatedState(onLongPressStart)
     val currentLongPressRelease by rememberUpdatedState(onLongPressRelease)
     val currentDragStart by rememberUpdatedState(onDragStart)
     val currentDrag by rememberUpdatedState(onDrag)
     val currentDragEnd by rememberUpdatedState(onDragEnd)
     val currentGestureCancel by rememberUpdatedState(onGestureCancel)
+    val currentSecondaryClick = rememberSecondaryClickAction(onSecondaryClick, acceptsSecondaryClick)
     val pinnableContainer = LocalPinnableContainer.current
     return pointerInputWhile(acceptsInput, pinnableContainer) {
         awaitEachGesture {
-            val down = awaitFirstDown(requireUnconsumed = false)
-            if (!currentEnabled) return@awaitEachGesture
-            val longPress = awaitLongPressOrCancellation(down.id) ?: return@awaitEachGesture
-            // Availability can change during the timeout; only a won hold keeps ownership.
-            if (!currentEnabled || acceptsInput?.invoke() == false) return@awaitEachGesture
+            val heldPointer = awaitHeldPointer(currentEnabled, acceptsInput, currentSecondaryClick, mousePrimaryHold)
+            val (down, longPress) = heldPointer ?: return@awaitEachGesture
             longPress.consume()
             val origin = longPress.position
             var displacement = Offset.Zero
@@ -230,4 +257,107 @@ internal fun Modifier.longPressOrVerticalDrag(
             }
         }
     }
+}
+
+/** Supplies the current secondary action and its native input observer only to opted-in rows. */
+@Composable
+private fun rememberSecondaryClickAction(
+    onClick: (() -> Unit)?,
+    accepts: () -> Boolean,
+): State<SecondaryClickAction?> {
+    val action = onClick?.let { SecondaryClickAction(accepts, it, currentHardwareShortcutRouter()?.mouseButtonChords) }
+    return rememberUpdatedState(action)
+}
+
+/** Routes secondary mouse presses separately, then preserves the ordinary hold path for primary input. */
+private suspend fun AwaitPointerEventScope.awaitHeldPointer(
+    enabled: State<Boolean>,
+    acceptsInput: (() -> Boolean)?,
+    secondaryClick: State<SecondaryClickAction?>,
+    mousePrimaryHold: MousePrimaryHold?,
+): Pair<PointerInputChange, PointerInputChange>? {
+    val action = secondaryClick.value
+    val down =
+        awaitFirstDown(
+            requireUnconsumed = false,
+            pass = if (action != null) PointerEventPass.Initial else PointerEventPass.Main,
+        )
+    val mouseButtons = action?.mouseButtonChords?.takeIf { down.type == PointerType.Mouse }
+    if (action != null && currentEvent.isSecondaryMousePress(down)) {
+        handleSecondaryClick(down, enabled, acceptsInput, secondaryClick)
+        return null
+    }
+    val trackedPress =
+        currentEvent.motionEvent?.takeIf { currentEvent.buttons.isPrimaryPressed }?.let { mouseButtons?.begin(it) }
+    mousePrimaryHold?.press = trackedPress
+    try {
+        // Give children the same first chance to handle a primary press or touch.
+        if (action != null) awaitPointerEvent(PointerEventPass.Main)
+        val longPress = if (enabled.value) awaitLongPressOrCancellation(down.id) else null
+        // Availability can change during the timeout; only a won hold keeps ownership.
+        val wonHold =
+            longPress?.takeIf { trackedPress?.interrupted != true && enabled.value && acceptsInput?.invoke() != false }
+        if (wonHold != null) return down to wonHold
+        if (mousePrimaryHold != null && trackedPress != null) {
+            // A child may still be waiting for its own long-press timeout after the row yields.
+            while (currentEvent.changes.any { it.id == down.id && it.pressed }) {
+                awaitPointerEvent(PointerEventPass.Final)
+            }
+        }
+        return null
+    } finally {
+        mousePrimaryHold?.press = null
+        mouseButtons?.finish(trackedPress)
+    }
+}
+
+/** Claims an available secondary stream and rechecks the current action before opening it. */
+private suspend fun AwaitPointerEventScope.handleSecondaryClick(
+    down: PointerInputChange,
+    enabled: State<Boolean>,
+    acceptsInput: (() -> Boolean)?,
+    action: State<SecondaryClickAction?>,
+) {
+    if (down.isConsumed || !enabled.value || acceptsInput?.invoke() == false) return
+    val acceptedAtPress = !currentEvent.hasOtherMouseButton() && action.value?.accepts?.invoke() == true
+    val mouseButtonChords = action.value?.mouseButtonChords
+    val trackedPress = currentEvent.motionEvent?.let { mouseButtonChords?.begin(it) }
+    val clicked =
+        try {
+            consumeSecondaryClick(down)
+        } finally {
+            mouseButtonChords?.finish(trackedPress)
+        }
+    if (!clicked || !acceptedAtPress || trackedPress?.interrupted == true) return
+    if (!enabled.value || acceptsInput?.invoke() == false) return
+    action.value?.let { if (it.accepts()) it.onClick() }
+}
+
+/** Recognizes a mouse or touchpad press with the secondary button down. */
+internal fun PointerEvent.isSecondaryMousePress(change: PointerInputChange): Boolean =
+    change.type == PointerType.Mouse &&
+        buttons.isSecondaryPressed
+
+/** Index 1 is secondary. Any primary, wheel, back or forward button conflicts with it. */
+private fun PointerEvent.hasOtherMouseButton(): Boolean = buttons.isPrimaryPressed || buttons.indexOfLastPressed() > 1
+
+/** Keeps a secondary stream away from child gestures and returns true for a completed click. */
+private suspend fun AwaitPointerEventScope.consumeSecondaryClick(down: PointerInputChange): Boolean {
+    down.consume()
+    var canceled = false
+    var displacement = Offset.Zero
+    var change: PointerInputChange
+    do {
+        val event = awaitPointerEvent(PointerEventPass.Initial)
+        change = event.changes.firstOrNull { it.id == down.id } ?: return false
+        // Both positions use the current row coordinates, even if the row moved since the press.
+        displacement += change.position - change.previousPosition
+        val movedTooFar = displacement.getDistance() > viewConfiguration.touchSlop
+        val outside = change.isOutOfBounds(size, extendedTouchPadding)
+        val interrupted = change.isConsumed || event.hasOtherMouseButton()
+        if (interrupted || outside || movedTooFar) canceled = true
+        // Keep the entire stream away from swipe, link and media tap handlers, even after a drag cancels the click.
+        change.consume()
+    } while (change.pressed)
+    return !canceled && change.changedToUpIgnoreConsumed()
 }

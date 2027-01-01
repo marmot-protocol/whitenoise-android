@@ -203,7 +203,8 @@ internal class GroupChangeConfirmations {
 
 /**
  * Runs one group [change] for [groupIdHex]. MDK refuses a change, advisorily, while the group may have moved past this
- * device or the group's last change has not reached every relay. The user is asked whether to wait or continue, and
+ * device or the group's last change has not reached every relay. For an interactive change, give MDK one chance
+ * to close a gap before asking the user. If still refused, the user is asked whether to wait or continue, and
  * continuing acknowledges that refusal for one attempt and retries. [invite] selects the stronger wording MDK asks for
  * when inviting. See [admitGroupChange] for the retry rules.
  *
@@ -233,6 +234,7 @@ internal suspend fun <T> WhiteNoiseAppState.runGroupChange(
     change: suspend () -> T,
 ): T {
     val generation = runtimeGeneration
+    val turn = accountSwitchHandoff.capture()
     val runtime = marmotOrNull()
     val reviewedMembers = affectedMemberIds.map { resolveReviewedMemberRef(it) }
     val reviewedAdmins = initialAdminIds.map { resolveReviewedMemberRef(it) }.toSet()
@@ -242,6 +244,9 @@ internal suspend fun <T> WhiteNoiseAppState.runGroupChange(
     }
     return withGroupCommitLockHeld(accountRef, groupIdHex) {
         admitGroupChange(
+            catchUp = { refusal ->
+                askUser && catchUpForChange(accountRef, groupIdHex, turn, refusal, wanted, recheckBeforeAcknowledgement)
+            },
             ask = { cautions ->
                 val refused = GroupChangeCaution.Undelivered in cautions && groupCommitRefused(accountRef, groupIdHex)
                 val switchGeneration = accountSwitchHandoff.capture()
@@ -259,19 +264,7 @@ internal suspend fun <T> WhiteNoiseAppState.runGroupChange(
                         chatItem(accountRef, groupIdHex)?.avatarColorSeed ?: groupIdHex,
                         switchGeneration,
                     )
-                val current = wanted()
-                val sameTurn = { wanted() && accountSwitchHandoff.isCurrent(switchGeneration) }
-                when {
-                    !askUser || !mayAskAbout(target) -> GroupChangeAnswer.Unavailable
-                    !current -> GroupChangeAnswer.Withdrawn
-                    else -> {
-                        val answer =
-                            outsideGroupCommitLock(accountRef, groupIdHex) {
-                                groupChangeConfirmations.askAllWhileWanted(sameTurn, cautions, invite, target)
-                            }
-                        if (answer == GroupChangeAnswer.Wait || sameTurn()) answer else GroupChangeAnswer.Withdrawn
-                    }
-                }
+                askAboutChange(target, cautions, invite, askUser, wanted)
             },
             acknowledge = { cautions ->
                 recheckBeforeAcknowledgement() &&
@@ -357,7 +350,8 @@ internal enum class GroupChangeAnswer {
 }
 
 /**
- * Runs [change], and after each overridable refusal [ask]s the user and, if they continue, [acknowledge]s that caution
+ * On a first catching-up refusal, [catchUp] can request one ordinary retry of [change] without consent.
+ * After any remaining overridable refusal, [ask]s the user and, if they continue, [acknowledge]s that caution
  * and retries. A change can need both acknowledgements, and each is asked at most once per run, so the same refusal
  * again is rethrown as an ordinary failure. Waiting ends the change with a [GroupChangeDeclinedException] carrying
  * the refusal; a question that could not be asked rethrows the refusal; any other failure is rethrown unchanged.
@@ -377,10 +371,11 @@ internal suspend fun <T> admitGroupChange(
     hiddenBehind: suspend (GroupChangeCaution) -> List<GroupChangeCaution> = { emptyList() },
     stillWanted: () -> Boolean = { true },
     runtime: MarmotInterface? = null,
+    catchUp: suspend (MarmotKitException.GroupCatchingUp) -> Boolean = { false },
     change: suspend () -> T,
 ): T {
     val asked = mutableSetOf<GroupChangeCaution>()
-    var attempt = change
+    var attempt: suspend () -> T = { attemptWithGroupCatchUp(change, catchUp) }
     while (true) {
         val refusal =
             try {

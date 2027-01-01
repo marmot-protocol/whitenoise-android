@@ -1,0 +1,65 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/HtmlPictureDialog.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "HtmlPictureWebsites",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/HtmlPictureDialog.kt",
+        "anchor": "fun HtmlPictureWebsites(",
+        "test_ids": [
+          "MED-130"
+        ]
+      },
+      {
+        "surface": "HtmlPictureProgress",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/HtmlPictureDialog.kt",
+        "anchor": "fun HtmlPictureProgress(",
+        "test_ids": [
+          "MED-130"
+        ]
+      },
+      {
+        "surface": "R.string.cancel",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/HtmlPictureDialog.kt",
+        "anchor": "R.string.cancel",
+        "test_ids": [
+          "MED-130"
+        ]
+      },
+      {
+        "surface": "R.string.document_pictures_allow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/HtmlPictureDialog.kt",
+        "anchor": "R.string.document_pictures_allow",
+        "test_ids": [
+          "MED-130"
+        ]
+      },
+      {
+        "surface": "R.string.document_pictures_downloading",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/HtmlPictureDialog.kt",
+        "anchor": "R.string.document_pictures_downloading",
+        "test_ids": [
+          "MED-130"
+        ]
+      },
+      {
+        "surface": "R.string.document_pictures_website",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/HtmlPictureDialog.kt",
+        "anchor": "R.string.document_pictures_website",
+        "test_ids": [
+          "MED-130"
+        ]
+      },
+      {
+        "surface": "R.string.document_pictures_websites",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/HtmlPictureDialog.kt",
+        "anchor": "R.string.document_pictures_websites",
+        "test_ids": [
+          "MED-130"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

@@ -204,7 +204,7 @@ class DisplayBitmapsCoverageTest {
         val displayPaths =
             listOf(
                 "media/PersistentDisplayThumbnails.kt" to "::decodePersistentDisplayThumbnail",
-                "media/PersistentDisplayThumbnails.kt" to "DisplayBitmaps.hardwareEnabled()",
+                "media/DisplayThumbnailDecoding.kt" to "DisplayBitmaps.hardwareEnabled()",
                 "media/PublicJpegPreviews.kt" to "DisplayBitmaps::toHardwareForDisplay",
                 "media/Thumbhash.kt" to "DisplayBitmaps::toHardwareForDisplay",
                 "core/AvatarImageLoader.kt" to "decodeProfileDisplayBitmap(",

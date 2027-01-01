@@ -65,6 +65,7 @@ internal class ChatListActions(
         val viewportGeneration: () -> Long,
         val pinnedIndex: (ChatListItem) -> Int?,
         val clearSelection: () -> Unit,
+        val onListNavigation: () -> Unit,
     ) {
         var pendingHeadDemotion by pendingHeadDemotionState
     }
@@ -104,7 +105,9 @@ internal class ChatListActions(
         }
     }
 
+    /** Both row and selection menus own the list as soon as the picker can hold unsaved changes. */
     fun openFolderPicker(items: List<ChatListItem>) {
+        if (items.isNotEmpty()) latest.value.onListNavigation()
         folderHandoff.pickerChatIds =
             items
                 .map { it.group.groupIdHex.lowercase(Locale.ROOT) }

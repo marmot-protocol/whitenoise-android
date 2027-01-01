@@ -172,17 +172,19 @@ internal class LinkedDeviceManagementController(
         }
     }
 
+    /** Whether [event] can change this account's roster, overdue-refresh flag, or closed-chat counts. */
+    fun matchesEvent(event: MarmotEventFfi): Boolean =
+        when (event) {
+            is MarmotEventFfi.LinkedDevicesChanged -> event.accountLabel == accountRef
+            is MarmotEventFfi.KeyPackageRefreshOverdueChanged -> event.accountLabel == accountRef
+            is MarmotEventFfi.GroupEvent ->
+                event.accountLabel == accountRef && event.event is GroupEventKindFfi.EpochChanged
+            else -> false
+        }
+
     /** Re-reads for this account's roster, overdue flag or group epoch changes that can change the closed chats. */
     suspend fun onEvent(event: MarmotEventFfi) {
-        val mine =
-            when (event) {
-                is MarmotEventFfi.LinkedDevicesChanged -> event.accountLabel == accountRef
-                is MarmotEventFfi.KeyPackageRefreshOverdueChanged -> event.accountLabel == accountRef
-                is MarmotEventFfi.GroupEvent ->
-                    event.accountLabel == accountRef && event.event is GroupEventKindFfi.EpochChanged
-                else -> false
-            }
-        if (mine) refresh()
+        if (matchesEvent(event)) refresh()
     }
 
     /** Renames a device. The name shown afterwards is the one MDK's roster returns, not the one typed. */

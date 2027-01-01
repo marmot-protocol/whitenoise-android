@@ -20,6 +20,7 @@ import dev.ipf.whitenoise.android.core.withholdsPictures
  */
 internal class RetainedChatRows private constructor(
     private val rows: LinkedHashMap<String, ChatListRowFfi>,
+    private val hasSelection: (String) -> Boolean,
     private val presentedPeer: (String) -> String?,
 ) : MutableMap<String, ChatListRowFfi> by rows {
     private var withheld by mutableStateOf<Map<String, Boolean>>(emptyMap())
@@ -30,7 +31,10 @@ internal class RetainedChatRows private constructor(
     private val current: Map<String, Boolean> get() = Snapshot.withoutReadObservation { withheld }
 
     /** Starts without a row. [presentedPeer] reads the controller's current native presentation by row key. */
-    constructor(presentedPeer: (String) -> String? = { null }) : this(LinkedHashMap(), presentedPeer)
+    constructor(
+        hasSelection: (String) -> Boolean = { false },
+        presentedPeer: (String) -> String? = { null },
+    ) : this(LinkedHashMap(), hasSelection, presentedPeer)
 
     /** Whether the chat of [key] withholds its pictures, or null when no row has said so. */
     fun withholdsPictures(key: String): Boolean? = withheld[key]
@@ -56,7 +60,7 @@ internal class RetainedChatRows private constructor(
     ): ChatListRowFfi? {
         val previous = rows.put(key, value)
         if (!replacing) {
-            pictureRows[key] = value.pictureRow(key, presentedPeer)
+            pictureRows[key] = value.pictureRow(key, presentedPeer, hasSelection(key))
             if (current[key] != value.withholdsPictures) withheld = current + (key to value.withholdsPictures)
         }
         return previous
@@ -92,7 +96,7 @@ internal class RetainedChatRows private constructor(
 
     /** Answers for every retained row, and for the chats without one that withheld their pictures. */
     private fun publish() {
-        val currentRows = rows.mapValues { (key, row) -> row.pictureRow(key, presentedPeer) }
+        val currentRows = rows.mapValues { (key, row) -> row.pictureRow(key, presentedPeer, hasSelection(key)) }
         Snapshot.withMutableSnapshot {
             pictureRows.clear()
             pictureRows.putAll(currentRows)
@@ -108,16 +112,19 @@ internal data class RetainedPictureRow(
     val withholdsPictures: Boolean,
     val lastSender: String?,
     val directPeer: String?,
+    val hasSelectedAvatar: Boolean,
 )
 
 private fun ChatListRowFfi.pictureRow(
     key: String,
     presentedPeer: (String) -> String?,
+    hasSelection: Boolean,
 ): RetainedPictureRow =
     RetainedPictureRow(
         groupIdHex = groupIdHex,
         archived = archived,
         withholdsPictures = withholdsPictures,
         lastSender = lastMessage?.sender,
+        hasSelectedAvatar = hasSelection,
         directPeer = if (conversationKind == ChatConversationKindFfi.DIRECT) presentedPeer(key) else null,
     )

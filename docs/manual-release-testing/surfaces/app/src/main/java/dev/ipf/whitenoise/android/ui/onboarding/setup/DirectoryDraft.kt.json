@@ -1,0 +1,114 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/setup/DirectoryDraft.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "Action",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/setup/DirectoryDraft.kt",
+        "anchor": "fun Action(",
+        "test_ids": [
+          "ONB-026"
+        ]
+      },
+      {
+        "surface": "DirectoryAction",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/setup/DirectoryDraft.kt",
+        "anchor": "fun DirectoryAction(",
+        "test_ids": [
+          "ONB-026"
+        ]
+      },
+      {
+        "surface": "DirectoryChoices",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/setup/DirectoryDraft.kt",
+        "anchor": "fun DirectoryChoices(",
+        "test_ids": [
+          "ONB-026"
+        ]
+      },
+      {
+        "surface": "DirectoryHosts",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/setup/DirectoryDraft.kt",
+        "anchor": "fun DirectoryHosts(",
+        "test_ids": [
+          "ONB-026"
+        ]
+      },
+      {
+        "surface": "SavedDirectoryAction",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/setup/DirectoryDraft.kt",
+        "anchor": "fun SavedDirectoryAction(",
+        "test_ids": [
+          "ONB-026"
+        ]
+      }
+    ],
+    "settings_controls": [
+      {
+        "surface": "R.string.cancel",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/setup/DirectoryDraft.kt",
+        "anchor": "R.string.cancel",
+        "test_ids": [
+          "ONB-026"
+        ]
+      },
+      {
+        "surface": "R.string.save",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/setup/DirectoryDraft.kt",
+        "anchor": "R.string.save",
+        "test_ids": [
+          "ONB-026"
+        ]
+      },
+      {
+        "surface": "R.string.setup_directory",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/setup/DirectoryDraft.kt",
+        "anchor": "R.string.setup_directory",
+        "test_ids": [
+          "ONB-026"
+        ]
+      },
+      {
+        "surface": "R.string.setup_directory_account",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/setup/DirectoryDraft.kt",
+        "anchor": "R.string.setup_directory_account",
+        "test_ids": [
+          "ONB-026"
+        ]
+      },
+      {
+        "surface": "R.string.setup_directory_explanation",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/setup/DirectoryDraft.kt",
+        "anchor": "R.string.setup_directory_explanation",
+        "test_ids": [
+          "ONB-026"
+        ]
+      },
+      {
+        "surface": "R.string.setup_directory_extra",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/setup/DirectoryDraft.kt",
+        "anchor": "R.string.setup_directory_extra",
+        "test_ids": [
+          "ONB-026"
+        ]
+      },
+      {
+        "surface": "R.string.setup_directory_limit",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/setup/DirectoryDraft.kt",
+        "anchor": "R.string.setup_directory_limit",
+        "test_ids": [
+          "ONB-026"
+        ]
+      },
+      {
+        "surface": "R.string.setup_directory_retry",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/setup/DirectoryDraft.kt",
+        "anchor": "R.string.setup_directory_retry",
+        "test_ids": [
+          "ONB-026"
+        ]
+      }
+    ]
+  }
+}

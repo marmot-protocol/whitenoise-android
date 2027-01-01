@@ -13,6 +13,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ipf.whitenoise.android.core.AvatarCacheChanges
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.launcherTargets
 import kotlinx.coroutines.delay
 
 /**
@@ -82,8 +83,8 @@ internal fun ChatListShortcutRefreshEffect(
         deferred = listHidden,
         targetRevision = { chatsController.forwardTargetsRevision },
         profileRevision = { appState.profileRevisionForCompose },
-        publish = { if (bound()) appState.publishShareShortcuts(chatsController.forwardTargets()) },
-        refreshPins = { if (bound()) appState.refreshPinnedShortcuts(chatsController.forwardTargets()) },
+        publish = { if (bound()) appState.publishShareShortcuts(chatsController.launcherTargets()) },
+        refreshPins = { if (bound()) appState.refreshPinnedShortcuts(chatsController.launcherTargets()) },
     )
 }
 

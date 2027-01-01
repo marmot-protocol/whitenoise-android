@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Badge beside the name of an agent the user marked as their own. Keep it as short as possible. -->
+    <string name="my_agent_badge_label">Your agent</string>
+    <!-- What a screen reader says for the "Your agent" badge. -->
+    <string name="my_agent_badge_description">Your AI agent</string>
+    <!-- Under the "Your agent" switch: the mark is private. -->
+    <string name="my_agent_private">Only you see this mark</string>
+    <!-- Title of the dialog that asks whether an agent is the user's own before it is marked. -->
+    <string name="my_agent_confirm_title">Is this your agent?</string>
+    <!-- Above the agent's full public key. Keep "on your computer": a copycat could show its own key in the chat. -->
+    <string name="my_agent_confirm_message">Compare this with your agent\'s key on your computer.</string>
+    <!-- Button that confirms that both keys are the same. -->
+    <string name="my_agent_confirm_action">Keys match</string>
+    <!-- Heading above the list of every agent in the user's chats, their own or not. It must not call them the user's agents. -->
+    <string name="agent_list_title">Agents in your chats</string>
+    <!-- State of an agent in a list, after a chat count: the user can send it messages. -->
+    <string name="agent_can_reply">You can message it</string>
+    <!-- State of an agent: the user can read its chat but not ask it anything. -->
+    <string name="agent_view_only">View only</string>
+    <!-- State of an agent that reports that it is not running. -->
+    <string name="agent_offline">Offline</string>
+    <!-- What the user may do with an agent in one chat: give it tasks and approve its actions. -->
+    <string name="agent_standing_ask_and_approve">You can ask and approve</string>
+    <!-- What the user may do with an agent in one chat: give it tasks. -->
+    <string name="agent_standing_ask">You can ask</string>
+    <!-- What the user may do with an agent in one chat: approve its actions. -->
+    <string name="agent_standing_approve">You can approve</string>
+    <!-- The agent did not say what the user may do in this chat. -->
+    <string name="agent_standing_not_reported">Not reported</string>
+</resources>

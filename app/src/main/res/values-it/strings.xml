@@ -1213,6 +1213,9 @@
     <string name="media_upload_body_known">Caricamento: %1$s di %2$s</string>
     <string name="media_upload_preparing">Preparazione</string>
     <string name="media_upload_encrypting">Cifratura</string>
+    <string name="media_upload_mirroring">Replica</string>
+    <string name="media_upload_mirroring_body">Replica di %1$s su %2$s</string>
+    <string name="media_upload_finishing">Completamento</string>
     <string name="media_upload_bytes">%1$s di %2$s</string>
     <string name="media_verifying_download">Verifica del download</string>
     <string name="media_decrypting_download">Decrittazione del download</string>
@@ -1312,7 +1315,10 @@
     <string name="network_wifi">Wi-Fi</string>
     <string name="network_mobile">Dati mobili</string>
     <string name="network_roaming">Roaming</string>
-    <string name="network_metered">Rete a consumo</string>
+    <string name="network_metered">Altre reti a consumo</string>
+    <string name="network_metered_excluding_wifi">Altre reti a consumo escluse quelle Wi-Fi</string>
+    <string name="download_unmetered_only">%1$s (solo senza limiti)</string>
+    <string name="download_mobile_notice">Foto e audio ora si scaricano con i dati mobili. Puoi modificare la scelta in Dati e archiviazione.</string>
     <string name="data_usage_title">Dati e archiviazione</string>
     <string name="download_automatic">Download automatici</string>
     <string name="download_photos">Foto</string>
@@ -1322,7 +1328,7 @@
     <string name="download_never">Mai</string>
     <string name="download_reset">Ripristina impostazioni di download</string>
     <string name="download_reset_help">Ripristina l’impostazione predefinita per ogni tipo di media.</string>
-    <string name="download_rules_help">Ogni regola di rete applicabile deve consentirlo. I download manuali funzionano sempre.</string>
+    <string name="download_rules_help">Scegli le reti per i download automatici. In roaming si applica la relativa opzione. Puoi sempre scaricare manualmente.</string>
     <string name="download_queue">Coda di download</string>
     <string name="download_stop">Interrompi i download automatici</string>
     <string name="download_restart">Riavvia i download automatici</string>
@@ -1596,6 +1602,9 @@
     <string name="shared_media">Media condivisi</string>
     <string name="shared_media_tab_images">Immagini</string>
     <string name="shared_media_tab_videos">Video</string>
+    <string name="shared_video_download_all">Scarica tutto</string>
+    <string name="shared_video_download_unmetered">Richiede una connessione non a consumo</string>
+    <string name="shared_video_download_none">Nessun video da scaricare</string>
     <string name="shared_media_tab_voice">Voce</string>
     <string name="shared_media_empty_voice">Ancora nessun messaggio vocale</string>
     <string name="shared_media_empty_files">Ancora nessun file</string>
@@ -2265,7 +2274,7 @@
     <string name="setup_action_edit_discovery_relays">Prova un altro relay di ricerca</string>
     <string name="setup_action_continue_anyway">Usa questo dispositivo</string>
     <string name="setup_action_cancel_onboarding">Annulla la configurazione</string>
-    <string name="setup_finding_missing">Non è stato trovato alcun dato pubblicato.</string>
+    <string name="setup_finding_missing">Nessun record trovato sui relay controllati.</string>
     <string name="setup_finding_malformed">Non è stato possibile leggere i dati pubblicati.</string>
     <string name="setup_finding_future_dated">I dati hanno una data e ora nel futuro.</string>
     <string name="setup_finding_invalid_relay">Questo indirizzo relay non è valido.</string>
@@ -2888,7 +2897,6 @@
     <string name="emoji_name_marmot_angry">Marmotta arrabbiata</string>
     <string name="document_rendered">Anteprima</string>
     <string name="document_source">Sorgente</string>
-    <string name="document_html_omitted">Immagini, stili e contenuti incorporati vengono omessi.</string>
     <string name="document_html_unavailable">Impossibile visualizzare questo HTML. Potrebbe essere troppo grande, complesso o usare una codifica non supportata.</string>
     <string name="document_pdf_unavailable">Impossibile visualizzare questo PDF. Potrebbe essere danneggiato, protetto o troppo grande.</string>
     <string name="document_pdf_page">Pagina %1$d di %2$d</string>
@@ -3213,5 +3221,11 @@
     <string name="explanation_privacy_network_custom">Instrada le connessioni dell’app tramite un proxy SOCKS5 con indirizzo IP numerico e porta. Il push usa comunque Google Play Services, e i proxy autenticati bloccano mappe, ricerca immagini, ricerca indirizzi, media pubblici e controllo aggiornamenti.</string>
     <string name="explanation_privacy_network_orbot">Apre Orbot se è installato, oppure apre orbot.app nel browser per installarlo.</string>
     <string name="explanation_privacy_network_tor_dns">Chiede al proxy di risolvere i nomi host tramite Tor così le richieste DNS non lasciano direttamente il dispositivo.</string>
+    <string name="setup_directory">Relay di configurazione</string>
+    <string name="setup_directory_limit">Solo relay selezionati</string>
+    <string name="setup_directory_account">Relay dell’account</string>
+    <string name="setup_directory_extra">Directory pubbliche aggiuntive</string>
+    <string name="setup_directory_retry">Ricarica i relay</string>
+    <string name="setup_directory_explanation">Le directory aggiuntive aiutano a trovare e pubblicare dati pubblici. Con meno relay alcune liste potrebbero non essere rilevate. Le tue liste possono indicare altri relay. Annullare non rimuove i dati già pubblicati.</string>
 </resources>
 

@@ -124,7 +124,7 @@
       {
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
         "surface": "Typing and navigation retire deferred geometry",
-        "anchor": "snapshotFlow { composerTextState.userTextEditRevision }",
+        "anchor": "CancelRestoreOnTextEdit(controller, composerTextState",
         "test_ids": [
           "CON-033"
         ]

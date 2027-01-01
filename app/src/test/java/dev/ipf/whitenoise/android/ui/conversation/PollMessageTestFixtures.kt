@@ -284,6 +284,7 @@ open class PollMessageTestFixtures(
         firstUnreadId: String? = null,
         modifier: androidx.compose.ui.Modifier = androidx.compose.ui.Modifier,
         controller: ConversationController = pollController,
+        selectionMode: Boolean = false,
         onMenuChange: (Boolean) -> Unit,
     ) {
         TimelineRow(
@@ -299,7 +300,7 @@ open class PollMessageTestFixtures(
             controller = controller,
             appState = pollState,
             highlighted = false,
-            selectionMode = false,
+            selectionMode = selectionMode,
             textSelectionMode = false,
             onTextSelectionModeChange = {},
             onTextSelectionBoundsChange = {},

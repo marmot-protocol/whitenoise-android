@@ -1,6 +1,8 @@
 package dev.ipf.whitenoise.android.audio
 
+import androidx.compose.runtime.MutableState
 import androidx.compose.ui.text.input.TextFieldValue
+import dev.ipf.whitenoise.android.state.AppConversationDictation
 import dev.ipf.whitenoise.android.state.ConversationUnsavedEdits
 import kotlinx.coroutines.CoroutineScope
 import org.junit.Assert.assertTrue
@@ -39,6 +41,14 @@ open class ConversationDictationControllerHarness {
                 fixture.controller.hasParkedComposerAudio(ACCOUNT, GROUP),
         )
         assertTrue(fixture.platform.pendingCallerAudio || fixture.controller.hasParkedComposerAudio(ACCOUNT, GROUP))
+    }
+
+    /** Stands in for the dictation controller the app would build on first use. */
+    internal fun AppConversationDictation.useController(controller: ConversationDictationController) {
+        val field = AppConversationDictation::class.java.getDeclaredField("initialized\$delegate")
+        field.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        (field.get(this) as MutableState<ConversationDictationController?>).value = controller
     }
 
     /** Builds a deterministic controller harness with injectable ownership, validation, and delivery seams. */
@@ -282,6 +292,22 @@ open class ConversationDictationControllerHarness {
             captureSessionsStarted += 1
         }
 
+        /** How many start cues the controller asked this platform to play. */
+        var listeningCues = 0
+
+        /** How many times the controller stopped a cue it had started. */
+        var listeningCueStops = 0
+
+        /** When listening began, by the newest cue request, which the cue's start deadline counts from. */
+        var listeningCueAtElapsedMillis: Long? = null
+
+        /** Counts the cue request and hands back a stop that is counted too. */
+        override fun playListeningCue(listeningAtElapsedMillis: Long): (() -> Unit)? {
+            listeningCues += 1
+            listeningCueAtElapsedMillis = listeningAtElapsedMillis
+            return { listeningCueStops += 1 }
+        }
+
         /** Simulates a platform that cannot even start the question, such as a recognizer refusal. */
         var callerAudioProbeFailure: RuntimeException? = null
 
@@ -386,7 +412,11 @@ open class ConversationDictationControllerHarness {
             }
         }
 
-        override fun acknowledgeRetainedCallerAudioFailure() = onRetainedCallerAudioRetry()
+        /** The fake recorder never ends by itself, so there is no failure to accept. */
+        override fun acknowledgeRetainedCallerAudioFailure(): Boolean {
+            onRetainedCallerAudioRetry()
+            return false
+        }
 
         /** Supplies capture activity independently of provider callbacks. */
         override fun callerAudioSilenceMillis(): Long? = capturedSilenceMillis
@@ -475,6 +505,9 @@ open class ConversationDictationControllerHarness {
         private val settleAudio: (String) -> ConversationDictationAudioSettlement? = { null },
         private val retryAudioWithContext: () -> Boolean = { false },
     ) : ConversationDictationRecognitionSession {
+        /** ProviderUnavailable from this fake means that the service is gone, which no retry can solve. */
+        override fun needsSetup(): Boolean = true
+
         var started = false
         var startCalls = 0
         var stopped = false

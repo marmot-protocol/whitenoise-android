@@ -14,6 +14,9 @@ internal class KnownAgentAccounts(
 ) {
     fun contains(accountIdHex: String?): Boolean = normalizedLowerHex(accountIdHex)?.let { it in accountIdsHex } == true
 
+    /** These agents and [others]. */
+    fun with(others: Set<String>) = if (others.all(::contains)) this else of(accountIdsHex + others)
+
     override fun equals(other: Any?): Boolean = other is KnownAgentAccounts && other.accountIdsHex == accountIdsHex
 
     override fun hashCode(): Int = accountIdsHex.hashCode()

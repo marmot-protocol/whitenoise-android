@@ -38,14 +38,6 @@
         ]
       },
       {
-        "surface": "Agent key review: R.string.ai_agent_key_compare",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AgentKeyReviewScreen.kt",
-        "anchor": "R.string.ai_agent_key_compare",
-        "test_ids": [
-          "SET-016"
-        ]
-      },
-      {
         "surface": "Agent key review: R.string.ai_agent_key_intro",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AgentKeyReviewScreen.kt",
         "anchor": "R.string.ai_agent_key_intro",
