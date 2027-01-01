@@ -586,9 +586,7 @@ internal fun GroupDetailsScreen(
                         activeAccountIdHex = activeAccountIdHex,
                         showAddMemberState = showAddMemberState,
                         addMemberAutoOpenedState = addMemberAutoOpenedState,
-                        addReviewOpen = addReviewOpen,
-                        addSelection = addSelection,
-                        addAdminSelection = addAdminSelection,
+                        draft = addMemberDraft,
                         openMembers = { fromChat ->
                             membersListState.requestScrollToItem(0)
                             membersAutoOpened = fromChat

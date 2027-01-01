@@ -1,6 +1,10 @@
 package dev.ipf.whitenoise.android.ui.chats.newchat
 
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.snapshots.SnapshotStateList
+import androidx.compose.runtime.toMutableStateList
 import dev.ipf.marmotkit.UserProfileMetadataFfi
+import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.core.selectionFingerprint
 import org.json.JSONArray
@@ -30,6 +34,29 @@ internal fun savedRecipient(person: RecipientSearch.Candidate): List<String> {
             flags + CLAIM_SEPARATOR + claims
         }
     return listOf(person.accountIdHex, person.displayName, person.npub, savedFlags)
+}
+
+/** Saves the selected public names and addresses from the last profile the picker showed. */
+internal fun recipientSelectionSaver(selectedProfiles: () -> Map<String, UserProfileMetadataFfi> = { emptyMap() }) =
+    listSaver<SnapshotStateList<RecipientSearch.Candidate>, String>(
+        save = { selected ->
+            val observed = selectedProfiles()
+            selected.flatMap { person -> savedRecipient(person.withObservedClaims(observed[person.accountIdHex])) }
+        },
+        restore = { saved -> restoredRecipients(saved).toMutableStateList() },
+    )
+
+/** A newer observed profile supplies the saved claims, including explicit removals. */
+private fun RecipientSearch.Candidate.withObservedClaims(profile: UserProfileMetadataFfi?): RecipientSearch.Candidate {
+    if (profile == null || keepsCapturedName(profile)) return this
+    val name = ProfileSanitizer.displayName(profile.displayName) ?: ProfileSanitizer.displayName(profile.name)
+    val fallback = if (!displayNameIsRealName && searchProfile == null) displayName else npub
+    return copy(
+        displayName = name ?: fallback,
+        displayNameIsRealName = name != null,
+        searchProfile = profile,
+        cachedProfileAtSelection = profile,
+    )
 }
 
 /** The people [savedRecipient] kept in [saved]. An incomplete last person is dropped. */

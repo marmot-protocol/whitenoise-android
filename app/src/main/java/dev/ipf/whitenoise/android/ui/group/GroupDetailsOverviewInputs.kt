@@ -7,7 +7,6 @@ import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
-import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import dev.ipf.marmotkit.AccountDevicesReadinessFfi
@@ -124,9 +123,7 @@ internal data class GroupDetailsAddMemberInputs(
     val activeAccountIdHex: String?,
     val showAddMemberState: MutableState<Boolean>,
     val addMemberAutoOpenedState: State<Boolean>,
-    val addReviewOpen: MutableState<Boolean>,
-    val addSelection: SnapshotStateList<RecipientSearch.Candidate>,
-    val addAdminSelection: SnapshotStateList<String>,
+    val draft: GroupAddMemberDraft,
     val openMembers: (fromChat: Boolean) -> Unit,
 )
 

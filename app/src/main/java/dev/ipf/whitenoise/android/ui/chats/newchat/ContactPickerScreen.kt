@@ -30,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
@@ -101,6 +102,7 @@ internal fun ContactPickerScreen(
     reviewOpen: MutableState<Boolean>? = null,
     // A picker that overlays a chat and returns to it, like Share user, leads with Close; pushed steps keep Back.
     navigation: WhiteNoiseTopBarNavigation = WhiteNoiseTopBarNavigation.Back,
+    onSelectedProfiles: ((Map<String, UserProfileMetadataFfi>) -> Unit)? = null,
 ) {
     val selection = eligibleContactSelection(selected, excludeAccountIdHexes)
     val queryState = rememberTextFieldState()
@@ -130,7 +132,7 @@ internal fun ContactPickerScreen(
     val activeHex = appState.activeAccount?.accountIdHex
     val addingMembers = reviewGroup != null
     val selectedIds = remember(selection) { selection.mapTo(mutableSetOf()) { it.accountIdHex } }
-    val suggestions = rememberRecipientSuggestions(appState, activeHex, selectedIds)
+    val suggestions = rememberRecipientSuggestions(appState, activeHex, selectedIds, onSelectedProfiles)
     val (candidates, pictures, reviewPictures) = suggestions
     if (reviewingSelection && reviewGroup == null) {
         SelectedMembersReviewScreen(
@@ -507,14 +509,11 @@ private fun LazyListScope.pickedContactRows(
                 val live = selectedMemberLiveName(appState, hex, reviewPictures.published[hex])
                 selectedMemberDisplayName(member, appState, live, publishedProfile)
             } else {
-                val keepsCapturedName = person.keepsCapturedName && person.nickname == null
-                person.publicName
-                    ?: reviewMemberPublicName(appState.profiles.notificationDisplayNameHint(hex))
-                    ?: reviewMemberPublicName(member.displayName).takeIf { keepsCapturedName }
-                    ?: shortKey.ifBlank { stringResource(R.string.unknown) }
+                person.displayName ?: shortKey.ifBlank { stringResource(R.string.unknown) }
             }
         val nickname = person?.let { groupReviewNicknameLabel(it) }
-        val (profileModifier, profileClick) = rememberCandidateProfileClick(appState, member)
+        val preview = appState.selectedRecipientPreview(member, publishedProfile)
+        val (profileModifier, profileClick) = rememberCandidateProfileClick(appState, preview)
         RecipientPersonRow(
             person =
                 NewMessagePerson(

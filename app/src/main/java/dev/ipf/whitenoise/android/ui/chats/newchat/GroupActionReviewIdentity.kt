@@ -56,14 +56,13 @@ internal fun GroupReviewPersonIdentity(
     }
 }
 
-/** Public facts shown for one reviewed person; a local nickname never replaces the public name. */
+/** Identity shown for one reviewed person, with any private nickname on a separate line. */
 internal data class GroupReviewPerson(
     val identifier: String,
-    val publicName: String?,
+    val displayName: String?,
     val nickname: String?,
     val picture: String?,
     val official: Boolean,
-    val keepsCapturedName: Boolean,
 )
 
 /** The member's public name, picture and npub as the active account currently sees them. */
@@ -86,10 +85,14 @@ internal fun rememberGroupReviewPerson(
             ?: reviewMemberPublicName(discovered?.name)
             ?: reviewMemberPublicName(discovered?.displayName)
     val nickname =
-        appState
-            .contactNickname(member.accountIdHex)
-            ?.takeIf { it != publicName }
-            ?.let(::reviewMemberPublicName)
+        appState.contactNickname(member.accountIdHex)?.takeIf { it != publicName }?.let(::reviewMemberPublicName)
+    val displayName =
+        publicName ?: suggestionPictures?.let {
+            val capturedPublicName = member.displayNameIsRealName || member.searchProfile != null
+            reviewMemberPublicName(appState.profiles.notificationDisplayNameHint(member.accountIdHex))
+                ?: reviewMemberPublicName(member.displayName)
+                    .takeIf { nickname == null && (!capturedPublicName || keepsCapturedName) }
+        }
     val publicPicture = ProfileSanitizer.protocolImageUrl(profile?.picture ?: member.searchProfile?.picture)
     val picture =
         when {
@@ -98,7 +101,7 @@ internal fun rememberGroupReviewPerson(
                 appState.suggestedPublicAvatar(member, publicPicture, suggestionPictures.published[member.accountIdHex])
         }
     val official = OfficialAccounts.isOfficialAccount(member.accountIdHex)
-    return GroupReviewPerson(identifier, publicName, nickname, picture, official, keepsCapturedName)
+    return GroupReviewPerson(identifier, displayName, nickname?.takeUnless { it == displayName }, picture, official)
 }
 
 /**
@@ -118,11 +121,11 @@ internal fun GroupReviewPersonText(
             modifier = if (merged) Modifier.clearAndSetSemantics {} else Modifier,
             horizontalArrangement = Arrangement.spacedBy(Dimens.spaceXs),
         ) {
-            person.publicName?.let { EmojiLabel(it, style = MaterialTheme.typography.titleSmall) }
+            person.displayName?.let { EmojiLabel(it, style = MaterialTheme.typography.titleSmall) }
             OfficialVerifiedBadge(compact = true)
         }
     } else {
-        person.publicName?.let { EmojiLabel(it, style = MaterialTheme.typography.titleSmall) }
+        person.displayName?.let { EmojiLabel(it, style = MaterialTheme.typography.titleSmall) }
     }
     groupReviewNicknameLabel(person)?.let { EmojiLabel(it) }
     if (person.identifier.isNotBlank()) {
@@ -131,7 +134,7 @@ internal fun GroupReviewPersonText(
         } else {
             GroupReviewKeyText(person.identifier)
         }
-    } else if (person.publicName == null) {
+    } else if (person.displayName == null) {
         Text(stringResource(R.string.unknown), style = MaterialTheme.typography.bodySmall)
     }
 }
@@ -216,7 +219,8 @@ internal fun groupReviewPersonDescription(
 ): String {
     val nickname = groupReviewNicknameLabel(person)
     val badge = if (person.official) stringResource(R.string.official_account_badge_content_description) else null
-    return emojiPlainText(listOfNotNull(person.publicName, badge, nickname, role, person.identifier).joinToString(", "))
+    val labels = listOfNotNull(person.displayName, badge, nickname, role, person.identifier)
+    return emojiPlainText(labels.joinToString(", "))
 }
 
 /** A small visible label with a full-size copy target and complete spoken identity. */

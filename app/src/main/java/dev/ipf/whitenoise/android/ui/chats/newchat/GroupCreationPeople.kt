@@ -52,16 +52,16 @@ internal fun selectedGroupPickerPerson(
     appState: WhiteNoiseAppState,
     candidate: RecipientSearch.Candidate,
     pictures: SelectedRecipientPictures?,
-): NewMessagePerson =
-    groupPickerPerson(
-        appState,
-        candidate,
-        suggestionPictures = pictures?.permission,
-        selectedPictures = pictures,
-    ).copy(
+): NewMessagePerson {
+    val person =
+        groupPickerPerson(appState, candidate, suggestionPictures = pictures?.permission, selectedPictures = pictures)
+    val profile = pictures?.publishedProfiles?.get(candidate.accountIdHex)
+    return person.copy(
+        candidate = appState.selectedRecipientPreview(person.candidate, profile),
         selectedRecipient = candidate,
-        selectedPublishedProfile = pictures?.publishedProfiles?.get(candidate.accountIdHex),
+        selectedPublishedProfile = profile,
     )
+}
 
 /** The direct chat already known for [accountIdHex], so a pasted or scanned key opens it like its listed row does. */
 internal fun List<RecipientSearch.Candidate>.knownDirectChatId(accountIdHex: String): String? =

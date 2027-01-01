@@ -2,10 +2,12 @@ package dev.ipf.whitenoise.android.ui.chats.newchat
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.core.ChatListIdentifierSearch
 import dev.ipf.whitenoise.android.core.Nip05Resolver
 import dev.ipf.whitenoise.android.core.ProfileFieldValidation
@@ -135,6 +137,7 @@ internal fun rememberRecipientSuggestions(
     appState: WhiteNoiseAppState,
     activeAccountIdHex: String?,
     selectedIds: Set<String> = emptySet(),
+    onSelectedProfiles: ((Map<String, UserProfileMetadataFfi>) -> Unit)? = null,
 ): RecipientSuggestions {
     val chats = rememberRecipientChats(appState)
     val candidates =
@@ -142,6 +145,7 @@ internal fun rememberRecipientSuggestions(
             deriveRecipientCandidates(chats.active, activeAccountIdHex, displayName = { "" }, npub = { "" })
         }
     val published = rememberRecipientProfileUpdates(appState, candidates, selectedIds)
+    if (onSelectedProfiles != null) SideEffect { onSelectedProfiles(published.selectedProfiles) }
     val selectedProfiles =
         buildMap {
             for (id in selectedIds) published.presentations[id]?.let { put(id, it) }
@@ -155,6 +159,10 @@ internal fun rememberRecipientSuggestions(
     )
 }
 
+/**
+ * Assembles the active account's chat context, including previously fetched chats that remain valid when the roster
+ * changes.
+ */
 @Composable
 private fun rememberRecipientChats(appState: WhiteNoiseAppState): RecipientChats {
     val accountRef = appState.activeAccountRef

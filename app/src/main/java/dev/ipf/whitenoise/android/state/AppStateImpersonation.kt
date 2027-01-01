@@ -73,11 +73,13 @@ internal fun WhiteNoiseAppState.withCachedLookalikeProfile(
     val rawNames = listOfNotNull(profile?.displayName, profile?.name).filter(String::isNotBlank)
     // The local profile may already have been unnamed when a fresh directory result supplied the name.
     val useCandidate = selectedRecipient?.keepsCapturedName(profile) != false
+    val senderHint = selectedTitle?.takeIf { it == profiles.notificationDisplayNameHint(candidate.accountIdHex) }
     val labels =
         buildList {
-            if (useCandidate) addAll(candidate.labels)
-            // A live sender hint can still supply the visible name for a known, unnamed profile.
-            selectedTitle?.takeIf { it == profiles.notificationDisplayNameHint(candidate.accountIdHex) }?.let(::add)
+            if (useCandidate && (senderHint == null || selectedRecipient?.searchProfile != null)) {
+                addAll(candidate.labels)
+            }
+            senderHint?.let(::add)
             addAll(rawNames)
             if (rawNames.isEmpty()) profiles.cachedDisplayName(candidate.accountIdHex)?.let(::add)
         }.map(String::trim).filter(String::isNotEmpty).distinct()

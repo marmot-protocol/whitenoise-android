@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.LookalikeCandidate
 import dev.ipf.whitenoise.android.core.RecipientSearch
@@ -117,6 +118,16 @@ private fun RecipientSearch.Candidate.lookalikeCandidate() =
         ),
         searchProfile?.nip05,
     )
+
+/** Opens a selected person's profile with the same current claims as the picker row. */
+internal fun WhiteNoiseAppState.selectedRecipientPreview(
+    candidate: RecipientSearch.Candidate,
+    publishedProfile: UserProfileMetadataFfi?,
+): RecipientSearch.Candidate {
+    if (candidate.searchProfile == null) return candidate
+    val profile = profiles.cachedUserProfile(candidate.accountIdHex) ?: publishedProfile
+    return if (candidate.keepsCapturedName(profile)) candidate else candidate.copy(searchProfile = profile)
+}
 
 /** Reject callbacks from an old picker even before Compose disposes it. */
 internal fun WhiteNoiseAppState.ownsRecipientPicker(

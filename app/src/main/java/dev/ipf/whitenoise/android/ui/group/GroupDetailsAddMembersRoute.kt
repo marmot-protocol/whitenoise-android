@@ -42,9 +42,9 @@ internal fun GroupDetailsAddMembersRoute(
     val rosterReady = inputs.addMember.rosterReady
     var showAddMember by inputs.addMember.showAddMemberState
     val addMemberAutoOpened by inputs.addMember.addMemberAutoOpenedState
-    val addReviewOpen = inputs.addMember.addReviewOpen
-    val addSelection = inputs.addMember.addSelection
-    val addAdminSelection = inputs.addMember.addAdminSelection
+    val addReviewOpen = inputs.addMember.draft.reviewOpen
+    val addSelection = inputs.addMember.draft.selection
+    val addAdminSelection = inputs.addMember.draft.adminSelection
     val invitePlans = rememberGroupInvitePlans(inputs.appState, controller)
     val inviteProjection = addMembersInviteProjection(inputs, invitePlans)
 
@@ -66,6 +66,7 @@ internal fun GroupDetailsAddMembersRoute(
             appState = inputs.appState,
             title = stringResource(R.string.add_member),
             selected = addSelection,
+            onSelectedProfiles = { inputs.addMember.draft.selectedProfiles.value = it },
             reviewOpen = addReviewOpen,
             onBack = {
                 if (!submitting) inputs.addMember.clearStagedExcept(controller.pendingInviteMemberRefs)
@@ -111,13 +112,15 @@ private fun GroupDetailsActions.submitSelectedInvites(
     onAdmitted: () -> Unit,
 ) {
     val selected =
-        inputs.addMember.addSelection.filter { member ->
+        inputs.addMember.draft.selection.filter { member ->
             excludedIds.none { it.equals(member.accountIdHex, ignoreCase = true) }
         }
     val refs = selected.map { it.accountIdHex }
     if (refs.isEmpty()) return
     val memberLabels = submittedMemberLabels(selected)
-    val selectedAdmins = inputs.addMember.addAdminSelection.toList()
+    val selectedAdmins =
+        inputs.addMember.draft.adminSelection
+            .toList()
     val admins = refs.filter { id -> selectedAdmins.any { it.equals(id, ignoreCase = true) } }
     runMutation(
         action = GroupMutationAction.InviteMember,
@@ -168,8 +171,8 @@ private fun rememberPickerExited(): MutableState<Boolean> {
 
 /** Back clears this picker while preserving admitted candidates that may need a retry. */
 private fun GroupDetailsAddMemberInputs.clearStagedExcept(pending: List<String>) {
-    addSelection.removeAll { member -> pending.none { it.equals(member.accountIdHex, ignoreCase = true) } }
-    addAdminSelection.removeAll { admin -> pending.none { it.equals(admin, ignoreCase = true) } }
+    draft.selection.removeAll { member -> pending.none { it.equals(member.accountIdHex, ignoreCase = true) } }
+    draft.adminSelection.removeAll { admin -> pending.none { it.equals(admin, ignoreCase = true) } }
 }
 
 /** Pending invitees counted toward the large-group warning: in-flight commits plus active invite-plan invitees. */
@@ -192,7 +195,9 @@ private fun addMembersInviteProjection(
     authoritativeMemberIds = inputs.controller.members.map { it.memberIdHex },
     activeAccountIdHex = inputs.addMember.activeAccountIdHex,
     pendingInviteMemberIds = addMembersPendingInviteIds(inputs.controller.pendingInviteMemberRefs, plans),
-    stagedRecipientIds = inputs.addMember.addSelection.map { it.accountIdHex },
+    stagedRecipientIds =
+        inputs.addMember.draft.selection
+            .map { it.accountIdHex },
 )
 
 /** The chat named in the questions chat details asks, with its title, its picture and its chat row's color. */

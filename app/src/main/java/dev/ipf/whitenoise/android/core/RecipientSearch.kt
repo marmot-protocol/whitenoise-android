@@ -64,7 +64,7 @@ object RecipientSearch {
         /** A later cached profile supersedes the name captured in the picker. */
         internal fun keepsCapturedName(profile: UserProfileMetadataFfi?): Boolean =
             profile == null ||
-                profile === cachedProfileAtSelection ||
+                profile == cachedProfileAtSelection ||
                 (savedSelectionProfile != null && savedSelectionProfile == profile.selectionFingerprint())
 
         /**

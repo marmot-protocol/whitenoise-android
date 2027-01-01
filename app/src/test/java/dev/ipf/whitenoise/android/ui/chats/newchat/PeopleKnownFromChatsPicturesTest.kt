@@ -25,7 +25,6 @@ import dev.ipf.whitenoise.android.ui.chats.newchat.PeoplePickerStage.Companion.l
 import dev.ipf.whitenoise.android.ui.chats.newchat.PeoplePickerStage.Companion.profiles
 import dev.ipf.whitenoise.android.ui.common.FollowedPeople
 import dev.ipf.whitenoise.android.ui.conversation.messages.openSenderProfile
-import dev.ipf.whitenoise.android.ui.group.AddMemberSelectionSaver
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -158,7 +157,7 @@ class PeopleKnownFromChatsPicturesTest {
         val restoration = StateRestorationTester(composeRule)
         restoration.setContent {
             fixture.Shell(conversation = null) {
-                val selected = rememberSaveable(saver = AddMemberSelectionSaver) { mutableStateListOf() }
+                val selected = rememberSaveable(saver = recipientSelectionSaver()) { mutableStateListOf() }
                 ContactPickerScreen(fixture.state, "Add", selected, {}, {})
             }
         }
