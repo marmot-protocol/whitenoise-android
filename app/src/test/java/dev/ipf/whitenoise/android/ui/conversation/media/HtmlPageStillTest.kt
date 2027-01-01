@@ -184,12 +184,14 @@ class HtmlPageStillTest {
         assertKeepsBorderedBands(middleStarts = 200, divider = false)
         assertKeepsBorderedBands(middleStarts = 200, divider = true)
         assertKeepsBorderedBands(middleStarts = 320, divider = false)
+        assertKeepsBorderedBands(middleStarts = 200, divider = false, panelStarts = 321)
     }
 
     /** Tests both full capture and wide-card cropping for a bordered chart with no returning background. */
     private fun assertKeepsBorderedBands(
         middleStarts: Int,
         divider: Boolean,
+        panelStarts: Int = 767,
     ) {
         val chart = Bitmap.createBitmap(768, 512, Bitmap.Config.ARGB_8888)
         val bands =
@@ -201,7 +203,7 @@ class HtmlPageStillTest {
         for ((band, colour) in bands) {
             val row =
                 IntArray(chart.width) { x ->
-                    if (x == 0 || x == chart.width - 1) Color.BLACK else colour
+                    if (x == 0 || x >= panelStarts) Color.BLACK else colour
                 }
             for (y in band) chart.setPixels(row, 0, chart.width, 0, y, chart.width, 1)
         }
@@ -209,6 +211,44 @@ class HtmlPageStillTest {
 
         assertSame(chart, chart.finished())
         assertNull(chart.lowestGap(rows = 350))
+    }
+
+    /** A banner ends where the page's gradient resumes, with the same gradient in both margins. */
+    @Test
+    fun aBannerOnAGradientLeavesNoEmptyBand() {
+        val page = Bitmap.createBitmap(768, 512, Bitmap.Config.ARGB_8888)
+        for (y in 0 until page.height) {
+            val shade = 240 - y / 8
+            val ground = Color.rgb(shade, shade, shade)
+            val row = IntArray(page.width) { x -> if (y in 180..189 && x in 40..727) Color.RED else ground }
+            page.setPixels(row, 0, page.width, 0, y, page.width, 1)
+        }
+
+        val still = page.finished()
+
+        assertEquals(214, still.height)
+        assertEquals(Color.RED, still.getPixel(40, 189))
+        assertEquals(page.getPixel(0, 213), still.getPixel(40, 213))
+    }
+
+    /** A flat background touching a two-tone header can be a third chart band, with or without borders. */
+    @Test
+    fun aHeaderThatLooksLikeAChartKeepsTheFullStill() {
+        for (bordered in listOf(false, true)) {
+            val page = Bitmap.createBitmap(768, 512, Bitmap.Config.ARGB_8888)
+            for (y in 0 until page.height) {
+                val colour =
+                    when {
+                        y < 75 -> Color.BLUE
+                        y < 150 -> Color.RED
+                        else -> Color.WHITE
+                    }
+                val row = IntArray(page.width) { x -> if (bordered && (x == 0 || x == 767)) Color.BLACK else colour }
+                page.setPixels(row, 0, page.width, 0, y, page.width, 1)
+            }
+
+            assertSame(page, page.finished())
+        }
     }
 
     /** A block with the page's background on either end trims even near the bottom of the still. */
