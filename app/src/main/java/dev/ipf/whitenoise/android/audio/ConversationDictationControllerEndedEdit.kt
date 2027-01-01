@@ -3,9 +3,6 @@ package dev.ipf.whitenoise.android.audio
 import androidx.compose.ui.text.input.TextFieldValue
 import dev.ipf.whitenoise.android.audio.ConversationDictationFollowUpOwner.Phase
 
-/** Only the copied edit transfers the original recording's saved prefix along with its text. */
-internal enum class EditDisposition { Closed, Deleted, Copied }
-
 /**
  * Points the waiting recordings of an ended edit at the chat's draft, unless the person dropped a running one.
  * A kept one that still records stops here: once promoted it would be an ordinary recording that a pause can send.
