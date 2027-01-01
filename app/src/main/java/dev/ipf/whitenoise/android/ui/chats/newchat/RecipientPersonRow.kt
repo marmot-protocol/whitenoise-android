@@ -89,7 +89,7 @@ internal fun RecipientPersonRow(
                     warningCandidate.takeUnless { isFollowed }?.lookalikeCandidate(),
                     secondaryContent,
                     candidatePictureUrl = candidate.searchProfile?.picture,
-                    candidateFromSelection = person.selectedRecipient != null,
+                    selectedTitle = title.takeIf { person.selectedRecipient != null },
                 ),
             trailing = trailing,
         )

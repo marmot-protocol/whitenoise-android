@@ -183,7 +183,7 @@ private fun rememberLookalikeResult(
                     request.appState.withCachedLookalikeProfile(
                         LookalikeCandidate(hex, request.candidateLabels, request.candidateNip05),
                         request.candidatePictureUrl,
-                        request.candidateFromSelection,
+                        request.selectedTitle,
                     )
                 val brand = checkBrand && candidate.claimsBrand()
                 val match =
@@ -221,7 +221,7 @@ internal fun lookalikeSecondaryContent(
     candidate: LookalikeCandidate?,
     existing: (@Composable () -> Unit)?,
     candidatePictureUrl: String? = null,
-    candidateFromSelection: Boolean = false,
+    selectedTitle: String? = null,
 ): (@Composable () -> Unit)? {
     val index = LocalLookalikeIndex.current
     val result =
@@ -234,7 +234,7 @@ internal fun lookalikeSecondaryContent(
                     candidate.labels,
                     candidate.nip05,
                     candidatePictureUrl,
-                    candidateFromSelection,
+                    selectedTitle,
                 )
             rememberLookalikeResult(request, index, Dispatchers.Default, checkBrand = true)
         } else {

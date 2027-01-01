@@ -13,10 +13,12 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.marmotkit.UserProfileMetadataFfi
@@ -287,6 +289,42 @@ class KnownNamesScreensTest {
         assertOnlyTheCurrentPublicNameWarns(searchProfile = searchProfile) {
             NewGroupRecipientPickerScreen(fixture.state, selected, {}, {})
         }
+    }
+
+    /** A notification that still supplies the displayed name keeps its warning after selection in Share. */
+    @Test
+    fun shareKeepsTheWarningForASelectedNotificationName() {
+        assertSelectedNotificationNameWarns { ContactPickerScreen(fixture.state, "Share user", selected, {}, {}) }
+    }
+
+    /** New group keeps the same warning when a pasted key is selected. */
+    @Test
+    fun newGroupKeepsTheWarningForASelectedNotificationName() {
+        assertSelectedNotificationNameWarns { NewGroupRecipientPickerScreen(fixture.state, selected, {}, {}) }
+    }
+
+    private fun assertSelectedNotificationNameWarns(content: @Composable () -> Unit) {
+        startCold()
+        val state = fixture.state
+        val senderName = "White Noise"
+        val warning = hasText("Unofficial account")
+        val unnamed = profile(senderName).copy(name = null, displayName = null)
+        state.profiles.applyAccountSwitchProfileSeed(AccountSwitchProfileSeed(STRANGER, unnamed, null, null))
+        state.profiles.recordNotificationDisplayNameHint(STRANGER, senderName)
+        show(content)
+        arrival.complete(Unit)
+        composeRule.onNode(hasSetTextAction()).performTextReplacement(STRANGER)
+        awaitCount(hasText(senderName), 1)
+        awaitCount(warning, 1)
+
+        composeRule.onNode(hasClickAction() and hasText(senderName)).performClick()
+        composeRule.runOnIdle { assertEquals(STRANGER, selected.single().accountIdHex) }
+        awaitCount(hasText(senderName), 1)
+        awaitCount(warning, 1)
+
+        composeRule.runOnIdle { state.profiles.recordNotificationDisplayNameHint(STRANGER, "Another sender") }
+        awaitCount(hasText("Another sender"), 1)
+        awaitCount(warning, 0)
     }
 
     private fun assertOnlyTheCurrentPublicNameWarns(

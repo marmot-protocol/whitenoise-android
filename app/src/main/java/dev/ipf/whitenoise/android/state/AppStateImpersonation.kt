@@ -39,8 +39,8 @@ internal data class LookalikeMatchRequest(
     val candidateLabels: List<String>,
     val candidateNip05: String? = null,
     val candidatePictureUrl: String? = null,
-    /** Selected names and addresses serve as a fallback until the local profile is known. */
-    val candidateFromSelection: Boolean = false,
+    /** The title shown for a selected recipient, if this row comes from a selection. */
+    val selectedTitle: String? = null,
 )
 
 /** Local trusted references and canonical trusted account IDs used by [ImpersonationDetector]. */
@@ -62,14 +62,16 @@ internal data class CachedPeerProfile(
 internal fun WhiteNoiseAppState.withCachedLookalikeProfile(
     candidate: LookalikeCandidate,
     pictureUrl: String?,
-    candidateFromSelection: Boolean,
+    selectedTitle: String?,
 ): LookalikeCandidate {
     val profile = profiles.cachedUserProfile(candidate.accountIdHex)
     val rawNames = listOfNotNull(profile?.displayName, profile?.name).filter(String::isNotBlank)
-    val useCandidate = !candidateFromSelection || profile == null
+    val useCandidate = selectedTitle == null || profile == null
     val labels =
         buildList {
             if (useCandidate) addAll(candidate.labels)
+            // A live sender hint can still supply the visible name for a known, unnamed profile.
+            selectedTitle?.takeIf { it == profiles.notificationDisplayNameHint(candidate.accountIdHex) }?.let(::add)
             addAll(rawNames)
             if (rawNames.isEmpty()) profiles.cachedDisplayName(candidate.accountIdHex)?.let(::add)
         }.map(String::trim).filter(String::isNotEmpty).distinct()
