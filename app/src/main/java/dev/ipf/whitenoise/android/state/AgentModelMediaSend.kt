@@ -19,9 +19,10 @@ internal suspend fun ConversationController.publishQueuedMedia(
                 if (!retained.admissionDispatched) retained.detachedAlbum?.requireOriginal(this@publishQueuedMedia, key)
                 requireOptimisticSendNotCancelled(key)
                 currentCoroutineContext().ensureActive()
-                retained.admissionDispatched = true
-                mediaPublisher?.invoke(account, group.groupIdHex, references, retained.caption)
-                    ?: admitRetainedMedia(account, references, retained, tempId)
+                mediaPublisher?.let { publish ->
+                    retained.admissionDispatched = true
+                    publish(account, group.groupIdHex, references, retained.caption)
+                } ?: admitRetainedMedia(account, references, retained, tempId)
             }
         val stagedReply = retained.takeStagedReplyForAcceptance()
         recordOptimisticSendAcceptance(key, accepted)

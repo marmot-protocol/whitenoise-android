@@ -56,13 +56,14 @@ internal class RetainedMediaUpload(
     @Volatile private var ended = false
     private var stagedReplyCanRollback: Boolean = stagedReplyDraft != null
     var draftHandling: RetainedDraftHandling = RetainedDraftHandling.LEGACY
+    var dictatedCaption: MountedDictatedCaption? = null
     var detachedAlbum: DetachedAlbumDestination? = null
 
     /** A staged composer send must check for a newer agent model choice before publishing, including on Retry. */
     var checksAgentModelBeforePublish: Boolean = false
 
     /** True once native MDK admission was dispatched for this send, independent of the optimistic phase map. */
-    var admissionDispatched: Boolean = false
+    @Volatile var admissionDispatched: Boolean = false
 
     /** Whether this send still relies on native stored draft rows because it has not copied them locally yet. */
     val needsStoredDraftFiles: Boolean
@@ -323,6 +324,7 @@ internal class RetainedMediaUpload(
         sourceRelease = null
         ended = true
         clearTransferProgress()
+        dictatedCaption = null
         try {
             release?.invoke()
         } finally {

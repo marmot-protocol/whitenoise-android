@@ -47,11 +47,11 @@ internal fun ConversationController.ownsRosterChange(owner: GroupRosterQueueOwne
         owner.feedbackVisit?.let(appState.accountSwitchHandoff::isCurrent) != false &&
         appState.mayAskAboutMemberChange(owner.accountRef)
 
-/** The [memberChangeQuestionCheck] of one attempt at [owner]'s change. */
-internal fun ConversationController.rosterQuestionCheck(owner: GroupRosterQueueOwner): () -> Boolean {
-    val mayAsk = appState.memberChangeQuestionCheck(owner.accountRef)
-    return { mayAsk() && keepsRosterChange(owner) }
-}
+/** A confirmed queue entry outlives a screen visit, but any consent it receives belongs to one visit only. */
+internal fun ConversationController.rosterQuestionCheck(owner: GroupRosterQueueOwner) =
+    QueuedRosterCheck {
+        mayStartRosterChange(owner)
+    }
 
 /** Pending overlays for the currently owned account, runtime and group. */
 internal val ConversationController.queuedRosterChanges: List<OptimisticGroupRosterMutation>

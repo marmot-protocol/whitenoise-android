@@ -189,6 +189,7 @@ internal class ConversationDictationCompletionDispatchOwner(
                 guards.keepText?.let { keep ->
                     { unclaimed() && reserveDraft(context, guards, claim) { keep(it, context.request.recoveryText) } }
                 },
+            reservedRevision = { claim.emptiedRevision },
             takeForNotice = {
                 val current = unclaimed()
                 if (current) {

@@ -117,7 +117,11 @@ internal suspend fun MarmotInterface.admitPreparedSelection(
     publish: suspend (MessageDraftRevisionFfi?) -> LocalSendAcceptanceFfi,
 ): SendSummaryFfi {
     val destination = retained.detachedAlbum
-    return admitLocalSend(account, group, token, onConfirmedMiss = { destination?.onConfirmedMiss(it, token) }) {
+    val miss: suspend (MarmotKitException) -> Unit = { failure ->
+        if (retained.dictatedCaption != null) retained.admissionDispatched = false
+        destination?.onConfirmedMiss(failure, token)
+    }
+    return admitLocalSend(account, group, token, onConfirmedMiss = miss) {
         if (destination == null) publish(null) else destination.publishBound(this, account, publish)
     }
 }

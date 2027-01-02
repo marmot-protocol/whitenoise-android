@@ -49,7 +49,10 @@ internal fun WhiteNoiseAppState.mayStartMemberChange(
         (!teardownRunning(accountRef) || throw MemberChangePausedException())
 
 /** Ends an attempt under [withMemberChangeLock] that has sent nothing, so that it runs again from the start. */
-internal class MemberChangePausedException : CancellationException("the member change waits for an account teardown")
+internal class MemberChangePausedException(
+    /** After a lost consent visit, wait only while this account still owns the change. */
+    val waitForOwner: (() -> Boolean)? = null,
+) : CancellationException("the member change is waiting for its account")
 
 /** Drops every member change still waiting for [accountRef], whose sign-out or wipe has just completed. */
 internal fun WhiteNoiseAppState.endAccountMemberChanges(accountRef: String) {

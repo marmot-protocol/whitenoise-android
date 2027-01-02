@@ -70,6 +70,7 @@ internal class ComposerDraftExpansionBridge(
         groupIdHex: String,
         expectedRevision: Long,
         value: TextFieldValue,
+        refreshEditor: Boolean = false,
     ): Long? {
         val generation =
             draftWriter.submitIfCurrent(
@@ -81,6 +82,7 @@ internal class ComposerDraftExpansionBridge(
         draftStore.set(accountRef, groupIdHex, value)
         sentPresentation.onDraftChanged(accountRef, groupIdHex, generation, value.text)
         expansionRetention.onDraftGenerationAdvanced(accountRef, groupIdHex, generation.value)
+        if (refreshEditor) onDraftPresentationChanged(accountRef, groupIdHex, false)
         return generation.value
     }
 
