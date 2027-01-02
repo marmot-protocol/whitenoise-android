@@ -415,7 +415,10 @@ class AccountResidueCoverageTest {
         assertTrue("journal.pendingFor(cleanup.account)" in drafts)
         // The retry confirms removal and passes its account-list fence, which is checked under the cleanup lock.
         assertTrue(drafts.indexOf("if (!stillCurrent()) return@withLock false") in 0 until drafts.indexOf("journal"))
-        assertTrue("cleanup.copy(removed = true)" in cleanup && "deviceEmpty = accounts.isEmpty()" in cleanup)
+        val retry = cleanup.functionBody("retryAccountWipeCleanup")
+        val confirmed = retry.indexOf("cleanup.copy(removed = true, reconstructed = false)")
+        assertTrue(retry.indexOf("isRetryEligible(cleanup, present, signedIn)") in 0 until confirmed)
+        assertTrue("deviceEmpty = accounts.isEmpty().takeIf { !it || cleanup.departureConfirmed }" in retry)
         assertTrue("retainPostWipeAccountState(" in wipe)
         assertTrue("wipeReport(outcome, mediaFailure, editorFailure, residueFailure)" in wipe)
         val activation = appState.substringAfter("inner class AccountSessionActivation").functionBody("prepare")
