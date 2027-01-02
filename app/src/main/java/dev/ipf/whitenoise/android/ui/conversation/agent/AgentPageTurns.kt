@@ -141,6 +141,12 @@ internal fun TimelinePageFfi.turnsRemovedSince(previous: TimelinePageFfi?): Set<
 /** True for a turn item's row, whether or not it still counts. */
 internal fun TimelineMessageRecordFfi.isAgentTurn(): Boolean = agentItem?.itemType == AGENT_TURN_ITEM
 
+/** Activity can reveal an expiry already past when the selector skipped the search behind its running turn. */
+internal fun AgentSelectorRead.missedExpiry(expiring: Map<String, ULong>): Boolean =
+    turns.any { turn ->
+        turn.state.isOpen && turn.expiresAt == null && expiring[turn.rowId]?.let { it <= since } == true
+    }
+
 /** The current Unix time in seconds. */
 internal fun unixSecondsNow(): ULong = (System.currentTimeMillis().coerceAtLeast(0L) / MILLIS_PER_SECOND).toULong()
 

@@ -152,8 +152,10 @@ private suspend fun ConversationController.noteAgentProjectionChanges(event: Mar
         withContext(Dispatchers.Main.immediate) {
             val reads = agentTimeline.sessionReads
             reads.projectionRemovals.note(unusable, usable, reads.nextSerial)
+            // Find the older copies before observing the new tags excludes them from turnsToCheck.
+            val retagged = retaggedTurns(rows)
             reads.reopen(reads.over.observeSessions(sessions, fromProjection = true))
-            reads.learn(retaggedTurns(rows), invalidated = unusable, present = usable)
+            reads.learn(retagged, invalidated = unusable, present = usable)
         }
     }
 }

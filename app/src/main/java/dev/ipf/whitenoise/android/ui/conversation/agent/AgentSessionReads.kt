@@ -221,7 +221,9 @@ internal class AgentSessionReads {
     val absentRows: Set<String> get() = windowRemovals.keys
 
     /** When each disappearing turn expires, by row ID, as the activity pages have told, wherever it is met itself. */
-    private var deadlines = emptyMap<String, ULong>()
+    @Volatile
+    var deadlines = emptyMap<String, ULong>()
+        private set
 
     /**
      * Each agent's open turns that left the chat or had another take their place since its last full read, which tells
@@ -365,14 +367,18 @@ internal class AgentSessionReads {
         present: Set<String> = emptySet(),
         orderedTurns: List<AgentItem> = emptyList(),
         invalidated: Set<String> = emptySet(),
-    ): Boolean =
-        learnWindow(
+    ): Boolean {
+        val dates = expiring - projectionRemovals.rows
+        val missedExpiry = latest.values.any { it.missedExpiry(dates) }
+        return learnWindow(
             seen.filter { it.rowId !in projectionRemovals && over.accepts(it) },
             (left - windowRemovals.keys) + invalidated,
-            expiring - projectionRemovals.rows,
+            dates,
             present,
             orderedTurns.filter { it.rowId !in projectionRemovals && over.accepts(it) },
-        )
+        ) ||
+            missedExpiry
+    }
 
     private fun learnWindow(
         seen: List<AgentItem>,

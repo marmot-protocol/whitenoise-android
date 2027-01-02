@@ -17,6 +17,7 @@ import dev.ipf.whitenoise.android.ui.conversation.agent.allowsSecretAnswerTo
 import dev.ipf.whitenoise.android.ui.conversation.agent.isOver
 import dev.ipf.whitenoise.android.ui.conversation.agent.noting
 import dev.ipf.whitenoise.android.ui.conversation.agent.secretAnswersAllowed
+import dev.ipf.whitenoise.android.ui.conversation.agent.unixSecondsNow
 
 /**
  * Whether this conversation may show and submit non-secret agent controls immediately, including on a freshly opened
@@ -209,7 +210,9 @@ private suspend fun WhiteNoiseAppState.isCurrentAgentSession(
 
 /** Whether [row] has expired. A loaded row counts until the transcript hides it, which can wait for the reader. */
 internal fun ConversationController.hasDisappeared(row: TimelineMessageRecordFfi): Boolean {
-    val expired = isRetentionExpiredForSearch(row, nowMillis = System.currentTimeMillis())
+    // A cached sender copy can still lack the deadline Activity learned for this same row.
+    val deadline = retentionDeadlineForSearch(row) ?: agentTimeline.sessionReads.deadlines[row.messageIdHex]
+    val expired = deadline != null && deadline <= unixSecondsNow()
     return expired && agentTimeline.rows.none { it.source.usable && it.source.messageId == row.messageIdHex }
 }
 

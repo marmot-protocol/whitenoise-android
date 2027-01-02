@@ -32,7 +32,7 @@ internal class AgentOverTurns {
     private val enders = mutableStateMapOf<String, TurnEndings>()
 
     /** Newer projection copies can arrive while a history read is still processing older rows. */
-    private val observed = HashMap<String, AgentSessionTag>()
+    private val observed = mutableStateMapOf<String, AgentSessionTag>()
 
     /** A rebuilt history can correct a withdrawn retag when nothing changed while it read. */
     @Volatile
@@ -74,7 +74,8 @@ internal class AgentOverTurns {
                 if (inProjectionOrder) {
                     current.drop(index + 1).filter { it.sourceEpoch != null }
                 } else {
-                    current.filter { it.moment.isAfter(turn.moment) }
+                    val successors = order.successorsOf(turn.rowId)
+                    current.filter { it.rowId in successors || it.moment.isAfter(turn.moment) }
                 }
             val later =
                 following.filter {
@@ -176,7 +177,8 @@ internal class AgentOverTurns {
         return reopened
     }
 
-    private fun retagged(
+    /** A later session tag supersedes a delayed copy even when that copy is the first decoded one. */
+    fun retagged(
         rowId: String,
         tag: AgentSessionTag,
     ): Boolean =
@@ -228,8 +230,8 @@ internal class AgentOverTurns {
     }
 }
 
-/** Whether a cached turn survived the latest native history correction. */
-internal fun AgentOverTurns.accepts(item: AgentItem): Boolean = accepts(item.rowId, item.version)
+/** Screen copies must match both projection retags and rebuilt history corrections. */
+internal fun AgentOverTurns.accepts(item: AgentItem): Boolean = !retagged(item.rowId, item.sessionTag)
 
 /** Keeps one window's order within each sender after dropping rows already known to be gone. */
 internal fun AgentOverTurns.learnWindow(
@@ -276,13 +278,16 @@ internal data class AgentTurnOrder(
         return AgentTurnOrder(edges)
     }
 
+    /** A shared row connects native windows even when it belongs to a different session. */
+    fun successorsOf(rowId: String): Set<String> = later.reachableFrom(listOf(rowId))
+
     /** Chooses the newest turn if the native order contradicts the order of the candidate list. */
     fun newest(
         turns: List<AgentItem>,
         since: AgentItem?,
     ): AgentItem? {
         val start = turns.indexOfFirst { it.rowId == since?.rowId }
-        val successors = since?.takeIf { start > 0 }?.let { later.reachableFrom(listOf(it.rowId)) }.orEmpty()
+        val successors = since?.takeIf { start > 0 }?.let { successorsOf(it.rowId) }.orEmpty()
         val candidates = turns.filterIndexed { index, turn -> index >= start || turn.rowId in successors }
         val superseded = earlier.reachableFrom(candidates.map { it.rowId })
         return candidates.lastOrNull { it.rowId !in superseded }
