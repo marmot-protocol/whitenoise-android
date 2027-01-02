@@ -215,19 +215,25 @@ internal class AccountWipeCleanupJournal(
         runCatching {
             val value = JSONObject(String(AtomicFile(File(directory, name)).readFully(), Charsets.UTF_8))
             val originals = value.optJSONArray("outgoingOriginalsAtDeparture")
+            // Older FCM settlement could set removed after a list omission. A legacy wipe needs a fresh
+            // absence check. Plain sign-outs and residue-only records never owed that token handoff.
+            val voiceOnly = value.optBoolean("voiceOnly")
+            val residueOnly = value.optBoolean("deviceResidueOnly")
+            val reconstructed = value.optBoolean("reconstructed")
+            val knownSource = value.optBoolean("departureConfirmed") || reconstructed || voiceOnly || residueOnly
             val cleanup =
                 AccountWipeCleanup(
                     account = value.getString("account"),
                     shareAccount = value.optString("shareAccount").takeUnless { value.isNull("shareAccount") },
-                    removed = value.hasRemovalObligation(),
-                    reconstructed = value.optBoolean("reconstructed"),
-                    voiceOnly = value.optBoolean("voiceOnly", false),
+                    removed = value.optBoolean("removed") && knownSource,
+                    reconstructed = reconstructed,
+                    voiceOnly = voiceOnly,
                     editorPending = value.optBoolean("editorPending", false),
                     voicePending = value.optBoolean("voicePending", false),
                     signOutPending = value.optBoolean("signOutPending", false),
                     fcmTokenDelete = value.optBoolean("fcmTokenDelete", false),
                     deviceResiduePending = value.optBoolean("deviceResiduePending", false),
-                    deviceResidueOnly = value.optBoolean("deviceResidueOnly", false),
+                    deviceResidueOnly = residueOnly,
                     sessionRetired = value.optBoolean("sessionRetired", false),
                     outgoingOriginalsAtDeparture =
                         originals
@@ -241,19 +247,6 @@ internal class AccountWipeCleanupJournal(
 
     private fun fileFor(account: String): AtomicFile = AtomicFile(File(directory, accountWipeJournalFileName(account)))
 }
-
-/**
- * Older FCM settlement could set removed after a list omission. A legacy wipe therefore needs a fresh
- * absence check. Plain sign-outs and residue-only records never owed that token handoff.
- */
-private fun JSONObject.hasRemovalObligation(): Boolean =
-    optBoolean("removed") &&
-        (
-            optBoolean("departureConfirmed") ||
-                optBoolean("reconstructed") ||
-                optBoolean("voiceOnly") ||
-                optBoolean("deviceResidueOnly")
-        )
 
 /** Serializes the wipe's own cleanup with the account-list retry so neither deletes under the other. */
 internal val accountWipeCleanupMutex = Mutex()
