@@ -4,9 +4,9 @@
   "categories": {
     "composable_surfaces": [
       {
-        "surface": "FolderRecoveryDurabilityGuard",
+        "surface": "rememberFolderRecoveryBack",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatFolderRecoveryExit.kt",
-        "anchor": "fun FolderRecoveryDurabilityGuard(",
+        "anchor": "fun rememberFolderRecoveryBack(",
         "test_ids": [
           "GRP-079"
         ]
