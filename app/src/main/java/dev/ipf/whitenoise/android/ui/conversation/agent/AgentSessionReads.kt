@@ -329,14 +329,14 @@ internal class AgentSessionReads {
             val last = previous?.takeIf { it.serial == read.serial }
             val left = windowRemovals.filterValues { it > read.began }.keys + projectionRemovals.rows
             val seen = met[key].orEmpty().filter(over::accepts)
+            // Learning from Activity can already date this turn. Check the sender result before merging it.
+            missedExpiry = read.missedExpiry(deadlines)
             val result =
                 when {
                     last == null -> read.learning(seen, left, over)
                     read.unread.isEmpty() && read.began <= last.began -> last.withSessionOf(read)
                     else -> read.completedFrom(last).learning(seen, left, over)
                 }
-            // Activity can report an already expired turn after this read skipped searching other sessions.
-            missedExpiry = result.missedExpiry(deadlines)
             latest = latest + (key to result.dated(deadlines))
             if (last == null) {
                 met = met + (key to seen.filter { it.state.isOpen || !result.knows(it) })

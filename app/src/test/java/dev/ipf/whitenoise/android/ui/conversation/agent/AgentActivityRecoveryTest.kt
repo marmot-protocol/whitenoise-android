@@ -87,6 +87,7 @@ class AgentActivityRecoveryTest : AgentStopRoutesCase() {
         assertEquals(shown.messageIdHex, held.turns.single().rowId)
         val dates = mapOf(shown.messageIdHex to held.since)
         assertFalse(reads.learn(emptyList(), expiring = dates))
+        assertNull(held.turns.single().expiresAt)
         assertTrue(reads.finish(agent, held))
         val dated = reads.latest.getValue(agent)
         val next = checkNotNull(runBlocking { controller.readAgentSessionAndTurn(agent, dated, reads.begin()) })
@@ -123,6 +124,7 @@ class AgentActivityRecoveryTest : AgentStopRoutesCase() {
                 .single()
                 .expiresAt,
         )
+        assertNull(held.turns.single().expiresAt)
         assertTrue(reads.finish(agent, held))
         val dated = reads.latest.getValue(agent)
         val next = checkNotNull(runBlocking { controller.readAgentSessionAndTurn(agent, dated, reads.begin()) })
