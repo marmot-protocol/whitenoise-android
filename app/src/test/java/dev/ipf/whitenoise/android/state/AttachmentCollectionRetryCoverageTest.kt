@@ -23,11 +23,15 @@ class AttachmentCollectionRetryCoverageTest {
         val retry = appModuleSource("$mainSource/state/ConversationControllerSendRetry.kt")
         val retryMedia = retry.functionBody("retryFailedMediaSend")
         assertTrue("if (recoverCollectionRetry(account, key, current)) return" in retryMedia)
-        val recovery = retry.functionBody("recoverCollectionRetry")
-        val transactionStart = recovery.indexOf("optimisticKeyOverride = key) {")
+        val recovery = retry.functionBody("replanEvictedCollectionRetry")
+        val transactionStart = recovery.indexOf("stopTransferAtOnce = false) {")
         assertTrue("A collection retry must use the guarded withdrawal", transactionStart >= 0)
         val transaction = recovery.kotlinBlockFrom(recovery.indexOf('{', transactionStart), "collection retry")
-        assertTrue("it.clientToken == token" in transaction)
+        assertTrue("current.unsentChunk(token)" in transaction)
+        val unsentChunk =
+            appModuleSource("$mainSource/state/AttachmentCollectionOperation.kt")
+                .functionBody("unsentChunk")
+        assertTrue("it.clientToken == token" in unsentChunk)
         assertTrue("current.replanned(" in transaction)
     }
 
@@ -42,8 +46,12 @@ class AttachmentCollectionRetryCoverageTest {
         assertFalse(holdsOwnershipThroughWithdrawal(cancel, noGuard))
         val ignoredRefusal = withdraw.replace("return Result.failure", "Result.failure")
         assertFalse(holdsOwnershipThroughWithdrawal(cancel, ignoredRefusal))
-        val ownerNotAsked = cancel.replace("beforeWithdrawal)", "{ true })")
+        val ownerNotAsked = cancel.replace("beforeWithdrawal() && settle()", "settle()")
         assertFalse(holdsOwnershipThroughWithdrawal(ownerNotAsked, withdraw))
+        val settledTooSoon = cancel.replace("beforeWithdrawal() && settle()", "settle() && beforeWithdrawal()")
+        assertFalse(holdsOwnershipThroughWithdrawal(settledTooSoon, withdraw))
+        val missingProbe = cancel.replace("prepareCollectionWithdrawal(", "otherProbe(")
+        assertFalse(holdsOwnershipThroughWithdrawal(missingProbe, withdraw))
     }
 
     /** A guard outside the lock or after removal cannot stop a stale retry. */
@@ -55,7 +63,9 @@ class AttachmentCollectionRetryCoverageTest {
         if (lock < 0) return false
         val locked = cancel.kotlinBlockFrom(cancel.indexOf('{', lock), "optimistic send commit lock")
         val refusal = withdraw.indexOf("if (!beforeWithdrawal()) return Result.failure(")
-        return "withdrawUnadmittedSend(optimisticKey, message.messageIdHex, beforeWithdrawal)" in locked &&
+        val probe = locked.indexOf("val settle = prepareCollectionWithdrawal(")
+        val commit = locked.indexOf("withdrawUnadmittedSend(optimisticKey, token) { beforeWithdrawal() && settle() }")
+        return probe in 0 until commit &&
             refusal in 0 until withdraw.indexOf("optimisticSendPhases[optimisticKey] =") &&
             refusal < withdraw.indexOf("removeCancelledOptimisticSend(")
     }

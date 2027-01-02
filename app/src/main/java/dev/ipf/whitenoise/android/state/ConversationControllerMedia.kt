@@ -395,8 +395,7 @@ internal suspend fun ConversationController.performMediaUpload(
             // A failed lookup or transfer can miss an upgrade. Only a live pre-admission row still owns the words.
             if (!retained.admissionDispatched) retained.detachedAlbum?.deferRecovery(tempId)
             retained.prepareForRetry(this, key, throwable, tempId)
-            val failure = failedMediaItem(key, optimistic, order, pending)
-            optimisticMessages[key] = failure.copy(mediaAdmissionDispatched = retained.admissionDispatched)
+            optimisticMessages[key] = failedMediaItem(key, optimistic, order, pending)
             optimisticSendPhases[key] = OptimisticSendPhase.FAILED
             failOptimisticChatListPreview(tempId)
             // Failed bubble shown but bytes are retained for a possible

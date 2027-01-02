@@ -1,46 +1,40 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AttachmentCollectionOperation
 import dev.ipf.whitenoise.android.state.CollectionChunkState
 import dev.ipf.whitenoise.android.state.CollectionItemState
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.attachmentCollections
-import dev.ipf.whitenoise.android.state.cancelUnaccepted
 import dev.ipf.whitenoise.android.state.withChunkState
 
-/** An optimistic row can predate its projection into the visible timeline. */
-private fun ConversationController.hasLiveCollectionRow(operation: AttachmentCollectionOperation): Boolean =
-    operation.chunks.any { chunk ->
-        val token = chunk.clientToken
-        !chunk.state.isSettled && token != null && collectionChunkKey(token) in optimisticMessages
-    }
-
 /**
- * Cancels everything MDK has not accepted. A queued chunk is withdrawn through its bubble; if MDK already
- * owns it, the cancellation is refused there and the chunk later settles as sent. A paused send can
- * still have a live upload. Only discard a restored record directly when there is no local row to stop.
+ * Records Cancel before stopping local uploads. An unsettled token with no local row stays probeable until its
+ * native status is known. A failed journal write leaves Cancel available.
  */
 internal suspend fun ConversationController.cancelCollection(
     operationId: String,
     discardPausedOnly: Boolean = false,
 ) {
     val registry = appState.attachmentCollections
-    val before = registry.operations.value[operationId] ?: return
-    if (discardPausedOnly && (!before.paused || !before.canDiscard)) return
-    if (before.paused && !hasLiveCollectionRow(before)) {
-        registry.discard(operationId)
-    } else {
-        cancelLiveCollection(before)
-    }
+    val (before, cancelled) =
+        registry.cancellations
+            .record(operationId, discardPausedOnly)
+            .onFailure { appState.present(R.string.error_try_again, R.string.share_import_storage) }
+            .getOrNull() ?: return
+    withdrawCollectionRows(before, cancelled)
+    if (probeCancelledTokens(cancelled)) appState.present(R.string.error_try_again)
+    appState.finishCollectionDraftCleanup(operationId)
 }
 
 /** Withdraw an upload even if it was paused after the optimistic message was queued. */
-private suspend fun ConversationController.cancelLiveCollection(before: AttachmentCollectionOperation) {
+private suspend fun ConversationController.withdrawCollectionRows(
+    before: AttachmentCollectionOperation,
+    cancelled: AttachmentCollectionOperation,
+) {
     val registry = appState.attachmentCollections
-    val cancelled = registry.update(before.id) { it.cancelUnaccepted(registry.now()) } ?: return
-    // Tokens come from the cancelled snapshot, so one recorded after `before` is withdrawn as well, and a chunk
-    // MDK accepted meanwhile is never touched.
+    // Include a token recorded while the stop was pending, but leave accepted sends alone.
     val wasOpen = before.chunks.filter { !it.state.isSettled }.mapTo(hashSetOf()) { it.id }
     val withdrawn =
         cancelled.chunks.filter { chunk ->
@@ -51,7 +45,8 @@ private suspend fun ConversationController.cancelLiveCollection(before: Attachme
         if (!withdrawCollectionRow(token)) return@forEach
         // A paused runner may have exited before observing the failure. Settle only the row we withdrew.
         registry.update(before.id) { current ->
-            if (current.chunks.any { it.id == chunk.id && it.clientToken == token && !it.state.isSettled }) {
+            val live = current.chunks.firstOrNull { it.id == chunk.id && it.clientToken == token }
+            if (live != null && !live.state.isSettled && !live.admissionUnresolved) {
                 current.withChunkState(
                     chunk.id,
                     CollectionChunkState.CANCELLED,
@@ -62,6 +57,26 @@ private suspend fun ConversationController.cancelLiveCollection(before: Attachme
                 current
             }
         }
+    }
+}
+
+/** Probe unsettled tokens with no optimistic row and report whether any still need another lookup. */
+private suspend fun ConversationController.probeCancelledTokens(cancelled: AttachmentCollectionOperation): Boolean {
+    val registry = appState.attachmentCollections
+    return appState.withGroupCommitLock(cancelled.accountRef, cancelled.groupIdHex) {
+        val current = registry.operations.value[cancelled.id] ?: return@withGroupCommitLock false
+        val lookup = appState.mdkCollectionTokenStatus(current.accountRef, current.groupIdHex)
+        val statuses = missingCollectionRowStatuses(current, lookup)
+        registry.update(cancelled.id) { live ->
+            val checked = live.withTokenStatuses(statuses, registry.now())
+            val mustPause =
+                checked.chunks.any { chunk ->
+                    val missingAnswer = statuses[chunk.clientToken] == CollectionTokenStatus.UNRESOLVED
+                    !chunk.state.isSettled && (chunk.admissionUnresolved || missingAnswer)
+                }
+            checked.copy(paused = mustPause)
+        }
+        CollectionTokenStatus.UNRESOLVED in statuses.values
     }
 }
 

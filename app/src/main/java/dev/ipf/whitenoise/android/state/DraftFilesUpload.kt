@@ -2,6 +2,7 @@
 
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.marmotkit.LocalSendAcceptanceFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
@@ -176,21 +177,28 @@ internal suspend fun MarmotInterface.publishRetainedMedia(
             sendComposerDraftFiles(account, group, references, upload, admission, retained)
         }
         retained.admitsPreparedMedia ->
-            admitPreparedSelection(account, group, retained, admission.token) { original ->
+            admitPreparedSelection(account, group, retained, admission.token, admission.onCollectionMiss) { original ->
                 val consuming =
                     if (retained.draftHandling == RetainedDraftHandling.COMPOSER_SELECTION && admission.ownsCaption()) {
                         exactInlineDraftRevision(account, group, retained).takeIf { admission.ownsCaption() }
                     } else {
                         original
                     }
-                sendPreparedMediaWithClientToken(
-                    account,
-                    group,
-                    references,
-                    retained.caption,
-                    admission.token,
-                    consumingDraft = consuming,
-                )
+                val send: suspend () -> LocalSendAcceptanceFfi = {
+                    sendPreparedMediaWithClientToken(
+                        account,
+                        group,
+                        references,
+                        retained.caption,
+                        admission.token,
+                        consumingDraft = consuming,
+                    )
+                }
+                if (retained.draftHandling == RetainedDraftHandling.COLLECTION_CHUNK) {
+                    admission.admitCollection(send)
+                } else {
+                    send()
+                }
             }
         // A draft-less voice note or contact card is its own snapshot; a draft saved during its upload stays.
         retained.admitsWithoutDraft ->
@@ -250,11 +258,14 @@ private fun MarmotInterface.exactInlineDraftRevision(
     }
 }
 
-/** The token, selected revision and text ownership of an admitted send. */
+/** The token, selected revision and ownership checks of a send about to be admitted. */
 internal data class DraftFilesAdmission(
     val consuming: MessageDraftRevisionFfi?,
     val token: String,
     val ownsCaption: () -> Boolean = { false },
+    /** Called only when the status probe following a refused collection submission found no native owner. */
+    val onCollectionMiss: () -> Unit = {},
+    val admitCollection: suspend (suspend () -> LocalSendAcceptanceFfi) -> LocalSendAcceptanceFfi = { it() },
 )
 
 /**

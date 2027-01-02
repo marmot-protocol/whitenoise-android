@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.state
 
 import android.net.Uri
 import androidx.compose.runtime.snapshots.Snapshot
+import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.whitenoise.android.ui.conversation.CollectionTokenStatus
 import dev.ipf.whitenoise.android.ui.conversation.ConversationMediaSender
 import dev.ipf.whitenoise.android.ui.conversation.awaitUntil
@@ -109,44 +110,47 @@ class AttachmentCollectionFailureContinuationCoverageTest {
     }
 
     /** Runs [block] with Main on the test scheduler, a scripted [Server], and the fixture cleaned up afterwards. */
-    private fun withServer(block: suspend TestScope.(Fixture) -> Unit) =
-        runTest {
-            Dispatchers.setMain(StandardTestDispatcher(testScheduler))
-            val state = mediaSendReconciliationAppState()
-            val server = Server()
-            val controller =
-                collectionLifecycleController(
-                    state,
-                    upload = { request ->
-                        val name = request.attachments.single().fileName
-                        server.attempts += name
-                        server.mostInFlight.accumulateAndGet(server.inFlight.incrementAndGet(), ::maxOf)
-                        try {
-                            yield()
-                            server.onAttempt(name)
-                            if (name in server.rejects) error("the media server rejected $name")
-                            server.uploads += name
-                        } finally {
-                            server.inFlight.decrementAndGet()
-                        }
-                    },
-                    publish = { caption ->
-                        if (server.publishAttempts.incrementAndGet() in server.rejectedPublishes) {
-                            error("the relay rejected the message")
-                        }
-                        server.publishes += caption
-                    },
-                )
-            try {
-                controller.retryMembers()
-                val context = state.appContext
-                val sender = ConversationMediaSender(state, controller, context, fileBackedLimits = { null }) {}
-                block(Fixture(state, controller, sender, server))
-            } finally {
-                finishMediaFixture(controller, state)
-                Dispatchers.resetMain()
-            }
+    private fun withServer(
+        marmot: MarmotInterface? = null,
+        block: suspend TestScope.(Fixture) -> Unit,
+    ) = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val state =
+            marmot?.let { scriptedMediaSendAppState(Dispatchers.IO, it) } ?: mediaSendReconciliationAppState()
+        val server = Server()
+        val controller =
+            collectionLifecycleController(
+                state,
+                upload = { request ->
+                    val name = request.attachments.single().fileName
+                    server.attempts += name
+                    server.mostInFlight.accumulateAndGet(server.inFlight.incrementAndGet(), ::maxOf)
+                    try {
+                        yield()
+                        server.onAttempt(name)
+                        if (name in server.rejects) error("the media server rejected $name")
+                        server.uploads += name
+                    } finally {
+                        server.inFlight.decrementAndGet()
+                    }
+                },
+                publish = { caption ->
+                    if (server.publishAttempts.incrementAndGet() in server.rejectedPublishes) {
+                        error("the relay rejected the message")
+                    }
+                    server.publishes += caption
+                },
+            )
+        try {
+            controller.retryMembers()
+            val context = state.appContext
+            val sender = ConversationMediaSender(state, controller, context, fileBackedLimits = { null }) {}
+            block(Fixture(state, controller, sender, server))
+        } finally {
+            finishMediaFixture(controller, state)
+            Dispatchers.resetMain()
         }
+    }
 
     /** Lets queued work and the failure's settle time run, before a test asserts that nothing more happened. */
     private fun TestScope.settle() {
@@ -317,18 +321,23 @@ class AttachmentCollectionFailureContinuationCoverageTest {
 
     /** A message without the caption that was uploaded but not published reuses its upload when it is retried. */
     @Test
-    fun aMessageThatFailedToPublishReusesItsUpload() =
-        withServer { fixture ->
+    fun aMessageThatFailedToPublishReusesItsUpload() {
+        val probed = Collections.synchronizedList(mutableListOf<String>())
+        withServer(rejectedCollectionPublishMarmot { probed += it }) { fixture ->
             fixture.server.rejectedPublishes += 2
             fixture.send(thirteenFiles().take(3), caption = "Quarterly reports")
             awaitUntil("the send to wait on the failed file") {
                 fixture.operation?.phase == CollectionOperationPhase.BLOCKED
             }
-            fixture.controller.retryFailedCollectionChunks(requireNotNull(fixture.operation).id)
+            val operation = requireNotNull(fixture.operation)
+            val token = requireNotNull(operation.failedChunks.single().clientToken)
+            fixture.controller.retryFailedCollectionChunks(operation.id)
             awaitUntil("the send to finish") { fixture.operation == null }
+            assertEquals(listOf(token), probed)
             assertEquals(listOf("Quarterly reports", null, null), fixture.server.publishes)
             assertEquals("no file is uploaded twice", 3, fixture.server.attempts.size)
         }
+    }
 
     /**
      * Every file fails, so the caption ends on the last one, the only one that keeps its failed message. Whichever

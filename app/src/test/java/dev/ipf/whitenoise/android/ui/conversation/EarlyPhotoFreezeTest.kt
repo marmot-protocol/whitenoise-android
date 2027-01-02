@@ -1,13 +1,16 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import dev.ipf.whitenoise.android.state.ATTACHMENT_CHUNK_MAX_ITEMS
+import dev.ipf.whitenoise.android.state.AttachmentCollectionJournal
 import dev.ipf.whitenoise.android.state.CollectionChunkState
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.attachmentCollections
+import dev.ipf.whitenoise.android.state.awaitAttachmentCollectionJournal
 import dev.ipf.whitenoise.android.state.awaitPausedCollection
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -205,16 +208,30 @@ class EarlyPhotoFreezeTest {
         }) { fixture ->
             fixture.send(listOf(fixture.photo(0)), caption = "first words")
             awaitUntil("seeding the photo") { started.isCompleted }
+            val seed = requireNotNull(fixture.operation?.nextChunk)
+            assertEquals(CollectionChunkState.PREPARING, seed.state)
+            assertNull(seed.clientToken)
             fixture.state.attachmentCollections.invalidateConversation(fixture.account, fixture.group)
             release.complete(Unit)
             awaitUntil("withdrawal or unexpected upload") {
                 val next = fixture.operation?.nextChunk
-                fixture.events.size > 1 || (next?.state == CollectionChunkState.PLANNED && next.clientToken == null)
+                val replanned = next?.state == CollectionChunkState.PLANNED && next.clientToken == null
+                fixture.events.size > 1 || (replanned && fixture.controller.optimisticMessages.isEmpty())
             }
             assertEquals(listOf("accepted"), fixture.events)
             assertTrue(fixture.controller.optimisticMessages.isEmpty())
             val paused = requireNotNull(fixture.operation)
             assertTrue(paused.paused)
+            awaitAttachmentCollectionJournal()
+            val journaled =
+                AttachmentCollectionJournal(fixture.state.appContext.noBackupFilesDir)
+                    .read(paused.accountRef, paused.groupIdHex)
+                    .single()
+            val next = requireNotNull(journaled.nextChunk)
+            assertTrue(journaled.paused)
+            assertEquals(seed.id, next.id)
+            assertEquals(CollectionChunkState.PLANNED, next.state)
+            assertNull(next.clientToken)
             fixture.sender.resumeCollection(paused.id)
             awaitUntil("photo sent") { fixture.operation == null }
             assertEquals(listOf("accepted", "upload ${PICKED_WIDTH}x30", "publish first words"), fixture.events)

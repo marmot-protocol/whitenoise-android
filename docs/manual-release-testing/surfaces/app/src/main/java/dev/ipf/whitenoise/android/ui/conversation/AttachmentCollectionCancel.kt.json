@@ -10,6 +10,22 @@
         "test_ids": [
           "MED-077"
         ]
+      },
+      {
+        "surface": "R.string.error_try_again",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/AttachmentCollectionCancel.kt",
+        "anchor": "R.string.error_try_again",
+        "test_ids": [
+          "MED-045"
+        ]
+      },
+      {
+        "surface": "R.string.share_import_storage",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/AttachmentCollectionCancel.kt",
+        "anchor": "R.string.share_import_storage",
+        "test_ids": [
+          "MED-045"
+        ]
       }
     ]
   },

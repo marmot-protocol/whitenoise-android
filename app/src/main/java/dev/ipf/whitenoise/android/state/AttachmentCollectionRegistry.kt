@@ -36,6 +36,19 @@ internal class AttachmentCollectionRegistry(
     private val lock = Any()
     val draftReleaseJournal = CollectionDraftReleaseJournal(lock, journal, onDraftOriginalsReleased)
     val admissions = CollectionAdmissionFence(lock)
+    val cancellations =
+        AttachmentCollectionCancellations(
+            lock,
+            JOURNAL_EFFECTS,
+            journal,
+            current = { state.value[it] },
+            now = clock,
+            publish = { before ->
+                val cancelled = before.cancelUnaccepted(now()).copy(paused = before.paused)
+                apply(before.id) { cancelled }
+                cancelled
+            },
+        )
     val retiredDictations = RetiredCollectionDictations(lock)
 
     /** A paused operation may still be finishing a seed or upload. Only its runner holds this per-send lock. */
@@ -93,15 +106,22 @@ internal class AttachmentCollectionRegistry(
             ?.operation
 
     /**
-     * Like [update], but waits until the journal holds the result: null when the operation is gone or the
-     * journal could not record it. A chunk token must be on disk before its upload begins. Memory has already
-     * advanced when the write fails, so the caller corrects it.
+     * Like [update], but waits until the journal holds the result. A chunk token must be on disk before its upload
+     * begins. Memory has already advanced when the write fails, so the caller corrects it. [waitForCancellation]
+     * orders the transition after a pending Cancel when it cannot be superseded, as for accepted draft cleanup.
+     * Returns null if the operation is gone, the transform declines it, or the journal fails.
      */
     suspend fun updateDurably(
         operationId: String,
-        transform: (AttachmentCollectionOperation) -> AttachmentCollectionOperation,
+        waitForCancellation: Boolean = false,
+        transform: (AttachmentCollectionOperation) -> AttachmentCollectionOperation?,
     ): AttachmentCollectionOperation? {
-        val transition = synchronized(lock) { apply(operationId, transform) } ?: return null
+        val transition =
+            if (waitForCancellation) {
+                cancellations.afterRecording(operationId) { apply(operationId, transform) }
+            } else {
+                synchronized(lock) { apply(operationId, transform) }
+            } ?: return null
         val (next, effect) = transition
         return next.takeIf { withContext(Dispatchers.IO) { effect.get() } }
     }
@@ -109,13 +129,14 @@ internal class AttachmentCollectionRegistry(
     /** Applies one transition in memory and queues its journal effect; the caller holds [lock]. */
     private fun apply(
         operationId: String,
-        transform: (AttachmentCollectionOperation) -> AttachmentCollectionOperation,
+        transform: (AttachmentCollectionOperation) -> AttachmentCollectionOperation?,
     ): AppliedTransition? {
         val before = state.value[operationId] ?: return null
-        val next = transform(before)
-        val remainsRegistered = next.phase != CollectionOperationPhase.FINISHED || next.needsStoredDraftCleanup
+        val next = transform(before) ?: return null
+        val remainsRegistered = next.needsJournalRecord
         val released = releasedStoredOriginals(before, next, remainsRegistered)
-        val effect = draftReleaseJournal.queueWrite(next, remainsRegistered, released)
+        val superseded = cancellations.supersededWrite(operationId)
+        val effect = draftReleaseJournal.queueWrite(next, remainsRegistered, released, superseded)
         if (!remainsRegistered) discards.retire(next)
         if (next.chunks.any { it.carriesCaption && it.state == CollectionChunkState.ACCEPTED }) {
             before.liveCaption?.recordAcceptance()
@@ -326,8 +347,9 @@ internal class CollectionDraftReleaseJournal(
         operation: AttachmentCollectionOperation,
         keepRecord: Boolean,
         released: Set<String> = emptySet(),
+        superseded: () -> Boolean = { false },
     ): Future<Boolean> {
-        val write = JournalWrite(operation, keepRecord, ++journalSequence)
+        val write = JournalWrite(operation, keepRecord, ++journalSequence, superseded)
         // Protect every terminal deletion until unlink succeeds, even when no draft originals need release.
         val pending =
             pendingReleases[operation.id] ?: if (keepRecord && released.isEmpty()) null else PendingRelease(write)
@@ -341,6 +363,7 @@ internal class CollectionDraftReleaseJournal(
 
     /** A successful write acknowledges only the releases already captured when that write was queued. */
     private fun persist(write: JournalWrite): Boolean {
+        if (write.superseded()) return false
         val saved =
             runCatching {
                 write.record?.let(journal::write) ?: journal.delete(write.account, write.group, write.id)
@@ -402,6 +425,7 @@ internal class CollectionDraftReleaseJournal(
         operation: AttachmentCollectionOperation,
         keepRecord: Boolean,
         val sequence: Long,
+        val superseded: () -> Boolean,
     ) {
         val account = operation.accountRef
         val group = operation.groupIdHex
@@ -464,78 +488,6 @@ internal fun WhiteNoiseAppState.hasCollectionDrafts(
             operation.items.any { it.storedDraft?.consumed == false }
     } ||
         attachmentCollections.draftReleaseJournal.ownedOriginals(account, group).isNotEmpty()
-
-/** One pre-journal collection attempt, invalidated by removal of its account or conversation. */
-internal class CollectionAdmission(
-    val accountRef: String,
-    val groupIdHex: String,
-)
-
-/** Tracks temporary admission permits under the registry lock so deletion cannot race a new journal write. */
-internal class CollectionAdmissionFence(
-    private val lock: Any,
-) {
-    private val preparing = mutableSetOf<CollectionAdmission>()
-    private val lastRemoval = mutableMapOf<Pair<String, String?>, Long>()
-
-    /** Wake a locked recovery when its account or chat is removed, without exposing any identifiers. */
-    val removalRevision = MutableStateFlow(0L)
-
-    /** Captures the destination before staging begins. */
-    fun begin(
-        accountRef: String,
-        groupIdHex: String,
-    ): CollectionAdmission = synchronized(lock) { CollectionAdmission(accountRef, groupIdHex).also(preparing::add) }
-
-    /** Consumes exactly the attempt named by the operation, if its destination still owns it. */
-    fun accept(
-        admission: CollectionAdmission,
-        operation: AttachmentCollectionOperation,
-    ): Boolean =
-        synchronized(lock) {
-            admission.accountRef == operation.accountRef &&
-                admission.groupIdHex == operation.groupIdHex &&
-                preparing.remove(admission)
-        }
-
-    /** Releases an absent, aborted, or already-consumed staging attempt. */
-    fun release(admission: CollectionAdmission) {
-        synchronized(lock) { preparing.remove(admission) }
-    }
-
-    /** Whether a collection send for [accountRef] and [groupIdHex] is still preparing before admission. */
-    fun hasPending(
-        accountRef: String,
-        groupIdHex: String,
-    ): Boolean = synchronized(lock) { preparing.any { it.accountRef == accountRef && it.groupIdHex == groupIdHex } }
-
-    /** A successor might be removed after handover but before its id becomes known. */
-    fun removedSince(
-        accountRef: String,
-        groups: Set<String>,
-        revision: Long,
-    ): Boolean =
-        synchronized(lock) {
-            (lastRemoval[accountRef to null] ?: 0L) > revision ||
-                groups.any { (lastRemoval[accountRef to it] ?: 0L) > revision }
-        }
-
-    /** Always stop staged work, but fence off returning words only when the chat or account was removed. */
-    fun invalidate(
-        accountRef: String,
-        groupIdHex: String? = null,
-        removed: Boolean,
-    ) {
-        synchronized(lock) {
-            if (removed) {
-                val next = removalRevision.value + 1
-                lastRemoval[accountRef to groupIdHex] = next
-                removalRevision.value = next
-            }
-            preparing.removeAll { it.accountRef == accountRef && (groupIdHex == null || it.groupIdHex == groupIdHex) }
-        }
-    }
-}
 
 private const val RELEASE_RETRY_INITIAL_MILLIS = 1_000L
 private const val RELEASE_RETRY_MAX_MILLIS = 30_000L

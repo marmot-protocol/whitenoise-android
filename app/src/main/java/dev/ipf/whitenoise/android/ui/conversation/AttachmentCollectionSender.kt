@@ -150,6 +150,7 @@ internal class AttachmentCollectionSender(
      * once the operation finished, paused or disappeared, or its account session ended.
      */
     private suspend fun step(run: CollectionRun): Boolean {
+        registry.cancellations.awaitRecording(run.operationId)
         setAside.settleAbandoned(run)
         val operation = registry.operations.value[run.operationId]?.takeUnless { it.paused || it.isFinished }
         val chunk = operation?.nextChunk
@@ -180,6 +181,10 @@ internal class AttachmentCollectionSender(
         when {
             !holds -> Unit
             message != null -> followQueued(run, chunk, key, message)
+            chunk.admissionUnresolved ->
+                registry.update(run.operationId) { live ->
+                    if (live.nextChunk?.clientToken == chunk.clientToken) live.copy(paused = true) else live
+                }
             operation.cancelRequested ->
                 persist(run) { op, now ->
                     op.withChunkState(chunk.id, CollectionChunkState.CANCELLED, CollectionItemState.CANCELLED, now)
@@ -267,20 +272,34 @@ internal class AttachmentCollectionSender(
             return
         }
         markCollectionChunk(current.controller, queued, run.takeIf { chunk.carriesCaption })
+        uploadRecordedChunk(run, operation, chunk, queued, current.controller)
+    }
+
+    /** Uploads [queued] once its token is on disk and the live collection still owns it. */
+    private suspend fun uploadRecordedChunk(
+        run: CollectionRun,
+        operation: AttachmentCollectionOperation,
+        chunk: CollectionChunk,
+        queued: ConversationController.QueuedAttachmentSend,
+        controller: ConversationController,
+    ) {
         val recorded = registry.recordChunkToken(run, chunk, queued.tempId)
+        registry.cancellations.awaitRecording(run.operationId)
         // A cancel, pause or discard that landed while the send was being seeded leaves the chunk without this
         // token, so the send is withdrawn before any upload, as is one whose token the journal could not hold.
         // The live operation, not the recorded snapshot: a discard may have landed while the write was awaited.
-        val live = recorded?.let { registry.operations.value[run.operationId] }?.takeUnless { it.paused }
-        val owned = live?.chunks?.firstOrNull { it.id == chunk.id }
-        val claimed = owned?.state == CollectionChunkState.UPLOADING && owned.clientToken == queued.tempId
-        if (!claimed || live.cancelRequested) {
-            val storageFailed = recorded == null && registry.operations.value[run.operationId] != null
+        val live = registry.operations.value[run.operationId]?.takeUnless { it.paused || it.cancelRequested }
+        val owned =
+            live?.nextChunk?.takeIf {
+                it.id == chunk.id && it.state == CollectionChunkState.UPLOADING && it.clientToken == queued.tempId
+            }
+        if (recorded == null || owned == null) {
+            val storageFailed = recorded == null && owned != null
             registry.retractPausedSeed(run.operationId, chunk.id, queued.tempId)
-            return appState.withdrawUnrecorded(current.controller, queued, run.operationId, chunk.id, storageFailed)
+            return appState.withdrawUnrecorded(controller, queued, run.operationId, chunk.id, storageFailed)
         }
         run.release(owned.itemIds, operation.items.filter { it.id in owned.itemIds }.map { Uri.parse(it.uri) })
-        current.controller.uploadQueued(queued) { onChunkAccepted(run, chunk) }
+        controller.uploadQueued(queued) { onChunkAccepted(run, chunk) }
     }
 
     /** Records native ownership and arranges consumption of the original stored files after the journal write. */
@@ -431,13 +450,17 @@ private suspend fun dev.ipf.whitenoise.android.state.WhiteNoiseAppState.withdraw
     if (storageFailed && withdrawal.isSuccess) present(R.string.share_import_storage)
 }
 
-/** Records [token] on [chunkId] and moves it to uploading, waiting until the journal holds both. */
+/** Records [token] on the still-preparing [chunk] and waits until the journal holds it. */
 private suspend fun AttachmentCollectionRegistry.recordChunkToken(
     run: CollectionRun,
     chunk: CollectionChunk,
     token: String,
 ): AttachmentCollectionOperation? =
     updateDurably(run.operationId) { op ->
+        val next = op.nextChunk?.takeIf { it.id == chunk.id } ?: return@updateDurably null
+        if (op.paused || op.cancelRequested || next.state != CollectionChunkState.PREPARING) {
+            return@updateDurably null
+        }
         val now = now()
         val caption = if (chunk.carriesCaption) LiveCollectionCaption(run.caption, run.draftClear) else op.liveCaption
         op

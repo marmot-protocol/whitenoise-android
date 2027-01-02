@@ -1,11 +1,13 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import androidx.compose.ui.text.input.TextFieldValue
+import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.CollectionRecoveryTarget
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.attachmentCollections
 import dev.ipf.whitenoise.android.state.forgetDeletedGroup
+import dev.ipf.whitenoise.android.state.rejectedCollectionPublishMarmot
 import dev.ipf.whitenoise.android.state.staleEpochRejection
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
@@ -16,6 +18,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.util.concurrent.atomic.AtomicReference
 
 /** A closed chat can retire, disappear or lose its attachments before recovery finishes. */
 @RunWith(RobolectricTestRunner::class)
@@ -32,8 +35,10 @@ class DetachedDictationRetirementTest {
 
     /** A stale transfer loses its references. Retry must recheck the original chat before uploading again. */
     @Test
-    fun upgradeAfterStaleUploadStopsRetryBeforeAnotherTransfer() =
-        earlyPhotoConversation { fixture ->
+    fun upgradeAfterStaleUploadStopsRetryBeforeAnotherTransfer() {
+        val probed = AtomicReference<String>()
+        val runtime = AppMarmotRuntime("test", rejectedCollectionPublishMarmot(probed::set))
+        earlyPhotoConversation(runtime = runtime) { fixture ->
             fixture.leaveWith(this, photos = 2)
             val successor = fixture.controller.group.copy(groupIdHex = "ba".repeat(16))
             lateinit var sender: ConversationController
@@ -46,8 +51,10 @@ class DetachedDictationRetirementTest {
             assertTrue(fixture.dictate(this).await())
             awaitUntil("failed transfer") { sender.optimisticMessages.values.any { it.status == MessageStatus.Failed } }
             changed = true
-            sender.retryFailedSend(sender.optimisticMessages.values.single())
+            val failed = sender.optimisticMessages.values.single()
+            sender.retryFailedSend(failed)
             awaitUntil("withdrawn or published") { !fixture.followsACollection || fixture.hasPublished }
+            assertEquals(failed.record.messageIdHex, probed.get())
             assertFalse(fixture.hasPublished)
             assertEquals(1, fixture.events.count { it.startsWith("upload ") })
             assertEquals(2, fixture.draftRows.size)
@@ -55,6 +62,7 @@ class DetachedDictationRetirementTest {
             val entry = notices.words.value.single()
             assertEquals("spoken", entry.text)
         }
+    }
 
     /** Sending a single photo after leaving the chat must provide the same protection as several photos. */
     @Test

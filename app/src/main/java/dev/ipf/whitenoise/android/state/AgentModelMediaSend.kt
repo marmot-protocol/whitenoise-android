@@ -19,15 +19,36 @@ internal suspend fun ConversationController.publishQueuedMedia(
                 if (!retained.admissionDispatched) retained.detachedAlbum?.requireOriginal(this@publishQueuedMedia, key)
                 requireOptimisticSendNotCancelled(key)
                 currentCoroutineContext().ensureActive()
-                mediaPublisher?.let { publish ->
-                    retained.admissionDispatched = true
-                    publish(account, group.groupIdHex, references, retained.caption)
-                } ?: admitRetainedMedia(account, references, retained, tempId)
+                val collectionChunk = retained.draftHandling == RetainedDraftHandling.COLLECTION_CHUNK
+                val publisher = mediaPublisher
+                when {
+                    publisher == null -> admitRetainedMedia(account, references, retained, tempId)
+                    collectionChunk ->
+                        admitCollectionChunk(account, tempId, retained) {
+                            publisher(account, group.groupIdHex, references, retained.caption)
+                        }
+                    else -> {
+                        retained.admissionDispatched = true
+                        publisher(account, group.groupIdHex, references, retained.caption)
+                    }
+                }
             }
         val stagedReply = retained.takeStagedReplyForAcceptance()
         recordOptimisticSendAcceptance(key, accepted)
         if (stagedReply != null) consumeAcceptedReplyDraft(account, stagedReply)
         accepted
+    }
+
+/** Admits the collection token after uploads and any preflight ownership probe have completed. */
+internal suspend fun <T> ConversationController.admitCollectionChunk(
+    account: String,
+    token: String,
+    retained: RetainedMediaUpload,
+    admit: suspend () -> T,
+): T =
+    appState.attachmentCollections.admitChunk(account, group.groupIdHex, token) {
+        retained.admissionDispatched = true
+        admit()
     }
 
 /** Publishes a queued composer prompt under the group commit lock after checking its live recipients and model. */

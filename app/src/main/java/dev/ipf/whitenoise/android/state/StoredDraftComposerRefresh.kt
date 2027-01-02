@@ -111,8 +111,20 @@ private suspend fun ConversationController.admitMediaWithDraftRecovery(
             .marmotIo(MarmotTraceSection.MEDIA_SEND) {
                 val ownsCaption = { ownsDraftCaption(retained) }
                 val consuming = retained.draftUploadRevision.takeIf { ownsCaption() }
-                val admission = DraftFilesAdmission(consuming, token, ownsCaption)
-                retained.admissionDispatched = true
+                val admission =
+                    DraftFilesAdmission(
+                        consuming,
+                        token,
+                        ownsCaption,
+                        onCollectionMiss = {
+                            appState.attachmentCollections.confirmAdmissionMiss(account, group.groupIdHex, token)
+                        },
+                        admitCollection = { send -> admitCollectionChunk(account, token, retained, send) },
+                    )
+                // Collection chunks cross this boundary in admitCollectionChunk after the cancellation check.
+                if (retained.draftHandling != RetainedDraftHandling.COLLECTION_CHUNK) {
+                    retained.admissionDispatched = true
+                }
                 publishRetainedMedia(account, group.groupIdHex, references, retained, admission)
             }.also {
                 when {

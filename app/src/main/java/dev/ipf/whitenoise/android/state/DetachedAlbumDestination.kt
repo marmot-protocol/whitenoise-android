@@ -114,11 +114,17 @@ internal suspend fun MarmotInterface.admitPreparedSelection(
     group: String,
     retained: RetainedMediaUpload,
     token: String,
+    onCollectionMiss: () -> Unit = {},
     publish: suspend (MessageDraftRevisionFfi?) -> LocalSendAcceptanceFfi,
 ): SendSummaryFfi {
     val destination = retained.detachedAlbum
     val miss: suspend (MarmotKitException) -> Unit = { failure ->
         if (retained.dictatedCaption != null) retained.admissionDispatched = false
+        // A retirement can throw cancellation below. Let its watcher see the definite miss first.
+        if (destination != null && retained.draftHandling == RetainedDraftHandling.COLLECTION_CHUNK) {
+            onCollectionMiss()
+            retained.admissionDispatched = false
+        }
         destination?.onConfirmedMiss(failure, token)
     }
     return admitLocalSend(account, group, token, onConfirmedMiss = miss) {

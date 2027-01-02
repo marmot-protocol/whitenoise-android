@@ -206,12 +206,17 @@ class AttachmentCollectionResumeRaceTest {
             val op = requireNotNull(fixture.operation)
             val token = requireNotNull(op.chunks.last().clientToken)
             val row = controller.optimisticMessages.getValue("msg:$token")
+            val retained = requireNotNull(controller.retainedMediaUploads.get(row.id))
             try {
                 val waiting =
                     fixture.state.withGroupCommitLock(fixture.account, fixture.group) {
-                        launch(start = CoroutineStart.UNDISPATCHED) { controller.cancelCollection(op.id) }
                         assertEquals(CollectionChunkState.UPLOADING, fixture.chunkState(1))
                         assertEquals(token, requireNotNull(fixture.operation).chunks.last().clientToken)
+                        launch(start = CoroutineStart.UNDISPATCHED) { controller.cancelCollection(op.id) }
+                        awaitUntil("Cancel sending to stop the original transfer") {
+                            retained.isTransferCancelRequested ||
+                                controller.optimisticSendPhases[row.id] == OptimisticSendPhase.CANCELLED
+                        }
                         async(start = CoroutineStart.UNDISPATCHED) {
                             controller.cancelOptimisticSendResult(row.record)
                         }
@@ -389,7 +394,7 @@ class AttachmentCollectionResumeRaceTest {
                 assertTrue(deletion.isActive)
                 if (cancelAll) {
                     launch(start = CoroutineStart.UNDISPATCHED) { controller.cancelCollection(operation.id) }
-                    assertTrue(fixture.operation?.cancelRequested == true)
+                    awaitUntil("Cancel to reach the journal") { fixture.operation?.cancelRequested == true }
                 }
                 if (replaced) {
                     fixture.registry.update(operation.id) {

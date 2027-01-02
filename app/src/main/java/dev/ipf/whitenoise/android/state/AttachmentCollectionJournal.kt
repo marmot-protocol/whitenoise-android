@@ -103,6 +103,15 @@ internal class AttachmentCollectionJournal(
         operationId: String,
     ): Boolean = deleteRecord(fileFor(accountRef, groupIdHex, operationId))
 
+    /** Records terminal Cancel before releasing sources still needed if the unlink fails. */
+    @Synchronized
+    fun deleteBeforeReleasingSources(operation: AttachmentCollectionOperation): Boolean {
+        val file = fileFor(operation.accountRef, operation.groupIdHex, operation.id)
+        if (runCatching { unlinkMetadata(file) }.isFailure) return false
+        draftSources?.deleteKey(file.nameWithoutExtension)
+        return true
+    }
+
     /** Deletes every record of a conversation whose destination is gone. */
     @Synchronized
     fun deleteConversation(
@@ -264,7 +273,8 @@ internal fun encodeCollectionOperation(
                 .put("items", JSONArray(chunk.itemIds))
                 .put("caption", chunk.carriesCaption)
                 .put("token", chunk.clientToken ?: JSONObject.NULL)
-                .put("state", chunk.state.name),
+                .put("state", chunk.state.name)
+                .put("admissionUnresolved", chunk.admissionUnresolved),
         )
     }
     return JSONObject()
@@ -275,6 +285,7 @@ internal fun encodeCollectionOperation(
         .put("created", operation.createdAtMs)
         .put("updated", operation.updatedAtMs)
         .put("items", items)
+        .put("cancelRequested", operation.cancelRequested)
         .put("cleanupOnly", operation.cleanupOnly)
         .put("sentEarly", operation.sentEarly)
         .put("sentCaption", operation.sentCaption?.let(::encodeSentCaption))
@@ -356,22 +367,11 @@ internal fun decodeCollectionOperation(bytes: ByteArray): AttachmentCollectionOp
                     heldMediaType = item.optString("heldMime").takeIf { it.isNotEmpty() },
                 )
             },
-        chunks =
-            List(chunks.length()) { index ->
-                val chunk = chunks.getJSONObject(index)
-                val ids = chunk.getJSONArray("items")
-                CollectionChunk(
-                    id = chunk.getString("id"),
-                    index = chunk.getInt("index"),
-                    itemIds = List(ids.length()) { ids.getString(it) },
-                    carriesCaption = chunk.getBoolean("caption"),
-                    clientToken = chunk.optString("token").takeIf { !chunk.isNull("token") && it.isNotEmpty() },
-                    state = CollectionChunkState.valueOf(chunk.getString("state")),
-                )
-            },
+        chunks = List(chunks.length()) { index -> decodeCollectionChunk(chunks.getJSONObject(index)) },
         createdAtMs = json.getLong("created"),
         updatedAtMs = json.getLong("updated"),
         paused = true,
+        cancelRequested = json.optBoolean("cancelRequested"),
         cleanupOnly = json.optBoolean("cleanupOnly"),
         sentEarly = json.optBoolean("sentEarly"),
         sentCaption = decodeSentCaption(json.optJSONObject("sentCaption")),
@@ -381,5 +381,19 @@ internal fun decodeCollectionOperation(bytes: ByteArray): AttachmentCollectionOp
                 ?.let { array ->
                     List(array.length()) { array.optString(it) }.filter(String::isNotBlank)
                 }.orEmpty(),
+    )
+}
+
+/** Decodes the token's admission state, defaulting to the legacy snapshot behavior. */
+private fun decodeCollectionChunk(chunk: JSONObject): CollectionChunk {
+    val ids = chunk.getJSONArray("items")
+    return CollectionChunk(
+        id = chunk.getString("id"),
+        index = chunk.getInt("index"),
+        itemIds = List(ids.length()) { ids.getString(it) },
+        carriesCaption = chunk.getBoolean("caption"),
+        clientToken = chunk.optString("token").takeIf { !chunk.isNull("token") && it.isNotEmpty() },
+        state = CollectionChunkState.valueOf(chunk.getString("state")),
+        admissionUnresolved = chunk.optBoolean("admissionUnresolved"),
     )
 }

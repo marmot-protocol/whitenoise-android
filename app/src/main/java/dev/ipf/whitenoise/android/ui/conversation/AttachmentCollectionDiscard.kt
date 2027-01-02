@@ -41,18 +41,24 @@ private suspend fun ConversationController.withdrawPausedRows(
         val row = optimisticMessages[key] ?: return@forEach
         if (optimisticSendIsMdkOwnedOrUnknown(key)) return@forEach
         // A failed publish can have reached MDK. A missing upload cache cannot prove otherwise.
-        val localOnly = retainedMediaUploads.get(key)?.admissionDispatched == false
+        val localOnly = !chunk.admissionUnresolved && retainedMediaUploads.get(key)?.admissionDispatched == false
         if (!localOnly && resolvePublication(paused.id, row, lookup) != CollectionTokenStatus.NOT_ACCEPTED) {
             return@forEach
         }
         if (optimisticMessages[key] !== row) return@forEach
         cancelOptimisticSendResult(row.record, optimisticKeyOverride = key, stopTransferAtOnce = localOnly) {
             val current = registry.operations.value[paused.id]
-            current?.paused == true &&
-                current.unsentChunk(token)?.id == chunk.id &&
-                optimisticMessages[key] === row &&
-                !optimisticSendIsMdkOwnedOrUnknown(key) &&
-                (!localOnly || retainedMediaUploads.get(key)?.admissionDispatched == false)
+            val ownsRow =
+                current?.paused == true &&
+                    current.unsentChunk(token)?.id == chunk.id &&
+                    optimisticMessages[key] === row &&
+                    !optimisticSendIsMdkOwnedOrUnknown(key)
+            ownsRow &&
+                if (localOnly) {
+                    retainedMediaUploads.get(key)?.admissionDispatched == false
+                } else {
+                    withdrawConfirmedCollectionToken(paused.id, token)
+                }
         }
     }
 }

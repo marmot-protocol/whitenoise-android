@@ -21,7 +21,14 @@ internal fun AttachmentCollectionOperation.withChunkState(
     val ids = chunk.itemIds.toSet()
     return copy(
         liveCaption = liveCaption.takeUnless { accepting && chunk.carriesCaption },
-        chunks = chunks.map { if (it.id == chunkId) it.copy(state = chunkState) else it },
+        chunks =
+            chunks.map {
+                if (it.id == chunkId) {
+                    it.copy(state = chunkState, admissionUnresolved = it.admissionUnresolved && !chunkState.isSettled)
+                } else {
+                    it
+                }
+            },
         items =
             items.map { item ->
                 val final = item.state == CollectionItemState.PUBLISHED || item.state == CollectionItemState.SKIPPED
@@ -39,7 +46,14 @@ internal fun AttachmentCollectionOperation.withChunkToken(
     nowMs: Long,
 ): AttachmentCollectionOperation =
     copy(
-        chunks = chunks.map { if (it.id == chunkId && !it.state.isSettled) it.copy(clientToken = token) else it },
+        chunks =
+            chunks.map { chunk ->
+                if (chunk.id == chunkId && !chunk.state.isSettled && chunk.clientToken != token) {
+                    chunk.copy(clientToken = token, admissionUnresolved = false)
+                } else {
+                    chunk
+                }
+            },
         updatedAtMs = nowMs,
     )
 
@@ -64,7 +78,7 @@ internal fun AttachmentCollectionOperation.skipItems(
                 .map { chunk ->
                     val allSkipped = chunk.itemIds.all { stateById[it] == CollectionItemState.SKIPPED }
                     val skip = !chunk.state.isSettled && allSkipped
-                    if (skip) chunk.copy(state = CollectionChunkState.SKIPPED) else chunk
+                    if (skip) chunk.copy(state = CollectionChunkState.SKIPPED, admissionUnresolved = false) else chunk
                 }.withCaptionHandedOff(),
         updatedAtMs = nowMs,
     )
@@ -89,11 +103,11 @@ private fun List<CollectionChunk>.withCaptionHandedOff(): List<CollectionChunk> 
 }
 
 /**
- * Cancels every chunk MDK has not accepted. A chunk still uploading stays as it is: if MDK accepts it after
- * all, [withChunkState] records it as sent; otherwise the runner settles it once its attempt ends.
+ * Cancels every chunk known to be unsent. An in-flight upload settles through its runner, and a dispatched token
+ * stays in the journal until its native status is known, even after its upload failed.
  */
 internal fun AttachmentCollectionOperation.cancelUnaccepted(nowMs: Long): AttachmentCollectionOperation =
-    cancelChunks(nowMs) { it.state != CollectionChunkState.UPLOADING }
+    cancelChunks(nowMs) { it.state != CollectionChunkState.UPLOADING && !it.admissionUnresolved }
         .copy(cancelRequested = true, paused = false)
 
 /**
@@ -132,7 +146,12 @@ internal fun AttachmentCollectionOperation.resumedWithout(
             if (chunk.state.isSettled || kept == chunk.itemIds) {
                 chunk
             } else {
-                chunk.copy(id = collectionChunkId(id, generation, kept), itemIds = kept, clientToken = null)
+                chunk.copy(
+                    id = collectionChunkId(id, generation, kept),
+                    itemIds = kept,
+                    clientToken = null,
+                    admissionUnresolved = false,
+                )
             }
         }
     // A live message still owns the caption until the runner withdraws it under the commit lock.
@@ -157,14 +176,8 @@ internal fun AttachmentCollectionOperation.replanned(
     chunkId: String,
     nowMs: Long,
 ): AttachmentCollectionOperation =
-    withChunkState(chunkId, CollectionChunkState.PLANNED, CollectionItemState.QUEUED, nowMs).let { next ->
-        next.copy(
-            chunks =
-                next.chunks.map { chunk ->
-                    if (chunk.id == chunkId && !chunk.state.isSettled) chunk.copy(clientToken = null) else chunk
-                },
-        )
-    }
+    withChunkState(chunkId, CollectionChunkState.PLANNED, CollectionItemState.QUEUED, nowMs)
+        .withChunkToken(chunkId, null, nowMs)
 
 /**
  * Gives [firstMovedId] and the items after it in [chunkId] a message of their own right behind it, for photos that

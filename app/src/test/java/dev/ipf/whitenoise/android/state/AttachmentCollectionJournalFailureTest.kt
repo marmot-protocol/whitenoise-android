@@ -118,8 +118,8 @@ class AttachmentCollectionJournalFailureTest {
 
     /**
      * The journal cannot record the first file's token, and the runner waits for the commit lock to take the queued
-     * message back. Cancel lands in that wait. The file ends cancelled, not failed, so the send is over and the
-     * runner stops instead of turning on a failed file nobody can retry.
+     * message back. The temporary write failure clears before Cancel lands in that wait. The durable Cancel ends
+     * the send without uploading either file, and the runner stops.
      */
     @Test
     fun aCancelDuringAFailedTokenWriteEndsTheSend() =
@@ -134,10 +134,23 @@ class AttachmentCollectionJournalFailureTest {
                 awaitUntil("the first file's message to be queued") {
                     fixture.chunkState(0) == CollectionChunkState.UPLOADING
                 }
-                settleSend()
+                awaitAttachmentCollectionJournal()
+                val journal = AttachmentCollectionJournal(fixture.state.appContext.noBackupFilesDir)
+                assertNull(
+                    journal
+                        .read(fixture.account, fixture.group)
+                        .single()
+                        .chunks
+                        .first()
+                        .clientToken,
+                )
                 assertEquals("nothing uploads before its token is recorded", 0, fixture.server.attempts.size)
+                assertTrue(blockedWrite.delete())
                 val cancel = launch { fixture.controller.cancelCollection(run.operationId) }
-                settleSend()
+                awaitUntil("Cancel is recorded before the withdrawal can finish") {
+                    fixture.operation?.cancelRequested == true
+                }
+                assertTrue(journal.read(fixture.account, fixture.group).single().cancelRequested)
                 release.complete(Unit)
                 val turning = stopIfStillTurning(runner)
                 awaitUntil("the runner to stop") { !runner.isActive }
@@ -146,6 +159,7 @@ class AttachmentCollectionJournalFailureTest {
                 assertNull("the cancelled send is over", fixture.operation)
                 assertEquals(0, fixture.server.attempts.size)
             } finally {
+                release.complete(Unit)
                 blockedWrite.delete()
                 runner.cancel()
             }

@@ -8,6 +8,7 @@ import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.GroupMemberDetailsFfi
 import dev.ipf.marmotkit.GroupRosterFfi
 import dev.ipf.marmotkit.LocalSendAcceptanceFfi
+import dev.ipf.marmotkit.LocalSendStatusFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.marmotkit.MediaFileUploadRequestFfi
@@ -114,6 +115,19 @@ internal fun scriptedMediaSendAppState(
     marmotIoDispatcher: CoroutineDispatcher,
     marmot: MarmotInterface,
 ) = mediaSendAppState(marmotIoDispatcher, marmot)
+
+/** Reports definitive native rejection for a send rejected by the scripted publisher. */
+internal fun rejectedCollectionPublishMarmot(onProbe: (String) -> Unit): MarmotInterface =
+    nativeBoundary { method, args ->
+        when (method) {
+            "localSendStatus" -> {
+                onProbe(args[2] as String)
+                LocalSendStatusFfi.Rejected
+            }
+            "recordHostTiming" -> ProductRecordResultFfi.IGNORED_DISABLED
+            else -> error("Unexpected call: $method")
+        }
+    }
 
 /** Minimal native boundary reporting an empty draft for file-backed reply queue tests. */
 internal fun emptyDraftMarmot(): MarmotInterface {

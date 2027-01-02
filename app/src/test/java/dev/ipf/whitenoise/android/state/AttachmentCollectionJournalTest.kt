@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.state
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -12,6 +13,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.io.IOException
+import java.nio.file.Files
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 
@@ -407,6 +409,52 @@ class AttachmentCollectionJournalTest {
         awaitAttachmentCollectionJournal()
         assertTrue(folder.root.walkTopDown().none { it.isFile })
     }
+
+    /** A failed terminal Cancel unlink keeps the operation and its private sources available for retry. */
+    @Test
+    fun failedTerminalCancelUnlinkKeepsRecoverableSources() =
+        runBlocking {
+            val cacheDir = folder.newFolder("cancel-cache")
+            val sources = CollectionDraftSourceFiles(cacheDir)
+            var failUnlink = true
+            val journal =
+                AttachmentCollectionJournal(
+                    folder.root,
+                    clock = { now },
+                    draftSources = sources,
+                    unlinkMetadata = { file ->
+                        if (failUnlink) throw IOException("temporary metadata unlink failure")
+                        Files.deleteIfExists(file.toPath())
+                    },
+                )
+            val planned = operation(id = "failed-terminal-cancel", count = 2)
+            val accepted =
+                planned.withChunkState(
+                    planned.chunks.first().id,
+                    CollectionChunkState.ACCEPTED,
+                    CollectionItemState.PUBLISHED,
+                    now,
+                )
+            val copyName = "account_${"a".repeat(64)}_collection-${journalHash(planned.id)}-1.pdf"
+            val copy = File(File(cacheDir, "shared_media").apply { mkdirs() }, copyName)
+            val bytes = byteArrayOf(1, 2, 3)
+            copy.writeBytes(bytes)
+            val remaining = accepted.items.last().copy(uri = "$copy")
+            val operation = accepted.copy(items = listOf(accepted.items.first(), remaining))
+            val registry = AttachmentCollectionRegistry(journal) { now }
+            assertTrue(registry.start(operation))
+
+            assertTrue(registry.cancellations.record(operation.id).isFailure)
+            assertEquals(operation, registry.operations.value[operation.id])
+            assertEquals(operation.id, journal.read(operation.accountRef, operation.groupIdHex).single().id)
+            assertArrayEquals(bytes, copy.readBytes())
+
+            failUnlink = false
+            assertTrue(registry.cancellations.record(operation.id).isSuccess)
+            assertNull(registry.operations.value[operation.id])
+            assertTrue(journal.read(operation.accountRef, operation.groupIdHex).isEmpty())
+            assertFalse(copy.exists())
+        }
 
     /** A transient I/O read failure preserves valid sources within TTL and expires them once stale. */
     @Test
