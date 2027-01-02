@@ -356,7 +356,7 @@ class MediaReplyDraftAdmissionCoverageTest {
         )
         assertTrue(
             "sendWithCaption must forward admission to sendStagedAttachments",
-            "admission = admission.copy(" in stagedSource.functionBody("sendWithCaption"),
+            "admission=admission.copy(" in stagedSource.functionBody("sendWithCaption").filterNot(Char::isWhitespace),
         )
         val senderSource = appModuleSource("$CONVERSATION/ConversationMediaSender.kt")
         assertTrue(
