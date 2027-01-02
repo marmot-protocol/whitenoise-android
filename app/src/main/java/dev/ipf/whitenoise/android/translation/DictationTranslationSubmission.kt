@@ -28,9 +28,12 @@ internal class DictationTranslationOrigin(
     private val lockAllowsSubmission: () -> Boolean,
     private val awaitLockAdmission: suspend () -> Boolean,
 ) : AbstractCoroutineContextElement(Key) {
+    /** Waits for the captured App Lock probe and rechecks the full origin on the caller's Main coroutine. */
+    suspend fun awaitCurrent(): Boolean = awaitLockAdmission() && current()
+
     /** A pending App Lock probe may finish before submission, under the cancellation and deadline of this request. */
     fun checkCurrent(request: CoroutineContext) {
-        val admitted = runBlocking(Dispatchers.Main.immediate + request.job) { awaitLockAdmission() && current() }
+        val admitted = runBlocking(Dispatchers.Main.immediate + request.job) { awaitCurrent() }
         if (!admitted) throw DictationTranslationOriginLost()
     }
 

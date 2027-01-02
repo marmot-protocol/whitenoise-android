@@ -9,13 +9,22 @@ import dev.ipf.whitenoise.android.state.AttachmentCollectionRegistry
 import dev.ipf.whitenoise.android.state.CollectionChunkState
 import dev.ipf.whitenoise.android.state.CollectionDraftSourceFiles
 import dev.ipf.whitenoise.android.state.CollectionItemState
+import dev.ipf.whitenoise.android.state.ConversationMediaSendFixtures.ACCOUNT_REF
 import dev.ipf.whitenoise.android.state.DraftStoredFile
 import dev.ipf.whitenoise.android.state.PendingAttachment
+import dev.ipf.whitenoise.android.state.attachmentCollections
 import dev.ipf.whitenoise.android.state.awaitAttachmentCollectionJournal
+import dev.ipf.whitenoise.android.state.joinScopesAndResetMain
 import dev.ipf.whitenoise.android.state.mediaSendReconciliationAppState
 import dev.ipf.whitenoise.android.state.withChunkState
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -31,6 +40,58 @@ import java.io.File
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class AttachmentCollectionDraftSourcesTest {
+    /** A process stop during a pending send must not leave a collection the user can Resume. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun withheldHandoverDoesNotJournalAnOperation() =
+        runTest {
+            Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+            val app = mediaSendReconciliationAppState()
+            val context = app.appContext
+            val registry = app.attachmentCollections
+            val group = "waiting-for-admission"
+            val request = CollectionSendRequest(emptyList(), listOf(Uri.parse("content://fixture/file")), null)
+            val operation = planCollectionOperation(context, ACCOUNT_REF, group, request, registry.now())
+            val admission = registry.admissions.begin(ACCOUNT_REF, group)
+            val waiting = CompletableDeferred<Unit>()
+            val decision = CompletableDeferred<Boolean>()
+            val journal = AttachmentCollectionJournal(context.noBackupFilesDir)
+            var claimed = false
+            try {
+                val send =
+                    async {
+                        app.admitCollectionOperation(
+                            ACCOUNT_REF,
+                            app.mediaUploadSessionEpoch(),
+                            operation,
+                            admission,
+                            canQueue = { true },
+                            claimHandover = {
+                                claimed = true
+                                true
+                            },
+                            awaitHandoverAdmission = {
+                                waiting.complete(Unit)
+                                decision.await()
+                            },
+                        )
+                    }
+                waiting.await()
+                assertFalse(claimed)
+                assertFalse(registry.operations.value.containsKey(operation.id))
+                assertTrue(journal.read(ACCOUNT_REF, group).isEmpty())
+
+                decision.complete(false)
+                assertEquals(CollectionAdmissionResult.ROUTE_CHANGED, send.await())
+                assertTrue(journal.read(ACCOUNT_REF, group).isEmpty())
+                assertFalse(claimed)
+            } finally {
+                decision.complete(false)
+                registry.admissions.release(admission)
+                joinScopesAndResetMain(app)
+            }
+        }
+
     /** Both stored bodies stay readable from the journal after the composer releases its presentation files. */
     @Test
     fun laterDocumentRemainsReadableAfterComposerLeavesAndJournalReopens() =

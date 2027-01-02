@@ -7,13 +7,17 @@ import dev.ipf.marmotkit.LocalSendStatusFfi
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.SelectedMessageDraftAttachmentFfi
 import dev.ipf.marmotkit.SelectedMessageDraftContentFfi
+import dev.ipf.whitenoise.android.audio.ConversationDictationSendRequest
 import dev.ipf.whitenoise.android.ui.conversation.EarlyPhotoFixture
 import dev.ipf.whitenoise.android.ui.conversation.awaitUntil
 import dev.ipf.whitenoise.android.ui.conversation.draftText
 import dev.ipf.whitenoise.android.ui.conversation.earlyPhotoConversation
 import dev.ipf.whitenoise.android.ui.conversation.preparedComposer
 import dev.ipf.whitenoise.android.ui.conversation.restoreCollectionOperations
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -174,12 +178,46 @@ class MountedCaptionAdmissionTest {
             state.setDraft(fixture.account, fixture.group, TextFieldValue("Earlier text"))
             val earlier = requireNotNull(state.captureDraftForSend(fixture.account, fixture.group))
             assertTrue(state.composerDraftExpansionBridge.hideForPendingSend(earlier))
+            val reservation = state.composerDraftGeneration(fixture.account, fixture.group)
+            val waiting = CompletableDeferred<Unit>()
+            val allow = CompletableDeferred<Boolean>()
+            lateinit var row: RetainedMediaUpload
+            var claims = 0
             var restorations = 0
-            val row = fixture.installRow(onDraftRestored = { restorations++ })
-            val reservation = requireNotNull(row.draftSendClearToken).generation
+            val request =
+                ConversationDictationSendRequest(fixture.account, fixture.group, reservation, "", ORIGINAL)
+                    .translated(TRANSLATED)
+                    .copy(
+                        awaitDispatchAdmission = {
+                            waiting.complete(Unit)
+                            allow.await()
+                        },
+                        beginDispatch = {
+                            claims++
+                            true
+                        },
+                        onDraftRestored = { restorations++ },
+                    )
+            val sender =
+                StagedAttachmentSender(hasStaged = { true }, isBusy = { false }) { _, handover, onResult ->
+                    launch {
+                        val accepted = handover.claimAfterAdmission { true }
+                        if (accepted) {
+                            row = fixture.installRow()
+                            row.dictatedCaption = handover.dictatedCaption
+                        }
+                        onResult(accepted)
+                    }
+                }
+            val send = async { sender.sendDictation(request) }
+            waiting.await()
+            assertEquals(0, claims)
+            allow.complete(true)
+            assertTrue(send.await())
+            assertEquals(1, claims)
             assertNull(row.draftSendClearToken?.recoveryDraft)
             state.clearDraftAfterSuccessfulSend(earlier, textOnly = true)
-            assertTrue(state.composerDraftGeneration(fixture.account, fixture.group) > reservation.value)
+            assertTrue(state.composerDraftGeneration(fixture.account, fixture.group) > reservation)
 
             val recovery = requireNotNull(row.prepareForRetry(fixture.controller, TOKEN, IllegalStateException()))
             awaitUntil("caption recovery completes") { recovery.isCompleted }
@@ -285,10 +323,7 @@ class MountedCaptionAdmissionTest {
     }
 
     /** Install the retained row with the same account, reservation and cleanup callback as a mounted send. */
-    private fun EarlyPhotoFixture.installRow(
-        provider: Boolean = false,
-        onDraftRestored: () -> Unit = {},
-    ): RetainedMediaUpload {
+    private fun EarlyPhotoFixture.installRow(provider: Boolean = false): RetainedMediaUpload {
         val stored = if (provider) null else DraftStoredFile("file", 3L)
         val body = if (provider) byteArrayOf(1, 2, 3) else byteArrayOf()
         val pick = PendingAttachment(body, MIME, "a.bin", draftFile = stored)
@@ -296,7 +331,7 @@ class MountedCaptionAdmissionTest {
         row.draftHandling = RetainedDraftHandling.COMPOSER_SELECTION
         row.draftSendClearToken = controller.tappedDraft()
         val reserved = state.composerDraftGeneration(account, group)
-        row.dictatedCaption = MountedDictatedCaption(account, group, reserved, ORIGINAL, onDraftRestored)
+        row.dictatedCaption = MountedDictatedCaption(account, group, reserved, ORIGINAL)
         controller.retainedMediaUploads.put(TOKEN, row)
         controller.durableAcceptanceCallbacks[TOKEN] = {}
         return row

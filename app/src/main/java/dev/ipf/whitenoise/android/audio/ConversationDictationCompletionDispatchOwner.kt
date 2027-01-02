@@ -22,6 +22,7 @@ internal fun ConversationDictationSend.withTranslatedPayload(
         val guarded =
             request.translated(text).copy(
                 awaitDispatchAdmission = { awaitTranslationAdmission() && translationStillCurrent() },
+                dispatchAdmissionIsCurrent = translationStillCurrent,
                 beginDispatch = { translationStillCurrent() && request.beginDispatch() },
             )
         guarded.awaitDispatchAdmission() && this(guarded)

@@ -23,6 +23,7 @@ import dev.ipf.whitenoise.android.media.editor.NoOpEditorStringStore
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -430,6 +431,56 @@ internal class DictationSendHandoverTest : ComposerExpansionDestructiveLifecycle
             assertTrue(chat.optimisticEdits.isEmpty())
             assertEquals(0, fixture.calls.tokenSend.get())
             assertEquals("Hello salt & pepper friend", fixture.appState.draftFor(ACCOUNT_REF, GROUP_ID))
+        }
+
+    /** Both text send paths keep the draft and timeline untouched while final admission waits. */
+    @Test
+    fun mountedAndDetachedTextWaitBeforeClaimingATranslatedSend() =
+        runWithMainLoop {
+            for (mounted in listOf(true, false)) {
+                for (allowed in listOf(true, false)) {
+                    val fixture = fixture(attachConversationController = mounted)
+                    val app = fixture.appState
+                    val chat = fixture.conversationController
+                    app.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue("original"))
+                    val reached = CompletableDeferred<Unit>()
+                    val admit = CompletableDeferred<Boolean>()
+                    var handovers = 0
+                    var pending = 0
+                    val request =
+                        dictationRequest(app, "original")
+                            .translated("translated")
+                            .copy(
+                                awaitDispatchAdmission = {
+                                    reached.complete(Unit)
+                                    admit.await()
+                                },
+                                beginDispatch = {
+                                    handovers++
+                                    true
+                                },
+                                onPendingShown = { pending++ },
+                            )
+                    val send = async { app.sendDictationTranscriptIfOriginUnchanged(request) }
+                    withTimeout(WAIT_MS) { reached.await() }
+                    assertEquals(0, handovers)
+                    assertEquals(0, pending)
+                    assertEquals(0, fixture.calls.tokenSend.get())
+                    assertTrue(chat.timeline.isEmpty())
+                    assertEquals("original", app.draftFor(ACCOUNT_REF, GROUP_ID))
+
+                    admit.complete(allowed)
+                    assertEquals(allowed, withTimeout(WAIT_MS) { send.await() })
+                    val count = if (allowed) 1 else 0
+                    assertEquals(count, handovers)
+                    assertEquals(count, pending)
+                    assertEquals(count, fixture.calls.tokenSend.get())
+                    if (!allowed) {
+                        assertTrue(chat.timeline.isEmpty())
+                        assertEquals("original", app.draftFor(ACCOUNT_REF, GROUP_ID))
+                    }
+                }
+            }
         }
 
     /** A dictated message is never published as an edit, and an open edit refuses it before the handover. */

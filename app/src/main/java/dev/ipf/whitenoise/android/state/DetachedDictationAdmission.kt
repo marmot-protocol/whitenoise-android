@@ -70,12 +70,21 @@ internal class DetachedDictationHandover private constructor(
     var claimed = false
         private set
 
-    /** After App Lock settles, revalidate the destination before competing with Paste and Cancel on the owner. */
+    /** Recheck the destination if App Lock changes during a native read. The send deadline bounds retries. */
     suspend fun claimIf(canAdmit: suspend () -> Boolean): Boolean {
-        if (!claimed && !withContext(owner) { request.awaitDispatchAdmission() }) return false
-        if (!canAdmit()) return false
-        if (!claimed) withContext(owner) { claimed = request.beginDispatch() }
-        return claimed
+        if (claimed) return canAdmit()
+        while (withContext(owner) { request.awaitDispatchAdmission() } && canAdmit()) {
+            val claim =
+                withContext(owner) {
+                    if (request.dispatchAdmissionIsCurrent()) {
+                        request.beginDispatch().also { claimed = it }
+                    } else {
+                        null
+                    }
+                }
+            if (claim != null) return claim
+        }
+        return false
     }
 
     companion object {

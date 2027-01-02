@@ -131,6 +131,8 @@ internal data class ConversationDictationSendRequest(
     val reservedRevision: () -> Long? = { expectedDraftRevision },
     /** Waits for any background App Lock probe before the final synchronous handover checks. */
     val awaitDispatchAdmission: suspend () -> Boolean = { true },
+    /** Checks whether admission is still current after a suspending destination read. */
+    val dispatchAdmissionIsCurrent: () -> Boolean = { true },
     /**
      * The handover, claimed once on the main thread in the frame the pending message is added, or before the
      * first MDK send call without a mounted chat. False means Paste, Cancel or another owner won: send nothing.

@@ -31,14 +31,18 @@ import dev.ipf.whitenoise.android.core.OutgoingSecretDetector
 import dev.ipf.whitenoise.android.core.exceedsOutgoingMessageLimit
 import dev.ipf.whitenoise.android.media.editor.CoalescingMessageDraftWriter
 import dev.ipf.whitenoise.android.media.editor.MessageDraftGeneration
+import dev.ipf.whitenoise.android.translation.DictationTranslationOrigin
 import dev.ipf.whitenoise.android.translation.OfflineTranslatorClient
 import dev.ipf.whitenoise.android.translation.OfflineTranslatorLanguageCatalog
+import dev.ipf.whitenoise.android.translation.TranslationEngine
 import dev.ipf.whitenoise.android.translation.TranslationPreferences
+import dev.ipf.whitenoise.android.translation.TranslationProviderSelection
 import dev.ipf.whitenoise.android.translation.isTranslationProviderNoticeAccepted
 import dev.ipf.whitenoise.android.translation.translateWithPrivacyGate
 import dev.ipf.whitenoise.android.translation.translationProviderInstallation
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withContext
 import dev.ipf.whitenoise.android.audio.ConversationDictationTargetValidation as TargetValidation
 
@@ -178,7 +182,7 @@ internal class AppConversationDictation(
                     preferences().current().silenceDeliveryMode
                 },
                 sendTranscriptIfOriginUnchanged = ::sendDictationTranscriptIfOriginUnchanged,
-                detachedTranslation = ::detachedDictationTranslation,
+                detachedTranslation = { target, choice -> detachedDictationTranslation(target, choice) },
                 translationAppLock = translationAppLock,
                 preferredWords = host::preferredSpeechWords,
                 onSendBlocked = { failure ->
@@ -207,6 +211,9 @@ internal class AppConversationDictation(
     internal fun detachedDictationTranslation(
         target: ConversationDictationTarget,
         choice: ConversationDictationTranslationChoice,
+        createEngine: suspend (TranslationProviderSelection) -> TranslationEngine = { provider ->
+            withContext(Dispatchers.IO) { OfflineTranslatorClient(appContext, provider) }
+        },
     ): ConversationDictationTranslation? {
         val targetLanguage = choice.target?.takeIf(OfflineTranslatorLanguageCatalog::supportsTarget) ?: return null
         val runtime = host.currentRuntimeGeneration
@@ -229,19 +236,14 @@ internal class AppConversationDictation(
         return ConversationDictationTranslation(
             choice = choice,
             currentEpoch = { runtime.toLong().takeIf { originValid() } },
-            translate = { text ->
-                if (!originValid()) {
-                    null
-                } else {
-                    runCatchingCancellable {
-                        val engine = withContext(Dispatchers.IO) { OfflineTranslatorClient(appContext, provider) }
-                        if (!originValid()) {
-                            null
-                        } else {
-                            translateWithPrivacyGate(engine, text, "", targetLanguage)
-                        }
-                    }.getOrNull()
-                }
+            translate = translate@{ text ->
+                if (!originValid()) return@translate null
+                runCatchingCancellable {
+                    val engine = createEngine(provider)
+                    val origin = currentCoroutineContext()[DictationTranslationOrigin]
+                    if (origin?.awaitCurrent() == false || !originValid()) return@runCatchingCancellable null
+                    translateWithPrivacyGate(engine, text, "", targetLanguage)
+                }.getOrNull()
             },
         )
     }

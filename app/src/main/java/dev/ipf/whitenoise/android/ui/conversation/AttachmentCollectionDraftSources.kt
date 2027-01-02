@@ -92,7 +92,7 @@ internal enum class CollectionAdmissionResult {
 }
 
 /**
- * Journals [operation] on IO while keeping Main-confined [canQueue] rechecks on the caller's thread.
+ * Waits for admission before journaling [operation] on IO, keeping [canQueue] rechecks on the caller's thread.
  * If the route or caption changed during the IO handoff, the unstarted operation is discarded before
  * settlement so no stale-route send begins and no Compose state is read off-Main. [claimHandover] is asked last,
  * so a send taken back during the journal write is discarded the same way.
@@ -108,6 +108,7 @@ internal suspend fun WhiteNoiseAppState.admitCollectionOperation(
     awaitHandoverAdmission: suspend () -> Boolean = { true },
 ): CollectionAdmissionResult {
     if (!canQueue()) return CollectionAdmissionResult.ROUTE_CHANGED
+    if (!awaitHandoverAdmission() || !canQueue()) return CollectionAdmissionResult.ROUTE_CHANGED
     val canStart = {
         val active = activeAccountRef
         shouldAcceptMediaUploadForAccount(account, sessionEpoch, active, mediaUploadSessionEpoch())
@@ -116,7 +117,7 @@ internal suspend fun WhiteNoiseAppState.admitCollectionOperation(
     if (!started) return CollectionAdmissionResult.STORAGE_FAILED
     var admitted = false
     try {
-        admitted = awaitHandoverAdmission() && canQueue() && claimHandover()
+        admitted = canQueue() && claimHandover()
         return if (admitted) CollectionAdmissionResult.ADMITTED else CollectionAdmissionResult.ROUTE_CHANGED
     } finally {
         if (!admitted) attachmentCollections.discard(operation.id)

@@ -537,10 +537,10 @@ class MediaReplyDraftConcurrentEditIntegrationTest {
                         sessionEpoch = state.mediaUploadSessionEpoch(),
                         operation = op,
                         admission = admission,
-                        canQueue = { ++checks == 1 },
+                        canQueue = { ++checks < 3 },
                     )
                 assertEquals(CollectionAdmissionResult.ROUTE_CHANGED, outcome)
-                assertEquals(2, checks)
+                assertEquals(3, checks)
                 assertNull(state.attachmentCollections.operations.value[op.id])
                 assertNull("route change refusal must not show storage error toast", state.toast)
             } finally {
