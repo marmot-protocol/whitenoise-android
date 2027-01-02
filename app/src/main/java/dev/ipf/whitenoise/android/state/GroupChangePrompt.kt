@@ -12,12 +12,19 @@ internal suspend fun WhiteNoiseAppState.askAboutChange(
     invite: Boolean,
     askUser: Boolean,
     wanted: () -> Boolean,
+    queued: QueuedRosterCheck? = null,
 ): GroupChangeAnswer {
+    if (!askUser) return GroupChangeAnswer.Unavailable
+    if (queued != null) {
+        return outsideGroupCommitLock(target.accountRef, target.groupIdHex) {
+            queued.ask(this, target, cautions, invite, wanted)
+        }
+    }
     val current = wanted()
     val switchGeneration = checkNotNull(target.switchGeneration)
     val sameTurn = { wanted() && accountSwitchHandoff.isCurrent(switchGeneration) }
     return when {
-        !askUser || !mayAskAbout(target) -> GroupChangeAnswer.Unavailable
+        !mayAskAbout(target) -> GroupChangeAnswer.Unavailable
         !current -> GroupChangeAnswer.Withdrawn
         else -> {
             val answer =
@@ -43,21 +50,20 @@ internal suspend fun <T> attemptWithGroupCatchUp(
 
 /**
  * Let MDK recover only this group, using its default five-second budget. The wait releases the lock so sends
- * can proceed. Revalidate the account turn and reviewed roster under the lock before retrying without consent.
- * A failed fetch leaves the original caution intact. Cancellation or a superseded turn withdraws the action
- * even if the same account comes back into view. Neither offers an override.
+ * can proceed. A queued member change has no foreground [turn] until consent. The original owner and the
+ * reviewed roster must still be valid under the lock before retrying. A failed fetch keeps the caution.
  */
 internal suspend fun WhiteNoiseAppState.catchUpForChange(
     accountRef: String,
     groupIdHex: String,
-    turn: Long,
+    turn: Long?,
     refusal: MarmotKitException.GroupCatchingUp,
     wanted: () -> Boolean,
     recheck: suspend () -> Boolean,
 ): Boolean {
-    if (!staysInView(accountRef) || teardownRunning(accountRef)) return false
+    if (teardownRunning(accountRef) || (turn != null && !staysInView(accountRef))) return false
     val current = {
-        wanted() && accountSwitchHandoff.captureForAccount(accountRef) == turn && !teardownRunning(accountRef)
+        wanted() && stillOnCatchUpTurn(accountRef, turn)
     }
     val outcome =
         outsideGroupCommitLock(accountRef, groupIdHex) {
@@ -75,4 +81,13 @@ internal suspend fun WhiteNoiseAppState.catchUpForChange(
     val recovered = outcome == GroupCatchUpOutcomeFfi.CAUGHT_UP || outcome == GroupCatchUpOutcomeFfi.NOT_BEHIND
     if (recovered && (!recheck() || !current())) throw GroupChangeDeclinedException(refusal, withdrawn = true)
     return recovered
+}
+
+/** A queued change keeps its account through a switch. Teardown invalidates both kinds of change. */
+private fun WhiteNoiseAppState.stillOnCatchUpTurn(
+    accountRef: String,
+    turn: Long?,
+): Boolean {
+    val sameTurn = turn == null || accountSwitchHandoff.captureForAccount(accountRef) == turn
+    return sameTurn && !teardownRunning(accountRef)
 }
