@@ -22,6 +22,7 @@ internal suspend fun WhiteNoiseAppState.sendMountedDictationText(
         request.payload,
         onSendSettled = request.onTextSendSettled,
         allowEdit = false,
+        awaitHandoverAdmission = request.awaitDispatchAdmission,
         claimHandover = { controller.editingMessageId == null && request.beginDispatch() },
         dictationRecovery =
             request.untranslated?.let { TextFieldValue(it, TextRange(it.length)) } ?: request.reservedDraft,
@@ -44,6 +45,7 @@ internal suspend fun WhiteNoiseAppState.sendConversationText(
     allowAgentFollowUp: Boolean = false,
     composerPrompt: ComposerAgentPrompt? = null,
     allowEdit: Boolean = true,
+    awaitHandoverAdmission: (suspend () -> Boolean)? = null,
     claimHandover: () -> Boolean = { true },
     dictationRecovery: TextFieldValue? = null,
     onDictationDraftRestored: () -> Unit = {},
@@ -56,9 +58,11 @@ internal suspend fun WhiteNoiseAppState.sendConversationText(
     var deferredRecovery: Job? = null
     val runtime = runtimeGeneration
     val progress = controller.retainedAgentRequestProgress()
+    val sameRoute = awaitHandoverAdmission?.let { captureAgentPromptRoute(controller) }
     val prompt =
         prepareAgentAddressedComposerPrompt(controller, progress, text, allowAgentFollowUp, composerPrompt)
             ?: return false
+    if (awaitHandoverAdmission?.invoke() == false || sameRoute?.invoke() == false) return false
     var accepted = false
     var durablyAccepted = false
 

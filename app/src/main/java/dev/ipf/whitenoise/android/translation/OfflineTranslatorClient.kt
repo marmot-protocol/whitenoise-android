@@ -130,12 +130,12 @@ internal class OfflineTranslatorClient(
         val dictationOrigin = requestContext[DictationTranslationOrigin]
         val noteSubmission = requestContext[PerfectTranslationDeadline]?.submissionObserver()
         val beforeTextSubmission: () -> Unit = {
-            dictationOrigin?.checkCurrent()
+            dictationOrigin?.checkCurrent(requestContext)
             verifyProviderSelection()
             requestContext.ensureActive()
-            noteSubmission?.invoke()
             dictationOrigin?.checkLockBeforeSubmission()
             requestContext.ensureActive()
+            noteSubmission?.invoke()
         }
         return when (provider) {
             TranslationProvider.OFFLINE_TRANSLATOR ->

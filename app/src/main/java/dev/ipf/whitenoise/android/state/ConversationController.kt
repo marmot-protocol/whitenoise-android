@@ -1659,7 +1659,7 @@ class ConversationController(
      * Validates the album, retains the bytes for retry, and publishes the optimistic row.
      * A non-null result must be passed to [uploadQueued] to drive the FFI work.
      * [canQueue] rechecks the caller's live owner after each suspension. [caption] is published as it is.
-     * [beforeQueue] commits any required source retirement at the last synchronous admission point.
+     * [beforeQueue] checks the supplied owner before committing any required source retirement.
      */
     @Suppress(
         "LongMethod",
@@ -1674,7 +1674,7 @@ class ConversationController(
         outboundVisibleStartedAtElapsedMs: Long = SystemClock.elapsedRealtime(),
         replyTarget: String? = replyingTo?.messageIdHex,
         replyVersion: Long = replySelectionVersion,
-        beforeQueue: () -> Boolean = { true },
+        beforeQueue: suspend (() -> Boolean) -> Boolean = { true },
         stageReplyInDraft: Boolean = true,
         presentationId: String? = null,
         draftCaption: String? = caption,

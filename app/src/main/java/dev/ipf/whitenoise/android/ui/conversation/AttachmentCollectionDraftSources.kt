@@ -105,6 +105,7 @@ internal suspend fun WhiteNoiseAppState.admitCollectionOperation(
     admission: CollectionAdmission,
     canQueue: () -> Boolean,
     claimHandover: () -> Boolean = { true },
+    awaitHandoverAdmission: suspend () -> Boolean = { true },
 ): CollectionAdmissionResult {
     if (!canQueue()) return CollectionAdmissionResult.ROUTE_CHANGED
     val canStart = {
@@ -112,13 +113,13 @@ internal suspend fun WhiteNoiseAppState.admitCollectionOperation(
         shouldAcceptMediaUploadForAccount(account, sessionEpoch, active, mediaUploadSessionEpoch())
     }
     val started = withContext(Dispatchers.IO) { attachmentCollections.start(operation, admission, canStart) }
-    return when {
-        !started -> CollectionAdmissionResult.STORAGE_FAILED
-        canQueue() && claimHandover() -> CollectionAdmissionResult.ADMITTED
-        else -> {
-            attachmentCollections.discard(operation.id)
-            CollectionAdmissionResult.ROUTE_CHANGED
-        }
+    if (!started) return CollectionAdmissionResult.STORAGE_FAILED
+    var admitted = false
+    try {
+        admitted = awaitHandoverAdmission() && canQueue() && claimHandover()
+        return if (admitted) CollectionAdmissionResult.ADMITTED else CollectionAdmissionResult.ROUTE_CHANGED
+    } finally {
+        if (!admitted) attachmentCollections.discard(operation.id)
     }
 }
 
@@ -254,4 +255,5 @@ internal suspend fun WhiteNoiseAppState.admitCollectionOperation(
         admission,
         request.sendAdmission.canQueue,
         request.sendAdmission.handover::claim,
+        request.sendAdmission.handover::awaitAdmission,
     )

@@ -9,6 +9,7 @@ import dev.ipf.whitenoise.android.audio.ConversationDictationState
 import dev.ipf.whitenoise.android.audio.ConversationDictationTargetValidation
 import dev.ipf.whitenoise.android.audio.ConversationDictationTranslation
 import dev.ipf.whitenoise.android.audio.ConversationDictationTranslationChoice
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -27,7 +28,7 @@ import kotlin.coroutines.CoroutineContext
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class DictationAppLockGraceTest {
-    private enum class SendTiming { BeforeBackground, WhileBackgrounded, AfterCoveredReturn }
+    private enum class SendTiming { BeforeBackground, WhileBackgrounded, AfterCoveredReturn, DuringTranslation }
 
     @Test
     fun translatedSendWaitsForVerifiedBackgroundGrace() =
@@ -57,6 +58,20 @@ class DictationAppLockGraceTest {
     fun coveredReturnWithoutVerifiedCredentialsKeepsTheOriginal() =
         runTest {
             checkSendWhileProbeIsPending(AppLockCredentialAvailability.Indeterminate, SendTiming.AfterCoveredReturn)
+        }
+
+    /** An in-flight translation can finish while a new background probe still covers the chat. */
+    @Test
+    fun translationFinishingDuringBackgroundProbeWaitsBeforeSend() =
+        runTest {
+            checkSendWhileProbeIsPending(AppLockCredentialAvailability.Available, SendTiming.DuringTranslation)
+        }
+
+    /** A probe that cannot confirm grace preserves the original even after a translation arrives. */
+    @Test
+    fun translationFinishingDuringIndeterminateProbeKeepsOriginal() =
+        runTest {
+            checkSendWhileProbeIsPending(AppLockCredentialAvailability.Indeterminate, SendTiming.DuringTranslation)
         }
 
     private fun TestScope.checkSendWhileProbeIsPending(
@@ -90,11 +105,18 @@ class DictationAppLockGraceTest {
         assertEquals(lock.lockGeneration, admission.admittedGeneration())
         val translated = mutableListOf<String>()
         val sent = mutableListOf<String>()
-        val fixture = translatedSendFixture(admission, translated, sent)
+        val translationResult = CompletableDeferred<Unit>()
+        val inFlight = timing == SendTiming.DuringTranslation
+        val fixture = translatedSendFixture(admission, translated, sent, translationResult)
         val choice = ConversationDictationTranslationChoice("de")
         val original = "original words"
         assertTrue(fixture.controller.requestStart(ACCOUNT, GROUP, TextFieldValue(""), outgoingTranslation = choice))
         if (timing != SendTiming.WhileBackgrounded) fixture.controller.send()
+        if (inFlight) {
+            fixture.platform.listener.onResult(original)
+            runCurrent()
+            assertEquals(listOf(original), translated)
+        }
         foreground = false
         probeResult = backgroundResult
         lock.onAppBackgrounded(nowElapsedRealtime = 10_000L)
@@ -104,31 +126,29 @@ class DictationAppLockGraceTest {
             lock.onAppForegrounded()
             assertTrue(lock.evaluationPending && lock.screenVisible)
         }
-        fixture.platform.listener.onResult(original)
+        if (!inFlight) fixture.platform.listener.onResult(original)
+        translationResult.complete(Unit)
         runCurrent()
 
         assertTrue(fixture.controller.state is ConversationDictationState.Processing)
-        assertTrue(translated.isEmpty())
+        assertEquals(if (inFlight) listOf(original) else emptyList<String>(), translated)
         assertTrue(sent.isEmpty())
         while (probeQueue.isNotEmpty()) {
             probeQueue.removeFirst().run()
             runCurrent()
         }
 
-        if (backgroundResult == AppLockCredentialAvailability.Available) {
-            assertEquals(listOf(original), translated)
-            assertEquals(listOf("translated words"), sent)
-        } else {
-            assertTrue(translated.isEmpty())
-            assertTrue(sent.isEmpty())
-            assertEquals(original, fixture.drafts.getValue(key()).text)
-        }
+        val allowed = backgroundResult == AppLockCredentialAvailability.Available
+        assertEquals(if (allowed || inFlight) listOf(original) else emptyList<String>(), translated)
+        assertEquals(if (allowed) listOf("translated words") else emptyList<String>(), sent)
+        if (!allowed) assertEquals(original, fixture.drafts.getValue(key()).text)
     }
 
     private fun TestScope.translatedSendFixture(
         admission: AppLockDictationTranslation,
         translated: MutableList<String>,
         sent: MutableList<String>,
+        translationResult: CompletableDeferred<Unit>,
     ) = ConversationDictationControllerHarness().fixture(
         draft = TextFieldValue(""),
         targetValidator = { _, _ -> ConversationDictationTargetValidation.Available },
@@ -136,6 +156,7 @@ class DictationAppLockGraceTest {
         detachedTranslation = { _, choice ->
             ConversationDictationTranslation(choice, { admission.admittedGeneration() }) { text ->
                 translated += text
+                translationResult.await()
                 "translated words"
             }
         },

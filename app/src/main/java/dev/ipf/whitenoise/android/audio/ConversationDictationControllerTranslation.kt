@@ -1,8 +1,6 @@
 package dev.ipf.whitenoise.android.audio
 
-import dev.ipf.whitenoise.android.audio.ConversationDictationController.Companion.PROCESSING_TIMEOUT_MILLIS
 import dev.ipf.whitenoise.android.translation.translateWhileDictationOriginCurrent
-import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Translate the complete source under the translator's own deadline, then admit the existing
@@ -24,11 +22,7 @@ internal suspend fun ConversationDictationController.prepareOutgoingTranslation(
     /** Checks whether the original Send still has lock admission and the same reply and translation choice. */
     fun keepsOrigin() = intent.translationAllowed() && keepsTranslationChoice(sessionId, target, choice)
 
-    if (!intent.translationAllowed()) {
-        val verified = withTimeoutOrNull(PROCESSING_TIMEOUT_MILLIS) { intent.awaitBackgroundGrace() }
-        if (verified != true) return null
-    }
-    if (!keepsOrigin()) return null
+    if (!intent.awaitTranslationAdmission() || !keepsOrigin()) return null
     val mountedBinding = composerTranslationBinding?.takeIf { it.matches(target) }
     if (mountedBinding != null) {
         if (mountedBinding.resolve()?.currentEpoch() != null) {
@@ -37,7 +31,7 @@ internal suspend fun ConversationDictationController.prepareOutgoingTranslation(
                 request,
                 target,
                 ::keepsOrigin,
-                intent::translationAllowed,
+                intent,
             )
         }
     }
@@ -47,13 +41,21 @@ internal suspend fun ConversationDictationController.prepareOutgoingTranslation(
     /** Checks whether the originating translation choice and detached runtime still match. */
     fun originCurrent() = keepsOrigin() && detached.currentEpoch() == epoch
     val outgoing =
-        translateWhileDictationOriginCurrent(::originCurrent, intent::translationAllowed) {
+        translateWhileDictationOriginCurrent(
+            ::originCurrent,
+            intent::translationAllowed,
+            intent::awaitTranslationAdmission,
+        ) {
             detached.translate(request.payload)
         }
     return if (outgoing.isNullOrBlank()) {
         null
     } else {
-        sendTranscriptIfOriginUnchanged.withTranslatedPayload(outgoing, ::originCurrent)
+        sendTranscriptIfOriginUnchanged.withTranslatedPayload(
+            outgoing,
+            ::originCurrent,
+            intent::awaitTranslationAdmission,
+        )
     }
 }
 
@@ -67,7 +69,7 @@ private suspend fun ConversationDictationController.prepareMountedOutgoingTransl
     request: ConversationDictationSendRequest,
     target: ConversationDictationTarget,
     keepsOrigin: () -> Boolean,
-    lockAllowsSubmission: () -> Boolean,
+    intent: ConversationDictationCompletionIntent,
 ): ConversationDictationSend? {
     val translation = mountedBinding.resolve()?.takeIf { it.choice == target.outgoingTranslation } ?: return null
     val epoch = translation.currentEpoch() ?: return null
@@ -86,12 +88,22 @@ private suspend fun ConversationDictationController.prepareMountedOutgoingTransl
         }
     }
     val outgoing =
-        translateWhileDictationOriginCurrent(::originCurrent, lockAllowsSubmission) {
+        translateWhileDictationOriginCurrent(
+            ::originCurrent,
+            intent::translationAllowed,
+            intent::awaitTranslationAdmission,
+        ) {
             translation.translate(request.payload)
         }
     return outgoing
         ?.takeIf { it.isNotBlank() }
-        ?.let { sendTranscriptIfOriginUnchanged.withTranslatedPayload(it, ::originCurrent) }
+        ?.let {
+            sendTranscriptIfOriginUnchanged.withTranslatedPayload(
+                it,
+                ::originCurrent,
+                intent::awaitTranslationAdmission,
+            )
+        }
 }
 
 /** A departed composer may leave its original Send running. A changed reply or language stops it. */

@@ -16,13 +16,15 @@ internal typealias ConversationDictationSend = suspend (ConversationDictationSen
 internal fun ConversationDictationSend.withTranslatedPayload(
     text: String,
     translationStillCurrent: () -> Boolean,
+    awaitTranslationAdmission: suspend () -> Boolean,
 ): ConversationDictationSend =
     { request ->
         val guarded =
             request.translated(text).copy(
+                awaitDispatchAdmission = { awaitTranslationAdmission() && translationStillCurrent() },
                 beginDispatch = { translationStillCurrent() && request.beginDispatch() },
             )
-        translationStillCurrent() && this(guarded)
+        guarded.awaitDispatchAdmission() && this(guarded)
     }
 
 /**

@@ -154,7 +154,7 @@ internal class ConversationMediaSender(
                         outboundVisibleStartedAtElapsedMs = outboundVisibleStartedAtElapsedMs,
                         replyTarget = replyTarget,
                         replyVersion = replyVersion,
-                        beforeQueue = retireDraft,
+                        beforeQueue = { retireDraft() },
                         stageReplyInDraft = false,
                     ) ?: return@launchMutation
                 // The seeded row owns the take from here, reply or not: its retained bytes back Retry and Discard.

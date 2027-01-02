@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.state
 
 import android.app.KeyguardManager
 import android.hardware.biometrics.BiometricManager
+import androidx.compose.ui.text.input.TextFieldValue
 import dev.ipf.marmotkit.LocalSendStatusFfi
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.SelectedMessageDraftAttachmentFfi
@@ -165,6 +166,37 @@ class MountedCaptionAdmissionTest {
             awaitUntil("confirmed miss") { fixture.draftText == ORIGINAL }
         }
 
+    /** Finishing an older text send must leave the empty caption's recovery available. */
+    @Test
+    fun earlierTextAcceptanceKeepsCaptionFailureRecovery() =
+        earlyPhotoConversation { fixture ->
+            val state = fixture.state
+            state.setDraft(fixture.account, fixture.group, TextFieldValue("Earlier text"))
+            val earlier = requireNotNull(state.captureDraftForSend(fixture.account, fixture.group))
+            assertTrue(state.composerDraftExpansionBridge.hideForPendingSend(earlier))
+            var restorations = 0
+            val row = fixture.installRow(onDraftRestored = { restorations++ })
+            val reservation = requireNotNull(row.draftSendClearToken).generation
+            assertNull(row.draftSendClearToken?.recoveryDraft)
+            state.clearDraftAfterSuccessfulSend(earlier, textOnly = true)
+            assertTrue(state.composerDraftGeneration(fixture.account, fixture.group) > reservation.value)
+
+            val recovery = requireNotNull(row.prepareForRetry(fixture.controller, TOKEN, IllegalStateException()))
+            awaitUntil("caption recovery completes") { recovery.isCompleted }
+            assertEquals(ORIGINAL, fixture.draftText)
+            assertEquals(1, restorations)
+            assertEquals(TRANSLATED, row.caption)
+            assertEquals(
+                ORIGINAL,
+                row.draftSendClearToken
+                    ?.recoveryDraft
+                    ?.textFieldValue
+                    ?.text,
+            )
+            fixture.controller.completeDurableAcceptance(TOKEN)
+            assertEquals("", fixture.draftText)
+        }
+
     /** An attachment removal between capture and write must not consume the one restoration. */
     @Test
     fun attachmentRemovalBeforeWriteRecapturesDraft() =
@@ -253,7 +285,10 @@ class MountedCaptionAdmissionTest {
     }
 
     /** Install the retained row with the same account, reservation and cleanup callback as a mounted send. */
-    private fun EarlyPhotoFixture.installRow(provider: Boolean = false): RetainedMediaUpload {
+    private fun EarlyPhotoFixture.installRow(
+        provider: Boolean = false,
+        onDraftRestored: () -> Unit = {},
+    ): RetainedMediaUpload {
         val stored = if (provider) null else DraftStoredFile("file", 3L)
         val body = if (provider) byteArrayOf(1, 2, 3) else byteArrayOf()
         val pick = PendingAttachment(body, MIME, "a.bin", draftFile = stored)
@@ -261,7 +296,7 @@ class MountedCaptionAdmissionTest {
         row.draftHandling = RetainedDraftHandling.COMPOSER_SELECTION
         row.draftSendClearToken = controller.tappedDraft()
         val reserved = state.composerDraftGeneration(account, group)
-        row.dictatedCaption = MountedDictatedCaption(account, group, reserved, ORIGINAL)
+        row.dictatedCaption = MountedDictatedCaption(account, group, reserved, ORIGINAL, onDraftRestored)
         controller.retainedMediaUploads.put(TOKEN, row)
         controller.durableAcceptanceCallbacks[TOKEN] = {}
         return row

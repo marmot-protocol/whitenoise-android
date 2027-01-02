@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.translation
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.translation.BoundTranslatorRequestTest.FakeTranslator
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -104,6 +105,58 @@ class DictationTranslationSubmissionTest {
                 }
                 assertNull(perfectService.submission)
                 assertTrue(legacyService.submissions.isEmpty())
+            } finally {
+                Dispatchers.resetMain()
+            }
+        }
+
+    /** Neither adapter submits source text until the pending background probe grants admission. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun backgroundGraceCanFinishAtTheBinderBoundary() =
+        runBlocking {
+            val perfect = TranslationProvider.PERFECT_OFFLINE_TRANSLATOR
+            val legacy = TranslationProvider.OFFLINE_TRANSLATOR
+            context.installReviewedPerfectTranslator()
+            context.installTranslationEngine("0.8.10", 352L, provider = legacy)
+            val perfectService = BoundPerfectTranslatorRequestTest.TestService()
+            val legacyService = FakeTranslator { _, reply -> reply.onTranslationResult("Hola") }
+            val source = "Private words"
+
+            Dispatchers.setMain(Dispatchers.Unconfined)
+            try {
+                for ((provider, service) in listOf(perfect to perfectService, legacy to legacyService)) {
+                    withTimeout(5_000L) {
+                        TranslationPreferences(context).selectProvider(provider)
+                        val engine = selectedTranslationEngine(TranslationSubmissionContext(context, service, provider))
+                        val admitted = AtomicBoolean(true)
+                        val waiting = CompletableDeferred<Unit>()
+                        val release = CompletableDeferred<Unit>()
+                        val request =
+                            async {
+                                translateWhileDictationOriginCurrent(
+                                    originCurrent = admitted::get,
+                                    lockAllowsSubmission = admitted::get,
+                                    awaitLockAdmission = {
+                                        waiting.complete(Unit)
+                                        release.await()
+                                        admitted.get()
+                                    },
+                                ) {
+                                    admitted.set(false)
+                                    engine.translate(source, "en", "es")
+                                }
+                            }
+                        waiting.await()
+                        if (provider == perfect) assertNull(perfectService.submission)
+                        if (provider == legacy) assertTrue(legacyService.submissions.isEmpty())
+                        admitted.set(true)
+                        release.complete(Unit)
+                        assertEquals(if (provider == perfect) "你好" else "Hola", request.await())
+                    }
+                }
+                assertEquals(listOf(source, "en", "es"), perfectService.submission)
+                assertEquals(listOf(listOf(source, "en", "es")), legacyService.submissions)
             } finally {
                 Dispatchers.resetMain()
             }

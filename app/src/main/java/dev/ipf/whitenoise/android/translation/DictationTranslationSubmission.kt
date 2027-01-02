@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.translation
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.AbstractCoroutineContextElement
@@ -10,10 +11,11 @@ import kotlin.coroutines.CoroutineContext
 internal suspend fun translateWhileDictationOriginCurrent(
     originCurrent: () -> Boolean,
     lockAllowsSubmission: () -> Boolean,
+    awaitLockAdmission: suspend () -> Boolean = { true },
     translate: suspend () -> String?,
 ): String? =
     try {
-        withContext(DictationTranslationOrigin(originCurrent, lockAllowsSubmission)) {
+        withContext(DictationTranslationOrigin(originCurrent, lockAllowsSubmission, awaitLockAdmission)) {
             if (originCurrent()) translate() else null
         }
     } catch (_: DictationTranslationOriginLost) {
@@ -24,12 +26,12 @@ internal suspend fun translateWhileDictationOriginCurrent(
 internal class DictationTranslationOrigin(
     private val current: () -> Boolean,
     private val lockAllowsSubmission: () -> Boolean,
+    private val awaitLockAdmission: suspend () -> Boolean,
 ) : AbstractCoroutineContextElement(Key) {
-    /** The worker waits under the request deadline while Main reads the current composer and timeline. */
-    fun checkCurrent() {
-        runBlocking(Dispatchers.Main.immediate) {
-            if (!current()) throw DictationTranslationOriginLost()
-        }
+    /** A pending App Lock probe may finish before submission, under the cancellation and deadline of this request. */
+    fun checkCurrent(request: CoroutineContext) {
+        val admitted = runBlocking(Dispatchers.Main.immediate + request.job) { awaitLockAdmission() && current() }
+        if (!admitted) throw DictationTranslationOriginLost()
     }
 
     /** Recheck App Lock on the worker after the last operation that can wait. */

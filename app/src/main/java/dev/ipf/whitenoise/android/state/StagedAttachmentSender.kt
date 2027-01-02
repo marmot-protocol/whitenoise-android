@@ -41,20 +41,36 @@ internal class StagedAttachmentSender(
         caption: String,
         claimHandover: () -> Boolean = { true },
         onPendingShown: () -> Unit,
-    ): Boolean = dispatchCaption(caption, StagedSendHandover(claimHandover, onPendingShown))
+    ): Boolean = sendWithCaption(caption, StagedSendHandover(claimHandover, onPendingShown))
 
     /** Keep the original words separate from the outgoing translation for a mounted send. */
     suspend fun sendDictation(request: ConversationDictationSendRequest): Boolean {
-        val handover = StagedSendHandover(request.beginDispatch, request.onPendingShown)
+        val handover = StagedSendHandover(request.beginDispatch, request.onPendingShown, request.awaitDispatchAdmission)
         handover.dictatedCaption =
             request.reservedRevision()?.let { revision ->
-                MountedDictatedCaption(request.accountRef, request.groupIdHex, revision, request.recoveryText)
+                MountedDictatedCaption(
+                    request.accountRef,
+                    request.groupIdHex,
+                    revision,
+                    request.recoveryText,
+                    request.onDraftRestored,
+                )
             }
-        return dispatchCaption(request.payload, handover)
+        return sendWithCaption(request.payload, handover)
     }
 
+    /** Keep a detached caption's wait and claim together until the shelf is ready. */
+    internal suspend fun sendWithCaption(
+        request: ConversationDictationSendRequest,
+        claim: () -> Boolean,
+    ): Boolean =
+        sendWithCaption(
+            request.payload,
+            StagedSendHandover(claim, request.onPendingShown, request.awaitDispatchAdmission),
+        )
+
     /** Start the shelf claim on Main and report the first visible row exactly once. */
-    private suspend fun dispatchCaption(
+    private suspend fun sendWithCaption(
         caption: String,
         handover: StagedSendHandover,
     ): Boolean {
@@ -80,6 +96,7 @@ internal class StagedAttachmentSender(
 internal class StagedSendHandover(
     private val claimHandover: () -> Boolean = { true },
     private val onPublished: () -> Unit = {},
+    private val awaitHandoverAdmission: suspend () -> Boolean = { true },
 ) {
     /** Original chat captured by a detached reply before the composer stages its file inputs. */
     var detachedReply: DetachedAlbumDestination? = null
@@ -89,6 +106,12 @@ internal class StagedSendHandover(
 
     private var claimed: Boolean? = null
     private var reported = false
+
+    /** Waits before the first claim. A batch that already owns its send uses the existing decision. */
+    suspend fun awaitAdmission(): Boolean = claimed ?: awaitHandoverAdmission()
+
+    /** Keeps queue ownership current across a pending App Lock probe. */
+    suspend fun claimAfterAdmission(isCurrent: () -> Boolean): Boolean = awaitAdmission() && isCurrent() && claim()
 
     /** Asks the owner once; later messages of the same send share that answer. */
     fun claim(): Boolean = claimed ?: claimHandover().also { claimed = it }

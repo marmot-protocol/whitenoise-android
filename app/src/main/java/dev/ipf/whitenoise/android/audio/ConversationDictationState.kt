@@ -129,6 +129,8 @@ internal data class ConversationDictationSendRequest(
     val reserveDispatch: () -> Boolean = { true },
     /** The exact empty write claimed before attachment preparation, independent of later composer edits. */
     val reservedRevision: () -> Long? = { expectedDraftRevision },
+    /** Waits for any background App Lock probe before the final synchronous handover checks. */
+    val awaitDispatchAdmission: suspend () -> Boolean = { true },
     /**
      * The handover, claimed once on the main thread in the frame the pending message is added, or before the
      * first MDK send call without a mounted chat. False means Paste, Cancel or another owner won: send nothing.

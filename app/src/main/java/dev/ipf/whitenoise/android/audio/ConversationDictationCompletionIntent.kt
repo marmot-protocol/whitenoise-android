@@ -3,6 +3,8 @@ package dev.ipf.whitenoise.android.audio
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import dev.ipf.whitenoise.android.audio.ConversationDictationController.Companion.PROCESSING_TIMEOUT_MILLIS
+import kotlinx.coroutines.withTimeoutOrNull
 
 internal fun interface DictationTranslationAppLock {
     /** Returns the lock generation only when App Lock currently permits dictation work. */
@@ -37,10 +39,15 @@ internal class ConversationDictationCompletionIntent(
         return generation != null && generation == translationAppLock.admittedGeneration()
     }
 
-    /** Waits for background grace using the generation captured when Send was chosen for this transcript. */
-    suspend fun awaitBackgroundGrace(): Boolean {
+    /** Waits at most one processing interval for the captured Send to regain App Lock admission. */
+    suspend fun awaitTranslationAdmission(): Boolean {
+        if (translationAllowed()) return true
         val generation = sendLockGeneration ?: return false
-        return translationAppLock.awaitBackgroundGrace(generation)
+        val verified =
+            withTimeoutOrNull(PROCESSING_TIMEOUT_MILLIS) {
+                translationAppLock.awaitBackgroundGrace(generation)
+            }
+        return verified == true && translationAllowed()
     }
 
     val canChooseExplicit: Boolean

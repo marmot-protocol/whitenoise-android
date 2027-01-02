@@ -38,6 +38,7 @@ import dev.ipf.whitenoise.android.state.notificationChatListRow
 import dev.ipf.whitenoise.android.state.refuseAgentModelPrompt
 import dev.ipf.whitenoise.android.ui.conversation.media.ComposerPdfState
 import dev.ipf.whitenoise.android.ui.conversation.media.PendingMediaSlot
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -140,6 +141,33 @@ class AttachmentSendFeedbackCoverageTest {
             assertEquals(listOf(false), shelf.results)
             assertFalse("a refused send leaves the caption with the dictation", handedOver)
             assertNull(shelf.state.toast)
+        }
+
+    /** A prepared dictation attachment remains on the shelf while the final admission waits. */
+    @Test
+    fun aPreparedDictationAttachmentWaitsBeforeShowingThePendingRow() =
+        eachDocument { shelf ->
+            val admission = CompletableDeferred<Boolean>()
+            var claims = 0
+            shelf.tapRegisteredSend(
+                StagedSendHandover(
+                    claimHandover = {
+                        claims++
+                        true
+                    },
+                    awaitHandoverAdmission = admission::await,
+                ),
+            )
+            assertEquals(0, claims)
+            assertTrue(shelf.controller.timeline.isEmpty())
+            assertTrue(shelf.results.isEmpty())
+            assertTrue(shelf.documents.value.isNotEmpty())
+
+            admission.complete(true)
+            shelf.settleSend()
+            assertEquals(1, claims)
+            assertEquals(1, shelf.controller.timeline.size)
+            assertEquals(listOf(true), shelf.results)
         }
 
     /** The composer closes while the send still waits for the document to be inspected. */
@@ -349,7 +377,8 @@ private class StagedDocumentShelf(
         settleSend()
     }
 
-    private fun settleSend() {
+    /** Drives preparation and acceptance without advancing indefinitely through a held step. */
+    fun settleSend() {
         repeat(SETTLE_ROUNDS) {
             scope.testScheduler.advanceTimeBy(SETTLE_STEP_MS)
             scope.testScheduler.runCurrent()

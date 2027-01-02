@@ -43,7 +43,7 @@ internal suspend fun ConversationMediaSender.seedPreparedAttachments(
                     outboundVisibleStartedAtElapsedMs = outboundVisibleStartedAtElapsedMs,
                     replyTarget = replyTarget,
                     replyVersion = replyVersion,
-                    beforeQueue = admission.handover::claim,
+                    beforeQueue = admission.handover::claimAfterAdmission,
                     draftCaption = admission.draftCaption ?: caption,
                     detachedReply = admission.handover.detachedReply,
                 )?.trackComposerAttachmentPrompt(controller)
@@ -97,7 +97,7 @@ private suspend fun ConversationMediaSender.queueStagedRow(
         caption = caption,
         canQueue = admission.canQueue,
         replyTarget = null,
-        beforeQueue = admission.handover::claim,
+        beforeQueue = admission.handover::claimAfterAdmission,
         outboundVisibleStartedAtElapsedMs = startedAtElapsedMs,
         presentationId = presentationId,
     )
