@@ -21,6 +21,8 @@ class ChatRepairNoticeTest {
                     ChatRepairNotice(R.string.chat_repair_running, inProgress = true),
                 SiblingChatRecoveryStateFfi.AWAITING_CONFIRMATION to
                     ChatRepairNotice(R.string.chat_repair_needs_confirmation, needsConfirmation = true),
+                SiblingChatRecoveryStateFfi.AWAITING_GRANT_CONFIRMATION to null,
+                SiblingChatRecoveryStateFfi.CANCELLED to ChatRepairNotice(R.string.chat_repair_stopped),
                 SiblingChatRecoveryStateFfi.HEALED to ChatRepairNotice(R.string.chat_repair_done),
                 SiblingChatRecoveryStateFfi.ALREADY_CONVERGED to ChatRepairNotice(R.string.chat_repair_already_matches),
                 SiblingChatRecoveryStateFfi.REQUIRES_ADMIN_RESYNC to

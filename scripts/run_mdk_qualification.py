@@ -20,6 +20,7 @@ RUNNER = APP + '.test/dev.ipf.whitenoise.android.qualification.QualificationRunn
 UPGRADE = 'dev.ipf.whitenoise.android.qualification.MarmotUpgradeFixtureTest'
 RECOVERY = 'dev.ipf.whitenoise.android.state.MarmotKitRecoveryQualificationTest'
 KEY_MIGRATION = 'dev.ipf.whitenoise.android.state.MarmotKeyMigrationQualificationTest'
+RETAINED_CHAT = 'Nightly upgrade qualification'
 RECOVERY_CASES = {
     'offlineReplayBeyondTheRelayClampRecoversEveryMessage',
     'oneSenderBeyondTheReorderToleranceRecoversEveryMessage',
@@ -211,6 +212,7 @@ def usable_chat(name, *, consent_settled=False):
     adb('shell', 'am', 'start', '-W', '-n', APP + '/dev.ipf.whitenoise.android.MainActivity')
     deadline = time.monotonic() + 120
     opened = False
+    recovered_wrong_chat = False
     xml = ''
     while time.monotonic() < deadline:
         try:
@@ -227,6 +229,17 @@ def usable_chat(name, *, consent_settled=False):
         if consent and consent_settled:
             (REPORTS / f'{name}-window.xml').write_text(xml)
             raise RuntimeError(f'{name}: startup prompted despite settled diagnostic choices')
+        if conversation and not chat_list and not consent and not recovered_wrong_chat:
+            title = next((n.get('text') for n in nodes
+                          if n.get('resource-id', '').endswith('conversation.header.name') and n.get('text')), None)
+            if title and title != RETAINED_CHAT:
+                # MainActivity can restore a different chat, or list rows can move before the tap.
+                print(f'{name}: a different chat is open; retrying from the chat list', flush=True)
+                adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+                opened = False
+                recovered_wrong_chat = True
+                time.sleep(2)
+                continue
         for node in nodes:
             text = node.get('text', '')
             if 'Retained qualification history' in text and conversation and not chat_list:
@@ -236,7 +249,7 @@ def usable_chat(name, *, consent_settled=False):
                 return
             close_consent = (consent and node.get('content-desc') == 'Close' and node.get('enabled') == 'true')
             open_chat = (chat_list and not conversation and not consent
-                         and text == 'Nightly upgrade qualification' and not opened)
+                         and text == RETAINED_CHAT and not opened)
             if close_consent or open_chat:
                 bounds = list(map(int, re.findall(r'\d+', node.get('bounds', ''))))
                 if len(bounds) != 4:

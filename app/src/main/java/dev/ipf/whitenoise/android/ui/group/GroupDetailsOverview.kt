@@ -25,6 +25,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
@@ -37,6 +41,7 @@ import dev.ipf.whitenoise.android.state.avatarColorSeed
 import dev.ipf.whitenoise.android.state.folderMemberIds
 import dev.ipf.whitenoise.android.state.openingProfile
 import dev.ipf.whitenoise.android.state.otherGroupMutationInFlight
+import dev.ipf.whitenoise.android.state.pendingSiblingRepairOffer
 import dev.ipf.whitenoise.android.state.presentedDescription
 import dev.ipf.whitenoise.android.state.smartFolderAccountFacts
 import dev.ipf.whitenoise.android.ui.EmojiLabel
@@ -118,6 +123,7 @@ internal fun GroupDetailsOverview(
     GroupDetailsDisappearingDialog(inputs, actions)
 }
 
+/** Announces new repair offers even when their action is scrolled out of view. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun GroupDetailsTopBar(
@@ -130,14 +136,20 @@ private fun GroupDetailsTopBar(
     val conversationTitle = rememberGroupDetailsConversationTitle(inputs)
     val groupAvatar = inputs.groupAvatar
     val encryptedGroupAvatar = groupAvatar.image
+    val pendingRepair =
+        !controller.groupRecoveryReadFailed && controller.groupRecoveryStatus.pendingSiblingRepairOffer != null
+    val repairAnnouncement = stringResource(R.string.chat_repair_review).takeIf { pendingRepair }
     WhiteNoiseTopBar(
         title = conversationTitle,
         onBack = inputs.sheets.onBack,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier =
-            Modifier.onGloballyPositioned {
-                onHeaderBottom(it.positionInWindow().y + it.size.height)
-            },
+            Modifier
+                .onGloballyPositioned { onHeaderBottom(it.positionInWindow().y + it.size.height) }
+                .semantics {
+                    liveRegion = LiveRegionMode.Polite
+                    if (repairAnnouncement != null) stateDescription = repairAnnouncement
+                },
         titleContent = {
             if (showHeaderIdentity) {
                 Row(

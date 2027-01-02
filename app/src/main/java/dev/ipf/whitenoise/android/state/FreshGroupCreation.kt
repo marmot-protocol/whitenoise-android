@@ -95,7 +95,11 @@ internal fun groupRecoveryReadFailureIsPresentable(
 
 /** Whether a confirmed status contains recovery information that must remain inspectable. */
 private fun GroupRecoveryStatusFfi.hasVisibleRecoveryEvidence(): Boolean =
-    automaticRecoveryFailed || pendingReinvites > 0u || failedReinvites > 0u || rejoinInvitations.isNotEmpty()
+    automaticRecoveryFailed ||
+        pendingReinvites > 0u ||
+        failedReinvites > 0u ||
+        rejoinInvitations.isNotEmpty() ||
+        siblingRecovery?.isActive == true
 
 /** Retries only a typed closed-worker read, with a short bounded backoff and cancellation propagation. */
 @Suppress("TooGenericExceptionCaught") // Native failures must be classified at this boundary.

@@ -1,8 +1,13 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import dev.ipf.marmotkit.GroupRecoveryStatusFfi
+import dev.ipf.marmotkit.GroupRejoinInvitationFfi
+import dev.ipf.marmotkit.MarmotKitException
+import dev.ipf.marmotkit.SiblingChatRecoveryStateFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.GroupSyncIndicator
+import dev.ipf.whitenoise.android.state.groupRecoveryReadFailureIsPresentable
+import dev.ipf.whitenoise.android.state.siblingRepair
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -86,12 +91,105 @@ class ConversationSyncNoticeTest {
         assertFalse(stalled.showRecoveryCard)
     }
 
-    /** An unrecoverable chat already explains itself and shows no sync line. */
+    /** A visible offer outranks ordinary sync notices when the timeline already contains messages. */
+    @Test
+    fun aLoadedChatShowsThePendingOfferInItsDetails() {
+        val offer =
+            status().copy(siblingRecovery = siblingRepair(SiblingChatRecoveryStateFfi.AWAITING_GRANT_CONFIRMATION))
+        assertEquals(
+            ConversationSyncNotice(
+                R.string.chat_repair_review,
+                GroupSyncIndicator.MayBeMissing,
+                showRecoveryCard = true,
+            ),
+            notice(status = offer, parked = true, cardVisible = true),
+        )
+        assertNull(notice(status = offer, cardVisible = true, transcriptEmpty = true))
+    }
+
+    /** A transport failure switches the notice to Retry while its last offer is stale. */
+    @Test
+    fun aLoadedChatWithAStaleOfferOffersRetryInItsDetails() {
+        val offer =
+            status().copy(siblingRecovery = siblingRepair(SiblingChatRecoveryStateFfi.AWAITING_GRANT_CONFIRMATION))
+        assertEquals(
+            ConversationSyncNotice(
+                R.string.group_recovery_check_failed,
+                GroupSyncIndicator.MayBeMissing,
+                showRecoveryCard = true,
+            ),
+            notice(status = offer, cardVisible = true, readFailed = true),
+        )
+    }
+
+    /** The unrecoverable banner still leaves the repair controls reachable on loaded chats. */
+    @Test
+    fun aFrozenChatKeepsTheOfferAndRetryReachable() {
+        val offer =
+            status().copy(siblingRecovery = siblingRepair(SiblingChatRecoveryStateFfi.AWAITING_GRANT_CONFIRMATION))
+        assertEquals(
+            R.string.chat_repair_review,
+            notice(status = offer, cardVisible = true, unrecoverable = true)?.message,
+        )
+        val stale = notice(status = offer, cardVisible = true, unrecoverable = true, readFailed = true)
+        assertEquals(R.string.group_recovery_check_failed, stale?.message)
+        assertTrue(checkNotNull(stale).showRecoveryCard)
+        assertNull(notice(status = offer, cardVisible = true, unrecoverable = true, transcriptEmpty = true))
+    }
+
+    /** The notice stays reachable as a grant becomes a restore invitation. */
+    @Test
+    fun repairDetailsStayAvailableFromGrantUntilTheRestoreDecision() {
+        val granted = status().copy(siblingRecovery = siblingRepair(SiblingChatRecoveryStateFfi.GRANTED))
+        val pending = granted.copy(siblingRecovery = siblingRepair(SiblingChatRecoveryStateFfi.AWAITING_CONFIRMATION))
+        val ready =
+            pending.copy(rejoinInvitations = listOf(GroupRejoinInvitationFfi("welcome", "peer", 1uL, "token")))
+        for ((status, message) in listOf(
+            granted to R.string.chat_repair_running,
+            pending to R.string.chat_repair_running,
+            ready to R.string.chat_repair_needs_confirmation,
+        )) {
+            val cardVisible = hasVisibleGroupRecoveryCard(status, readFailed = false, convergenceParked = false)
+            assertEquals(
+                ConversationSyncNotice(message, GroupSyncIndicator.MayBeMissing, showRecoveryCard = true),
+                notice(status = status, cardVisible = cardVisible, unrecoverable = true),
+            )
+        }
+    }
+
+    /** Losing the grant's current status leaves a way to read it again. */
+    @Test
+    fun aFailedReadWhileTheGrantIsRunningStillOffersRetry() {
+        val granted = status().copy(siblingRecovery = siblingRepair(SiblingChatRecoveryStateFfi.GRANTED))
+        val readFailed =
+            groupRecoveryReadFailureIsPresentable(granted, freshlyCreated = false, MarmotKitException.TransportClosed())
+        val notice = notice(status = granted, readFailed = readFailed, cardVisible = true, unrecoverable = true)
+        assertEquals(R.string.group_recovery_check_failed, notice?.message)
+        assertTrue(checkNotNull(notice).hasDetails)
+    }
+
+    /** A refusal still has a visible explanation when status refresh removes the original offer. */
+    @Test
+    fun aRefusedAnswerHasDetailsEvenIfTheOfferIsGone() {
+        val cardVisible =
+            hasVisibleGroupRecoveryCard(status(), readFailed = false, convergenceParked = false, offerFailed = true)
+        assertEquals(
+            ConversationSyncNotice(
+                R.string.chat_repair_offer_failed,
+                GroupSyncIndicator.MayBeMissing,
+                showRecoveryCard = true,
+            ),
+            notice(status = status(), cardVisible = cardVisible, offerFailed = true, unrecoverable = true),
+        )
+    }
+
+    /** An unrecoverable chat already explains itself and shows no other sync line. */
     @Test
     fun unrecoverableChatShowsNothing() {
         assertNull(notice(activity = GroupSyncIndicator.Stalled, hasNotice = true, unrecoverable = true))
     }
 
+    /** Defaults to a loaded chat with no sync or repair activity. */
     @Suppress("LongParameterList")
     private fun notice(
         activity: GroupSyncIndicator? = null,
@@ -101,7 +199,19 @@ class ConversationSyncNoticeTest {
         cardVisible: Boolean = false,
         transcriptEmpty: Boolean = false,
         unrecoverable: Boolean = false,
-    ) = conversationSyncNotice(activity, hasNotice, status, parked, cardVisible, transcriptEmpty, unrecoverable)
+        readFailed: Boolean = false,
+        offerFailed: Boolean = false,
+    ) = conversationSyncNotice(
+        activity,
+        hasNotice,
+        status,
+        parked,
+        cardVisible,
+        transcriptEmpty,
+        unrecoverable,
+        readFailed,
+        offerFailed,
+    )
 
     private fun status(
         automaticRecoveryFailed: Boolean = false,

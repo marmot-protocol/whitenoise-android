@@ -7,6 +7,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationLoadFailureEdge
+import dev.ipf.whitenoise.android.state.chatRepairOfferFailed
 import dev.ipf.whitenoise.android.ui.theme.Dimens
 
 /** The one resting interval between the final timeline row and the composer. */
@@ -48,6 +49,7 @@ internal fun ConversationController.conversationGroupRecoveryRowVisible(): Boole
         groupRecoveryReadFailed,
         groupConvergenceParked,
         commitRefused = groupCommitRefusal.refusedRelays.isNotEmpty(),
+        offerFailed = groupRecovery.chatRepairOfferFailed,
     )
 
 /**

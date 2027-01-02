@@ -7,6 +7,11 @@
     <string name="chat_repair_looking">Buscando una copia que funcione. Mantén White Noise abierto en un dispositivo donde este chat funcione.</string>
     <string name="chat_repair_running">Otro dispositivo tiene una copia que funciona. Reparando este chat…</string>
     <string name="chat_repair_needs_confirmation">Otro dispositivo tiene una copia que funciona. Revísala para terminar la reparación.</string>
+    <string name="chat_repair_review">Reparación ofrecida por dispositivo vinculado</string>
+    <string name="chat_repair_stopped">Reparación rechazada. Tu copia del chat sigue sin cambios.</string>
+    <string name="chat_repair_offer_title">¿Reemplazar datos locales de seguridad del chat?</string>
+    <string name="chat_repair_offer_delivery_warning">Algunos mensajes enviados pueden no haber llegado.</string>
+    <string name="chat_repair_offer_failed">No se pudo actualizar esta reparación del chat. Inténtalo de nuevo.</string>
     <string name="chat_repair_done">Este chat se reparó desde otro dispositivo.</string>
     <string name="chat_repair_already_matches">Este dispositivo ya coincide con los demás. No se cambió nada.</string>
     <string name="chat_repair_needs_admin">Tus otros dispositivos no pueden reparar este chat. Un administrador debe volver a añadir este dispositivo.</string>

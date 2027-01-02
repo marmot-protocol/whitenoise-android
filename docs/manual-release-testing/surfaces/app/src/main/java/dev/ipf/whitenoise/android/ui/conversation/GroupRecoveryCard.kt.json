@@ -34,7 +34,8 @@
         "test_ids": [
           "GRP-021",
           "GRP-024",
-          "GRP-039"
+          "GRP-039",
+          "GRP-078"
         ]
       },
       {
@@ -44,7 +45,8 @@
         "test_ids": [
           "GRP-021",
           "GRP-024",
-          "GRP-039"
+          "GRP-039",
+          "GRP-078"
         ]
       },
       {
@@ -251,6 +253,32 @@
         "anchor": "R.string.group_convergence_retrying",
         "test_ids": [
           "GRP-039"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Repair granted and awaiting the restore invitation",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/GroupRecoveryCard.kt",
+        "anchor": "R.string.chat_repair_running",
+        "test_ids": [
+          "GRP-078"
+        ]
+      },
+      {
+        "surface": "Repair restore invitation ready for review",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/GroupRecoveryCard.kt",
+        "anchor": "R.string.chat_repair_needs_confirmation",
+        "test_ids": [
+          "GRP-078"
+        ]
+      },
+      {
+        "surface": "Repair decision failure",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/GroupRecoveryCard.kt",
+        "anchor": "R.string.chat_repair_offer_failed",
+        "test_ids": [
+          "GRP-078"
         ]
       }
     ]

@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
+import android.content.Context
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -20,11 +21,14 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.GroupRecoveryStatusFfi
 import dev.ipf.marmotkit.GroupRejoinInvitationFfi
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.SiblingChatRecoveryStateFfi
+import dev.ipf.marmotkit.SiblingChatRecoveryStatusFfi
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.groupRecoveryReadFailureIsPresentable
 import dev.ipf.whitenoise.android.state.siblingRepair
 import dev.ipf.whitenoise.android.ui.featureRecoveryStatus
@@ -62,6 +66,33 @@ class GroupRecoveryCardScreenshotTest : ShotsComposeTest() {
         composeRule.onNodeWithText("Replaces this device’s group encryption data. Your messages stay.").assertExists()
         composeRule.onNodeWithText("Restore group").assertExists()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/group_recovery_confirmation_light.png")
+    }
+
+    /** A pending repair offer appears by itself and continuing it answers the offer. */
+    @Test fun conversationCanAcceptAPendingRepairOffer() {
+        val offer =
+            siblingRepair(SiblingChatRecoveryStateFfi.AWAITING_GRANT_CONFIRMATION).copy(deliveryUnverified = true)
+        var answeredOffer: Pair<SiblingChatRecoveryStatusFfi, Boolean>? = null
+        composeRule.setFeatureShotContent {
+            GroupRecoveryCard(
+                status = statusWith().copy(siblingRecovery = offer),
+                busy = false,
+                inviterName = { it },
+                inviterIdentity = { it },
+                onConfirm = { error("The repair is waiting for its initial decision") },
+                onDecline = {},
+                onAnswerOffer = { answer, confirm -> answeredOffer = answer to confirm },
+                modifier = Modifier.width(360.dp).testTag(CARD_TAG),
+            )
+        }
+        composeRule.onNodeWithTag(CARD_TAG).captureRoboImage("src/test/snapshots/group_recovery_repair_offer_light.png")
+        composeRule.onNodeWithText("Repair offer from linked device").performClick()
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        composeRule.onNodeWithText(context.getString(R.string.chat_repair_offer_title)).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.chat_repair_offer_delivery_warning)).assertIsDisplayed()
+        composeRule.runOnIdle { assertEquals(null, answeredOffer) }
+        composeRule.onNodeWithText(context.getString(R.string.chat_repair_confirm)).performClick()
+        composeRule.runOnIdle { assertEquals(offer to true, answeredOffer) }
     }
 
     /** A conversation can open the same repair review without passing through Chat info. */

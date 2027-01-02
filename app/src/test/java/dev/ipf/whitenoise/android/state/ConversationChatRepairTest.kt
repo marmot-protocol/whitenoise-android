@@ -38,6 +38,7 @@ import kotlin.coroutines.resumeWithException
 @Config(sdk = [36])
 class ConversationChatRepairTest {
     private val requests = mutableListOf<List<Any?>>()
+    private val offerAnswers = mutableListOf<Pair<String, List<Any?>>>()
     private var waiting: Continuation<Any?>? = null
     private var stored: SiblingChatRecoveryStatusFfi? = null
     private var readStatus: suspend () -> SiblingChatRecoveryStatusFfi? = { stored }
@@ -60,6 +61,142 @@ class ConversationChatRepairTest {
             assertFalse(controller.groupRecoveryMutationInFlight)
             assertEquals(R.string.chat_repair_running, controller.groupRecovery.chatRepairNotice?.message)
             assertEquals(1, requests.size)
+        }
+
+    /** Each decision sends the corresponding command once and displays the returned phase. */
+    @Test
+    fun aCurrentOfferCanBeContinuedOrStopped() =
+        runTest(UnconfinedTestDispatcher()) {
+            val offer = siblingRepair(SiblingChatRecoveryStateFfi.AWAITING_GRANT_CONFIRMATION)
+            val cases =
+                listOf(
+                    Triple(true, "confirmSiblingChatResync", SiblingChatRecoveryStateFfi.GRANTED),
+                    Triple(false, "cancelSiblingChatResync", SiblingChatRecoveryStateFfi.CANCELLED),
+                )
+            for ((confirm, method, result) in cases) {
+                offerAnswers.clear()
+                stored = offer
+                val recovery = controller().groupRecovery
+                recovery.refreshGroupRecoveryStatus()
+                assertEquals(offer, recovery.groupRecoveryStatus.pendingSiblingRepairOffer)
+                assertNull(recovery.chatRepairNotice)
+                repeat(2) { launch { recovery.answerChatRepairOffer(offer, confirm) } }
+                assertEquals(listOf(method to listOf<Any?>(ACCOUNT_REF, GROUP_ID)), offerAnswers)
+                answer(siblingRepair(result))
+                assertEquals(result, recovery.groupRecoveryStatus?.siblingRecovery?.state)
+                assertFalse(recovery.groupRecoveryMutationInFlight)
+            }
+        }
+
+    /** A replaced offer and a later restore each require their own review. */
+    @Test
+    fun aChangedOfferIsRefreshedWithoutSendingTheOldDecision() =
+        runTest(UnconfinedTestDispatcher()) {
+            val offer = siblingRepair(SiblingChatRecoveryStateFfi.AWAITING_GRANT_CONFIRMATION)
+            val statuses =
+                listOf(
+                    offer.copy(startedAt = 3uL, updatedAt = 4uL),
+                    siblingRepair(SiblingChatRecoveryStateFfi.AWAITING_CONFIRMATION),
+                )
+            for (current in statuses) {
+                stored = offer
+                val recovery = controller().groupRecovery
+                recovery.refreshGroupRecoveryStatus()
+                stored = current
+                recovery.answerChatRepairOffer(offer, confirm = true)
+                assertTrue(offerAnswers.isEmpty())
+                assertEquals(current, recovery.groupRecoveryStatus?.siblingRecovery)
+                assertFalse(recovery.groupRecoveryMutationInFlight)
+            }
+        }
+
+    /** A closed worker prevents either answer and leaves a safe retry for its status. */
+    @Test
+    fun aPendingOfferCanBeCheckedAgainAfterTheWorkerCloses() =
+        runTest(UnconfinedTestDispatcher()) {
+            val offer = siblingRepair(SiblingChatRecoveryStateFfi.AWAITING_GRANT_CONFIRMATION)
+            stored = offer
+            for (confirm in listOf(true, false)) {
+                readStatus = { stored }
+                val recovery = controller().groupRecovery
+                recovery.refreshGroupRecoveryStatus()
+                readStatus = { throw MarmotKitException.TransportClosed() }
+
+                recovery.answerChatRepairOffer(offer, confirm)
+
+                assertTrue(recovery.groupRecoveryReadFailed)
+                assertEquals(chatRepairUncheckedNotice(checking = false), recovery.chatRepairNotice)
+                assertTrue(offerAnswers.isEmpty())
+                assertFalse(recovery.groupRecoveryMutationInFlight)
+
+                readStatus = { stored }
+                if (confirm) recovery.retryGroupRecoveryStatus() else recovery.recheckChatRepair()
+                assertFalse(recovery.groupRecoveryReadFailed)
+                assertNull(recovery.chatRepairNotice)
+                assertEquals(offer, recovery.groupRecoveryStatus.pendingSiblingRepairOffer)
+                assertTrue(offerAnswers.isEmpty())
+            }
+        }
+
+    /** A group update during a refused reply still refreshes and shows the originating offer's error. */
+    @Test
+    fun aFailedDecisionRefreshesAndReportsAfterAGroupUpdate() =
+        runTest(UnconfinedTestDispatcher()) {
+            val offer = siblingRepair(SiblingChatRecoveryStateFfi.AWAITING_GRANT_CONFIRMATION)
+            for (confirm in listOf(true, false)) {
+                stored = offer
+                val controller = controller()
+                val recovery = controller.groupRecovery
+                recovery.refreshGroupRecoveryStatus()
+                launch { recovery.answerChatRepairOffer(offer, confirm) }
+
+                recovery.advanceLifetime()
+                val refreshed = offer.copy(updatedAt = 9uL)
+                stored = refreshed
+                refuse("repair_offer_refused")
+
+                assertEquals(refreshed, recovery.groupRecoveryStatus.pendingSiblingRepairOffer)
+                assertEquals(R.string.chat_repair_offer_failed, recovery.chatRepairNotice?.message)
+                assertNull(controller.lastMutationError)
+                assertFalse(recovery.groupRecoveryMutationInFlight)
+            }
+        }
+
+    /** An in-flight refusal cannot appear in the replacement runtime after an account switch. */
+    @Test
+    fun aFailedDecisionDoesNotPublishToAReplacementRuntime() =
+        runTest(UnconfinedTestDispatcher()) {
+            val offer = siblingRepair(SiblingChatRecoveryStateFfi.AWAITING_GRANT_CONFIRMATION)
+            stored = offer
+            val controller = controller()
+            val recovery = controller.groupRecovery
+            recovery.refreshGroupRecoveryStatus()
+            launch { recovery.answerChatRepairOffer(offer, confirm = true) }
+
+            replaceConversationTestRuntimeOwner(app)
+            refuse("repair_offer_refused")
+
+            assertEquals(2, reads)
+            assertNull(recovery.chatRepairNotice)
+            assertNull(controller.lastMutationError)
+            assertFalse(recovery.groupRecoveryMutationInFlight)
+        }
+
+    /** Replacing the runtime while the fresh read runs withdraws the decision. */
+    @Test
+    fun aDecisionWaitingForStatusCannotReachAReplacementRuntime() =
+        runTest(UnconfinedTestDispatcher()) {
+            val offer = siblingRepair(SiblingChatRecoveryStateFfi.AWAITING_GRANT_CONFIRMATION)
+            stored = offer
+            val recovery = controller().groupRecovery
+            recovery.refreshGroupRecoveryStatus()
+            val read = holdNextRead()
+            launch { recovery.answerChatRepairOffer(offer, confirm = false) }
+            assertTrue(recovery.groupRecoveryMutationInFlight)
+            replaceConversationTestRuntimeOwner(app)
+            read.complete(offer)
+            assertTrue(offerAnswers.isEmpty())
+            assertFalse(recovery.groupRecoveryMutationInFlight)
         }
 
     /** A status read that is still running when the user taps is published first, so it never replaces the answer. */
@@ -501,8 +638,13 @@ class ConversationChatRepairTest {
             arguments,
             ->
             if (method.name == "declineGroupRejoin") return@newProxyInstance Unit
-            check(method.name == "requestSiblingChatResync") { "Unexpected native call: ${method.name}" }
-            requests += arguments.dropLast(1)
+            when (method.name) {
+                "requestSiblingChatResync" -> requests += arguments.dropLast(1)
+                "confirmSiblingChatResync", "cancelSiblingChatResync" -> {
+                    offerAnswers += method.name to arguments.dropLast(1)
+                }
+                else -> error("Unexpected native call: ${method.name}")
+            }
             @Suppress("UNCHECKED_CAST")
             waiting = arguments.last() as Continuation<Any?>
             COROUTINE_SUSPENDED

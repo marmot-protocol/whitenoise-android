@@ -8,7 +8,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationSyncNotice.kt",
         "anchor": "fun ChatTopNotices(",
         "test_ids": [
-          "GRP-052"
+          "GRP-052",
+          "GRP-078"
         ]
       },
       {
@@ -16,7 +17,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationSyncNotice.kt",
         "anchor": "fun ConversationSyncNoticeHost(",
         "test_ids": [
-          "GRP-052"
+          "GRP-052",
+          "GRP-078"
         ]
       },
       {
@@ -24,7 +26,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationSyncNotice.kt",
         "anchor": "fun ConversationSyncStrip(",
         "test_ids": [
-          "GRP-052"
+          "GRP-052",
+          "GRP-078"
         ]
       },
       {
@@ -41,7 +44,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationSyncNotice.kt",
         "anchor": "fun ConversationSyncDetailsSheet(",
         "test_ids": [
-          "GRP-052"
+          "GRP-052",
+          "GRP-078"
         ]
       },
       {
@@ -54,6 +58,30 @@
       }
     ],
     "source_coverage": [
+      {
+        "surface": "Repair action and progress sync line",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationSyncNotice.kt",
+        "anchor": "fun GroupRecoveryStatusFfi?.conversationRepairNotice(",
+        "test_ids": [
+          "GRP-078"
+        ]
+      },
+      {
+        "surface": "Unchecked repair offer sync line",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationSyncNotice.kt",
+        "anchor": "R.string.group_recovery_check_failed",
+        "test_ids": [
+          "GRP-078"
+        ]
+      },
+      {
+        "surface": "Repair decision failure sync line",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationSyncNotice.kt",
+        "anchor": "R.string.chat_repair_offer_failed",
+        "test_ids": [
+          "GRP-078"
+        ]
+      },
       {
         "surface": "Parked-group sync line",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationSyncNotice.kt",
@@ -100,6 +128,30 @@
         "anchor": "R.string.group_sync_details",
         "test_ids": [
           "GRP-052"
+        ]
+      },
+      {
+        "surface": "Pending repair offer",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationSyncNotice.kt",
+        "anchor": "R.string.chat_repair_review",
+        "test_ids": [
+          "GRP-078"
+        ]
+      },
+      {
+        "surface": "Repair granted and awaiting the restore invitation",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationSyncNotice.kt",
+        "anchor": "R.string.chat_repair_running",
+        "test_ids": [
+          "GRP-078"
+        ]
+      },
+      {
+        "surface": "Repair restore invitation ready for review",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationSyncNotice.kt",
+        "anchor": "R.string.chat_repair_needs_confirmation",
+        "test_ids": [
+          "GRP-078"
         ]
       }
     ]

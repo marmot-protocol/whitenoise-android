@@ -10,6 +10,39 @@ For current procedures, see [manual RC sync](#manual-rc-sync-for-develop),
 [consumer validation](#3-validate-the-consumer). The adoption records below
 preserve the evidence for individual pins.
 
+### Staging candidate 0.26.0-rc.5
+
+[MDK publishing run 53223653626](https://github.com/marmot-protocol/mdk/actions/runs/53223653626)
+used source and builder `6d828cc543de34d9dedb2c2ac5d6a1aef0a3b053`.
+The [published Android ZIP](https://github.com/marmot-protocol/mdk/releases/tag/marmotkit-v0.26.0-rc.5)
+has SHA-256 `d586a8b6f6bca79523a0405a1e8338479a790b45f100e99d4e016f7424df9dba`.
+The Android release-sync script verified its digest, Kotlin files, manifest and four ELF libraries.
+The manifest omits the feature field. The
+[Kotlin](https://github.com/marmot-protocol/mdk/actions/runs/53223653626/job/164853324998),
+[arm64-v8a](https://github.com/marmot-protocol/mdk/actions/runs/53223653626/job/164853325058),
+[armeabi-v7a](https://github.com/marmot-protocol/mdk/actions/runs/53223653626/job/164853325069),
+[x86](https://github.com/marmot-protocol/mdk/actions/runs/53223653626/job/164853325037),
+and [x86_64](https://github.com/marmot-protocol/mdk/actions/runs/53223653626/job/164853325136)
+build logs each report `OTLP_EXPORT: 1`, `PRODUCT_ANALYTICS_EXPORT: 1` and
+`APP_PERFORMANCE_TELEMETRY: 1`.
+
+RC5 includes [MDK #5149](https://github.com/marmot-protocol/mdk/pull/5149),
+which reduces serialized account-worker work during startup.
+RC5 also adds `confirmSiblingChatResync` and `cancelSiblingChatResync` to the Android bindings
+and adds `AWAITING_GRANT_CONFIRMATION` and `CANCELLED` to the repair states.
+The generated `setChatNotificationMode` checksum changes from 59352 to 5600
+with the documented change to removal notices in unmuted mentions-only chats.
+Android already routes group removal as a membership event.
+[GRP-078](manual-release-testing/cases/GRP-078.md) checks the new consent step and the existing restore review.
+
+- If the app stops during **Sign out and wipe** while waiting for other devices or relays, the next launch finishes removing the account, keys and history from this device. [MDK #5429](https://github.com/marmot-protocol/mdk/pull/5429)
+- A quiet chat that missed a membership or settings change starts recovery once the oldest message remains unreadable for 15 minutes, unless it has read a newer message at that epoch. [MDK #5428](https://github.com/marmot-protocol/mdk/pull/5428)
+- When a completed group leave is lost in a concurrent fork, others can still see the departed member. An admin’s app finishes the leave the next time it syncs. [MDK #5430](https://github.com/marmot-protocol/mdk/pull/5430)
+
+Account migrations 0278–0280 bring the account ledger from 277 to 280.
+The shared and directory-cache versions stay at 9 and 7.
+Use the populated fixture in [INT-010](manual-release-testing/cases/INT-010.md) for the in-place upgrade.
+
 ### Staging candidate 0.26.0-rc.4
 
 [MDK publishing run 53063596176](https://github.com/marmot-protocol/mdk/actions/runs/53063596176)

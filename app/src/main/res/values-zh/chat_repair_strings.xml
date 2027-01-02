@@ -7,6 +7,11 @@
     <string name="chat_repair_looking">正在查找可用副本。请在此聊天正常的设备上保持 White Noise 打开。</string>
     <string name="chat_repair_running">另一台设备有可用副本。正在修复此聊天…</string>
     <string name="chat_repair_needs_confirmation">另一台设备有可用副本。查看后即可完成修复。</string>
+    <string name="chat_repair_review">已关联设备提供修复</string>
+    <string name="chat_repair_stopped">已拒绝修复。你的聊天副本保持不变。</string>
+    <string name="chat_repair_offer_title">替换此聊天的本地安全数据？</string>
+    <string name="chat_repair_offer_delivery_warning">部分已发送的消息可能未送达。</string>
+    <string name="chat_repair_offer_failed">无法更新此聊天修复。请重试。</string>
     <string name="chat_repair_done">此聊天已从其他设备修复。</string>
     <string name="chat_repair_already_matches">此设备已与其他设备一致。未做任何更改。</string>
     <string name="chat_repair_needs_admin">你的其他设备无法修复此聊天。需要管理员重新添加此设备。</string>

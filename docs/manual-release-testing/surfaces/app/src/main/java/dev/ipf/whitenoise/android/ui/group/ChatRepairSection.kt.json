@@ -20,6 +20,14 @@
         ]
       },
       {
+        "surface": "ChatRepairProgress",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatRepairSection.kt",
+        "anchor": "fun ChatRepairProgress(",
+        "test_ids": [
+          "GRP-078"
+        ]
+      },
+      {
         "surface": "ChatRepairResult",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatRepairSection.kt",
         "anchor": "fun ChatRepairResult(",
@@ -99,6 +107,14 @@
         "surface": "Unverified delivery after chat repair",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatRepairSection.kt",
         "anchor": "status.ownDeliveryAtRisk",
+        "test_ids": [
+          "GRP-078"
+        ]
+      },
+      {
+        "surface": "R.string.chat_repair_review",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatRepairSection.kt",
+        "anchor": "R.string.chat_repair_review",
         "test_ids": [
           "GRP-078"
         ]

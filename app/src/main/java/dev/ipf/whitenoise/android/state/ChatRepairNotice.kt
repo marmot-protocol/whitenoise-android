@@ -32,12 +32,14 @@ internal fun chatRepairUncheckedNotice(checking: Boolean) =
  * The one place that words MDK's repair states. It has no `else`, so a state that a later MarmotKit adds must be
  * worded here before the app compiles.
  */
-internal fun SiblingChatRecoveryStatusFfi.repairNotice(): ChatRepairNotice =
+internal fun SiblingChatRecoveryStatusFfi.repairNotice(): ChatRepairNotice? =
     when (state) {
         SiblingChatRecoveryStateFfi.PROBING -> ChatRepairNotice(R.string.chat_repair_looking, inProgress = true)
         SiblingChatRecoveryStateFfi.GRANTED -> ChatRepairNotice(R.string.chat_repair_running, inProgress = true)
         SiblingChatRecoveryStateFfi.AWAITING_CONFIRMATION ->
             ChatRepairNotice(R.string.chat_repair_needs_confirmation, needsConfirmation = true)
+        SiblingChatRecoveryStateFfi.AWAITING_GRANT_CONFIRMATION -> null
+        SiblingChatRecoveryStateFfi.CANCELLED -> ChatRepairNotice(R.string.chat_repair_stopped)
         SiblingChatRecoveryStateFfi.HEALED -> ChatRepairNotice(R.string.chat_repair_done)
         SiblingChatRecoveryStateFfi.ALREADY_CONVERGED -> ChatRepairNotice(R.string.chat_repair_already_matches)
         SiblingChatRecoveryStateFfi.REQUIRES_ADMIN_RESYNC -> unrepaired(R.string.chat_repair_needs_admin)
@@ -65,7 +67,13 @@ internal fun chatRepairRefusal(error: Throwable): ChatRepairNotice =
 
 /** Whether MDK still works on this repair or waits for the user's answer, so a new request would start nothing. */
 internal val SiblingChatRecoveryStatusFfi.isActive: Boolean
-    get() = repairNotice().let { it.inProgress || it.needsConfirmation }
+    get() =
+        state == SiblingChatRecoveryStateFfi.AWAITING_GRANT_CONFIRMATION ||
+            repairNotice()?.let { it.inProgress || it.needsConfirmation } == true
+
+/** The pre-grant decision is distinct from accepting a later invitation to restore the chat. */
+internal val GroupRecoveryStatusFfi?.pendingSiblingRepairOffer: SiblingChatRecoveryStatusFfi?
+    get() = this?.siblingRecovery?.takeIf { it.state == SiblingChatRecoveryStateFfi.AWAITING_GRANT_CONFIRMATION }
 
 /**
  * What this device knows about its own repair request beyond the status MDK reports, so an earlier repair's success is
@@ -95,7 +103,8 @@ internal class ChatRepairRequest {
         val latest = status?.siblingRecovery
         val reported = latest?.repairNotice()
         val nothingToReview = reported?.needsConfirmation == true && status.rejoinInvitations.isEmpty()
-        val open = unanswered || nothingToReview || reported?.inProgress == true
+        val open =
+            unanswered || nothingToReview || status.pendingSiblingRepairOffer != null || reported?.inProgress == true
         return when {
             !running && unchecked && open -> chatRepairUncheckedNotice(checking = checks > 0)
             running || unanswered -> chatRepairRequestedNotice
@@ -164,12 +173,31 @@ internal class ChatRepairRequest {
         refusal = chatRepairRefusal(failure) to latest
     }
 
+    /** Clears an earlier refusal when the user replies to the current offer. */
+    fun decisionStarted() {
+        refusal = null
+        refusalUnread = false
+    }
+
+    /** Keep a refused answer alongside the offer it left, including when that offer is gone. */
+    fun decisionRefused(latest: SiblingChatRecoveryStatusFfi?) {
+        refusal =
+            ChatRepairNotice(
+                R.string.chat_repair_offer_failed,
+                isError = true,
+                needsConfirmation = latest?.state == SiblingChatRecoveryStateFfi.AWAITING_CONFIRMATION,
+            ) to latest
+    }
+
     /** The request is over, whether it was answered or not. */
     fun ended() {
         running = false
         noteUnchecked()
     }
 }
+
+internal val ConversationGroupRecovery.chatRepairOfferFailed: Boolean
+    get() = chatRepairNotice?.message == R.string.chat_repair_offer_failed
 
 /** Reads the status again for a repair whose result is unknown, once per tap. It never asks for a repair. */
 internal suspend fun ConversationGroupRecovery.recheckChatRepair() {

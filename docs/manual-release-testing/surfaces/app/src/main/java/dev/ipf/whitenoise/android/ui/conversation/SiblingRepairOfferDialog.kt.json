@@ -1,0 +1,66 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/SiblingRepairOfferDialog.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "SiblingRepairOfferReview",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/SiblingRepairOfferDialog.kt",
+        "anchor": "fun SiblingRepairOfferReview(",
+        "test_ids": [
+          "GRP-078"
+        ]
+      },
+      {
+        "surface": "SiblingRepairOfferDialog",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/SiblingRepairOfferDialog.kt",
+        "anchor": "fun SiblingRepairOfferDialog(",
+        "test_ids": [
+          "GRP-078"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Repair offer delivery warning",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/SiblingRepairOfferDialog.kt",
+        "anchor": "R.string.chat_repair_offer_delivery_warning",
+        "test_ids": [
+          "GRP-078"
+        ]
+      },
+      {
+        "surface": "R.string.chat_repair_review",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/SiblingRepairOfferDialog.kt",
+        "anchor": "R.string.chat_repair_review",
+        "test_ids": [
+          "GRP-078"
+        ]
+      },
+      {
+        "surface": "Repair offer replacement guidance",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/SiblingRepairOfferDialog.kt",
+        "anchor": "R.string.chat_repair_offer_title",
+        "test_ids": [
+          "GRP-078"
+        ]
+      },
+      {
+        "surface": "R.string.chat_repair_confirm",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/SiblingRepairOfferDialog.kt",
+        "anchor": "R.string.chat_repair_confirm",
+        "test_ids": [
+          "GRP-078"
+        ]
+      },
+      {
+        "surface": "R.string.decline",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/SiblingRepairOfferDialog.kt",
+        "anchor": "R.string.decline",
+        "test_ids": [
+          "GRP-078"
+        ]
+      }
+    ]
+  }
+}

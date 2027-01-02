@@ -28,10 +28,13 @@ import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.GroupRecoveryStatusFfi
 import dev.ipf.marmotkit.GroupRejoinInvitationFfi
 import dev.ipf.marmotkit.SiblingChatRecoveryStateFfi
+import dev.ipf.marmotkit.SiblingChatRecoveryStatusFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.chatRepairOfferFailed
 import dev.ipf.whitenoise.android.state.dismissGroupCommitRefusal
+import dev.ipf.whitenoise.android.state.pendingSiblingRepairOffer
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
@@ -74,7 +77,12 @@ internal fun ConversationGroupRecoveryCard(
         onDecline = { invitation ->
             appState.launchMutation { controller.declineGroupRejoin(invitation) }
         },
+        onAnswerOffer = { offer, confirm ->
+            appState.launchMutation { controller.groupRecovery.answerChatRepairOffer(offer, confirm) }
+        },
+        repairOwner = controller,
         readFailed = controller.groupRecoveryReadFailed,
+        offerFailed = controller.groupRecovery.chatRepairOfferFailed,
         onRetry = { appState.launchMutation { controller.retryGroupRecoveryStatus() } },
         onDismissHistoryNotices = { appState.launchMutation { controller.dismissGroupHistoryNotices() } },
         convergence =
@@ -111,7 +119,8 @@ internal fun hasVisibleGroupRecoveryCard(
     readFailed: Boolean,
     convergenceParked: Boolean,
     commitRefused: Boolean = false,
-): Boolean = readFailed || commitRefused || status.hasVisibleRecoveryState(convergenceParked)
+    offerFailed: Boolean = false,
+): Boolean = readFailed || commitRefused || offerFailed || status.hasVisibleRecoveryState(convergenceParked)
 
 /** Whether the engine status, or a parked convergence, contains information that belongs in the conversation UI. */
 internal fun GroupRecoveryStatusFfi?.hasVisibleRecoveryState(convergenceParked: Boolean = false): Boolean =
@@ -122,6 +131,7 @@ internal fun GroupRecoveryStatusFfi?.hasVisibleRecoveryState(convergenceParked: 
                 pendingReinvites > 0u ||
                 failedReinvites > 0u ||
                 rejoinInvitations.isNotEmpty() ||
+                conversationRepairMessage() != null ||
                 historyMayBeIncomplete
         )
 
@@ -144,8 +154,19 @@ internal fun GroupRecoveryCard(
     refusal: GroupCommitRefusalNoticeModel = GroupCommitRefusalNoticeModel(),
     onDismissCommitRefusal: () -> Unit = {},
     modifier: Modifier = Modifier,
+    repairOwner: Any? = null,
+    onAnswerOffer: (SiblingChatRecoveryStatusFfi, Boolean) -> Unit = { _, _ -> },
+    offerFailed: Boolean = false,
 ) {
-    if (!hasVisibleGroupRecoveryCard(status, readFailed, convergence.parked, refusal.refusedRelays.isNotEmpty())) return
+    val cardVisible =
+        hasVisibleGroupRecoveryCard(
+            status,
+            readFailed,
+            convergence.parked,
+            refusal.refusedRelays.isNotEmpty(),
+            offerFailed,
+        )
+    if (!cardVisible) return
     val showRecoveryTitle =
         readFailed ||
             status != null &&
@@ -165,7 +186,22 @@ internal fun GroupRecoveryCard(
         RecoveryStatusLine(R.string.group_recovery_pending_reinvites, (status?.pendingReinvites ?: 0u) > 0u)
         RecoveryStatusLine(R.string.group_recovery_failed_reinvites, (status?.failedReinvites ?: 0u) > 0u)
         GroupHistoryNotice(status, historyRejoined, busy, onDismissHistoryNotices)
-        GroupRejoinInvitations(status, busy, inviterName, inviterIdentity, onConfirm, onDecline)
+        val repairMessage = status.conversationRepairMessage()
+        if (!readFailed || repairMessage != R.string.chat_repair_needs_confirmation) {
+            GroupRejoinInvitations(status, busy, inviterName, inviterIdentity, onConfirm, onDecline)
+        }
+        RecoveryStatusLine(R.string.chat_repair_running, !readFailed && repairMessage == R.string.chat_repair_running)
+        RecoveryStatusLine(
+            R.string.chat_repair_offer_failed,
+            offerFailed,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        )
+        val offer = status.pendingSiblingRepairOffer.takeUnless { readFailed }
+        if (offer != null) {
+            key(repairOwner, status?.groupIdHex, offer) {
+                SiblingRepairOfferReview(offer, busy, onAnswerOffer)
+            }
+        }
         if (readFailed) {
             Text(
                 stringResource(R.string.group_recovery_check_failed),
@@ -180,10 +216,10 @@ internal fun GroupRecoveryCard(
 
 /** A repair can leave delivery uncertain even when MDK cannot identify individual missing sends. */
 internal val GroupRecoveryStatusFfi?.ownDeliveryAtRisk: Boolean
-    get() =
-        this?.siblingRecovery?.let {
-            it.deliveryUnverified || it.confirmedMissingOwnMessageIds.isNotEmpty()
-        } == true
+    get() = this?.siblingRecovery?.ownDeliveryAtRisk == true
+
+internal val SiblingChatRecoveryStatusFfi.ownDeliveryAtRisk: Boolean
+    get() = deliveryUnverified || confirmedMissingOwnMessageIds.isNotEmpty()
 
 /** One review button per rejoin invitation in [status]. Nothing is replaced until the user confirms in its dialog. */
 @Composable
@@ -232,9 +268,10 @@ internal fun GroupRejoinInvitations(
 private fun RecoveryStatusLine(
     @StringRes text: Int,
     visible: Boolean,
+    modifier: Modifier = Modifier,
 ) {
     if (!visible) return
-    Text(stringResource(text), style = MaterialTheme.typography.bodyMedium)
+    Text(stringResource(text), modifier = modifier, style = MaterialTheme.typography.bodyMedium)
 }
 
 /**

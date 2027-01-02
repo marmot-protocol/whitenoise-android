@@ -24,6 +24,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import dev.ipf.marmotkit.GroupRecoveryStatusFfi
 import dev.ipf.marmotkit.GroupRejoinInvitationFfi
+import dev.ipf.marmotkit.SiblingChatRecoveryStatusFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ChatRepairNotice
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -31,12 +32,14 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.isActive
 import dev.ipf.whitenoise.android.state.linkedDeviceRoster
 import dev.ipf.whitenoise.android.state.offersChatRepair
+import dev.ipf.whitenoise.android.state.pendingSiblingRepairOffer
 import dev.ipf.whitenoise.android.state.recheckChatRepair
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.ui.common.ConfirmDialog
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseCallout
 import dev.ipf.whitenoise.android.ui.conversation.GroupRejoinInvitations
+import dev.ipf.whitenoise.android.ui.conversation.SiblingRepairOfferDialog
 import dev.ipf.whitenoise.android.ui.conversation.ownDeliveryAtRisk
 import dev.ipf.whitenoise.android.ui.settings.SettingsAction
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
@@ -64,6 +67,9 @@ internal fun ChatRepairSection(inputs: GroupDetailsOverviewInputs) {
         ownerKey = Triple(controller, controller.conversationAccountRef, appState.runtimeGeneration),
         onRepair = { appState.launchMutation { recovery.requestChatRepair { controller.offersChatRepair } } },
         onCheckAgain = { appState.launchMutation { recovery.recheckChatRepair() } },
+        onAnswerOffer = { offer, confirm ->
+            appState.launchMutation { recovery.answerChatRepairOffer(offer, confirm) }
+        },
         inviterName = appState::displayName,
         inviterIdentity = appState::npubForDisplay,
         onConfirmRejoin = { appState.launchMutation { controller.confirmGroupRejoin(it) } },
@@ -110,46 +116,76 @@ internal fun ChatRepairCard(
     inviterIdentity: (String) -> String,
     onConfirmRejoin: (GroupRejoinInvitationFfi) -> Unit,
     onDeclineRejoin: (GroupRejoinInvitationFfi) -> Unit,
+    onAnswerOffer: (SiblingChatRecoveryStatusFfi, Boolean) -> Unit = { _, _ -> },
 ) {
-    var confirming by remember(ownerKey) { mutableStateOf(false) }
     val inProgress = notice?.inProgress == true
     val needsCheck = notice?.needsCheck == true
     val active = inProgress || needsCheck || status?.siblingRecovery?.isActive == true
+    val offer = status.pendingSiblingRepairOffer?.takeUnless { needsCheck }
+    var reviewing by remember(ownerKey, offer, offer != null && busy) { mutableStateOf(false) }
+    val actionEnabled = !busy && (offer != null || !active)
+    val actionTitle = if (offer == null) R.string.chat_repair_action else R.string.chat_repair_review
+    val showProgress = busy || (inProgress && !needsCheck)
     SettingsGroup(modifier = Modifier.padding(top = WhiteNoiseSpacing.FormField)) {
         row("repair") { rowContext ->
             SettingsAction(
                 context = rowContext,
-                title = stringResource(R.string.chat_repair_action),
-                onClick = { confirming = true },
+                title = stringResource(actionTitle),
+                onClick = { reviewing = true },
                 modifier = Modifier.testTag(CHAT_REPAIR_ACTION_TAG),
-                enabled = !busy && !active,
-                leading = { DangerLeading(R.drawable.ic_devices, inProgress = busy || (inProgress && !needsCheck)) },
+                enabled = actionEnabled,
+                leading = { DangerLeading(R.drawable.ic_devices, inProgress = showProgress) },
             )
         }
     }
-    if (notice != null) {
-        ChatRepairResult(notice, ownDeliveryAtRisk = !needsCheck && status.ownDeliveryAtRisk) {
-            if (needsCheck) ChatRepairCheckButton(checking = inProgress, busy, onCheckAgain)
-            if (notice.needsConfirmation) {
-                GroupRejoinInvitations(status, busy, inviterName, inviterIdentity, onConfirmRejoin, onDeclineRejoin)
-            }
-        }
+    ChatRepairProgress(
+        notice,
+        status,
+        busy,
+        onCheckAgain,
+        inviterName,
+        inviterIdentity,
+        onConfirmRejoin,
+        onDeclineRejoin,
+    )
+    if (reviewing && offer != null && !busy) {
+        SiblingRepairOfferDialog(offer, onClose = { reviewing = false }, onAnswer = onAnswerOffer)
     }
-    if (confirming) {
+    if (reviewing && offer == null) {
         ConfirmDialog(
             ownerKey = ownerKey,
             title = stringResource(R.string.chat_repair_confirm_title),
             message = stringResource(R.string.chat_repair_confirm_message),
             confirmLabel = stringResource(R.string.chat_repair_confirm),
             onConfirm = {
-                if (confirming) {
-                    confirming = false
-                    onRepair()
-                }
+                reviewing = false
+                onRepair()
             },
-            onDismiss = { confirming = false },
-            confirmEnabled = !busy && !active,
+            onDismiss = { reviewing = false },
+            confirmEnabled = actionEnabled,
         )
+    }
+}
+
+/** Shows the last repair result and any retry or separate restore decision it needs. */
+@Composable
+@Suppress("LongParameterList")
+private fun ChatRepairProgress(
+    notice: ChatRepairNotice?,
+    status: GroupRecoveryStatusFfi?,
+    busy: Boolean,
+    onCheckAgain: () -> Unit,
+    inviterName: (String) -> String,
+    inviterIdentity: (String) -> String,
+    onConfirmRejoin: (GroupRejoinInvitationFfi) -> Unit,
+    onDeclineRejoin: (GroupRejoinInvitationFfi) -> Unit,
+) {
+    if (notice == null) return
+    ChatRepairResult(notice, ownDeliveryAtRisk = !notice.needsCheck && status.ownDeliveryAtRisk) {
+        if (notice.needsCheck) ChatRepairCheckButton(checking = notice.inProgress, busy, onCheckAgain)
+        if (notice.needsConfirmation) {
+            GroupRejoinInvitations(status, busy, inviterName, inviterIdentity, onConfirmRejoin, onDeclineRejoin)
+        }
     }
 }
 
