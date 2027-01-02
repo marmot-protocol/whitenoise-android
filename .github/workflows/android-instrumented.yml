@@ -164,6 +164,7 @@ on:
       - 'app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/share/LocationPickerScreen.kt'
       - 'app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/share/PickerMap*.kt'
       # Erase cleanup recovery reads the native account inventory and displays the saved report on Android.
+      - 'app/src/main/java/dev/ipf/whitenoise/android/state/AccountWipeImportGate.kt'
       - 'app/src/main/java/dev/ipf/whitenoise/android/state/EraseAllAppData.kt'
       - 'app/src/main/java/dev/ipf/whitenoise/android/state/PendingEraseCleanup.kt'
       - 'app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppData*.kt'
@@ -191,6 +192,7 @@ on:
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/share/PrivateSharePlatformPersistenceDeviceTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/share/ShareShortcutSkipDeviceTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/notifications/NotificationTapAccountBindingDeviceTest.kt'
+      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/state/AccountWipeStorageDeviceTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/state/AppLockCredentialAvailabilityDeviceTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/state/EraseCleanupRecoveryDeviceTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/state/ExternalTreeInvite*.kt'
