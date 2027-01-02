@@ -104,6 +104,7 @@ internal fun NetworkProxyScreenContent(
     val usernameText = usernameField.text.toString()
     val passwordText = passwordField.text.toString()
     val hasChanges = state.loaded && state.hasUnsavedChanges(endpointText, usernameText, passwordText)
+    val saveEnabled = hasChanges && !state.busy
 
     /** Resets only the form inputs and keeps the Settings page's viewport. */
     fun resetInputs(endpoint: String) {
@@ -144,7 +145,7 @@ internal fun NetworkProxyScreenContent(
     SettingsScaffold(
         title = stringResource(R.string.network_proxy_title),
         onBack = { if (!state.restarting) onBack() },
-        bottomBar = { NetworkProxySaveAction(state, hasChanges && !state.busy, ::saveNow) },
+        bottomBar = { NetworkProxySaveAction(state, saveEnabled, ::saveNow) },
     ) {
         SettingsList(state = listState, listTag = "network_proxy.list") {
             networkProxyStatusItems(
@@ -168,7 +169,7 @@ internal fun NetworkProxyScreenContent(
                     }
                     controller.setRemoveSavedCredentials(remove)
                 },
-                onSubmit = { if (hasChanges && !state.busy) saveNow() },
+                onSubmit = { if (saveEnabled) saveNow() },
             )
             networkProxyFeedbackItems(
                 state = state,
