@@ -39,7 +39,7 @@ internal fun rememberFolderRecoveryBack(
         if (inProgress) return
         val requestedDraft = acceptedDraft() ?: return
         if (!store.hasPendingFolderDraft(account, folderId)) {
-            if (retryRequired) latestSaveResult(true)
+            latestSaveResult(true)
             retryRequired = false
             leave()
             return
