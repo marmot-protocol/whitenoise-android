@@ -48,6 +48,7 @@ internal data class AgentSelectorRead(
     val began: Long = serial,
     val since: ULong = 0uL,
     val returnedWork: List<AgentRowPlace> = emptyList(),
+    val searchedDeadlines: Map<String, ULong> = emptyMap(),
 ) {
     /** The name of the [session] the agent's surfaces show, or null without one. */
     val shownSession: String? get() = session?.session?.takeIf(String::isNotBlank)
@@ -302,11 +303,9 @@ internal class AgentSessionReads {
     }
 
     /**
-     * Publishes [agent]'s finished [read] on its own, or keeps the last good one when it failed and [read] is null.
-     * What was met while it ran still counts. One with the last read's serial found the session but not every turn, so
-     * those it missed stay as they are now, not as they were when it began. True when a turn met meanwhile hides one
-     * the read found running, so that only another read can tell which is the later one. In a session the read could
-     * not look into, the retry that follows a failed read does that.
+     * Publish [finished] for [agent] while retaining events seen during the read. A partial result shares the
+     * previous serial and keeps unread sessions. Ask for another search when a turn was displaced or its
+     * deadline arrived too late for the search behind it. Failed reads already have their own retry.
      */
     fun finish(
         agent: String,
@@ -337,7 +336,7 @@ internal class AgentSessionReads {
                     else -> read.completedFrom(last).learning(seen, left, over)
                 }
             // Activity can report an already expired turn after this read skipped searching other sessions.
-            missedExpiry = result.missedExpiry(deadlines, previous)
+            missedExpiry = result.missedExpiry(deadlines)
             latest = latest + (key to result.dated(deadlines))
             if (last == null) {
                 met = met + (key to seen.filter { it.state.isOpen || !result.knows(it) })
@@ -504,6 +503,7 @@ internal suspend fun ConversationController.readAgentSessionAndTurn(
     serial: Long,
 ): AgentSelectorRead? {
     val known = agentTimeline.sessionReads.turnsToCheck(agent, agentTimeline.rows.usableTurns())
+    val deadlines = agentTimeline.sessionReads.deadlines
     val since = unixSecondsNow()
     return lookUpAgentRows(agent, known, selectorResult = { it.takeIf { it.began == serial } }) { native ->
         val session = currentSession()
@@ -524,7 +524,7 @@ internal suspend fun ConversationController.readAgentSessionAndTurn(
             var completeRead = unread.isEmpty() && behind.isSuccess
             val returned = returnedWork(eligible) { completeRead = false }
             val whole = if (completeRead) serial else previous.serial
-            read.copy(serial = whole, began = serial, since = since, returnedWork = returned)
+            read.copy(serial = whole, began = serial, since = since, returnedWork = returned).searchedWith(deadlines)
         }.getOrElse {
             previous.withSessionOf(selectorRead(session, turn = null)).copy(returnedWork = emptyList())
         }

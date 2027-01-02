@@ -141,21 +141,22 @@ internal fun TimelinePageFfi.turnsRemovedSince(previous: TimelinePageFfi?): Set<
 /** True for a turn item's row, whether or not it still counts. */
 internal fun TimelineMessageRecordFfi.isAgentTurn(): Boolean = agentItem?.itemType == AGENT_TURN_ITEM
 
+/** Keep only deadlines the completed search could see at its start, without retaining the whole page index. */
+internal fun AgentSelectorRead.searchedWith(deadlines: Map<String, ULong>): AgentSelectorRead =
+    copy(searchedDeadlines = turns.mapNotNull { turn -> deadlines[turn.rowId]?.let { turn.rowId to it } }.toMap())
+
 /**
- * A past deadline learned while the sender read was running needs one more search behind the shown turn.
- * A previously published deadline already requested that search, even if native still returns an undated copy.
+ * Activity can date an older published copy while this read is running. Only a search that started with
+ * that deadline had a chance to look behind the expired turn.
  */
-internal fun AgentSelectorRead.missedExpiry(
-    expiring: Map<String, ULong>,
-    previous: AgentSelectorRead? = null,
-): Boolean =
+internal fun AgentSelectorRead.missedExpiry(expiring: Map<String, ULong>): Boolean =
     turns.any { turn ->
         val deadline = expiring[turn.rowId]
         turn.state.isOpen &&
             turn.expiresAt == null &&
             deadline != null &&
             deadline <= since &&
-            previous?.turns.orEmpty().none { it.rowId == turn.rowId && it.expiresAt == deadline }
+            searchedDeadlines[turn.rowId] != deadline
     }
 
 /** The current Unix time in seconds. */
