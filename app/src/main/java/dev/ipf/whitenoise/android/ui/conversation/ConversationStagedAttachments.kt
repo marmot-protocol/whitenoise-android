@@ -180,7 +180,11 @@ internal class ConversationStagedAttachments(
                 preparedDocumentAttachments = mediaDraftState.preparedDocumentAttachments(),
                 keepPdfMetadata = keepPdfMetadata,
                 unpreparedPhotos = unprepared,
-                admission = admission.copy(canClearLateDraft = { ownsLateDraft }),
+                admission =
+                    admission.copy(
+                        canClearLateDraft = { ownsLateDraft },
+                        photoCommitMutex = mediaDraftState.preparationMutex,
+                    ),
                 onSettled = { lateSettlement ->
                     // Ownership moves on acceptance even when the shelf changed and keeps its picks.
                     mediaDraftState.leaveOriginalsToSend(owner.appState, sendingMedia)

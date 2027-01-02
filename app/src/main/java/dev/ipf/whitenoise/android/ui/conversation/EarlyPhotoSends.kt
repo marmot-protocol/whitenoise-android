@@ -180,13 +180,12 @@ internal suspend fun WhiteNoiseAppState.dropEarlySendRows(
     val rows =
         attachmentCollections.operations.value.values
             .filter { it.accountRef == account && it.groupIdHex == group && it.sentEarly }
-            .flatMap { it.items }
-            .filter { it.kind == CollectionItemKind.MEDIA && it.storedDraft == null }
-            .mapTo(HashSet()) { stagedPhotoAttachmentId(account, group, it.id) }
+            .flatMapTo(HashSet()) { it.earlyPhotoRows() }
     if (rows.isEmpty()) return
     val read = messageDraftRepository.files.revisioned(account, group, InlineBodies.None).getOrNull()
-    val stored = read?.draft?.mediaAttachments.orEmpty()
-    removeNativeAttachments(account, group, stored.map { it.id }.filter(rows::contains))
+    val saved = read?.draft ?: return
+    if (!recordLatePhotoRows(account, group, saved)) return
+    removeNativeAttachments(account, group, saved.mediaAttachments.map { it.id }.filter(rows::contains))
     bindCleanedCollectionCaptions(account, group)
 }
 

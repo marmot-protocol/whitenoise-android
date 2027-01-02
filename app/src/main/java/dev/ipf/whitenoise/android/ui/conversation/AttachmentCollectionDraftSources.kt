@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.core.content.FileProvider
 import dev.ipf.whitenoise.android.media.MediaPipeline
 import dev.ipf.whitenoise.android.media.SharedPlaintextWrite
+import dev.ipf.whitenoise.android.media.editor.withOptionalLock
 import dev.ipf.whitenoise.android.media.pdf.PdfMetadataResult
 import dev.ipf.whitenoise.android.media.pdf.PdfMetadataScrubber
 import dev.ipf.whitenoise.android.media.withSharedPlaintextWrite
@@ -273,12 +274,19 @@ internal suspend fun WhiteNoiseAppState.admitCollectionOperation(
     operation: AttachmentCollectionOperation,
     sessionEpoch: Long,
     admission: CollectionAdmission,
-): CollectionAdmissionResult =
-    admitCollectionOperation(
-        operation.accountRef,
-        sessionEpoch,
-        if (request.sendAdmission.detached) operation else bindCollectionCaptionToDraft(this, operation),
-        admission,
-        request.sendAdmission.canQueue,
-        request.sendAdmission.handover::claim,
-    )
+): CollectionAdmissionResult {
+    val send = request.sendAdmission
+    // Provider reads have finished. A native commit either precedes this read or sees the collection's claim.
+    val commits = send.photoCommitMutex.takeIf { operation.sentEarly && !send.detached }
+    return commits.withOptionalLock {
+        val bound = if (send.detached) operation else bindCollectionCaptionToDraft(this, operation)
+        admitCollectionOperation(
+            operation.accountRef,
+            sessionEpoch,
+            bound,
+            admission,
+            send.canQueue,
+            send.handover::claim,
+        )
+    }
+}

@@ -544,7 +544,10 @@ internal class ConversationMediaDraftState(
     internal fun canPreparePhoto(
         slot: PendingMediaSlot,
         accountRef: String,
-    ): Boolean = ownsSlot(slot.id, accountRef) && !visualRemovals.isRemoving(accountRef, slot)
+    ): Boolean =
+        ownsSlot(slot.id, accountRef) &&
+            !visualRemovals.isRemoving(accountRef, slot) &&
+            !appState.earlySendOwnsPhoto(accountRef, groupIdHex, slot.id)
 
     internal suspend fun publishPreparedVisual(
         slot: PendingMediaSlot,

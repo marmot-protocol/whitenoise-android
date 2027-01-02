@@ -3,9 +3,7 @@ package dev.ipf.whitenoise.android.ui.conversation
 import dev.ipf.marmotkit.MessageDraftFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.agent.prependAgentMention
-import dev.ipf.whitenoise.android.media.editor.stagedPhotoAttachmentId
 import dev.ipf.whitenoise.android.state.AttachmentCollectionOperation
-import dev.ipf.whitenoise.android.state.CollectionItemKind
 import dev.ipf.whitenoise.android.state.DraftSendClearToken
 import dev.ipf.whitenoise.android.state.LiveCollectionCaption
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -20,6 +18,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 private const val CAPTION_FLUSH_MS = 1_000L
 private const val UNVERIFIED_CAPTION = "unverified"
+private const val ADDRESS_ONLY = "address-only."
 
 /** An operation retaining photos outside the draft needs a way to recognize its caption after process death. */
 internal suspend fun bindCollectionCaptionToDraft(
@@ -28,6 +27,9 @@ internal suspend fun bindCollectionCaptionToDraft(
 ): AttachmentCollectionOperation {
     val live = operation.liveCaption ?: return operation
     if (operation.ownedByComposerDraft || live.text.isNullOrBlank()) return operation
+    if (live.draftText?.isBlank() == true && live.text == operation.followUpCaption) {
+        return operation.copy(draftCaptionProof = ADDRESS_ONLY + taggedCaptionDigest(operation.id, live.text))
+    }
     val save =
         state.savedCaption(operation, live.draftClear)?.takeIf {
             if (live.draftText != null) it.content == live.draftText else it.content.trim() == live.text
@@ -49,6 +51,7 @@ internal suspend fun recoverSavedCollectionCaption(
         return operation
     }
     if (proof == UNVERIFIED_CAPTION) return null
+    if (proof.startsWith(ADDRESS_ONLY)) return operation.restoreAddressOnly(proof)
     val clear = state.captureDraftForSend(operation.accountRef, operation.groupIdHex)
     val save = state.savedCaption(operation, clear) ?: return null
     val outgoing = save.addressedCaption(operation, proof) ?: return null
@@ -56,6 +59,13 @@ internal suspend fun recoverSavedCollectionCaption(
         liveCaption = LiveCollectionCaption(outgoing, clear, save.content),
         draftCaptionProof = save.bindProof(operation, outgoing),
     )
+}
+
+/** A synthesized Agent address never owns any text the user may have typed since Send. */
+private fun AttachmentCollectionOperation.restoreAddressOnly(proof: String): AttachmentCollectionOperation? {
+    val address = followUpCaption ?: return null
+    if (proof != ADDRESS_ONLY + taggedCaptionDigest(id, address)) return null
+    return copy(liveCaption = LiveCollectionCaption(address, draftClear = null, draftText = ""))
 }
 
 /** Read text without hydrating media. A newer editor generation or a pending translation cannot clear this save. */
@@ -88,23 +98,21 @@ private fun MessageDraftFfi.proofFor(
 }
 
 /**
- * An early photo can already have its native row when Send takes it. Only in that case also recognize the
- * specific draft left by removing those rows. Native updates the timestamp even though the text is unchanged.
+ * Only the removal of a claimed photo row can explain the new native timestamp. Keep a conditional digest
+ * for a row that becomes visible after this read. It cannot match until recovery observes the row on disk.
  */
 private fun MessageDraftFfi.bindProof(
     operation: AttachmentCollectionOperation,
     outgoing: String,
 ): String {
     val exact = proofFor(operation, outgoing)
-    if (!operation.sentEarly || mediaAttachments.isEmpty()) return exact
-    val picks =
-        operation.items
-            .filter { it.kind == CollectionItemKind.MEDIA && it.storedDraft == null }
-            .mapTo(HashSet()) { stagedPhotoAttachmentId(operation.accountRef, groupIdHex, it.id) }
+    if (!operation.sentEarly) return exact
+    val picks = operation.earlyPhotoRows()
+    if (picks.isEmpty()) return exact
     val remaining = mediaAttachments.filterNot { it.id in picks }
-    if (remaining.size == mediaAttachments.size) return exact
     val cleaned = copy(mediaAttachments = remaining)
-    return "$exact:${cleaned.afterRemovalProof(operation, outgoing)}"
+    val separator = if (remaining.size == mediaAttachments.size) LATE_PHOTO_PROOF else ":"
+    return exact + separator + cleaned.afterRemovalProof(operation, outgoing)
 }
 
 /** Bind the surviving attachment IDs and original creation time as well as the exact draft and outgoing text. */
@@ -118,7 +126,7 @@ private fun MessageDraftFfi.afterRemovalProof(
 }
 
 /** Never consult today's Agent selection. Only the original published string can satisfy the send's proof. */
-private fun MessageDraftFfi.addressedCaption(
+internal fun MessageDraftFfi.addressedCaption(
     operation: AttachmentCollectionOperation,
     proof: String,
 ): String? {
@@ -149,16 +157,16 @@ internal suspend fun WhiteNoiseAppState.bindCleanedCollectionCaptions(
 ) {
     val registry = attachmentCollections
     val pending =
-        registry.operations.value.values.filter {
-            it.accountRef == account && it.groupIdHex == group && it.sentEarly && ':' in it.draftCaptionProof.orEmpty()
-        }
+        registry.operations.value.values
+            .filter { it.accountRef == account && it.groupIdHex == group && it.sentEarly }
+            .filter { ':' in it.draftCaptionProof.orEmpty() && LATE_PHOTO_PROOF !in it.draftCaptionProof.orEmpty() }
     if (pending.isEmpty()) return
     val save = messageDraftRepository.draftWithBodiesOf(account, group, emptySet()).getOrNull() ?: return
     if (save.groupIdHex != group || save.replyToMessageIdHex != null) return
     for (operation in pending) {
         val proof = checkNotNull(operation.draftCaptionProof)
         val text = save.addressedCaption(operation, proof) ?: continue
-        val refreshed = save.bindProof(operation, text)
+        val refreshed = save.bindProof(operation, text).substringBefore(LATE_PHOTO_PROOF)
         if (refreshed != proof) {
             registry.updateDurably(operation.id) { if (it == operation) it.copy(draftCaptionProof = refreshed) else it }
         }
