@@ -13,6 +13,7 @@ import androidx.work.testing.SynchronousExecutor
 import androidx.work.testing.WorkManagerTestInitHelper
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.whitenoise.android.state.AppPhase
+import dev.ipf.whitenoise.android.state.CATCH_UP_WITH_ID_METHOD
 import dev.ipf.whitenoise.android.state.PushWakeRecoveryController
 import dev.ipf.whitenoise.android.state.PushWakeRecoveryHost
 import kotlinx.coroutines.CompletableDeferred
@@ -273,9 +274,10 @@ abstract class PushWakeCooldownTestHarness {
                 MarmotInterface::class.java.classLoader,
                 arrayOf(MarmotInterface::class.java),
             ) { _, method, _ ->
-                check(method.name == "catchUpAccounts") { "Unexpected native call: ${method.name}" }
+                check(method.name == CATCH_UP_WITH_ID_METHOD) { "Unexpected native call: ${method.name}" }
                 nativeCatchUps.incrementAndGet()
                 onNativeCatchUp()
+                0UL
             } as MarmotInterface
         return object : PushWakeRecoveryHost {
             override val activeAccountRef = "personal"

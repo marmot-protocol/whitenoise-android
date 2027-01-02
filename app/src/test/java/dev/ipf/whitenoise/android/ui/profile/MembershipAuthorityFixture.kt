@@ -9,6 +9,7 @@ import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.SendAcceptDispositionFfi
 import dev.ipf.whitenoise.android.state.AccountSwitchProfileSeed
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
+import dev.ipf.whitenoise.android.state.CATCH_UP_WITH_ID_METHOD
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds
 import dev.ipf.whitenoise.android.state.DraftStore
@@ -212,7 +213,7 @@ internal class MembershipAuthorityFixture {
                         else -> error("Unexpected identity")
                     }
                 "listMedia" -> emptyList<Any>()
-                "catchUpAccounts" -> Unit
+                "catchUpAccounts", CATCH_UP_WITH_ID_METHOD, "catchUpAccountsWithId" -> 0UL
                 "toString" -> "MembershipAuthorityNative"
                 "hashCode" -> System.identityHashCode(proxy)
                 "equals" -> proxy === args?.firstOrNull()

@@ -16,6 +16,7 @@ import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.TimelineMessageQueryFfi
 import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
+import dev.ipf.whitenoise.android.state.CATCH_UP_WITH_ID_METHOD
 import dev.ipf.whitenoise.android.state.ChatListLiveSubscriptions
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.DraftStore
@@ -258,7 +259,7 @@ internal class OffWindowActionFixture(
                     COROUTINE_SUSPENDED
                 }
                 "accountAttachmentHistoryVersion" -> runBlocking { checkNotNull(attachmentReader).version() }
-                "catchUpAccounts" -> Unit
+                "catchUpAccounts", CATCH_UP_WITH_ID_METHOD, "catchUpAccountsWithId" -> 0UL
                 "toString" -> "OffWindowActionNative"
                 "hashCode" -> System.identityHashCode(proxy)
                 "equals" -> proxy === args?.firstOrNull()

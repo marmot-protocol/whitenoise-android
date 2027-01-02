@@ -118,6 +118,7 @@ class RecoveryTraceRecordingTest {
                         when (val name = method.name.substringBefore('-')) {
                             "recordHostTiming" -> ProductRecordResultFfi.IGNORED_DISABLED
                             "catchUpAccounts" -> onCatchUp()
+                            CATCH_UP_WITH_ID_METHOD, "catchUpAccountsWithId" -> onCatchUp().let { 0UL }
                             else -> error("Unexpected native call: $name")
                         }
                     } as MarmotInterface,

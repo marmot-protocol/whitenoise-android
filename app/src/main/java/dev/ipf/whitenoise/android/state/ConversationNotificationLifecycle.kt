@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.state
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.MarmotInterface
+import dev.ipf.marmotkit.NotificationSubscriptionEventFfi
 import dev.ipf.marmotkit.NotificationUpdateFfi
 import dev.ipf.marmotkit.NotificationsSubscription
 import dev.ipf.whitenoise.android.notifications.NotificationReactionSendOutcome
@@ -159,19 +160,38 @@ internal suspend fun awaitNotificationRetryWindow(
 internal interface AppNotificationSubscription {
     suspend fun next(): NotificationUpdateFfi?
 
+    /** The next candidate or catch-up drain marker, null at the end. A source with no markers sends candidates. */
+    suspend fun nextEvent(): NotificationSubscriptionEventFfi? {
+        val update = next() ?: return null
+        return NotificationSubscriptionEventFfi.Notification(update)
+    }
+
     fun close()
 }
 
+/** MDK's notification subscription, opened for drain markers and read only through `nextEvent` as MDK requires. */
 internal class NativeNotificationSubscription(
     private val delegate: NotificationsSubscription,
 ) : AppNotificationSubscription {
-    override suspend fun next(): NotificationUpdateFfi? = delegate.next()
+    /** Skips drain markers, for callers that only want candidates. */
+    override suspend fun next(): NotificationUpdateFfi? {
+        while (true) {
+            when (val event = delegate.nextEvent() ?: return null) {
+                is NotificationSubscriptionEventFfi.Notification -> return event.update
+                is NotificationSubscriptionEventFfi.DrainedThrough -> Unit
+            }
+        }
+    }
+
+    /** Reads the next candidate or drain marker. */
+    override suspend fun nextEvent(): NotificationSubscriptionEventFfi? = delegate.nextEvent()
 
     override fun close() = delegate.close()
 }
 
+/** Opens the process notification subscription with catch-up drain markers (mdk#4207). */
 internal suspend fun subscribeToNotifications(marmot: MarmotInterface): AppNotificationSubscription =
-    NativeNotificationSubscription(marmot.subscribeNotifications())
+    NativeNotificationSubscription(marmot.subscribeNotificationEvents())
 
 internal class NotificationJobSlot {
     private val lock = Any()

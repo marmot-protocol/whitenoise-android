@@ -246,7 +246,7 @@ internal abstract class ComposerExpansionDestructiveLifecycleFixture : Lifecycle
                 "groupDetails", "promoteAdminDetailed", "selfDemoteAdminDetailed", "groupManagementState" ->
                     lifecycleAdminCommand(method.name.substringBefore('-'), projection, calls, arguments)
                 "listMedia" -> emptyList<Any>()
-                "catchUpAccounts" -> Unit
+                "catchUpAccounts", CATCH_UP_WITH_ID_METHOD, "catchUpAccountsWithId" -> 0UL
                 "chatListRow" -> lifecycleProjectionRow(projection, calls, localGroupPresent, left, arguments)
                 "chatList" -> readLifecycleChatRows(calls, localGroupPresent, left)
                 "leaveGroup" -> {

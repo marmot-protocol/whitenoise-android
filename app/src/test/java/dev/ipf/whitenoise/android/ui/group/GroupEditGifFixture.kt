@@ -22,6 +22,7 @@ import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.whitenoise.android.core.twoFrameGif
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
+import dev.ipf.whitenoise.android.state.CATCH_UP_WITH_ID_METHOD
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
@@ -146,7 +147,7 @@ internal class GroupEditGifFixture {
                     error("Synthetic upload refusal after admission")
                 }
                 "listMedia" -> emptyList<Any>()
-                "catchUpAccounts" -> Unit
+                "catchUpAccounts", CATCH_UP_WITH_ID_METHOD, "catchUpAccountsWithId" -> 0UL
                 "toString" -> "GifEditorNative"
                 "hashCode" -> 1
                 "equals" -> false

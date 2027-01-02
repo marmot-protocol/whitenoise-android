@@ -34,6 +34,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.media.ImageUploadDraft
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
+import dev.ipf.whitenoise.android.state.CATCH_UP_WITH_ID_METHOD
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.StateRecords
@@ -563,7 +564,7 @@ class NewGroupPreparedImageCreationTest {
                 committedGroupDetails()
             }
             "listMedia" -> emptyList<Any>()
-            "catchUpAccounts" -> Unit
+            "catchUpAccounts", CATCH_UP_WITH_ID_METHOD, "catchUpAccountsWithId" -> 0UL
             "toString" -> "PreparedGroupImageTestNative"
             "hashCode" -> 1
             "equals" -> false

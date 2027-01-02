@@ -27,6 +27,7 @@ internal object MarmotTransferIsolationScanner {
             "uploadPreparedGroupImage",
             "updateGroupImage",
             "catchUpAccounts",
+            "catchUpAccountsWithId",
             "catchUpGroup",
             "fetchStickerAsset",
             "syncStickerPacks",
