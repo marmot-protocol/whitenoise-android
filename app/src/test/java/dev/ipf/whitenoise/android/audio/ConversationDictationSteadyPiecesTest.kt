@@ -234,6 +234,59 @@ class ConversationDictationSteadyPiecesTest : ConversationDictationRecordedAudio
         assertDelivered(f, "$repeated $repeated $ending")
     }
 
+    /** A recognized opening cannot confirm where a repeated phrase belongs without a right anchor. */
+    @Test
+    fun retryOfTheSteadyMiddlePieceKeepsARepeatedPhraseAfterARecognizedOpening() {
+        val f = recording(speechAroundFan())
+        val opening = "please go outside right now"
+        val repeated = "check the door"
+        val ending = "then meet us in the garden"
+        finish(f)
+        f.platform.listener.onResult("$opening $repeated")
+        answerPieces(f, opening, null, null, null, ending)
+        assertKeptForRetry(f)
+
+        f.controller.retry()
+        answerPieces(f, repeated)
+
+        assertDelivered(f, "$opening $repeated $repeated $ending")
+    }
+
+    @Test
+    fun retryOfTheSteadyMiddlePieceCombinesWordsWhenTheEndingConfirmsTheirPosition() {
+        val f = recording(speechAroundFan())
+        val opening = "please go outside right now"
+        val middle = "bring the signed contract and both keys"
+        val ending = "then meet us in the garden"
+        finish(f)
+        f.platform.listener.onResult("$opening $middle $ending")
+        answerPieces(f, opening, null, null, null, ending)
+        assertKeptForRetry(f)
+
+        f.controller.retry()
+        answerPieces(f, "bring the sealed contract and both keys")
+
+        assertDelivered(f, "$opening bring the sealed signed contract and both keys $ending")
+    }
+
+    @Test
+    fun retryKeepsTheSavedOpeningWhenTheRecoveredMiddleRepeatsItsAnchorTwice() {
+        val f = recording(speechAroundFan())
+        val opening = "please bring the signed contract"
+        val ending = "then drive home"
+        val middle = "$opening before lunch, $opening after lunch"
+        finish(f)
+        val firstPass = "wait for me at the gate $opening"
+        f.platform.listener.onResult("$firstPass $ending")
+        answerPieces(f, null, null, null, null, null, null, ending)
+        assertEquals("$firstPass $ending", assertKeptForRetry(f).retainedTranscript)
+
+        f.controller.retry()
+        answerPieces(f, middle)
+
+        assertDelivered(f, "$firstPass $middle $ending")
+    }
+
     @Test
     fun retryOfTheMiddlePieceKeepsAPhraseRepeatedFromTheOpening() = assertRetryKeepsRepeatedPhrase(knownEnding = false)
 

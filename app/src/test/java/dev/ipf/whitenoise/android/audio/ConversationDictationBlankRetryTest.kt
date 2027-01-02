@@ -1,7 +1,9 @@
 package dev.ipf.whitenoise.android.audio
 
+import dev.ipf.whitenoise.android.audio.ConversationDictationController.Companion.ORDINARY_SILENCE_MILLIS
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -13,6 +15,35 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class ConversationDictationBlankRetryTest : ConversationDictationRecordedAudioHarness() {
+    /** Late empty replies still count when the provider never reads the queued piece. */
+    @Test
+    fun lateBlanksBeforeClaimSpendThePendingPieceBudget() {
+        for (mode in listOf(null) + ConversationDictationDeliveryMode.entries) {
+            val f = recording(dictationSpeech(60))
+            val buffer = checkNotNull(f.platform.audioBuffer)
+            val first = dictationWords(5)
+            if (mode != null) finish(f, mode)
+            f.platform.unclaimedCallerAudio = true
+            f.platform.listener.onResult(first)
+            val piece = checkNotNull(buffer.peekNext(followingBytes = 0))
+            assertTrue(f.controller.recognition.secondHearing.inProgress)
+            assertTrue(piece.pcm.size < dictationSpeech(60).size)
+            repeat(3) { attempt ->
+                f.scheduler.advanceBy(4 * RESTART_MILLIS + ORDINARY_SILENCE_MILLIS)
+                assertNull(f.platform.session.callerAudioRequest())
+                assertNull(f.platform.session.callerAudioChunkId())
+                f.platform.listener.onError(ConversationDictationFailure.NoMatch)
+                if (attempt < 2) assertEquals(attempt + 1, f.controller.recognition.failureAttempts)
+            }
+
+            assertFalse(f.controller.captureInProgress)
+            assertEquals(first, assertKeptForRetry(f).retainedTranscript)
+            val retained = checkNotNull(buffer.peekNext(followingBytes = 0))
+            assertEquals(piece.chunkId, retained.chunkId)
+            assertArrayEquals(piece.pcm, retained.pcm)
+        }
+    }
+
     /** Coalescing would move the quietest fifth of the request into its speech and allow it to be discarded. */
     @Test
     fun quietSpeechAfterTheCapKeepsItsExactBoundaries() = assertQuietSpeechBoundaries(unreadSecondBlank = false)

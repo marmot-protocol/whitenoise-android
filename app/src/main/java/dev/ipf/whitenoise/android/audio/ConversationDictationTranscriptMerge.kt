@@ -21,6 +21,7 @@ private data class TranscriptWord(
     val source: String,
     val start: Int,
     val end: Int,
+    val independent: Boolean = false,
 )
 
 /** Equal words that start at [first] in the first transcript and at [second] in the pieces. */
@@ -154,7 +155,8 @@ internal data class ConversationDictationGapAlignment(
                     .windowed(anchor.size)
                     .filter { it == anchor }
             val recoveredWords = transcriptWords(recovered).asSequence().map(TranscriptWord::key)
-            return matches.take(2).count() == 1 && recoveredWords.windowed(anchor.size).any { it == anchor }
+            val recoveredMatches = recoveredWords.windowed(anchor.size).filter { it == anchor }
+            return matches.take(2).count() == 1 && recoveredMatches.take(2).count() == 1
         }
 
         /** Joins an already placed gap and its neighbors without re-aligning phrases across the gap. */
@@ -197,29 +199,30 @@ internal fun preserveConversationDictationWords(
         return appendConversationDictationSegment(pieces, first)
     }
 
-    return joinWords(mergeWordReadings(firstWords, pieceWords))
+    return joinWords(SharedRuns.mergeReadings(firstWords, pieceWords))
 }
 
-/** Joins two readings of the same stretch while keeping the words of both. */
-private fun mergeWordReadings(
-    firstWords: List<TranscriptWord>,
-    pieceWords: List<TranscriptWord>,
-): List<TranscriptWord> {
-    if (firstWords.isEmpty()) return pieceWords
-    if (pieceWords.isEmpty()) return firstWords
-    val merged = mutableListOf<TranscriptWord>()
-    var firstEnd = 0
-    var pieceEnd = 0
-    for (run in SharedRuns(firstWords, pieceWords, preserveAll = true).find()) {
-        merged += pieceWords.subList(pieceEnd, run.second)
-        merged += firstWords.subList(firstEnd, run.first)
-        firstEnd = run.first + run.length
-        pieceEnd = run.second + run.length
-        merged += pieceWords.subList(run.second, pieceEnd)
+/** Keeps explicitly recovered pieces separate when there is no evidence that their words cover the same audio. */
+internal fun preserveConversationDictationWords(
+    first: String,
+    pieces: List<String>,
+    independentPositions: Set<Int>,
+): String {
+    val pieceText = pieces.fold("", ::appendConversationDictationSegment)
+    if (first.isBlank() || pieceText.isBlank()) return preserveConversationDictationWords(first, pieceText)
+    val firstWords = transcriptWords(first)
+    val pieceWords =
+        pieces.flatMapIndexed { index, piece ->
+            val words = transcriptWords(piece)
+            if (index in independentPositions) words.map { it.copy(independent = true) } else words
+        }
+    if (firstWords.isEmpty() ||
+        pieceWords.isEmpty() ||
+        firstWords.size.toLong() * pieceWords.size > MAX_RECOVERY_ALIGNMENT_PAIRS
+    ) {
+        return appendConversationDictationSegment(first, pieceText)
     }
-    merged += pieceWords.subList(pieceEnd, pieceWords.size)
-    merged += firstWords.subList(firstEnd, firstWords.size)
-    return merged
+    return joinWords(SharedRuns.mergeReadings(firstWords, pieceWords))
 }
 
 private const val MAX_RECOVERY_ALIGNMENT_PAIRS = 1_000_000L
@@ -233,7 +236,7 @@ private fun mergeStretch(
     val heard = pieces.filterNotNull()
     return when {
         heard.size < pieces.size -> first + heard
-        preserveBothReadings -> mergeWordReadings(first, heard)
+        preserveBothReadings -> SharedRuns.mergeReadings(first, heard)
         first.size > heard.size -> first
         else -> heard
     }
@@ -249,9 +252,50 @@ private class SharedRuns(
     private val pieces: List<TranscriptWord?>,
     preserveAll: Boolean = false,
 ) {
+    companion object {
+        /** Joins two readings of the same stretch while keeping the words of both. */
+        fun mergeReadings(
+            firstWords: List<TranscriptWord>,
+            pieceWords: List<TranscriptWord>,
+        ): List<TranscriptWord> {
+            if (firstWords.isEmpty()) return pieceWords
+            if (pieceWords.isEmpty()) return firstWords
+            val merged = mutableListOf<TranscriptWord>()
+            var firstEnd = 0
+            var pieceEnd = 0
+            for (run in SharedRuns(firstWords, pieceWords, preserveAll = true).find()) {
+                merged.addUnmatchedWords(
+                    firstWords.subList(firstEnd, run.first),
+                    pieceWords.subList(pieceEnd, run.second),
+                )
+                firstEnd = run.first + run.length
+                pieceEnd = run.second + run.length
+                merged += pieceWords.subList(run.second, pieceEnd)
+            }
+            merged.addUnmatchedWords(
+                firstWords.subList(firstEnd, firstWords.size),
+                pieceWords.subList(pieceEnd, pieceWords.size),
+            )
+            return merged
+        }
+
+        /** Unmatched words from the first hearing can precede words from an independently recovered piece. */
+        private fun MutableList<TranscriptWord>.addUnmatchedWords(
+            first: List<TranscriptWord>,
+            pieces: List<TranscriptWord>,
+        ) {
+            val boundary = pieces.indexOfFirst(TranscriptWord::independent).takeIf { it >= 0 } ?: pieces.size
+            addAll(pieces.subList(0, boundary))
+            addAll(first)
+            addAll(pieces.subList(boundary, pieces.size))
+        }
+    }
+
     private val droppedWordCost = if (preserveAll) 0L else DROPPED_WORD_COST
-    private val minimumRun = if (preserveAll) 1 else GAP_ANCHOR_WORDS
-    private val requireGapOrLongRun = !preserveAll
+
+    /** A single shared word is too weak to move first-pass words across a recovered piece. */
+    private val minimumRun = if (preserveAll && pieces.none { it?.independent == true }) 1 else GAP_ANCHOR_WORDS
+    private val requireAnchors = !preserveAll
     private val lengths = Array(first.size + 1) { IntArray(pieces.size + 1) }
     private val scores = Array(first.size + 1) { LongArray(pieces.size + 1) }
     private val firstGap = pieces.indexOf(null)
@@ -265,7 +309,10 @@ private class SharedRuns(
         for (i in first.indices.reversed()) {
             scores[i][pieces.size] = scores[i + 1][pieces.size] - droppedWordCost
             for (j in pieces.indices.reversed()) {
-                if (first[i].key == pieces[j]?.key) lengths[i][j] = lengths[i + 1][j + 1] + 1
+                val piece = pieces[j]
+                if (piece != null && !piece.independent && first[i].key == piece.key) {
+                    lengths[i][j] = lengths[i + 1][j + 1] + 1
+                }
                 scores[i][j] = maxOf(otherScore(i, j), runScore(i, j) ?: Long.MIN_VALUE)
             }
         }
@@ -308,7 +355,7 @@ private class SharedRuns(
         val touchesGap = gapAt(j - 1) || gapAt(j + length)
         val long = length >= ANCHOR_WORDS && lettersBefore[i + length] - lettersBefore[i] >= ANCHOR_LETTERS
         val anchored = touchesGap || long
-        if (length < minimumRun || requireGapOrLongRun && !anchored) return null
+        if (length < minimumRun || requireAnchors && !anchored) return null
         return length * WORD_SCORE + placeScore(i, j) + scores[i + length][j + length]
     }
 
