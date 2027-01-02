@@ -49,6 +49,17 @@ internal suspend fun WhiteNoiseAppState.readUpgradeFallbackDelivery(
             .getOrNull()
     }
 
+/** A confirmed replacement can explicitly opt out of its old custom child. */
+private fun WhiteNoiseAppState.usesSharedReplacementChannel(
+    update: NotificationUpdateFfi,
+    predecessors: NotificationUpgradePredecessors,
+    channel: NotificationChannelSpec,
+): Boolean {
+    val shortcut = conversationShortcutId(update.accountRef, update.groupIdHex) ?: return false
+    return predecessors.confirmed.isNotEmpty() &&
+        conversationNotificationRouting.usesExplicitSharedScope(channel, shortcut)
+}
+
 /** Keeps the confirmed successor's channel choice and checks unresolved Android blocks independently. */
 private fun WhiteNoiseAppState.resolveUpgradeFallbackDelivery(
     update: NotificationUpdateFfi,
@@ -56,11 +67,7 @@ private fun WhiteNoiseAppState.resolveUpgradeFallbackDelivery(
     channel: NotificationChannelSpec,
 ): NotificationUpgradeFallback {
     val owner = update.accountRef
-    val successorShortcut = conversationShortcutId(owner, update.groupIdHex)
-    val usesSharedScope =
-        predecessors.confirmed.isNotEmpty() &&
-            successorShortcut != null &&
-            conversationNotificationRouting.usesExplicitSharedScope(channel, successorShortcut)
+    val usesSharedScope = usesSharedReplacementChannel(update, predecessors, channel)
     val vibration = conversationVibrationPreferences
 
     fun existing(
