@@ -95,7 +95,13 @@ class OutgoingOriginalOwnershipTest {
                     .withChunkToken(restored.chunks.first().id, "token", restored.updatedAtMs)
                     .copy(sentCaption = receipt)
             val retry = attempt.withTokenStatuses(mapOf("token" to CollectionTokenStatus.NOT_ACCEPTED), 10L)
-            assertEquals(CAPTION, fixture.state.recoverCollectionCaption(retry)?.liveCaption?.text)
+            assertEquals(
+                CAPTION,
+                fixture.state
+                    .recoverCollectionCaption(retry)
+                    ?.liveCaption
+                    ?.text,
+            )
             val accepted = attempt.withTokenStatuses(mapOf("token" to CollectionTokenStatus.ACCEPTED), 10L)
             assertNull(accepted.draftCaptionProof)
             assertNull(requireNotNull(fixture.state.recoverCollectionCaption(accepted)).liveCaption)
