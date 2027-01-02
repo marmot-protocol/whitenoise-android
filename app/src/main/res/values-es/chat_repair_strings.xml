@@ -18,4 +18,8 @@
     <string name="chat_repair_refused_setting_up">Este dispositivo aún se está configurando con tus otros dispositivos. Inténtalo de nuevo en unos minutos.</string>
     <string name="chat_repair_refused_unavailable">Este chat no se puede reparar desde otro dispositivo.</string>
     <string name="chat_repair_start_failed">No se pudo iniciar la reparación. Inténtalo de nuevo.</string>
+    <string name="chat_repair_offer">Un dispositivo vinculado ofrece una copia de este chat. Continúa solo si confías en ese dispositivo. Al confirmar, este chat podría restaurarse de inmediato. Si recibes una invitación, revísala por separado.</string>
+    <string name="chat_repair_confirm_offer">Confirmar reparación</string>
+    <string name="chat_repair_cancelled">Reparación cancelada.</string>
+    <string name="chat_repair_decision_failed">No se pudo guardar tu elección. Comprueba el estado de la reparación e inténtalo de nuevo.</string>
 </resources>

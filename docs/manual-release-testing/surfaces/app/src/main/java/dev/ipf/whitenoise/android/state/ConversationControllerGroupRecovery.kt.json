@@ -62,6 +62,14 @@
         "test_ids": [
           "GRP-052"
         ]
+      },
+      {
+        "surface": "R.string.chat_repair_decision_failed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerGroupRecovery.kt",
+        "anchor": "R.string.chat_repair_decision_failed",
+        "test_ids": [
+          "GRP-078"
+        ]
       }
     ]
   },

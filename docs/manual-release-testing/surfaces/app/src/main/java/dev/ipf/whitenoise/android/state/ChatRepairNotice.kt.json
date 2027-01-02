@@ -122,6 +122,22 @@
         "test_ids": [
           "GRP-078"
         ]
+      },
+      {
+        "surface": "R.string.chat_repair_cancelled",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ChatRepairNotice.kt",
+        "anchor": "R.string.chat_repair_cancelled",
+        "test_ids": [
+          "GRP-078"
+        ]
+      },
+      {
+        "surface": "R.string.chat_repair_offer",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ChatRepairNotice.kt",
+        "anchor": "R.string.chat_repair_offer",
+        "test_ids": [
+          "GRP-078"
+        ]
       }
     ]
   }

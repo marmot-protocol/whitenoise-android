@@ -18,4 +18,8 @@
     <string name="chat_repair_refused_setting_up">La configuration de cet appareil avec vos autres appareils est encore en cours. Réessayez dans quelques minutes.</string>
     <string name="chat_repair_refused_unavailable">Cette discussion ne peut pas être réparée depuis un autre appareil.</string>
     <string name="chat_repair_start_failed">Impossible de démarrer la réparation. Réessayez.</string>
+    <string name="chat_repair_offer">Un appareil associé propose une copie de cette discussion. Continuez uniquement si vous faites confiance à cet appareil. La confirmation peut restaurer cette discussion immédiatement. Si vous recevez une invitation, examinez-la séparément.</string>
+    <string name="chat_repair_confirm_offer">Confirmer la réparation</string>
+    <string name="chat_repair_cancelled">Réparation annulée.</string>
+    <string name="chat_repair_decision_failed">Impossible d’enregistrer votre choix. Vérifiez l’état de la réparation et réessayez.</string>
 </resources>

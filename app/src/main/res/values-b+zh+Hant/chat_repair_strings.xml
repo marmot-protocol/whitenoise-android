@@ -18,4 +18,8 @@
     <string name="chat_repair_refused_setting_up">此裝置仍在與你的其他裝置進行設定。請幾分鐘後再試一次。</string>
     <string name="chat_repair_refused_unavailable">無法從其他裝置修復此聊天。</string>
     <string name="chat_repair_start_failed">無法開始修復。請再試一次。</string>
+    <string name="chat_repair_offer">一部已連結的裝置提供了此聊天的副本。請僅在信任該裝置時繼續。確認後可能會立即還原此聊天。如果收到邀請，請另外檢視。</string>
+    <string name="chat_repair_confirm_offer">確認修復</string>
+    <string name="chat_repair_cancelled">已取消修復。</string>
+    <string name="chat_repair_decision_failed">無法儲存你的選擇。請檢查修復狀態後再試一次。</string>
 </resources>

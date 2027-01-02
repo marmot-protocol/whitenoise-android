@@ -18,4 +18,8 @@
     <string name="chat_repair_refused_setting_up">This device is still being set up with your other devices. Try again in a few minutes.</string>
     <string name="chat_repair_refused_unavailable">This chat can’t be repaired from another device.</string>
     <string name="chat_repair_start_failed">Couldn’t start the repair. Try again.</string>
+    <string name="chat_repair_offer">A linked device offered a copy of this chat. Only continue if you trust that device. Confirming may restore this chat immediately. If you get an invitation, review it separately.</string>
+    <string name="chat_repair_confirm_offer">Confirm repair</string>
+    <string name="chat_repair_cancelled">Repair cancelled.</string>
+    <string name="chat_repair_decision_failed">Couldn’t save your choice. Check the repair status and try again.</string>
 </resources>

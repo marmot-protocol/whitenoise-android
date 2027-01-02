@@ -10,6 +10,42 @@ For current procedures, see [manual RC sync](#manual-rc-sync-for-develop),
 [consumer validation](#3-validate-the-consumer). The adoption records below
 preserve the evidence for individual pins.
 
+### Staging candidate 0.26.0-rc.5
+
+[MDK publishing run 53223653626](https://github.com/marmot-protocol/mdk/actions/runs/53223653626)
+built source `6d828cc543de34d9dedb2c2ac5d6a1aef0a3b053` with
+[builder `6d828cc5`](https://github.com/marmot-protocol/mdk/blob/6d828cc543de34d9dedb2c2ac5d6a1aef0a3b053/.github/workflows/bindings.yaml).
+The [Android ZIP](https://github.com/marmot-protocol/mdk/actions/runs/53223653626/job/164856698831)
+has SHA-256 `d586a8b6f6bca79523a0405a1e8338479a790b45f100e99d4e016f7424df9dba`.
+All five input jobs report the same source, builder and enabled features.
+The three Kotlin files and four native libraries match the published ZIP
+byte for byte. The manifest omits the feature field, so the manifest
+feature check remains unverified.
+
+| Android input | OTLP | Product analytics | Performance |
+| --- | --- | --- | --- |
+| [Kotlin](https://github.com/marmot-protocol/mdk/actions/runs/53223653626/job/164853324998) | `OTLP_EXPORT: 1` | `PRODUCT_ANALYTICS_EXPORT: 1` | `APP_PERFORMANCE_TELEMETRY: 1` |
+| [arm64-v8a](https://github.com/marmot-protocol/mdk/actions/runs/53223653626/job/164853325058) | `OTLP_EXPORT: 1` | `PRODUCT_ANALYTICS_EXPORT: 1` | `APP_PERFORMANCE_TELEMETRY: 1` |
+| [armeabi-v7a](https://github.com/marmot-protocol/mdk/actions/runs/53223653626/job/164853325069) | `OTLP_EXPORT: 1` | `PRODUCT_ANALYTICS_EXPORT: 1` | `APP_PERFORMANCE_TELEMETRY: 1` |
+| [x86](https://github.com/marmot-protocol/mdk/actions/runs/53223653626/job/164853325037) | `OTLP_EXPORT: 1` | `PRODUCT_ANALYTICS_EXPORT: 1` | `APP_PERFORMANCE_TELEMETRY: 1` |
+| [x86_64](https://github.com/marmot-protocol/mdk/actions/runs/53223653626/job/164853325136) | `OTLP_EXPORT: 1` | `PRODUCT_ANALYTICS_EXPORT: 1` | `APP_PERFORMANCE_TELEMETRY: 1` |
+
+The [feature script](https://github.com/marmot-protocol/mdk/blob/6d828cc543de34d9dedb2c2ac5d6a1aef0a3b053/crates/marmot-uniffi/binding-features.sh#L1-L10)
+maps the flags to `otlp-export`, `product-analytics-export` and
+`app-performance-telemetry` for [Kotlin and native builds](https://github.com/marmot-protocol/mdk/blob/6d828cc543de34d9dedb2c2ac5d6a1aef0a3b053/crates/marmot-uniffi/kotlin-bindings.sh#L242-L281).
+
+[RC4 to RC5](https://github.com/marmot-protocol/mdk/compare/ebf4b7f82a86a304f9963437c0f524f1788073a4...6d828cc543de34d9dedb2c2ac5d6a1aef0a3b053)
+adds a decision before a linked device can create a rejoin invitation.
+Chat info shows Confirm repair and Cancel for `AWAITING_GRANT_CONFIRMATION`.
+The app calls `confirmSiblingChatResync` or `cancelSiblingChatResync` for the
+current offer. Confirming does not accept a subsequent invitation. A
+`CANCELLED` repair can be requested again. See [GRP-078](manual-release-testing/cases/GRP-078.md).
+
+Account migrations 0278 and 0279 store active grants and pending consent.
+Migration 0280 adds recovery coverage indexes. Upgrade every process that
+opens the account database together. Follow [INT-010](manual-release-testing/cases/INT-010.md)
+and do not downgrade the migrated database.
+
 ### Staging candidate 0.26.0-rc.4
 
 [MDK publishing run 53063596176](https://github.com/marmot-protocol/mdk/actions/runs/53063596176)
