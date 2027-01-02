@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.whitenoise.android.audio.ConversationDictationSendRequest
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -40,10 +41,25 @@ internal class StagedAttachmentSender(
         caption: String,
         claimHandover: () -> Boolean = { true },
         onPendingShown: () -> Unit,
+    ): Boolean = dispatchCaption(caption, StagedSendHandover(claimHandover, onPendingShown))
+
+    /** Keep the original words separate from the outgoing translation for a mounted send. */
+    suspend fun sendDictation(request: ConversationDictationSendRequest): Boolean {
+        val handover = StagedSendHandover(request.beginDispatch, request.onPendingShown)
+        handover.dictatedCaption =
+            request.reservedRevision()?.let { revision ->
+                MountedDictatedCaption(request.accountRef, request.groupIdHex, revision, request.recoveryText)
+            }
+        return dispatchCaption(request.payload, handover)
+    }
+
+    /** Start the shelf claim on Main and report the first visible row exactly once. */
+    private suspend fun dispatchCaption(
+        caption: String,
+        handover: StagedSendHandover,
     ): Boolean {
         if (!hasStaged() || isBusy()) return false
         val result = CompletableDeferred<Boolean>()
-        val handover = StagedSendHandover(claimHandover, onPendingShown)
         // The composer's send touches Compose state, so it starts on the main thread like a Send tap.
         withContext(Dispatchers.Main.immediate) {
             dispatch(caption, handover) { accepted ->
@@ -67,6 +83,9 @@ internal class StagedSendHandover(
 ) {
     /** Original chat captured by a detached reply before the composer stages its file inputs. */
     var detachedReply: DetachedAlbumDestination? = null
+
+    /** Only the mounted non-reply caption row takes these words after claiming the draft. */
+    var dictatedCaption: MountedDictatedCaption? = null
 
     private var claimed: Boolean? = null
     private var reported = false

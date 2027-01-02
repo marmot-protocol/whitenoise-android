@@ -184,6 +184,7 @@ internal class ConversationDictationCompletionDispatchOwner(
                 conversationDictationDiagnostic("event=send_outcome outcome=$outcome session=$sessionId")
             },
             reserveDispatch = reserve,
+            reservedRevision = { claim.emptiedRevision },
             takeForNotice = {
                 val current = unclaimed()
                 if (current) {
