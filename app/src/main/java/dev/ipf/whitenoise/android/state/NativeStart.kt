@@ -234,7 +234,7 @@ internal suspend fun WhiteNoiseAppState.finishNativeStartWith(
         coordinator.finish(
             complete = { runtime ->
                 withAccountLifetime {
-                    runCatching { completeNativeStart(runtime) }
+                    runCatchingCancellable { completeNativeStart(runtime) }
                         .onFailure { if (failure == null) failure = it }
                         .getOrThrow()
                 }
