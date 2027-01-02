@@ -34,6 +34,14 @@
         "test_ids": [
           "GRP-078"
         ]
+      },
+      {
+        "surface": "RepairOfferActions",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatRepairSection.kt",
+        "anchor": "fun RepairOfferActions(",
+        "test_ids": [
+          "GRP-078"
+        ]
       }
     ],
     "settings_controls": [
@@ -99,6 +107,22 @@
         "surface": "Unverified delivery after chat repair",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatRepairSection.kt",
         "anchor": "status.ownDeliveryAtRisk",
+        "test_ids": [
+          "GRP-078"
+        ]
+      },
+      {
+        "surface": "R.string.cancel",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatRepairSection.kt",
+        "anchor": "R.string.cancel",
+        "test_ids": [
+          "GRP-078"
+        ]
+      },
+      {
+        "surface": "R.string.chat_repair_confirm_offer",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatRepairSection.kt",
+        "anchor": "R.string.chat_repair_confirm_offer",
         "test_ids": [
           "GRP-078"
         ]

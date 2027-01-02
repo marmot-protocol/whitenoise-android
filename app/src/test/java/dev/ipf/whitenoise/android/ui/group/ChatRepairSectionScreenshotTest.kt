@@ -41,6 +41,11 @@ class ChatRepairSectionScreenshotTest : ShotsComposeTest() {
         composeRule.onRoot().captureRoboImage("src/test/snapshots/chat_repair_confirm_light.png")
     }
 
+    /** The consent step has both actions and no rejoin invitation. */
+    @Test fun offerLight() {
+        capture("offer", siblingRepair(SiblingChatRecoveryStateFfi.AWAITING_GRANT_CONFIRMATION), FeatureShotTheme.LIGHT)
+    }
+
     /** A running repair disables the action and shows its progress. */
     @Test fun runningLight() = capture("running", running, FeatureShotTheme.LIGHT)
 
@@ -102,6 +107,7 @@ class ChatRepairSectionScreenshotTest : ShotsComposeTest() {
                     busy = false,
                     ownerKey = Unit,
                     onRepair = {},
+                    onDecision = {},
                     onCheckAgain = {},
                     inviterName = { "Marmot Friend" },
                     inviterIdentity = { "npub1trustedinviter" },

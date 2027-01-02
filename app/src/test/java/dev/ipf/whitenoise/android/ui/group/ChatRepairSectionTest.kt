@@ -94,6 +94,52 @@ class ChatRepairSectionTest {
         composeRule.onNodeWithTag(CHAT_REPAIR_ACTION_TAG).assertIsNotEnabled()
     }
 
+    /** An offer is not an invitation. Approving it still leaves the separate restore review to the user. */
+    @Test
+    fun confirmOfferWithoutInvitationOnlyGrantsTheRepair() {
+        showOffer()
+        composeRule.onNodeWithTag("chat_info.confirm_offer").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(listOf<Any?>("confirmSiblingChatResync", ACCOUNT_REF, GROUP_HEX)), requests)
+        assertEquals(emptyList<Any?>(), confirmed)
+        composeRule.onNodeWithTag("chat_info.cancel_offer").assertDoesNotExist()
+        composeRule.onNode(hasText("Review restore from", substring = true)).assertExists()
+    }
+
+    /** Cancelling before a grant sends no rejoin response and allows a new repair. */
+    @Test
+    fun cancelOfferWithoutInvitationAllowsAnotherRequest() {
+        showOffer()
+        composeRule.onNodeWithTag("chat_info.cancel_offer").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(listOf<Any?>("cancelSiblingChatResync", ACCOUNT_REF, GROUP_HEX)), requests)
+        assertEquals(emptyList<Any?>(), confirmed)
+        composeRule.onNodeWithText(app.getString(R.string.chat_repair_cancelled)).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag(CHAT_REPAIR_ACTION_TAG).assertIsEnabled()
+    }
+
+    /** A newer offer returned by the locked status read must get its own consent. */
+    @Test
+    fun replacedOfferDoesNotInheritConfirmation() {
+        showOffer()
+        val replacement = siblingRepair(SiblingChatRecoveryStateFfi.AWAITING_GRANT_CONFIRMATION, updatedAt = 3uL)
+        status = status.copy(siblingRecovery = replacement)
+        composeRule.onNodeWithTag("chat_info.confirm_offer").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(emptyList<List<Any?>>(), requests)
+        composeRule.onNodeWithTag("chat_info.confirm_offer").assertIsEnabled()
+    }
+
+    /** Start from an uncorroborated offer, with no invitation the rejoin controls could act on. */
+    private fun showOffer() {
+        status = status.copy(siblingRecovery = siblingRepair(SiblingChatRecoveryStateFfi.AWAITING_GRANT_CONFIRMATION))
+        render()
+        composeRule.onNodeWithTag(CHAT_REPAIR_ACTION_TAG).assertIsNotEnabled()
+        composeRule.onNodeWithText(app.getString(R.string.chat_repair_offer)).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("chat_info.cancel_offer").assertIsEnabled()
+        composeRule.onNodeWithTag("chat_info.confirm_offer").assertIsEnabled()
+    }
+
     /** Another device's copy is accepted only through the restore review that rejoin invitations already use. */
     @Test
     fun aCopyThatNeedsConfirmationOpensTheRestoreReview() {
@@ -144,6 +190,7 @@ class ChatRepairSectionTest {
                 busy = false,
                 ownerKey = Unit,
                 onRepair = { error("a repair is already running") },
+                onDecision = {},
                 onCheckAgain = {},
                 inviterName = { it },
                 inviterIdentity = { it },
@@ -332,6 +379,7 @@ class ChatRepairSectionTest {
                 "linkedDevices" -> devices()
                 "npub" -> "npub1${arguments.first()}"
                 "requestSiblingChatResync" -> answerRepair(arguments)
+                "confirmSiblingChatResync", "cancelSiblingChatResync" -> answerOffer(method.name, arguments)
                 "confirmGroupRejoin" -> {
                     confirmed.addAll(arguments.dropLast(1))
                     throw MarmotKitException.TransportClosed()
@@ -339,6 +387,24 @@ class ChatRepairSectionTest {
                 else -> throw MarmotKitException.TransportClosed()
             }
         } as MarmotInterface
+
+    /** Only a confirmed grant creates a new invitation in this fixture. */
+    private fun answerOffer(
+        method: String,
+        arguments: Array<out Any?>,
+    ): GroupRecoveryStatusFfi {
+        requests += listOf<Any?>(method) + arguments.dropLast(1)
+        val grant = method == "confirmSiblingChatResync"
+        val next =
+            if (grant) SiblingChatRecoveryStateFfi.AWAITING_CONFIRMATION else SiblingChatRecoveryStateFfi.CANCELLED
+        val invitation = GroupRejoinInvitationFfi("welcome", PEER_HEX, epoch = 1uL, localStateToken = "token")
+        status =
+            status.copy(
+                siblingRecovery = siblingRepair(next),
+                rejoinInvitations = listOfNotNull(invitation.takeIf { grant }),
+            )
+        return status
+    }
 
     /** Records which chat the repair was asked for and answers with [status]. */
     private fun answerRepair(arguments: Array<out Any?>): GroupRecoveryStatusFfi {

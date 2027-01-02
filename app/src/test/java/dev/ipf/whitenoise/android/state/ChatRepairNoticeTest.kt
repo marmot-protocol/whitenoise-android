@@ -19,6 +19,9 @@ class ChatRepairNoticeTest {
                     ChatRepairNotice(R.string.chat_repair_looking, inProgress = true),
                 SiblingChatRecoveryStateFfi.GRANTED to
                     ChatRepairNotice(R.string.chat_repair_running, inProgress = true),
+                SiblingChatRecoveryStateFfi.AWAITING_GRANT_CONFIRMATION to
+                    ChatRepairNotice(R.string.chat_repair_offer, needsGrant = true),
+                SiblingChatRecoveryStateFfi.CANCELLED to ChatRepairNotice(R.string.chat_repair_cancelled),
                 SiblingChatRecoveryStateFfi.AWAITING_CONFIRMATION to
                     ChatRepairNotice(R.string.chat_repair_needs_confirmation, needsConfirmation = true),
                 SiblingChatRecoveryStateFfi.HEALED to ChatRepairNotice(R.string.chat_repair_done),

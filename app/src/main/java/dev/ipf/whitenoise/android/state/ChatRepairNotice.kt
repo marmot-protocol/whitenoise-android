@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.GroupRecoveryStatusFfi
+import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.SiblingChatRecoveryStateFfi
 import dev.ipf.marmotkit.SiblingChatRecoveryStatusFfi
 import dev.ipf.whitenoise.android.R
@@ -19,6 +20,8 @@ internal data class ChatRepairNotice(
     val needsConfirmation: Boolean = false,
     /** What became of the repair could not be read. Only another check, never a repair, is offered. */
     val needsCheck: Boolean = false,
+    /** A linked device offered a copy that no second device could verify. There is no invitation yet. */
+    val needsGrant: Boolean = false,
 )
 
 /** Shown from the tap until MDK answers the request. */
@@ -36,6 +39,9 @@ internal fun SiblingChatRecoveryStatusFfi.repairNotice(): ChatRepairNotice =
     when (state) {
         SiblingChatRecoveryStateFfi.PROBING -> ChatRepairNotice(R.string.chat_repair_looking, inProgress = true)
         SiblingChatRecoveryStateFfi.GRANTED -> ChatRepairNotice(R.string.chat_repair_running, inProgress = true)
+        SiblingChatRecoveryStateFfi.AWAITING_GRANT_CONFIRMATION ->
+            ChatRepairNotice(R.string.chat_repair_offer, needsGrant = true)
+        SiblingChatRecoveryStateFfi.CANCELLED -> ChatRepairNotice(R.string.chat_repair_cancelled)
         SiblingChatRecoveryStateFfi.AWAITING_CONFIRMATION ->
             ChatRepairNotice(R.string.chat_repair_needs_confirmation, needsConfirmation = true)
         SiblingChatRecoveryStateFfi.HEALED -> ChatRepairNotice(R.string.chat_repair_done)
@@ -65,7 +71,7 @@ internal fun chatRepairRefusal(error: Throwable): ChatRepairNotice =
 
 /** Whether MDK still works on this repair or waits for the user's answer, so a new request would start nothing. */
 internal val SiblingChatRecoveryStatusFfi.isActive: Boolean
-    get() = repairNotice().let { it.inProgress || it.needsConfirmation }
+    get() = repairNotice().let { it.inProgress || it.needsConfirmation || it.needsGrant }
 
 /**
  * What this device knows about its own repair request beyond the status MDK reports, so an earlier repair's success is
@@ -95,7 +101,7 @@ internal class ChatRepairRequest {
         val latest = status?.siblingRecovery
         val reported = latest?.repairNotice()
         val nothingToReview = reported?.needsConfirmation == true && status.rejoinInvitations.isEmpty()
-        val open = unanswered || nothingToReview || reported?.inProgress == true
+        val open = unanswered || nothingToReview || reported?.inProgress == true || reported?.needsGrant == true
         return when {
             !running && unchecked && open -> chatRepairUncheckedNotice(checking = checks > 0)
             running || unanswered -> chatRepairRequestedNotice
@@ -176,3 +182,29 @@ internal suspend fun ConversationGroupRecovery.recheckChatRepair() {
     val notice = chatRepairNotice ?: return
     if (notice.needsCheck && !notice.inProgress) refreshGroupRecoveryStatus()
 }
+
+/** The decision belongs to the offer on screen, never to a later invitation or a replacement offer. */
+internal data class ChatRepairDecision(
+    val offer: SiblingChatRecoveryStatusFfi,
+    val confirm: Boolean,
+)
+
+/** Check the refreshed status while holding the recovery lock, before asking MDK to act. */
+internal fun ChatRepairDecision?.matchesRepair(current: SiblingChatRecoveryStatusFfi?): Boolean =
+    if (this == null) {
+        current?.isActive != true
+    } else {
+        offer == current && offer.state == SiblingChatRecoveryStateFfi.AWAITING_GRANT_CONFIRMATION
+    }
+
+/** Requests a working copy or answers a pending offer. Neither operation accepts a rejoin invitation. */
+internal suspend fun MarmotInterface.applyRepair(
+    account: String,
+    group: String,
+    decision: ChatRepairDecision?,
+): GroupRecoveryStatusFfi =
+    when {
+        decision == null -> requestSiblingChatResync(account, group)
+        decision.confirm -> confirmSiblingChatResync(account, group)
+        else -> cancelSiblingChatResync(account, group)
+    }

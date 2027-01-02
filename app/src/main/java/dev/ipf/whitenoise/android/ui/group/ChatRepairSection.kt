@@ -25,6 +25,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import dev.ipf.marmotkit.GroupRecoveryStatusFfi
 import dev.ipf.marmotkit.GroupRejoinInvitationFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.ChatRepairDecision
 import dev.ipf.whitenoise.android.state.ChatRepairNotice
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -36,6 +37,7 @@ import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.ui.common.ConfirmDialog
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseCallout
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseOutlinedButton
 import dev.ipf.whitenoise.android.ui.conversation.GroupRejoinInvitations
 import dev.ipf.whitenoise.android.ui.conversation.ownDeliveryAtRisk
 import dev.ipf.whitenoise.android.ui.settings.SettingsAction
@@ -63,6 +65,9 @@ internal fun ChatRepairSection(inputs: GroupDetailsOverviewInputs) {
         busy = controller.groupRecoveryMutationInFlight,
         ownerKey = Triple(controller, controller.conversationAccountRef, appState.runtimeGeneration),
         onRepair = { appState.launchMutation { recovery.requestChatRepair { controller.offersChatRepair } } },
+        onDecision = { decision ->
+            appState.launchMutation { recovery.requestChatRepair(decision) { controller.offersChatRepair } }
+        },
         onCheckAgain = { appState.launchMutation { recovery.recheckChatRepair() } },
         inviterName = appState::displayName,
         inviterIdentity = appState::npubForDisplay,
@@ -105,6 +110,7 @@ internal fun ChatRepairCard(
     busy: Boolean,
     ownerKey: Any,
     onRepair: () -> Unit,
+    onDecision: (ChatRepairDecision) -> Unit,
     onCheckAgain: () -> Unit,
     inviterName: (String) -> String,
     inviterIdentity: (String) -> String,
@@ -130,6 +136,7 @@ internal fun ChatRepairCard(
     if (notice != null) {
         ChatRepairResult(notice, ownDeliveryAtRisk = !needsCheck && status.ownDeliveryAtRisk) {
             if (needsCheck) ChatRepairCheckButton(checking = inProgress, busy, onCheckAgain)
+            if (notice.needsGrant) RepairOfferActions(status, busy, onDecision)
             if (notice.needsConfirmation) {
                 GroupRejoinInvitations(status, busy, inviterName, inviterIdentity, onConfirmRejoin, onDeclineRejoin)
             }
@@ -197,5 +204,29 @@ private fun ChatRepairResult(
             }
         }
         review()
+    }
+}
+
+/** Both choices act on the offer only. The restore invitation has its own review. */
+@Composable
+private fun RepairOfferActions(
+    status: GroupRecoveryStatusFfi?,
+    busy: Boolean,
+    decide: (ChatRepairDecision) -> Unit,
+) {
+    val offer = status?.siblingRecovery?.copy() ?: return
+    WhiteNoiseButton(
+        onClick = { decide(ChatRepairDecision(offer, confirm = true)) },
+        enabled = !busy,
+        modifier = Modifier.fillMaxWidth().testTag("chat_info.confirm_offer"),
+    ) {
+        Text(stringResource(R.string.chat_repair_confirm_offer))
+    }
+    WhiteNoiseOutlinedButton(
+        onClick = { decide(ChatRepairDecision(offer, confirm = false)) },
+        enabled = !busy,
+        modifier = Modifier.fillMaxWidth().testTag("chat_info.cancel_offer"),
+    ) {
+        Text(stringResource(R.string.cancel))
     }
 }

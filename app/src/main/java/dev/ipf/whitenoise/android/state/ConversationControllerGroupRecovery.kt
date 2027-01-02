@@ -224,29 +224,31 @@ internal class ConversationGroupRecovery(
         }
     }
 
-    /**
-     * Asks the account's other linked devices for a working copy of this chat. MDK runs the repair and its own
-     * automatic attempts; this sends one request per tap, and later progress arrives with each group-state event. The
-     * request can wait for a read, so it is sent only if the chat is [stillOffered] a repair by then.
-     */
-    suspend fun requestChatRepair(stillOffered: () -> Boolean = { true }) {
+    /** Request a copy or answer the specific offer still visible after waiting for the recovery lock. */
+    suspend fun requestChatRepair(
+        decision: ChatRepairDecision? = null,
+        stillOffered: () -> Boolean = { true },
+    ) {
         if (groupRecoveryMutationInFlight) return
         groupRecoveryMutationInFlight = true
         chatRepair.confirmed()
         try {
             recoveryLock.withLock {
                 val call = captureRecoveryCall() ?: return
-                // MDK can start or finish finding a copy on its own while the user confirms or this call waits.
-                if (!stillOffered() || groupRecoveryStatus?.siblingRecovery?.isActive == true) return
+                val fresh = decision == null || readGroupRecoveryStatus(call)
+                if (!fresh || !stillOffered() || !decision.matchesRepair(groupRecoveryStatus?.siblingRecovery)) return
                 chatRepair.sent()
-                runCatchingCancellable { host.marmotIo { requestSiblingChatResync(call.accountRef, call.groupIdHex) } }
+                runCatchingCancellable { host.marmotIo { applyRepair(call.accountRef, call.groupIdHex, decision) } }
                     .onSuccess { publishGroupRecoveryStatus(call, it) }
                     .onFailure { failure ->
-                        // A failed request can still end an attempt, so the refusal stands beside the status it left.
                         val read = readGroupRecoveryStatus(call)
-                        if (ownsRecovery(call)) {
+                        if (!ownsRecovery(call)) return@onFailure
+                        if (decision == null) {
                             Log.w("DMConversation", releaseFailureMarker("GROUP_CHAT_REPAIR", failure))
                             chatRepair.refused(failure, groupRecoveryStatus?.siblingRecovery, read)
+                        } else {
+                            val message = R.string.chat_repair_decision_failed
+                            host.recordMutationFailure(message, "GROUP_CHAT_REPAIR", failure)
                         }
                     }
             }
@@ -337,10 +339,7 @@ internal class ConversationGroupRecovery(
             }
         }
 
-    /**
-     * Reads and publishes the status for a [caller] that still applies and holds [recoveryLock]. With [throwTransient]
-     * a failure that is worth another attempt is thrown and not shown. Returns whether a status was published.
-     */
+    /** Under [recoveryLock], publish only for a current caller. Optionally propagate retryable failures. */
     private suspend fun readGroupRecoveryStatus(
         caller: GroupRecoveryCall,
         throwTransient: Boolean = false,

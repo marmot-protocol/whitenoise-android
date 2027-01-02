@@ -18,4 +18,8 @@
     <string name="chat_repair_refused_setting_up">Dieses Gerät wird noch mit deinen anderen Geräten eingerichtet. Versuche es in ein paar Minuten erneut.</string>
     <string name="chat_repair_refused_unavailable">Dieser Chat kann nicht von einem anderen Gerät repariert werden.</string>
     <string name="chat_repair_start_failed">Die Reparatur konnte nicht gestartet werden. Versuche es erneut.</string>
+    <string name="chat_repair_offer">Ein verknüpftes Gerät bietet eine Kopie dieses Chats an. Fahre nur fort, wenn du diesem Gerät vertraust. Eine Einladung prüfst du separat.</string>
+    <string name="chat_repair_confirm_offer">Reparatur bestätigen</string>
+    <string name="chat_repair_cancelled">Reparatur abgebrochen.</string>
+    <string name="chat_repair_decision_failed">Deine Auswahl konnte nicht gespeichert werden. Prüfe den Reparaturstatus und versuche es erneut.</string>
 </resources>
