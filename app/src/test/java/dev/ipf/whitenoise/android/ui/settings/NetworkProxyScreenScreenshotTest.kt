@@ -903,6 +903,29 @@ class NetworkProxyScreenBehaviorTest : ShotsComposeV2Test() {
         composeRule.onNodeWithTag("network_proxy.saved_confirmation").assertIsDisplayed()
     }
 
+    /** A failed policy read offers a repair, but the untouched live Direct form contains no edits to lose. */
+    @Test fun untouchedDirectRecoverySkipsDiscardAndKeepsSaveEnabled() {
+        val direct = NetworkStatusFfi(NetworkModeFfi.OFF, null, false, false)
+        val gateway = StaticNetworkPolicyGateway(installed = direct, saved = direct, orbotInstalled = false)
+        gateway.failSavedRead = true
+        val controller = NetworkPolicyController(gateway = gateway)
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val host = ShellPlaybackHost(UiOtherFixtures.appState(app, activeAccountRef = null)) {}
+        var exits = 0
+        composeRule.setContent {
+            ShotsTheme(darkTheme = true, amoled = true) {
+                CompositionLocalProvider(LocalShellPlaybackHost provides host) {
+                    NetworkProxyScreenContent(controller = controller, onBack = {})
+                }
+            }
+        }
+        composeRule.onNodeWithTag("network_proxy.load_error").assertIsDisplayed()
+        composeRule.onNodeWithTag("network_proxy.save_button").assertIsEnabled()
+        composeRule.runOnIdle { host.runAfterLeaveGuards(ShellLeaveDestination.AccountRelays) { exits++ } }
+        composeRule.onNodeWithTag("confirmation.cancel").assertDoesNotExist()
+        composeRule.runOnIdle { assertEquals(1, exits) }
+    }
+
     /** Verifies a saved-policy read failure with an active proxy shows Retry and still lets the user save Direct. */
     @Test fun savedPolicyReadFailureWithLiveProxyAllowsSavingDirectAndRetry() {
         val liveTor = NetworkStatusFfi(NetworkModeFfi.REQUIRED, ORBOT_DEFAULT_ENDPOINT, false, true)

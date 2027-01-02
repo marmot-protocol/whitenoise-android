@@ -104,7 +104,7 @@ internal fun NetworkProxyScreenContent(
     val usernameText = usernameField.text.toString()
     val passwordText = passwordField.text.toString()
     val hasChanges = state.loaded && state.hasUnsavedChanges(endpointText, usernameText, passwordText)
-    val saveEnabled = hasChanges && !state.busy
+    val saveEnabled = state.canSaveNetworkPolicy(hasChanges)
 
     /** Resets only the form inputs and keeps the Settings page's viewport. */
     fun resetInputs(endpoint: String) {
@@ -180,6 +180,10 @@ internal fun NetworkProxyScreenContent(
         }
     }
 }
+
+/** Keep Direct available to repair an unreadable policy even when there is no draft to discard. */
+private fun NetworkProxyUiState.canSaveNetworkPolicy(hasChanges: Boolean): Boolean =
+    loaded && !busy && (hasChanges || (selectedOption == NetworkProxyOption.Direct && loadErrorRes != null))
 
 /** Direct and Orbot both start with custom DNS off, but changing modes keeps an unsaved toggle. */
 private val NetworkProxyUiState.hasHiddenDnsDraft: Boolean

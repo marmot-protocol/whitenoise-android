@@ -595,7 +595,13 @@ internal class ChatFolderRelayRecoveryTest : ChatFolderStoreFixture() {
     }
 
     /** An optimistic name survives reopening, but even the new editor must prove that the save succeeded. */
-    @Test fun relayRecoveryWaitsForReopenedFolderDiskCommitAndAllowsRetry() {
+    @Test fun relayRecoveryWaitsForReopenedFolderDiskCommitAndAllowsRetry() = reopenedEditorRetry(useBack = false)
+
+    /** Back must retry the failed disk acknowledgment even when local text matches the optimistic store. */
+    @Test fun backCommitsReopenedFolderAfterRelayExitFails() = reopenedEditorRetry(useBack = true)
+
+    /** Fail both automatic and explicit writes across recreation, then restore storage for the final exit. */
+    private fun reopenedEditorRetry(useBack: Boolean) {
         val state = appState()
         val preferences = failingFolderPreferences(state, asyncOnMain = true)
         val visible = mutableStateOf(true)
@@ -607,7 +613,7 @@ internal class ChatFolderRelayRecoveryTest : ChatFolderStoreFixture() {
         composeRule.setContent {
             WhiteNoiseTheme {
                 CompositionLocalProvider(LocalShellPlaybackHost provides host) {
-                    if (visible.value) ChatFolderEditScreen(state, A, UNREAD, {})
+                    if (visible.value) ChatFolderEditScreen(state, A, UNREAD, { exits++ })
                 }
             }
         }
@@ -640,7 +646,11 @@ internal class ChatFolderRelayRecoveryTest : ChatFolderStoreFixture() {
             composeRule.onNodeWithText("Folder rename to keep").assertExists()
         }
         preferences.failCommit = false
-        composeRule.runOnIdle(requestExit)
+        if (useBack) {
+            composeRule.onNodeWithTag(WHITE_NOISE_TOP_BAR_BACK_TAG).performClick()
+        } else {
+            composeRule.runOnIdle(requestExit)
+        }
         composeRule.waitUntil(5_000) { exits == 1 }
         assertEquals(initialCommitAttempts + 3, preferences.commitAttempts.get())
         assertEquals("Folder rename to keep", ChatFolderPreferences(app).foldersFor(A).first { it.id == UNREAD }.name)

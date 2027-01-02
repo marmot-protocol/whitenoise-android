@@ -264,17 +264,19 @@ private fun ChatFolderEditSession(
             confirmation.proceed()
         }
     }
-    FolderRecoveryDurabilityGuard(
-        store = store,
-        accountRef = accountRef,
-        folderId = folderId.takeUnless { missing },
-        acceptedDraft = {
-            autosave()
-            currentDraft().takeIf { canMutate() && !submitted && it == lastSaved }
-        },
-        onSaveResult = { failed = !it },
-    )
-    BackHandler(onBack = ::back)
+    val guardedBack =
+        rememberFolderRecoveryBack(
+            store = store,
+            accountRef = accountRef,
+            folderId = folderId.takeUnless { missing },
+            acceptedDraft = {
+                autosave()
+                currentDraft().takeIf { canMutate() && !submitted && it == lastSaved }
+            },
+            onSaveResult = { failed = !it },
+            onBack = ::back,
+        )
+    BackHandler(onBack = guardedBack)
 
     /** Creates the new folder; existing folders autosave instead. */
     @Suppress("ReturnCount") // Early exits preserve route ownership and reject invalid or superseded actions.
@@ -406,7 +408,7 @@ private fun ChatFolderEditSession(
         onOpenExcluded = { picker = FolderPicker.Excluded },
         onSave = ::save,
         onDelete = { if (canMutate()) confirmDelete = true },
-        onBack = ::back,
+        onBack = guardedBack,
     )
 
     if (confirmDelete && existing != null && canMutate()) {
