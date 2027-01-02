@@ -183,19 +183,25 @@ class ChatUpgradeNotificationRoutingRetryTest {
     @Test
     fun existingChannelKeepsSenderMute() = verifyRouteAfterSwitch(existingChannel = true, intermediateMuted = true)
 
+    /** A successful first read can also land after the selection has ended. */
+    @Test
+    fun firstReadKeepsMute() = verifyRouteAfterSwitch(existingChannel = false, intermediateMuted = true, fails = false)
+
     /** A partial transfer can leave a sender mute at the intermediate chat even after route verification. */
     private fun verifyRouteAfterSwitch(
         existingChannel: Boolean,
         intermediateMuted: Boolean = false,
+        fails: Boolean = true,
     ) = runBlocking {
         val context = applicationWithChannels()
         val parent = ConversationNotificationChannels.primaryMessageParent(isDm = false).id
         val manager = checkNotNull(context.getSystemService(NotificationManager::class.java))
         val existing =
             if (existingChannel) seedChild(manager, parent, HEAD, NotificationManager.IMPORTANCE_DEFAULT) else null
-        val pausedRead = PausedPredecessorRead(fails = true)
+        val pausedRead = PausedPredecessorRead(fails)
         val reads = AtomicInteger()
-        withOneFastRetry {
+        // Neither a mute nor a permitted quiet card may wait for the long final delay.
+        withFastRetries(listOf(20L, 60_000L)) {
             withReceipt(
                 context,
                 beforePredecessorRead = { if (reads.incrementAndGet() == 1) pausedRead.onRead() },
@@ -207,7 +213,7 @@ class ChatUpgradeNotificationRoutingRetryTest {
                     fixture.appState.setMemberMutedInGroup(ACCOUNT, INTERMEDIATE, sender, muted = true)
                 }
                 receiveWhileSwitching(fixture, pausedRead)
-                assertEquals("the signed-in receipt must retry the native route read", 2, reads.get())
+                assertEquals("only a failed lookup needs a second native read", if (fails) 2 else 1, reads.get())
                 assertEquals(INTERMEDIATE, ChatUpgradeResources(context).pendingEntries(ACCOUNT)[OLD])
                 assertFallbackCard(fixture, parent, blocked = intermediateMuted, existing = existing)
             }

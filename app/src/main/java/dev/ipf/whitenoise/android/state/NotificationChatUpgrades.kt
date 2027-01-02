@@ -241,7 +241,7 @@ internal data class ChatUpgradeMove(
                                 knownPredecessor = true,
                             ),
                     )
-                else -> app.chatMuteOwner.upgrades.movePreferences(app, this, resolve)
+                else -> app.chatMuteOwner.upgrades.movePreferences(app, this, recordedDestination, resolve)
             }
         }
 
@@ -288,15 +288,17 @@ internal data class NotificationPreferenceDiscovery(
 /** A first post waits for either a keyed verification or a verified move's delivery choices. */
 internal sealed interface NotificationUpgradePostGate {
     val move: ChatUpgradeMove
+    val recordedDestination: String?
 
     data class Verification(
         override val move: ChatUpgradeMove,
-        val recordedDestination: String?,
+        override val recordedDestination: String?,
         val knownPredecessor: Boolean,
     ) : NotificationUpgradePostGate
 
     data class Delivery(
         override val move: ChatUpgradeMove,
+        override val recordedDestination: String? = null,
     ) : NotificationUpgradePostGate
 }
 
@@ -347,11 +349,11 @@ internal class NotificationChatUpgrades {
     suspend fun movePreferences(
         app: WhiteNoiseAppState,
         move: ChatUpgradeMove,
+        recordedDestination: String? = null,
         readReplacement: suspend (String, String) -> String?,
     ): ChatUpgradeCheck {
-        if (!move.current(app)) {
-            return ChatUpgradeCheck(complete = false, postGate = NotificationUpgradePostGate.Delivery(move))
-        }
+        val gate = NotificationUpgradePostGate.Delivery(move, recordedDestination)
+        if (!move.current(app)) return ChatUpgradeCheck(complete = false, postGate = gate)
         val key = move.owner to move.previous.lowercase()
         val previous = synchronized(moveRetries) { moveRetries[key] }
         previous?.let { move.continueNotificationMove(it.move) }
@@ -380,7 +382,7 @@ internal class NotificationChatUpgrades {
             }
         scheduled?.job?.start()
         val canPost = move.owns(app) && move.target.equals(move.notificationTarget, ignoreCase = true)
-        return ChatUpgradeCheck(moved, if (canPost) null else NotificationUpgradePostGate.Delivery(move))
+        return ChatUpgradeCheck(moved, if (canPost) null else gate)
     }
 
     /** A foreground read of the same target must keep an existing account-owned background retry. */

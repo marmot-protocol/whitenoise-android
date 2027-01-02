@@ -65,15 +65,14 @@ private class WaitingCandidate(
         get() =
             buildSet {
                 for (gate in upgradeGates) {
-                    if (gate !is NotificationUpgradePostGate.Verification || gate.recordedDestination == null) continue
-                    val intermediate = gate.recordedDestination
-                    if (!gate.knownPredecessor) add(gate.move.previous)
+                    val intermediate = gate.recordedDestination ?: continue
+                    if (gate is NotificationUpgradePostGate.Verification && !gate.knownPredecessor) add(gate.move.previous)
                     if (!intermediate.equals(gate.move.target, ignoreCase = true)) add(intermediate)
                 }
             }
 
-    /** Only confirmed predecessors supply choices. Unresolved journal entries can add last-attempt vetoes. */
-    fun fallbackPredecessors(last: Boolean): NotificationUpgradePredecessors {
+    /** Only confirmed predecessors supply choices. Recorded intermediate chats can always veto delivery. */
+    fun fallbackPredecessors(): NotificationUpgradePredecessors {
         val confirmed =
             upgradeGates.mapNotNullTo(mutableSetOf()) { gate ->
                 when (gate) {
@@ -83,14 +82,18 @@ private class WaitingCandidate(
             }
         return NotificationUpgradePredecessors(
             confirmed = confirmed,
-            unresolved = if (last) unresolvedRecordedPredecessors else emptySet(),
+            unresolved = unresolvedRecordedPredecessors,
             hasUnconfirmedRelationship =
                 upgradeGates.any { it is NotificationUpgradePostGate.Verification && !it.knownPredecessor },
         )
     }
 
-    val hasUnresolvedRecordedPredecessor: Boolean
-        get() = unresolvedRecordedPredecessors.isNotEmpty()
+    /** Wait for an unknown route, but check intermediate vetoes immediately once the route is known. */
+    val needsRecordedRouteCheck: Boolean
+        get() =
+            upgradeGates.any {
+                it is NotificationUpgradePostGate.Verification && !it.knownPredecessor && it.recordedDestination != null
+            }
 
     /** Pending delivery choices can delay this post, and a retired account or target ends it. */
     @Suppress("ReturnCount") // Every retirement ends the candidate before another native read or platform write.
@@ -171,7 +174,7 @@ private class WaitingCandidate(
         val delivery =
             app.readUpgradeFallbackDelivery(
                 update,
-                fallbackPredecessors(last),
+                fallbackPredecessors(),
                 agentFailure = state is NotificationCandidateState.AgentFailure,
             ) ?: return CandidatePost.WaitingForUpgrade
         if (delivery.blocked || !isWanted()) {
@@ -422,7 +425,7 @@ private suspend fun WhiteNoiseAppState.settleCandidate(
             PushWakeDiagnostics.event(PushWakeEvent.Suppressed)
             return true
         }
-        if (!last && candidate.hasUnresolvedRecordedPredecessor) return false
+        if (!last && candidate.needsRecordedRouteCheck) return false
         val choicesUnavailable = upgrade == NotificationUpgradeStatus.Waiting
         return settleReadyCandidate(candidate, last, alertChoicesUnavailable = choicesUnavailable)
     } finally {
@@ -458,7 +461,7 @@ private suspend fun WhiteNoiseAppState.settleReadyCandidate(
             upgradeChoicesReady = !alertChoicesUnavailable && candidate.firstPost.pendingUpgradeMoves.isNotEmpty(),
         )
     val predecessors =
-        if (alertChoicesUnavailable) candidate.fallbackPredecessors(last) else NotificationUpgradePredecessors.None
+        if (alertChoicesUnavailable) candidate.fallbackPredecessors() else NotificationUpgradePredecessors.None
     if (!candidate.isWanted() || !isCandidateRetryAllowed(update, attempt, predecessors)) {
         val passing = candidate.isWanted() && isRefusalPassing(epoch, sweeps)
         if (!passing) PushWakeDiagnostics.event(PushWakeEvent.Suppressed)
