@@ -86,6 +86,7 @@ internal class ConversationDictationCompletionDispatchOwner(
         val processing: () -> Boolean,
         val emptyDraft: (ConversationDictationTarget) -> Long?,
         val restoreDraft: (ConversationDictationTarget, Long?) -> Long?,
+        val keepText: ((ConversationDictationTarget, String) -> Long?)? = null,
     )
 
     internal data class DispatchOutcomes(
@@ -184,6 +185,10 @@ internal class ConversationDictationCompletionDispatchOwner(
                 conversationDictationDiagnostic("event=send_outcome outcome=$outcome session=$sessionId")
             },
             reserveDispatch = reserve,
+            reserveMountedText =
+                guards.keepText?.let { keep ->
+                    { unclaimed() && reserveDraft(context, guards, claim) { keep(it, context.request.recoveryText) } }
+                },
             reservedRevision = { claim.emptiedRevision },
             takeForNotice = {
                 val current = unclaimed()
@@ -217,14 +222,15 @@ internal class ConversationDictationCompletionDispatchOwner(
         )
     }
 
-    /** Empties the captured draft once for [claim]; a draft that changed first refuses the send. */
+    /** Reserves the captured revision once. A mounted text send retains the source words for restart. */
     private fun reserveDraft(
         context: DispatchContext,
         guards: DispatchGuards,
         claim: ConversationDictationDispatchClaim,
+        reserve: (ConversationDictationTarget) -> Long? = guards.emptyDraft,
     ): Boolean {
         if (claim.emptiedRevision != null) return true
-        claim.emptiedRevision = guards.emptyDraft(context.admissionTarget)
+        claim.emptiedRevision = reserve(context.admissionTarget)
         claim.emptiedRevision?.let {
             recovery().updateDispatch(context.sessionId, context.target, clearedRevision = it)
         }

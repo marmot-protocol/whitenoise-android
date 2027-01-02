@@ -35,6 +35,14 @@
         "test_ids": [
           "MED-095"
         ]
+      },
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerSend.kt",
+        "surface": "Recover original mounted dictation text until native admission",
+        "anchor": "if (input.guarded)",
+        "test_ids": [
+          "DIC-011"
+        ]
       }
     ],
     "composable_surfaces": [

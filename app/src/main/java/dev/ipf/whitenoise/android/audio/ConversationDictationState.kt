@@ -118,6 +118,8 @@ internal data class ConversationDictationSendRequest(
     val replyToMessageIdHex: String? = null,
     /** Takes the captured draft out of the composer's store; a recall before [beginDispatch] puts it back. */
     val reserveDispatch: () -> Boolean = { true },
+    /** A text-only mounted dispatch reserves its merged words instead of clearing the native draft. */
+    val reserveMountedText: (() -> Boolean)? = null,
     /** The exact empty write claimed before attachment preparation, independent of later composer edits. */
     val reservedRevision: () -> Long? = { expectedDraftRevision },
     /**

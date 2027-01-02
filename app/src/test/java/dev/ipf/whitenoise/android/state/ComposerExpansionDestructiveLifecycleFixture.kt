@@ -24,6 +24,7 @@ import dev.ipf.marmotkit.MessageDraftFfi
 import dev.ipf.marmotkit.MessageDraftRevisionFfi
 import dev.ipf.marmotkit.MessageDraftSummaryFfi
 import dev.ipf.marmotkit.ProductRecordResultFfi
+import dev.ipf.marmotkit.SelectedMessageDraftAttachmentFfi
 import dev.ipf.marmotkit.SelectedMessageDraftContentFfi
 import dev.ipf.marmotkit.SelectedMessageDraftFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
@@ -35,6 +36,7 @@ import dev.ipf.whitenoise.android.audio.minimalCleanM4aBytes
 import dev.ipf.whitenoise.android.core.EMPTY_MARKDOWN_DOCUMENT
 import dev.ipf.whitenoise.android.media.editor.EditorSessionStore
 import dev.ipf.whitenoise.android.media.editor.EditorStringStore
+import dev.ipf.whitenoise.android.media.editor.InMemoryMessageDraftGateway
 import dev.ipf.whitenoise.android.media.editor.MessageDraftGateway
 import dev.ipf.whitenoise.android.media.editor.MessageDraftRepository
 import kotlinx.coroutines.Dispatchers
@@ -533,6 +535,40 @@ internal abstract class ComposerExpansionDestructiveLifecycleFixture : Lifecycle
             AppGroupMemberRecordFfi(memberIdHex = ACCOUNT_ID, account = ACCOUNT_REF, local = true),
             AppGroupMemberRecordFfi(memberIdHex = PEER_ID, account = null, local = false),
         )
+
+    /** Both native read surfaces see the same writes. An unwritten draft must never pass the reservation. */
+    protected fun mountedFixture(
+        sendResult: () -> SendSummaryFfi = ::successfulSendSummary,
+        gateway: InMemoryMessageDraftGateway = InMemoryMessageDraftGateway(matchGroupId = true),
+    ): LifecycleFixture {
+        val drafts = MessageDraftRepository(gateway, EditorSessionStore(LifecycleEditorStrings), Dispatchers.Unconfined)
+        val fixture = fixture(drafts = drafts, sendResult = sendResult)
+        fixture.calls.onSelectedDraftRead = {
+            fixture.calls.selectedDraft =
+                gateway.read(ACCOUNT_REF, GROUP_ID)?.let { save ->
+                    SelectedMessageDraftContentFfi(
+                        GROUP_ID,
+                        save.content,
+                        save.replyToMessageIdHex,
+                        save.mediaAttachments.map {
+                            SelectedMessageDraftAttachmentFfi(
+                                it.id,
+                                it.fileName,
+                                it.mediaType,
+                                it.plaintext.size.toULong(),
+                                it.dim,
+                                it.thumbhash,
+                                it.durationSeconds,
+                                it.waveformSamples,
+                            )
+                        },
+                        save.createdAtMs,
+                        save.updatedAtMs,
+                    )
+                }
+        }
+        return fixture
+    }
 
     /** Wraps an injected repository whose successful draft delete cannot invoke Marmot. */
     protected fun draftRepository(failDelete: Boolean = false) =

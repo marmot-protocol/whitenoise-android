@@ -70,6 +70,29 @@ class AttachmentCollectionJournalTest {
         )
     }
 
+    /** Ordinary sign-out keeps draft settlement across a fresh registry, while a wipe removes even that receipt. */
+    @Test
+    fun signOutBeforeRestoreKeepsOnlyDraftReceiptsUntilWipe() {
+        val token = "dictation"
+        val receipt =
+            operation(id = "tagged-caption-$token").copy(
+                items = emptyList(),
+                chunks = listOf(CollectionChunk(token, 0, emptyList(), false, token, CollectionChunkState.UPLOADING)),
+                cleanupOnly = true,
+                sentCaption = CollectionSentCaption(token, 1L, 2L),
+            )
+        assertTrue(journal().write(receipt))
+        assertTrue(journal().write(operation()))
+        assertTrue(journal().write(operation(account = "other", id = "another")))
+        AttachmentCollectionRegistry(journal()).forgetAccount("account", keepTaggedReceipts = true)
+        awaitAttachmentCollectionJournal()
+        assertEquals(receipt.sentCaption, journal().read("account", "group").single().sentCaption)
+        AttachmentCollectionRegistry(journal()).forgetAccount("account")
+        awaitAttachmentCollectionJournal()
+        assertTrue(journal().read("account", "group").isEmpty())
+        assertEquals("another", journal().read("other", "group").single().id)
+    }
+
     /** A written operation reads back paused, with ids, tokens and states intact and no attachment bytes. */
     @Test
     fun roundTripKeepsMetadataAndRestoresPaused() {

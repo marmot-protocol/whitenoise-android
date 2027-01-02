@@ -112,11 +112,29 @@ internal class AttachmentCollectionJournal(
         deleteRecordsUnder(conversationDirectory(accountRef, groupIdHex))
     }
 
-    /** Deletes every record of a signed-out account. */
+    /** A wipe removes everything. On sign-out keep only cleanup receipts for drafts MDK still owns. */
     @Synchronized
-    fun deleteAccount(accountRef: String) {
-        deleteRecordsUnder(File(root, journalHash(accountRef)))
+    fun deleteAccount(
+        accountRef: String,
+        keepTaggedReceipts: Boolean = false,
+    ) {
+        val directory = File(root, journalHash(accountRef))
+        if (!keepTaggedReceipts) return deleteRecordsUnder(directory)
+        directory.walkBottomUp().filter(File::isFile).forEach { file ->
+            val record = readCollectionRecord(file, readFileBytes)
+            if (record is RecordReadOutcome.Unreadable) return@forEach
+            val saved = (record as? RecordReadOutcome.Valid)?.operation
+            if (saved == null || !saved.isDraftReceipt(accountRef)) deleteRecord(file)
+        }
     }
+
+    /** A receipt carries a token and revision, never an attachment body or a resumable upload. */
+    private fun AttachmentCollectionOperation.isDraftReceipt(account: String): Boolean =
+        accountRef == account &&
+            cleanupOnly &&
+            items.isEmpty() &&
+            sentCaption != null &&
+            id == "$TAGGED_DRAFT_ID_PREFIX${sentCaption.clientToken}"
 
     /** Deletes expired or malformed records across conversations, retaining [protectedIds] and unreadable files. */
     @Synchronized

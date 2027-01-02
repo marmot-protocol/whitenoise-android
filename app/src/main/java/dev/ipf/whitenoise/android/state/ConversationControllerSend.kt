@@ -258,10 +258,11 @@ internal suspend fun ConversationController.publishComposerTextOnce(
     text: String,
     clientToken: String,
     probeExistingAdmission: Boolean,
-    emojiArtwork: List<LocalEmojiArtwork>,
+    input: ComposerSendInput,
     optimisticKey: String,
     checkModel: (suspend () -> Unit)?,
 ): SendSummaryFfi {
+    val emojiArtwork = input.artwork
     // The native calls run on the IO dispatcher, but the send phases belong to this controller's context.
     val controllerContext = currentCoroutineContext()
     val ensureCurrent: suspend () -> Unit = {
@@ -277,8 +278,10 @@ internal suspend fun ConversationController.publishComposerTextOnce(
         }
     try {
         return when {
-            emojiArtwork.isEmpty() ->
-                publishDurableComposerText(account, replyTarget, text, clientToken, probeExistingAdmission)
+            emojiArtwork.isEmpty() -> {
+                val guard = if (input.guarded) ensureCurrent else null
+                publishDurableComposerText(account, replyTarget, text, clientToken, probeExistingAdmission, guard)
+            }
             injected != null -> {
                 val lock = commitPublishLock(account, optimisticKey, controllerContext, uploadJob, checkModel)
                 injected(account, text, emojiArtwork, ensureCurrent, lock)
@@ -356,7 +359,7 @@ internal suspend fun ConversationController.publishTextWithRetry(
             onTransientFailure = { attempt, _ -> logSendRetry(trace, clientToken, attempt) },
         ) { attempt ->
             val input =
-                composerInput(optimisticKey, admissionDraft?.draft, trimmed, replyTarget, clientToken, artwork)
+                composerInput(optimisticKey, admissionDraft, trimmed, replyTarget, clientToken, artwork)
             // Serialize only this commit-producing FFI attempt. Releasing the
             // commit lock before retry backoff keeps reactions and other
             // mutations usable; the outer text-order lock keeps later text

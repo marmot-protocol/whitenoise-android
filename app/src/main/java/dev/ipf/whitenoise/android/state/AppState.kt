@@ -1789,8 +1789,7 @@ class WhiteNoiseAppState private constructor(
             notificationReplyDraftHandoff.retryPending(accountRef, groupId)
             withComposerDraftHydration(accountRef, groupId, afterCleanup) {
                 val generation = draftWriter.generation(accountRef, groupId)
-                draftWriter
-                    .loadIfCurrent(accountRef, groupId, generation)
+                unsentComposerDraft(accountRef, groupId, generation)
                     ?.onSuccess { draft ->
                         draftWriter.runHydrationIfCurrent(accountRef, groupId, generation) {
                             draftStore.replaceFromAuthoritative(accountRef, groupId, draft?.content, draft?.updatedAtMs)
@@ -3592,7 +3591,7 @@ class WhiteNoiseAppState private constructor(
         withContext(Dispatchers.IO) { EnforcedAttachmentPolicyAccounts.forgetAccount(account) }
         forgetAccountRuntimeMirrors(account)
         receivedVoiceTranscripts.forgetAccount(account)
-        attachmentCollections.forgetAccount(account)
+        attachmentCollections.forgetAccount(account, keepTaggedReceipts = true)
         composerExpansionStateRetention.removeAccount(account)
         composerDraftExpansionBridge.removeAccount(account)
         pendingMessageEditHandoff.removeAccount(account)

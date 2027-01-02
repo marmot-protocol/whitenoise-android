@@ -31,10 +31,10 @@ internal class DictationWithReturnedTranslationTest : ComposerExpansionDestructi
      */
     @Test
     fun sendWaitsForAnEditThatReturnedWhileRecording() =
-        runBlocking {
+        runWithMainLoop {
             for (chatOpen in listOf(true, false)) {
                 for ((original, translateOn) in listOf("" to true, "Hello" to true, "" to false, "Hello" to false)) {
-                    val fixture = fixture(attachConversationController = chatOpen)
+                    val fixture = if (chatOpen) mountedFixture() else fixture(attachConversationController = false)
                     val app = fixture.appState
                     val token = sendEditedTranslation(app, original)
                     val platform = DictationForegroundTestPlatform()

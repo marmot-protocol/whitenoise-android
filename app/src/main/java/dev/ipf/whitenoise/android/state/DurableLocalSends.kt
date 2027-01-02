@@ -18,6 +18,7 @@ internal suspend fun ConversationController.publishDurableComposerText(
     text: String,
     token: String,
     probeExistingAdmission: Boolean = true,
+    ensureCurrent: (suspend () -> Unit)? = null,
 ): SendSummaryFfi =
     appState.marmotIo(MarmotTraceSection.TEXT_SEND) {
         sendComposerTextWithToken(
@@ -27,6 +28,7 @@ internal suspend fun ConversationController.publishDurableComposerText(
             text,
             token,
             probeExistingAdmission,
+            ensureCurrent,
         )
     }
 
@@ -52,8 +54,10 @@ internal suspend fun MarmotInterface.sendComposerTextWithToken(
     text: String,
     token: String,
     probeExistingAdmission: Boolean = true,
+    ensureCurrent: (suspend () -> Unit)? = null,
 ): SendSummaryFfi =
     admitLocalSend(account, group, token, probeExistingAdmission) {
+        ensureCurrent?.invoke()
         if (replyTarget == null) {
             sendTextWithClientToken(account, group, text, token)
         } else {

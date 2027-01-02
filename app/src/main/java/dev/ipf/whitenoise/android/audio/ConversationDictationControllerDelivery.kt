@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.audio
 
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import dev.ipf.whitenoise.android.audio.ConversationDictationController.Companion.PROCESSING_TIMEOUT_MILLIS
 
@@ -147,6 +148,10 @@ internal fun ConversationDictationController.launchGuardedDispatch(
                         currentSessionId = { sessionId.takeIf { ownsDelivery(it) } },
                         processing = { sendUnderWay(sessionId) },
                         emptyDraft = this::emptyDraftForDispatch,
+                        keepText = { draft, text ->
+                            val source = TextFieldValue(text, TextRange(text.length))
+                            writeDraft(draft.accountRef, draft.groupIdHex, draft.capturedDraftRevision, source)
+                        },
                         restoreDraft = this::restoreDraftAfterFailedDispatch,
                     ),
                 outcomes =

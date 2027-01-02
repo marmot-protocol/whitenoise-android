@@ -194,15 +194,18 @@ internal class AttachmentCollectionRegistry(
         }
     }
 
-    /** Forgets every operation of a signed-out account. */
-    fun forgetAccount(accountRef: String) {
+    /** Invalidate live sends. Ordinary sign-out keeps the saved drafts and their acceptance receipts together. */
+    fun forgetAccount(
+        accountRef: String,
+        keepTaggedReceipts: Boolean = false,
+    ) {
         synchronized(lock) {
             admissions.invalidate(accountRef, removed = true)
             retiredDictations.forget(accountRef)
             draftReleaseJournal.forget(accountRef)
             state.update { current -> current.filterValues { it.accountRef != accountRef } }
             journaled {
-                journal.deleteAccount(accountRef)
+                journal.deleteAccount(accountRef, keepTaggedReceipts)
                 true
             }
         }

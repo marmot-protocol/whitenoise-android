@@ -60,7 +60,7 @@ internal suspend fun ConversationController.publishAdmittedComposerText(
             text,
             clientToken,
             probeExistingAdmission,
-            input.artwork,
+            input,
             optimisticKey,
             checkModel,
         )
