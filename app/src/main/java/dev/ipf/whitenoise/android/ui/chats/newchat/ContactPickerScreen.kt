@@ -195,7 +195,7 @@ internal fun ContactPickerScreen(
     )
     val showingSelected = showSelectedFilter && selection.isNotEmpty()
 
-    val listState = rememberPickerListState(query, selection.isNotEmpty())
+    val viewport = rememberPickerListState(query, selection.isNotEmpty())
 
     /** Toggles an eligible candidate in the selection owned by this picker. */
     fun toggle(candidate: RecipientSearch.Candidate) {
@@ -208,7 +208,7 @@ internal fun ContactPickerScreen(
         if (identifierQuery && (!removed || addingMembers)) {
             queryState.replaceRecipientText("")
         } else if (!showingSelected && query.isBlank()) {
-            listState.keepPickerNeighborVisible(hex) { key ->
+            viewport.keepPickerNeighborVisible(hex) { key ->
                 val picks = eligibleContactSelection(selected, excludeAccountIdHexes)
                 contactBrowseIndex(key, picks.displayPicked(addingMembers), directory)
             }
@@ -257,7 +257,7 @@ internal fun ContactPickerScreen(
                 onScanQr = { showScanner = true },
                 modifier = Modifier.padding(horizontal = Dimens.spaceLg, vertical = Dimens.spaceSm),
             )
-            ContactPickerList(appState, listState, Modifier.weight(1f)) {
+            ContactPickerList(appState, viewport.list, Modifier.weight(1f)) {
                 pickerSelectionFilter(selection.size, showingSelected, "contact_picker.filter") { show ->
                     queryState.switchSelectedFilter(show) { showSelectedFilter = it }
                 }

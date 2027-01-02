@@ -16,6 +16,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
@@ -29,6 +30,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.R
@@ -220,7 +222,7 @@ class PickedContactScreenshotTest : ShotsComposeV2Test() {
         val (first, next) = visibleBrowseNames()
         val offset = rowTopInRoot(next)
 
-        composeRule.onNodeWithText(first).performClick()
+        composeRule.onNodeWithText(first).performTouchInput { click() }
 
         composeRule.onNodeWithText(next).assertIsDisplayed()
         assertEquals(offset, rowTopInRoot(next), 0.5f)

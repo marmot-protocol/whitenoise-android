@@ -15,20 +15,39 @@ import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSelectedFilter
 import java.util.Locale
 
-/** Reveal pinned people only when leaving search. Ordinary selection changes preserve the viewport. */
+/** A browse selection moves a keyed row. Apply its neighbor's position only after the new ordering is composed. */
+internal class PickerViewport(
+    val list: LazyListState,
+) {
+    internal class Position(
+        val index: Int,
+        val offset: Int,
+    )
+
+    internal var pending by mutableStateOf<Position?>(null)
+}
+
+/** A pre-recomposition measure can consume a synchronous scroll request against the old items. */
 @Composable
 internal fun rememberPickerListState(
     query: String,
     hasPicks: Boolean,
-): LazyListState {
+): PickerViewport {
     val list = rememberLazyListState()
+    val viewport = remember(list) { PickerViewport(list) }
     val searching = query.isNotBlank()
+    val position = viewport.pending
     var wasSearching by remember(list) { mutableStateOf(searching) }
-    LaunchedEffect(searching) {
-        if (wasSearching && !searching && hasPicks) list.requestScrollToItem(0)
+    LaunchedEffect(searching, position) {
+        val revealPicks = wasSearching && !searching && hasPicks
         wasSearching = searching
+        when {
+            revealPicks -> list.scrollToItem(0)
+            !searching && position != null -> list.scrollToItem(position.index, position.offset)
+        }
+        if (viewport.pending === position) viewport.pending = null
     }
-    return list
+    return viewport
 }
 
 /** Always reserve the first index so showing the filter cannot shift the entire scrolled list. */
@@ -44,29 +63,29 @@ internal fun LazyListScope.pickerSelectionFilter(
 }
 
 /** Keep the next visible person at the same offset when the first row moves to or from the pinned picks. */
-internal fun LazyListState.keepPickerNeighborVisible(
+internal fun PickerViewport.keepPickerNeighborVisible(
     movingKey: String,
     newIndexOf: (String) -> Int,
 ) {
     // An empty filter has zero height. Compose may report the heading at index one as the first visible item.
-    if (!canScrollBackward || (firstVisibleItemIndex == 1 && firstVisibleItemScrollOffset == 0)) {
-        requestScrollToItem(0)
+    if (!list.canScrollBackward || (list.firstVisibleItemIndex == 1 && list.firstVisibleItemScrollOffset == 0)) {
+        pending = PickerViewport.Position(0, 0)
         return
     }
-    val visible = layoutInfo.visibleItemsInfo
-    val first = visible.firstOrNull { it.index == firstVisibleItemIndex && it.key == movingKey } ?: return
+    val visible = list.layoutInfo.visibleItemsInfo
+    val first = visible.firstOrNull { it.index == list.firstVisibleItemIndex && it.key == movingKey } ?: return
 
     for (item in visible) {
         val key = item.key as? String
         if (key == null || item.index <= first.index) continue
         val newIndex = newIndexOf(key)
         if (newIndex >= 0) {
-            requestScrollToItem(newIndex, -item.offset)
+            pending = PickerViewport.Position(newIndex, -item.offset)
             return
         }
     }
     // A very short viewport may have no other visible person to anchor.
-    requestScrollToItem(firstVisibleItemIndex, firstVisibleItemScrollOffset)
+    pending = PickerViewport.Position(list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset)
 }
 
 /** Index including the filter and any Selected and Contacts headings in the unfiltered contact picker. */

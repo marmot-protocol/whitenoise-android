@@ -82,7 +82,7 @@ private fun NewGroupRecipientAccountScreen(
     DisposableEffect(owner) { onDispose { owner.dispose() } }
     val queryState = rememberTextFieldState()
     val query = queryState.text.toString()
-    val listState = rememberPickerListState(query, selected.isNotEmpty())
+    val viewport = rememberPickerListState(query, selected.isNotEmpty())
     val selectedFilter = rememberSelectedFilterState(selectedCount = selected.size, query = query)
     var scannerSession by remember { mutableStateOf<Long?>(null) }
     var nextScannerSession by remember { mutableLongStateOf(0L) }
@@ -120,7 +120,7 @@ private fun NewGroupRecipientAccountScreen(
         val added = toggleNewGroupRecipient(selected, candidate, activeHex, onMemberRemoved) ?: return
         val input = queryState.text.toString()
         if (input.isBlank() && !selectedFilter.value) {
-            listState.keepPickerNeighborVisible(candidate.accountIdHex) { key ->
+            viewport.keepPickerNeighborVisible(candidate.accountIdHex) { key ->
                 newGroupBrowseIndex(key, selected.asReversed(), matches)
             }
         } else if (added && input.isNotBlank() && !isPlainNameQuery(input, appState::accountIdHexForMention)) {
@@ -141,7 +141,7 @@ private fun NewGroupRecipientAccountScreen(
         queryState,
         people = people,
         selected = selectedPeople,
-        listState = listState,
+        listState = viewport.list,
         selectedFilter = selectedFilter,
         startingAs = startingAccount(appState, account, runtime),
         lookup = lookup.feedback,
