@@ -297,7 +297,7 @@ class GroupChangeCommitLockTest {
             awaitUntil { state.groupChangeConfirmations.pending != null }
             val question = checkNotNull(state.groupChangeConfirmations.pending)
             assertEquals(ACCOUNT, question.target.accountRef)
-            state.replaceActiveAccountForTest("bob")
+            switchActiveAccount(state, "bob")
             assertFalse(state.ownsGroupChange(question.target))
             awaitUntil { state.groupChangeConfirmations.pending == null }
             question.answer(proceed = true)
@@ -422,6 +422,12 @@ class GroupChangeCommitLockTest {
             while (!done()) delay(POLL_MILLIS)
         }
     }
+
+    /** Use the same owner change for the in-flight catch-up and pending confirmation cases. */
+    private fun switchActiveAccount(
+        state: WhiteNoiseAppState,
+        account: String,
+    ) = state.replaceActiveAccountForTest(account)
 
     /** A runtime whose every call is answered by [answer] with the method's name. */
     private fun runtime(answer: (String) -> Any?): AppMarmotRuntime =
