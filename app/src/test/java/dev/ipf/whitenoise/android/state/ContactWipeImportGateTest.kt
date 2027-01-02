@@ -101,6 +101,7 @@ internal class ContactWipeImportGateTest : ContactDetailsResidueFixture() {
             val wiping = appState(active = leaving)
             seed(wiping, leaving)
             val leavingPictures = pictureDirectory(wiping, leaving)
+            val queued = seedOutgoingMedia(application, leaving)
             corruptWipeJournal(wiping)
 
             val restarted = appState(active = staying)
@@ -110,6 +111,9 @@ internal class ContactWipeImportGateTest : ContactDetailsResidueFixture() {
             assertEquals(leaving, restarted.activeAccountRef)
             assertKept(restarted, leaving)
             assertEquals(1, leavingPictures.listFiles().orEmpty().size)
+            assertTrue((queued.journaled + queued.loose).all(File::isFile))
+            val collections = AttachmentCollectionJournal(application.noBackupFilesDir)
+            assertEquals("op-$leaving", collections.read(leaving, "group").single().id)
         }
 
     /** A key failure in optional contact details does not stop native sign-in when the wipe journal is empty. */

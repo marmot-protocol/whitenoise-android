@@ -175,7 +175,14 @@ internal suspend fun WhiteNoiseAppState.buildActivationWipeCleanup(
     when {
         unreadable ->
             shareAccountOf(account)?.let {
-                AccountWipeCleanup(account, it, removed = true, editorPending = true, fcmTokenDelete = true)
+                AccountWipeCleanup(
+                    account,
+                    it,
+                    removed = true,
+                    reconstructed = true,
+                    editorPending = true,
+                    fcmTokenDelete = true,
+                )
             }
         pending?.removed == true -> pending
         else -> pending?.copy(voiceOnly = true)

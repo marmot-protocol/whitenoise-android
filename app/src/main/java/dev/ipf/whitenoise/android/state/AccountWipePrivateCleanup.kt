@@ -24,7 +24,7 @@ internal class AccountWipeCleanupPending : IllegalStateException("Removed accoun
 internal data class AccountWipeCleanup(
     val account: String,
     val shareAccount: String?,
-    /** Native removal (or sign-out for [voiceOnly]) was confirmed; until then the account may still own its drafts. */
+    /** A removal obligation, including conservative voice, share and editor cleanup after journal damage. */
     val removed: Boolean = false,
     /** Plain sign-out retires only voice drafts and outgoing media, preserving retained shares and editor data. */
     val voiceOnly: Boolean = false,
@@ -49,7 +49,12 @@ internal data class AccountWipeCleanup(
     val outgoingOriginalsAtDeparture: Set<String> = emptySet(),
     /** Wiped contact nicknames, notes, picture records, picture files and agent marks still require removal. */
     val contactPending: Boolean = false,
-)
+    /** Activation recovered the share identity but could not verify that removal committed. */
+    val reconstructed: Boolean = false,
+) {
+    /** Only a confirmed wipe or sign-out can retire a queued collection and its source files. */
+    val departureConfirmed: Boolean get() = removed && !reconstructed
+}
 
 /** Snapshot of all wipe-journal entries on disk, identifying any unreadable or mismatched records (#5129). */
 internal data class AccountWipeJournalScan(
@@ -77,6 +82,8 @@ internal class AccountWipeCleanupJournal(
                         .put("account", cleanup.account)
                         .put("shareAccount", cleanup.shareAccount ?: JSONObject.NULL)
                         .put("removed", cleanup.removed)
+                        .put("departureConfirmed", cleanup.departureConfirmed)
+                        .put("reconstructed", cleanup.reconstructed)
                         .put("voiceOnly", cleanup.voiceOnly)
                         .put("editorPending", cleanup.editorPending)
                         .put("voicePending", cleanup.voicePending)
@@ -171,6 +178,7 @@ internal class AccountWipeCleanupJournal(
                 pending != null ->
                     pending.copy(
                         removed = pending.removed || account in unrecordedRemovals,
+                        reconstructed = pending.reconstructed && account !in unrecordedRemovals,
                         voicePending = pending.voicePending || account in unrecordedVoices,
                     )
                 account in unrecordedEditors ->
@@ -211,7 +219,8 @@ internal class AccountWipeCleanupJournal(
                 AccountWipeCleanup(
                     account = value.getString("account"),
                     shareAccount = value.optString("shareAccount").takeUnless { value.isNull("shareAccount") },
-                    removed = value.optBoolean("removed", false),
+                    removed = value.hasRemovalObligation(),
+                    reconstructed = value.optBoolean("reconstructed"),
                     voiceOnly = value.optBoolean("voiceOnly", false),
                     editorPending = value.optBoolean("editorPending", false),
                     voicePending = value.optBoolean("voicePending", false),
@@ -229,6 +238,19 @@ internal class AccountWipeCleanupJournal(
             check(fileFor(cleanup.account).baseFile.name == name)
             cleanup
         }.getOrNull()
+
+    /**
+     * Older FCM settlement could set removed after a list omission. A legacy wipe therefore needs a fresh
+     * absence check. Plain sign-outs and residue-only records never owed that token handoff.
+     */
+    private fun JSONObject.hasRemovalObligation(): Boolean =
+        optBoolean("removed") &&
+            (
+                optBoolean("departureConfirmed") ||
+                    optBoolean("reconstructed") ||
+                    optBoolean("voiceOnly") ||
+                    optBoolean("deviceResidueOnly")
+            )
 
     private fun fileFor(account: String): AtomicFile = AtomicFile(File(directory, accountWipeJournalFileName(account)))
 }
@@ -255,7 +277,7 @@ internal fun WhiteNoiseAppState.accountWipeCleanupJournal(): AccountWipeCleanupJ
 /** Whether an earlier confirmed removal of [account] still owes its cleanup. Call under the cleanup lock. */
 private fun AccountWipeCleanupJournal.owesConfirmedCleanup(account: String): Boolean {
     val existing = pendingFor(account)
-    return account in unrecordedAccountWipeRemovals || (existing?.removed == true && !existing.voiceOnly)
+    return account in unrecordedAccountWipeRemovals || (existing?.departureConfirmed == true && !existing.voiceOnly)
 }
 
 /** Reads the journal under the cleanup lock, because an AtomicFile read during a write discards that write. */
@@ -362,7 +384,7 @@ internal suspend fun WhiteNoiseAppState.recordSignedOutVoiceCleanup(account: Str
         accountWipeCleanupMutex.withLock {
             val journal = accountWipeCleanupJournal()
             val existing = journal.pendingFor(account)
-            if (existing != null && !existing.voiceOnly && existing.removed) return@withLock
+            if (existing != null && !existing.voiceOnly && existing.departureConfirmed) return@withLock
             val record =
                 when {
                     existing == null ->
@@ -388,6 +410,7 @@ internal suspend fun WhiteNoiseAppState.recordWipedAccountEditorCleanup(account:
             val record =
                 existing?.copy(
                     removed = true,
+                    reconstructed = false,
                     voiceOnly = false,
                     editorPending = true,
                     deviceResidueOnly = false,
@@ -429,17 +452,18 @@ internal suspend fun WhiteNoiseAppState.finishAccountWipeCleanup(
             val unrecordedEditor = cleanup.editorPending && cleanup.account in unrecordedWipedEditorCleanups
             val unrecordedDeviceResidue = cleanup.account in unrecordedDeviceResidueCleanups
             val hasUnrecorded = unrecordedVoice || unrecordedEditor || unrecordedDeviceResidue
-            // A damaged record may hold a confirmed removal, so only a caller that confirms removal finishes it.
+            // A damaged record can also require conservative voice, editor and share cleanup on activation.
             val pending =
                 recorded
                     ?: cleanup.takeIf { it.removed && (journal.hasRecord(cleanup.account) || hasUnrecorded) }
                     ?: return@withLock !journal.hasRecord(cleanup.account)
             val voiceOnlyAttempt = cleanup.voiceOnly || pending.voiceOnly
             val settlePendingVoiceOnly = voiceOnlyAttempt && !pending.voiceOnly && !cleanup.removed
-            // Keep the confirmation, readable, for activation and later retries if this attempt fails. Removal is
-            // already confirmed, so the deletes still run when that write fails and this process remembers it.
-            if (cleanup.removed && recorded?.removed != true && !journal.record(pending.copy(removed = true))) {
-                if (!pending.voiceOnly) unrecordedAccountWipeRemovals += cleanup.account
+            // Carry the distinction through failed cleanup and a second process restart. Never turn a failed
+            // write of a reconstructed record into in-memory proof of removal.
+            val confirmation = pending.copy(removed = true, reconstructed = cleanup.reconstructed)
+            if (cleanup.removed && recorded?.departureConfirmed != true && !journal.record(confirmation)) {
+                if (!pending.voiceOnly && cleanup.departureConfirmed) unrecordedAccountWipeRemovals += cleanup.account
             }
             val fcmDeleteHandedOff =
                 settlePendingVoiceOnly ||
@@ -543,11 +567,11 @@ internal fun WhiteNoiseAppState.retryAccountWipeCleanup(
                     shareFiles == null -> false
                     cleanup.voiceOnly || cleanup.account !in present ->
                         finishAccountWipeCleanup(
-                            cleanup.copy(removed = true),
+                            cleanup.copy(removed = true, reconstructed = false),
                             shareFiles,
                             // A single absent label confirms only its own removal. Leave device residue to
                             // inventory reconciliation when this recovery first confirms a last-account wipe.
-                            deviceEmpty = accounts.isEmpty().takeIf { !it || cleanup.removed },
+                            deviceEmpty = accounts.isEmpty().takeIf { !it || cleanup.departureConfirmed },
                             accountListToken = accountListToken,
                             stillCurrent = current,
                         )

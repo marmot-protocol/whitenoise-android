@@ -291,6 +291,7 @@ class AccountWipePrivateCleanupTest {
     @Test
     fun signingInOverAnUnreadableCleanupRecordFinishesItAsRemoved() =
         runBlocking {
+            val queued = seedOutgoingMedia(context, WIPED)
             val removed = saveVoiceDraft(WIPED)
             val chatDirectory = checkNotNull(removed.parentFile)
             val state = appState()
@@ -313,11 +314,13 @@ class AccountWipePrivateCleanupTest {
             assertFalse("a session must not open over the removed account's takes", blocked)
             val rewritten = state.readAccountWipeCleanup { pending() }.single()
             assertTrue("the damaged record is rewritten for later retries", rewritten.removed)
+            assertFalse("a reconstructed obligation is not departure evidence", rewritten.departureConfirmed)
             assertTrue("another account opens without cleanup", state.clearWipedDrafts(SURVIVING))
             assertTrue(state.clearWipedDrafts(WIPED))
             assertFalse(removed.exists())
             assertFalse(journal.hasRecord(WIPED))
             assertTrue(state.notificationDelivery.pushTokenStore.pendingFcmTokenDelete())
+            assertTrue((queued.journaled + queued.loose).all(File::isFile))
         }
 
     /** A confirmed absence still releases drafts when the journal cannot persist that confirmation. */

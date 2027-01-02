@@ -43,7 +43,7 @@ internal suspend fun WhiteNoiseAppState.runAccountPrivateCleanupSteps(
             runCatchingCancellable {
                 removeWipedScopedSettings(cleanup.account, cleanup.shareAccount).getOrThrow()
             }.isSuccess
-    val leaving = voiceOnlyAttempt || cleanup.removed || pending.removed
+    val leaving = voiceOnlyAttempt || cleanup.departureConfirmed || pending.departureConfirmed
     val retired = voiceOnlyAttempt || cleanup.retiresSession || pending.retiresSession
     val outgoingMedia =
         !leaving ||
@@ -121,7 +121,7 @@ internal suspend fun WhiteNoiseAppState.recordWipedAccountDeviceResidueCleanup(a
                 return@withLock
             }
             val record =
-                existing?.copy(removed = true, voiceOnly = false, deviceResiduePending = true)
+                existing?.copy(removed = true, reconstructed = false, voiceOnly = false, deviceResiduePending = true)
                     ?: AccountWipeCleanup(
                         account = account,
                         shareAccount = null,
@@ -284,7 +284,7 @@ internal suspend fun WhiteNoiseAppState.isRetryEligible(
 ): Boolean =
     when {
         cleanup.voiceOnly -> cleanup.account !in signedIn && (cleanup.removed || cleanup.account in present)
-        cleanup.account !in present -> cleanup.removed || confirmsAccountAbsence(cleanup.account)
+        cleanup.account !in present -> cleanup.departureConfirmed || confirmsAccountAbsence(cleanup.account)
         else -> (cleanup.voicePending || cleanup.signOutPending) && cleanup.account !in signedIn
     }
 

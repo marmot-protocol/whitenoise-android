@@ -6,8 +6,10 @@ import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.whitenoise.android.media.OutgoingMediaDirs
 import dev.ipf.whitenoise.android.media.attachmentHandoffAccountsRoot
 import dev.ipf.whitenoise.android.notifications.PushTokenKeyRule
+import dev.ipf.whitenoise.android.notifications.pendingFcmTokenDelete
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -98,6 +100,67 @@ class OutgoingMediaWipeReplayTest {
             assertTrue((retained.journaled + retained.loose).all(File::isFile))
         }
 
+    /** Before the upgrade, settling a device token could mark an omitted but still readable account removed. */
+    @Test
+    fun oldTokenSettlementCannotRetireQueuedMediaAtStartupOrActivation() =
+        runBlocking {
+            val original = appState(listOf(leaving))
+            val queued = seedOutgoingMedia(context, leaving.label)
+            assertTrue(original.prepareAccountWipeCleanup(leaving.label, leaving.accountIdHex, retireSession = true))
+            writeLegacyRemoval(tokenPending = false)
+            val native =
+                nativeBoundary { method, _ ->
+                    check(method == "accountNip65Relays")
+                    emptyList<String>()
+                }
+            val restarted = appState(listOf(staying), AppMarmotRuntime(rootPath = "test", marmot = native))
+            val token = restarted.accountListLifetime.capture()
+            withTimeout(TIMEOUT_MS) { restarted.retryAccountWipeCleanup(restarted.accounts, token).join() }
+            assertFalse(requireNotNull(restarted.readAccountWipeCleanup { pendingFor(leaving.label) }).removed)
+            assertTrue(appState(listOf(leaving, staying)).clearWipedDrafts(leaving.label))
+            assertTrue((queued.journaled + queued.loose).all(File::isFile))
+            val collections = AttachmentCollectionJournal(context.noBackupFilesDir)
+            assertEquals("op-${leaving.label}", collections.read(leaving.label, "group").single().id)
+        }
+
+    /** A second device-token handoff must not turn an old removal flag into deletion permission. */
+    @Test
+    fun legacyTokenIntentSettlesIndependentlyOfAccountDeparture() =
+        runBlocking {
+            val original = appState(listOf(leaving))
+            assertTrue(original.prepareAccountWipeCleanup(leaving.label, leaving.accountIdHex, retireSession = true))
+            writeLegacyRemoval(tokenPending = true)
+            val delivery = appState(emptyList()).notificationDelivery
+            val uncovered =
+                reconcilePendingFcmDeleteJournal(
+                    context,
+                    delivery.pushTokenStore,
+                    delivery.pushWakeStorageDispatcher,
+                    authoritativeAccounts = emptyList(),
+                    wipeInProgress = false,
+                )
+            assertEquals(emptySet<String>(), uncovered)
+            assertTrue(delivery.pushTokenStore.pendingFcmTokenDelete())
+            val pending = requireNotNull(original.readAccountWipeCleanup { pendingFor(leaving.label) })
+            assertFalse(pending.fcmTokenDelete)
+            assertFalse(pending.removed)
+        }
+
+    /** A legacy record can still be retired after both the local lookup and storage confirm removal. */
+    @Test
+    fun verifiedLegacyRemovalReleasesItsOwnFiles() =
+        replayEmptyInventory(removed = true, legacy = true) { throw MarmotKitException.UnknownAccount(leaving.label) }
+
+    /** Reproduce the on-disk format that lacked independent evidence of native departure. */
+    private fun writeLegacyRemoval(tokenPending: Boolean) {
+        val name = accountWipeJournalFileName(leaving.label)
+        val file = context.noBackupFilesDir.resolve("account-wipe-cleanup/$name")
+        val entry = JSONObject(file.readText()).put("removed", true).put("fcmTokenDelete", tokenPending)
+        entry.remove("departureConfirmed")
+        entry.remove("reconstructed")
+        file.writeText(entry.toString())
+    }
+
     /** The process stopped after native removal but before marking this sole account removed in the journal. */
     @Test
     fun lastAccountRemovalReleasesOnlyItsFilesBeforeDeviceReconciliation() =
@@ -129,11 +192,13 @@ class OutgoingMediaWipeReplayTest {
     /** Replay the persisted intent without importing the account or running device-level cleanup. */
     private fun replayEmptyInventory(
         removed: Boolean,
+        legacy: Boolean = false,
         lookup: () -> List<String>,
     ) = runBlocking {
         val original = appState(listOf(leaving))
         val queued = seedOutgoingMedia(context, leaving.label)
         assertTrue(original.prepareAccountWipeCleanup(leaving.label, leaving.accountIdHex, retireSession = true))
+        if (legacy) writeLegacyRemoval(tokenPending = false)
         val intent = requireNotNull(original.readAccountWipeCleanup { pendingFor(leaving.label) })
         assertFalse(intent.removed)
         val unrelated = seedOutgoingMedia(context, staying.label)
