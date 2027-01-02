@@ -545,7 +545,9 @@ internal fun WhiteNoiseAppState.retryAccountWipeCleanup(
                         finishAccountWipeCleanup(
                             cleanup.copy(removed = true),
                             shareFiles,
-                            deviceEmpty = accounts.isEmpty(),
+                            // A single absent label confirms only its own removal. Leave device residue to
+                            // inventory reconciliation when this recovery first confirms a last-account wipe.
+                            deviceEmpty = accounts.isEmpty().takeIf { !it || cleanup.removed },
                             accountListToken = accountListToken,
                             stillCurrent = current,
                         )

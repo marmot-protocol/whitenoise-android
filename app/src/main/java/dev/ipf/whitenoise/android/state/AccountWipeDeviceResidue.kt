@@ -283,7 +283,6 @@ internal suspend fun WhiteNoiseAppState.isRetryEligible(
     signedIn: Set<String>,
 ): Boolean =
     when {
-        present.isEmpty() && !cleanup.removed -> false
         cleanup.voiceOnly -> cleanup.account !in signedIn && (cleanup.removed || cleanup.account in present)
         cleanup.account !in present -> cleanup.removed || confirmsAccountAbsence(cleanup.account)
         else -> (cleanup.voicePending || cleanup.signOutPending) && cleanup.account !in signedIn

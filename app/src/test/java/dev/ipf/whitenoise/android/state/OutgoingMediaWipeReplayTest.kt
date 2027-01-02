@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.AccountSummaryFfi
+import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.whitenoise.android.media.OutgoingMediaDirs
 import dev.ipf.whitenoise.android.notifications.PushTokenKeyRule
 import kotlinx.coroutines.runBlocking
@@ -95,6 +96,63 @@ class OutgoingMediaWipeReplayTest {
             assertTrue((retained.journaled + retained.loose).all(File::isFile))
         }
 
+    /** The process stopped after native removal but before marking this sole account removed in the journal. */
+    @Test
+    fun lastAccountRemovalReleasesOnlyItsFilesBeforeDeviceReconciliation() =
+        replayEmptyInventory(removed = true) { throw MarmotKitException.UnknownAccount(leaving.label) }
+
+    /** A best-effort list can omit a readable account. Its originals and pending wipe must remain intact. */
+    @Test
+    fun emptyInventoryCannotRetireAnAccountThatStillExists() = replayEmptyInventory(removed = false) { emptyList() }
+
+    /** A failed local read cannot prove a native removal. */
+    @Test
+    fun unreadableLastAccountKeepsItsOriginals() =
+        replayEmptyInventory(removed = false) { throw MarmotKitException.Runtime("storage unavailable") }
+
+    /** Replay the persisted intent without importing the account or running device-level cleanup. */
+    private fun replayEmptyInventory(
+        removed: Boolean,
+        lookup: () -> List<String>,
+    ) = runBlocking {
+        val original = appState(listOf(leaving))
+        val queued = seedOutgoingMedia(context, leaving.label)
+        assertTrue(original.prepareAccountWipeCleanup(leaving.label, leaving.accountIdHex, retireSession = true))
+        val intent = requireNotNull(original.readAccountWipeCleanup { pendingFor(leaving.label) })
+        assertFalse(intent.removed)
+        val unrelated = seedOutgoingMedia(context, staying.label)
+        val diagnostics = File(context.filesDir, "startup_diagnostics/latest.txt")
+        diagnostics.parentFile?.mkdirs()
+        diagnostics.writeText("startup sample")
+        val probes = mutableListOf<String>()
+        val native =
+            nativeBoundary { method, args ->
+                when (method) {
+                    "listAccounts" -> emptyList<AccountSummaryFfi>()
+                    "accountNip65Relays" -> {
+                        probes += args.first() as String
+                        lookup()
+                    }
+                    else -> error("unexpected call: $method")
+                }
+            }
+        val restarted = appState(emptyList(), AppMarmotRuntime(rootPath = "test", marmot = native))
+        val token = restarted.accountListLifetime.capture()
+        val inventory = restarted.marmotIo { listAccounts() }
+        withTimeout(TIMEOUT_MS) { restarted.retryAccountWipeCleanup(inventory, token).join() }
+        assertEquals(listOf(leaving.label), probes)
+        assertTrue(diagnostics.isFile)
+        assertTrue((unrelated.journaled + unrelated.loose).all(File::isFile))
+        val pending = requireNotNull(restarted.readAccountWipeCleanup { pendingFor(leaving.label) })
+        if (removed) {
+            assertTrue(queued.journaled.none(File::exists))
+            assertTrue(pending.removed && pending.deviceResidueOnly && pending.deviceResiduePending)
+        } else {
+            assertTrue((queued.journaled + queued.loose).all(File::isFile))
+            assertEquals(intent, pending)
+        }
+    }
+
     /** The first listed profile owns the current session. Each instance reopens the same app-private journal. */
     private fun appState(
         accounts: List<AccountSummaryFfi>,
@@ -104,7 +162,7 @@ class OutgoingMediaWipeReplayTest {
         draftStore = DraftStore.forContext(context),
         accountIdHexResolver = { null },
         accounts = accounts,
-        activeAccountRef = accounts.first().label,
+        activeAccountRef = accounts.firstOrNull()?.label,
         initialMarmotRuntime = runtime,
     )
 
