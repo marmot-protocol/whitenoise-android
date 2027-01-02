@@ -508,7 +508,7 @@ open class ConversationDictationControllerHarness {
             session: FakeSession,
             chunk: ConversationDictationAudioChunk?,
         ) {
-            session.onHasReadyAudio = { audioBuffer?.hasReadyAudio == true }
+            session.onHasSealedAudio = { audioBuffer?.hasSealedAudio == true }
             session.onDeferPiece = { chunk?.let { audioBuffer?.deferPiece(it.chunkId) } == true }
             session.onSettleDeferredPiece = { id, covered -> audioBuffer?.settleDeferredPiece(id, covered) == true }
         }
@@ -558,7 +558,7 @@ open class ConversationDictationControllerHarness {
         var callerAudioFinalChunk = false
         var callerAudioRetryAvailable = callerAudioOwned
         var onAudioRetry: () -> Unit = {}
-        var onHasReadyAudio: () -> Boolean = { false }
+        var onHasSealedAudio: () -> Boolean = { false }
         var onDeferPiece: () -> Boolean = { false }
         var onSettleDeferredPiece: (Long, Boolean) -> Boolean = { _, _ -> false }
         var onRetryInPieces: () -> ConversationDictationPauseEvidence? = { null }
@@ -677,7 +677,7 @@ open class ConversationDictationControllerHarness {
 
         override fun retryCallerAudioWithContext(): Boolean = retryAudioWithContext()
 
-        override fun hasReadyCallerAudio(): Boolean = onHasReadyAudio()
+        override fun hasSealedCallerAudio(): Boolean = onHasSealedAudio()
 
         override fun deferCallerAudioPiece(): Boolean = onDeferPiece()
 

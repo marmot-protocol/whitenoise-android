@@ -408,9 +408,11 @@ Without reliable timing both can appear. For other cuts, the transcript with mor
 stays, either the first one or the one from the pieces. The request-wide background
 estimate can include quiet speech. A cut using that estimate can lose a first-pass word
 if the longer replacement omits it.
-A blank result covers the request only after the app writes all its PCM and observes the
-pipe drained before the recognizer returns. The writer gives the reader the existing 30-second
-stall window to consume the remaining bytes before closing for EOF. Without that evidence,
+A blank result covers the request only after the app writes all its PCM and has proof that
+the pipe drained, either from the feeder's earlier drain observation or from a zero unread
+count at the callback. That proof is sufficient before EOF. The feeder still gives
+EOF-driven providers the existing 30-second stall window to consume the remaining bytes
+before closing for EOF. Without that evidence,
 quiet or varying audio stays available for Retry. A final chunk containing only zero samples
 can still settle locally. Once the recorder seals capture, a racing blank uses the ended
 room-level rules even before the interruption callback reaches the controller.
@@ -440,8 +442,13 @@ Any other piece that gives no words is tried up to three times within its own li
 so the pieces are never joined back into the
 long request. A piece with even one short word counts as spoken. A result with only
 punctuation counts as no words for a piece and for a request with at least 8 seconds of
-voice. It also counts as no words when it would replace words already recognized from
-the same audio (the replay of a pause together with the words before it). When the
+voice. For that 8-second check, each replay part derives a voice threshold from its own room
+level, measured in 100 ms RMS frames. If another part is quieter, the check can lower that
+threshold to 2% of full scale. Quieter frames use their own part's threshold. Sustained speech
+can still stand out against a quiet anchor that also contains speech. A short punctuation-only
+answer can stay when the room level changes. Punctuation alone also counts as no words when
+it would replace words already recognized from the same audio (the replay of a pause together
+with the words before it). When the
 recognizer replays older words along with new audio, a repeat with identical normalized
 words keeps the established voice reference even if capitalization or punctuation
 changes. A replay judged to be a correction also keeps that reference, even if the new
@@ -470,19 +477,27 @@ When a fully fed replay leaves audio unheard, Retry sends the unresolved chunk o
 own and can include contiguous following audio within the normal request limit.
 A subsequent no-word outcome cannot reattach the same rejected full-word replay to that
 chunk. Where the provider uses leading acoustic context, the previous span still
-supplies it. Earlier words stay in the draft. A Retry on its own that returns no words
-after three fully fed attempts keeps the audio available for the next Retry. Discard
-drops that audio and leaves the recognized words in the draft. After a failed Send,
-sending the recovered draft requires a new Send tap. A short, fully fed punctuation-only
-answer can be inserted and can gain a symbol from the next replay. Punctuation alone
-cannot set or replace the voice level used for room-noise decisions. If three mixed provider errors
-and blanks leave the piece unresolved, its audio waits for Retry. Startup timeouts while the
-microphone remains open count toward the pending piece's three attempts, including timeouts before
-the service claims its audio. If a fully read blank splits the original request, the first piece
-starts a fresh recording retry allowance for provider errors. The per-piece attempt and time
-limits still apply.
+supplies it. Earlier words stay in the draft. When the first hearing lacks words from a
+recovered piece, the recovered words stay at the original audio position, preserving a
+repeated phrase across a boundary. A Retry on its own that returns no words after three
+attempts, including blanks with unread PCM, keeps the audio available for the next Retry.
+Discard drops that audio and leaves the recognized words in the draft. After a failed
+Send, sending the recovered draft requires a new Send tap. A short, fully fed
+punctuation-only answer can be inserted and can gain a symbol from the next replay.
+Result text and punctuation-only replies can settle a fully fed request without proof
+that every byte was read. Quiet release and blank-based transcript coverage require
+the provider to read the whole request. Punctuation alone cannot set or replace
+the voice level used for room-noise decisions. A split piece's blank reply consumes one
+attempt even if the provider has unread PCM: three unread blanks can stop live capture
+with recognized words and PCM retained, and after Send they leave the draft and PCM for
+Retry. If three mixed provider errors and blanks leave the piece unresolved, its audio
+waits for Retry. Startup timeouts while the microphone remains open count toward the
+pending piece's three attempts, including timeouts before the service claims its audio.
+If a fully read blank splits the original request, the first piece starts a fresh
+recording retry allowance for provider errors. The per-piece attempt and time limits
+still apply.
 
-A voiced piece can be let go in two cases after three fully fed attempts return no words. In the
+A voiced piece can be let go in two cases after three fully read blanks. In the
 first case, the piece's place in the first transcript appears known, meaning that transcript has at
 least one word left for the piece, matching stays within one million word pairs, and the piece
 anchors at the opening or directly after the same words in both transcripts. The second of two
@@ -494,7 +509,10 @@ holds its audio provisionally as it hears the remaining pieces. Once the last pi
 matching must leave at least one word for every gap before White Noise releases the held audio. When
 the first transcript leaves no word for the held piece, White Noise keeps the words from both
 readings in order and offers Retry with the original audio. It also keeps the audio for Retry when
-the first transcript contains just one word that an already transcribed piece also heard.
+the first transcript contains just one word that an already transcribed piece also heard. When a
+held earlier gap cannot be aligned, already queued or currently owned sealed requests can drain
+before White Noise offers Retry. Capture stops and seals unsealed new microphone samples for Retry
+along with the gap so those samples do not block recovery.
 A final voiced piece without words whose place appears known can still be filled when no other
 piece is held. Any further voiced piece without words when one piece is held also waits for
 Retry, whether or not its own place appears known, to avoid using the first transcript to assume

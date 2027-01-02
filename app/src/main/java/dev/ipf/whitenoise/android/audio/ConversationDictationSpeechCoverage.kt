@@ -72,7 +72,7 @@ private fun findVoice(
     levels: FloatArray,
 ): ConversationDictationVoice {
     val room = levels.sortedArray().dictationRoomLevel()
-    val threshold = max(room * VOICE_OVER_ROOM, MINIMUM_VOICE_LEVEL)
+    val threshold = voiceThreshold(room)
     val voiceFrames = levels.indices.filter { levels[it] >= threshold }
     val steady = room > 0f && conversationDictationIsSteadyNoise(pcm, levels, room)
     val level =
@@ -112,10 +112,27 @@ internal fun ConversationDictationVoice.saysMoreThan(text: String): Boolean =
     seconds >= MINIMUM_JUDGED_VOICE_SECONDS &&
         conversationDictationLetterCount(text) < seconds * MINIMUM_LETTERS_PER_VOICE_SECOND
 
-/** Counts measured speech in the complete replay and its new chunk before accepting punctuation alone. */
+private fun voiceThreshold(room: Float): Float = max(room * VOICE_OVER_ROOM, MINIMUM_VOICE_LEVEL)
+
+/** Uses a quieter part's room to find sustained speech without counting another part's quiet background. */
 internal fun ConversationDictationAudioRequest.hasEnoughVoiceForWords(): Boolean =
-    pcmParts.sumOf { conversationDictationVoice(it.pcm)?.frames ?: 0 } >=
-        MINIMUM_JUDGED_VOICE_SECONDS * DICTATION_VOICE_FRAMES_PER_SECOND
+    try {
+        val parts =
+            pcmParts
+                .map { conversationDictationFrameLevels(it.pcm) }
+                .filter { it.isNotEmpty() }
+                .map { levels -> levels to voiceThreshold(levels.sortedArray().dictationRoomLevel()) }
+        val sharedThreshold = max(CALLER_AUDIO_SPEECH_PEAK, parts.minOfOrNull { it.second } ?: 0f)
+        val frames =
+            parts.sumOf { (levels, localThreshold) ->
+                val threshold = minOf(localThreshold, sharedThreshold)
+                levels.count { it >= threshold }
+            }
+        frames >= MINIMUM_JUDGED_VOICE_SECONDS * DICTATION_VOICE_FRAMES_PER_SECOND
+    } catch (_: OutOfMemoryError) {
+        // Keep the audio for another attempt when its speech cannot be measured.
+        true
+    }
 
 /** Han, kana and Hangul characters stand for more speech than one letter. */
 private fun isSyllableCharacter(codePoint: Int): Boolean =

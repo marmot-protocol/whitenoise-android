@@ -82,7 +82,7 @@ internal class ConversationDictationRecognitionCoordinator {
             }
             secondHearing = hearing.ended
         }
-        if (secondHearing.inProgress || !heldHearings.awaitsRecovery || session?.hasReadyCallerAudio() == true) {
+        if (secondHearing.inProgress || !heldHearings.awaitsRecovery || session?.hasSealedCallerAudio() == true) {
             return true
         }
         heldHearings = heldHearings.requeue(session)

@@ -253,7 +253,7 @@ class ConversationDictationRoomNoiseTailTest : ConversationDictationRecordedAudi
     @Test
     fun aPunctuationOnlyAnchorCanGainAnEmojiFromTheSecondLook() =
         withPasteAndSend { mode ->
-            val f = recording(dictationSpeech(6), anchoredBuffer())
+            val f = recording(dictationSpeech(10), anchoredBuffer())
             capture(f, room(10))
             finish(f, mode)
             f.platform.listener.onResult("?")
@@ -284,6 +284,48 @@ class ConversationDictationRoomNoiseTailTest : ConversationDictationRecordedAudi
             answerPieces(f, dictationWords(24))
             assertDelivered(f, dictationWords(24), mode)
         }
+
+    /** Speech can be steady on its own and still stand out against the room in a replay's anchor. */
+    @Test
+    fun punctuationCannotSettleReplayWithSustainedVoiceAboveTheAnchorRoom() =
+        assertPunctuationReplayKeepsSpeech(
+            room(10),
+            anchorVoiceFrames = 0,
+        )
+
+    /** The anchor can contain speech as well as a sample of the room. */
+    @Test
+    fun punctuationCannotSettleReplayWhenTheAnchorAlsoContainsVoice() =
+        assertPunctuationReplayKeepsSpeech(
+            room(3) + denseSpeech(70),
+            anchorVoiceFrames = 70,
+        )
+
+    private fun denseSpeech(frames: Int): ByteArray = dictationPcm(List(frames) { if (it % 2 == 0) 3_600 else 4_200 })
+
+    private fun assertPunctuationReplayKeepsSpeech(
+        anchor: ByteArray,
+        anchorVoiceFrames: Int,
+    ) = withPasteAndSend { mode ->
+        val speech = denseSpeech(100)
+        assertEquals(anchorVoiceFrames, conversationDictationVoice(anchor)?.frames)
+        assertEquals(0, conversationDictationVoice(speech)?.frames)
+        val f = recording(anchor, anchoredBuffer())
+        capture(f, speech)
+        finish(f, mode)
+        f.platform.listener.onResult("?")
+        answerPieces(f, null)
+        f.scheduler.advanceBy(RESTART_MILLIS)
+        assertEquals(20, seconds(f))
+        val replay = f.platform.session.callerAudioRequest()
+        assertTrue(replay?.replacedSpanId != null)
+
+        f.platform.listener.onResult("?")
+
+        assertTrue(f.platform.audioBuffer!!.hasPending)
+        answerPieces(f, dictationWords(24))
+        assertDelivered(f, dictationWords(24), mode)
+    }
 
     @Test
     fun quietWordsAddedAtTheEndOfAReplayKeepTheNextUnheardWord() {

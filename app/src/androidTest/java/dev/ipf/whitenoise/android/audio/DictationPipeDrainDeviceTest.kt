@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.audio
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import dev.ipf.whitenoise.android.PullRequestDeviceSmoke
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -14,6 +15,7 @@ import java.util.concurrent.TimeUnit
 
 /** Uses a real Android pipe so producer completion cannot stand in for delivery to the reader. */
 @RunWith(AndroidJUnit4::class)
+@PullRequestDeviceSmoke
 class DictationPipeDrainDeviceTest {
     /** The service can return blank with all the PCM still waiting in the pipe. */
     @Test
@@ -22,6 +24,14 @@ class DictationPipeDrainDeviceTest {
     /** A service that drains the pipe and waits for EOF can cover the full request. */
     @Test
     fun aBlankCanCoverAudioReadBeforeWriterClosure() = verifyConsumption(readBeforeBlank = true)
+
+    /** A service can report its blank immediately after the final read, before the next feeder poll. */
+    @Test
+    fun aBlankAfterTheLastReadCanCoverAudioBeforeEof() {
+        repeat(12) {
+            verifyConsumption(readBeforeBlank = true, waitForEof = false)
+        }
+    }
 
     /** A provider can take time to open its decoder after the last write fits into the pipe. */
     @Test
@@ -33,6 +43,7 @@ class DictationPipeDrainDeviceTest {
     private fun verifyConsumption(
         readBeforeBlank: Boolean,
         readDelayMillis: Long = 0L,
+        waitForEof: Boolean = true,
     ) {
         val pcm = byteArrayOf(40, 1, 50, 1)
         val buffer = ConversationDictationAudioChunkBuffer(sessionId = 1L, chunkBytes = pcm.size)
@@ -57,8 +68,10 @@ class DictationPipeDrainDeviceTest {
                 if (readBeforeBlank) {
                     if (readDelayMillis > 0) SystemClock.sleep(readDelayMillis)
                     provider.readFully(received)
-                    assertTrue("write descriptor did not close", feedClosed.await(5, TimeUnit.SECONDS))
-                    assertEquals(-1, provider.read())
+                    if (waitForEof) {
+                        assertTrue("write descriptor did not close", feedClosed.await(5, TimeUnit.SECONDS))
+                        assertEquals(-1, provider.read())
+                    }
                 }
                 reportBlank(stream)
                 assertEquals(readBeforeBlank, stream.consumedAllAudio())

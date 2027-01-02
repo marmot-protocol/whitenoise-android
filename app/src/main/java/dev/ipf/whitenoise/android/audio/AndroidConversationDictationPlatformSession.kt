@@ -313,7 +313,7 @@ internal class AndroidConversationDictationPlatformSession(
     override fun callerAudioIsFinalChunk(): Boolean = callerAudio?.isFinalChunk() == true
 
     /** Reports pending capture audio that a new feed can claim without recovering held pieces. */
-    override fun hasReadyCallerAudio(): Boolean = callerAudio?.hasReadyAudio() == true
+    override fun hasSealedCallerAudio(): Boolean = callerAudio?.hasSealedAudio() == true
 
     /** Returns this recognizer generation’s unacknowledged caller audio for a replacement request. */
     override fun retryCallerAudio(): Boolean = callerAudio?.retry() == true

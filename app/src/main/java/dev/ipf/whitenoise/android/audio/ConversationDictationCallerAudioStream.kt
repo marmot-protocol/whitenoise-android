@@ -112,9 +112,23 @@ internal class ConversationDictationCallerAudioStream(
         terminal: ProviderTerminal = ProviderTerminal.Result,
         callback: () -> Unit,
     ) {
+        val drained = terminal == ProviderTerminal.EmptyRecognition && pipeDrainedOnBlank()
         if (providerTerminal.compareAndSet(null, terminal)) {
+            if (drained) writtenAudioConsumed.set(true)
             buffer.wakeFeeders()
             onFeedClosed(callback)
+        }
+    }
+
+    /** Checks whether the provider finished reading between feeder polls, before its terminal closes the writer. */
+    private fun pipeDrainedOnBlank(): Boolean {
+        if (!fullyFed.get() || writtenAudioConsumed.get() || !feedOpen()) return false
+        return try {
+            ParcelFileDescriptor.AutoCloseInputStream(writeEnd.dup()).use { it.available() == 0 }
+        } catch (_: IOException) {
+            false
+        } catch (_: IllegalStateException) {
+            false
         }
     }
 
@@ -160,8 +174,8 @@ internal class ConversationDictationCallerAudioStream(
     /** Checks sealed final ownership without acknowledging or changing retained PCM. */
     fun isFinalChunk(): Boolean = claim.request?.let { buffer.isFinalChunk(it.chunk.chunkId) } == true
 
-    /** Whether ready or actively owned audio remains outside the held-piece list. */
-    fun hasReadyAudio(): Boolean = buffer.hasReadyAudio
+    /** Whether a sealed request can still be resolved before offering Retry. */
+    fun hasSealedAudio(): Boolean = buffer.hasSealedAudio
 
     /** Returns this generation’s chunk to the front of the queue without duplicating its byte accounting. */
     fun retry(): Boolean = settle(requeue = true)

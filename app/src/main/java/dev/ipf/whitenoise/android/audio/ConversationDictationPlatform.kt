@@ -111,8 +111,8 @@ internal interface ConversationDictationRecognitionSession {
     /** True only when this generation owns the sealed capture's last remaining chunk. */
     fun callerAudioIsFinalChunk(): Boolean = false
 
-    /** Whether audio can still be claimed without requeuing held pieces. */
-    fun hasReadyCallerAudio(): Boolean = false
+    /** Whether a sealed request can still be resolved before recovering a held piece. */
+    fun hasSealedCallerAudio(): Boolean = false
 
     /** Requeues the exact caller-audio chunk when this generation failed before a usable final. */
     fun retryCallerAudio(): Boolean = false

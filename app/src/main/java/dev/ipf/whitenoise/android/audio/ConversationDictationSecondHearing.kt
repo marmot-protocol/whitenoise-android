@@ -20,6 +20,8 @@ internal data class ConversationDictationSecondHearing(
         val silentAfter: Int? = null,
         val deferredPieces: List<DeferredPiece> = emptyList(),
         val releasedGap: ReleasedGap? = null,
+        /** Whether the first transcript already contains the words heard on Retry. */
+        val recoveredWordsInFirstTranscript: Boolean = true,
     )
 
     /** The words for a settled piece whose PCM can no longer be replayed. */
@@ -120,7 +122,10 @@ internal data class ConversationDictationSecondHearing(
     }
 
     /** The first returned piece now has words. Move later insertion points to make room for its span. */
-    fun recoveredDeferredPiece(piece: DeferredPiece): ConversationDictationSecondHearing {
+    fun recoveredDeferredPiece(
+        piece: DeferredPiece,
+        text: String,
+    ): ConversationDictationSecondHearing {
         val active = checkNotNull(request)
         val gap = piece.spanIndex - active.spansBefore
         val shiftedGaps =
@@ -136,6 +141,9 @@ internal data class ConversationDictationSecondHearing(
                             followingPieces.map { it.copy(spanIndex = it.spanIndex + 1) },
                     gaps = shiftedGaps,
                     preserveFirstWords = true,
+                    recoveredWordsInFirstTranscript =
+                        active.recoveredWordsInFirstTranscript &&
+                            conversationDictationKeepsWords(active.firstTranscript, text),
                     releasedGap =
                         active.releasedGap?.let { if (gap < it.position) it.copy(position = it.position + 1) else it },
                 ),
@@ -181,7 +189,8 @@ private fun ConversationDictationSecondHearing.Request.bestTranscript(
 ): String? {
     val filled = takeIf { gaps.isNotEmpty() }?.filled(spans, preserveBothReadings = keepBothReadings)
     if (keepBothReadings && releasedGap != null) {
-        return filled ?: releasedGap.mergeAtOriginalPosition(firstTranscript, pieces)
+        return filled?.takeIf { recoveredWordsInFirstTranscript }
+            ?: releasedGap.mergeAtOriginalPosition(firstTranscript, pieces)
     }
     val pieceText = pieces.joinedDictation()
     val firstLength = conversationDictationLetterCount(firstTranscript)

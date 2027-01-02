@@ -56,8 +56,8 @@ internal class ConversationDictationAudioChunkBuffer(
             field = value
         }
 
-    val hasReadyAudio: Boolean @Synchronized get() = currentSize > 0 || queued.isNotEmpty() || inFlight.isNotEmpty()
-    val hasPending: Boolean @Synchronized get() = hasReadyAudio || heldPieces.isNotEmpty()
+    val hasSealedAudio: Boolean @Synchronized get() = queued.isNotEmpty() || inFlight.isNotEmpty()
+    val hasPending: Boolean @Synchronized get() = currentSize > 0 || hasSealedAudio || heldPieces.isNotEmpty()
 
     init {
         require(chunkBytes > 0 && chunkBytes % 2 == 0)

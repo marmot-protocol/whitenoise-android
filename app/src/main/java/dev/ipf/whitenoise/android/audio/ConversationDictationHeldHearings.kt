@@ -69,7 +69,7 @@ internal class ConversationDictationHeldHearings private constructor(
             entries.mapIndexed { position, entry ->
                 when {
                     position == index ->
-                        Entry(hearing.recoveredDeferredPiece(piece), entry.spanEnd + 1)
+                        Entry(hearing.recoveredDeferredPiece(piece, span.text), entry.spanEnd + 1)
                     position > index ->
                         Entry(entry.hearing.shiftedAfterInsertion(), entry.spanEnd + 1)
                     else -> entry

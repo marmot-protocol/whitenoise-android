@@ -209,6 +209,23 @@ class ConversationDictationSteadyPiecesTest : ConversationDictationRecordedAudio
         assertDelivered(f, "$repeated $repeated $ending")
     }
 
+    @Test
+    fun retryOfTheMiddlePieceKeepsAPhraseRepeatedFromTheOpening() {
+        val f = recording(speechAroundFan())
+        val opening = "please call me"
+        val middle = "call me at five"
+        val ending = dictationWords(35, 70)
+        finish(f)
+        f.platform.listener.onResult(opening)
+        answerPieces(f, null, null, null, null, null, null, ending)
+        assertEquals("$opening $ending", assertKeptForRetry(f).retainedTranscript)
+
+        f.controller.retry()
+        answerPieces(f, middle)
+
+        assertDelivered(f, "$opening $middle $ending")
+    }
+
     /** The last piece has steady PCM above the finished-recording peak limit. */
     private fun audioWithLoudFinalPiece(): ByteArray {
         val speech = dictationSpeech(16, voice = 6_000, room = FAN)
