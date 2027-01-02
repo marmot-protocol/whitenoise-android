@@ -366,6 +366,8 @@ internal suspend fun WhiteNoiseAppState.leaveSetupOfFailedStartup(error: Throwab
     if (error is CancellationException) return
     appStateDebug(error) { "bootstrap failed: ${error.readableMessage()}" }
     drainFailedStartupSetup()
+    // A ready account can start loading while the previous setup subscription drains.
+    accountSwitchHandoff.beginRequest()
 }
 
 /** Retire pending choices and bar new mounts before the first suspension, even if the runtime remains open. */

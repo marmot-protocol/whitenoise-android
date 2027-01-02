@@ -2547,8 +2547,6 @@ class WhiteNoiseAppState private constructor(
             throw error
         } catch (error: Throwable) {
             leaveSetupOfFailedStartup(error)
-            // A ready account can start loading while the previous setup subscription drains.
-            accountSwitchHandoff.beginRequest()
             phase = AppPhase.Failed(bootstrapFailure(error))
         } finally {
             chatMuteOwner.upgrades.endBootstrap()
