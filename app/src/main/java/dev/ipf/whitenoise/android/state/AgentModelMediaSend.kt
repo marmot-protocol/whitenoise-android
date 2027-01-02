@@ -20,7 +20,6 @@ internal suspend fun ConversationController.publishQueuedMedia(
                 requireOptimisticSendNotCancelled(key)
                 currentCoroutineContext().ensureActive()
                 val collectionChunk = retained.draftHandling == RetainedDraftHandling.COLLECTION_CHUNK
-                if (!collectionChunk) retained.admissionDispatched = true
                 val publisher = mediaPublisher
                 when {
                     publisher == null -> admitRetainedMedia(account, references, retained, tempId)
@@ -28,7 +27,10 @@ internal suspend fun ConversationController.publishQueuedMedia(
                         admitCollectionChunk(account, tempId, retained) {
                             publisher(account, group.groupIdHex, references, retained.caption)
                         }
-                    else -> publisher(account, group.groupIdHex, references, retained.caption)
+                    else -> {
+                        retained.admissionDispatched = true
+                        publisher(account, group.groupIdHex, references, retained.caption)
+                    }
                 }
             }
         val stagedReply = retained.takeStagedReplyForAcceptance()

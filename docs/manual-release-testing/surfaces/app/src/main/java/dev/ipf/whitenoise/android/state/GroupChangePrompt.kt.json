@@ -4,7 +4,7 @@
   "categories": {
     "source_coverage": [
       {
-        "surface": "Wait for just the affected group and withdraw the retry on an account switch",
+        "surface": "Catch up queued roster changes across switches and require consent on the original account",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/GroupChangePrompt.kt",
         "anchor": "catchUpGroup(accountRef, groupIdHex, null)",
         "test_ids": [

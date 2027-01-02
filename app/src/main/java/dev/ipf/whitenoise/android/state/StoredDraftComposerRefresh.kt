@@ -115,6 +115,10 @@ private suspend fun ConversationController.admitMediaWithDraftRecovery(
                     DraftFilesAdmission(consuming, token, ownsCaption) { send ->
                         admitCollectionChunk(account, token, retained, send)
                     }
+                // Collection chunks cross this boundary in admitCollectionChunk after the cancellation check.
+                if (retained.draftHandling != RetainedDraftHandling.COLLECTION_CHUNK) {
+                    retained.admissionDispatched = true
+                }
                 publishRetainedMedia(account, group.groupIdHex, references, retained, admission)
             }.also {
                 when {

@@ -394,12 +394,9 @@ internal suspend fun ConversationController.performMediaUpload(
             }
             // A failed lookup or transfer can miss an upgrade. Only a live pre-admission row still owns the words.
             if (!retained.admissionDispatched) retained.detachedAlbum?.deferRecovery(tempId)
-            // MDK refuses references whose upload epoch or branch is no longer current (mdk#2891), and
-            // reusing them would fail every Retry the same way, so the next attempt uploads again.
-            retained.forgetUploadAfter(throwable)
-            // A failed bubble offers Retry, not the bytes of the attempt that failed.
-            retained.clearTransferProgress()
-            optimisticMessages[key] = failedMediaItem(key, optimistic, order, pending)
+            retained.prepareForRetry(this, key, throwable, tempId)
+            val failure = failedMediaItem(key, optimistic, order, pending)
+            optimisticMessages[key] = failure.copy(mediaAdmissionDispatched = retained.admissionDispatched)
             optimisticSendPhases[key] = OptimisticSendPhase.FAILED
             failOptimisticChatListPreview(tempId)
             // Failed bubble shown but bytes are retained for a possible

@@ -21,6 +21,14 @@
           "MED-030",
           "MED-098"
         ]
+      },
+      {
+        "surface": "Restore a failed mounted dictation caption without replacing newer edits on Retry",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerMedia.kt",
+        "anchor": "retained.prepareForRetry(this, key, throwable, tempId)",
+        "test_ids": [
+          "DIC-008"
+        ]
       }
     ],
     "settings_controls": [

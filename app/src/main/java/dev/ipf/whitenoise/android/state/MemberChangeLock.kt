@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 
 /** Whether a sign-out or wipe is running that may be [accountRef]'s. */
@@ -25,16 +26,27 @@ internal suspend fun <T> WhiteNoiseAppState.withMemberChangeLock(
     groupIdHex: String,
     block: suspend () -> T,
 ): T {
+    var waitForOwner: (() -> Boolean)? = null
     while (true) {
         awaitTeardownEnd(accountRef)
         try {
+            // Never hold the commit lock or make another native attempt while awaiting a fresh decision.
+            while (!mayAskAboutMemberChange(accountRef) && waitForOwner?.invoke() == true) {
+                delay(GROUP_CHANGE_RECHECK_MILLIS)
+                awaitTeardownEnd(accountRef)
+            }
             val ran =
                 withGroupCommitLock(accountRef, groupIdHex) {
-                    if (teardownRunning(accountRef)) null else Result.success(block())
+                    if (teardownRunning(accountRef)) {
+                        null
+                    } else {
+                        waitForOwner = null
+                        Result.success(block())
+                    }
                 }
             if (ran != null) return ran.getOrThrow()
-        } catch (_: MemberChangePausedException) {
-            // Nothing was sent. The change waits for the teardown and is checked again.
+        } catch (paused: MemberChangePausedException) {
+            waitForOwner = paused.waitForOwner ?: waitForOwner
         }
     }
 }
