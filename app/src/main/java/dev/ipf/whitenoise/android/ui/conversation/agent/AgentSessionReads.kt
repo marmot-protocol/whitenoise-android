@@ -314,6 +314,7 @@ internal class AgentSessionReads {
     ): Boolean {
         val key = agent.lowercase()
         var displaced = emptyList<AgentItem>()
+        var missedExpiry = false
         if (finished != null) {
             val invalidated = reopened.filterValues { it > finished.began }.keys
             // A read can find a row outside both windows. Keep window-only removals until a window sees the row.
@@ -335,6 +336,8 @@ internal class AgentSessionReads {
                     read.unread.isEmpty() && read.began <= last.began -> last.withSessionOf(read)
                     else -> read.completedFrom(last).learning(seen, left, over)
                 }
+            // Activity can report an already expired turn after this read skipped searching other sessions.
+            missedExpiry = result.missedExpiry(deadlines, previous)
             latest = latest + (key to result.dated(deadlines))
             if (last == null) {
                 met = met + (key to seen.filter { it.state.isOpen || !result.knows(it) })
@@ -347,7 +350,7 @@ internal class AgentSessionReads {
             displaced = displaced.filterNot { it.namedSession in read.unread }
         }
         if (key !in attempted) attempted = attempted + key
-        return displaced.isNotEmpty()
+        return displaced.isNotEmpty() || missedExpiry
     }
 
     /**

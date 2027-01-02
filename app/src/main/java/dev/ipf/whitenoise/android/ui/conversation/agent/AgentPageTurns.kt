@@ -141,10 +141,21 @@ internal fun TimelinePageFfi.turnsRemovedSince(previous: TimelinePageFfi?): Set<
 /** True for a turn item's row, whether or not it still counts. */
 internal fun TimelineMessageRecordFfi.isAgentTurn(): Boolean = agentItem?.itemType == AGENT_TURN_ITEM
 
-/** Activity can reveal an expiry already past when the selector skipped the search behind its running turn. */
-internal fun AgentSelectorRead.missedExpiry(expiring: Map<String, ULong>): Boolean =
+/**
+ * A past deadline learned while the sender read was running needs one more search behind the shown turn.
+ * A previously published deadline already requested that search, even if native still returns an undated copy.
+ */
+internal fun AgentSelectorRead.missedExpiry(
+    expiring: Map<String, ULong>,
+    previous: AgentSelectorRead? = null,
+): Boolean =
     turns.any { turn ->
-        turn.state.isOpen && turn.expiresAt == null && expiring[turn.rowId]?.let { it <= since } == true
+        val deadline = expiring[turn.rowId]
+        turn.state.isOpen &&
+            turn.expiresAt == null &&
+            deadline != null &&
+            deadline <= since &&
+            previous?.turns.orEmpty().none { it.rowId == turn.rowId && it.expiresAt == deadline }
     }
 
 /** The current Unix time in seconds. */

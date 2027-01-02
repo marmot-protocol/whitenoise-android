@@ -72,6 +72,30 @@ class AgentActivityRecoveryTest : AgentStopRoutesCase() {
         assertEquals(hidden.messageIdHex, open.single().rowId)
     }
 
+    /** Activity dates the first sender result between the native search and publication, with no later events. */
+    @Test
+    fun aDeadlineDuringTheFirstReadSearchesAnotherSessionExactlyOnce() {
+        val hidden = claude.turn("o1", "old", 2)
+        val shown = claude.turn("n1", "new", 9)
+        val session = claude.session("new", 8)
+        native.records = listOf(claude.session("old", 1), hidden, session, shown)
+        prepareConversation(listOf(session))
+        val reads = controller.agentTimeline.sessionReads
+        val agent = claude.sender
+        val initial = checkNotNull(runBlocking { controller.readAgentSession(agent) })
+        val held = checkNotNull(runBlocking { controller.readAgentSessionAndTurn(agent, initial, reads.begin()) })
+        assertEquals(shown.messageIdHex, held.turns.single().rowId)
+        val dates = mapOf(shown.messageIdHex to held.since)
+        assertFalse(reads.learn(emptyList(), expiring = dates))
+        assertTrue(reads.finish(agent, held))
+        val dated = reads.latest.getValue(agent)
+        val next = checkNotNull(runBlocking { controller.readAgentSessionAndTurn(agent, dated, reads.begin()) })
+        assertFalse(reads.finish(agent, next))
+        assertFalse(reads.learn(emptyList(), expiring = dates))
+        val open = mergeAgentTurns(emptyList(), reads.latest, reads.met, unixSecondsNow(), reads.over)
+        assertEquals(hidden.messageIdHex, open.single().rowId)
+    }
+
     /** The projection retag arrives before either copy of the changed turn has been decoded. */
     @Test
     fun aDelayedPageAfterARetagCannotDisplaceTheRunningTurn() {
