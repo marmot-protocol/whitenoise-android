@@ -444,9 +444,9 @@ long request. A piece with even one short word counts as spoken. A result with o
 punctuation counts as no words for a piece and for a request with at least 8 seconds of
 voice. For that 8-second check, each replay part derives a voice threshold from its own room
 level, measured in 100 ms RMS frames. If another part is quieter, the check can lower that
-threshold to 2% of full scale. Quieter frames use their own part's threshold. Sustained speech
-can still stand out against a quiet anchor that also contains speech. A short punctuation-only
-answer can stay when the room level changes. Punctuation alone also counts as no words when
+threshold to 2% of full scale, measured in RMS. Quieter frames use their own part's threshold.
+Sustained ambient sound above the threshold can keep audio for Retry. Sound below the measured
+threshold can still settle with punctuation alone. Punctuation alone also counts as no words when
 it would replace words already recognized from the same audio (the replay of a pause together
 with the words before it). When the
 recognizer replays older words along with new audio, a repeat with identical normalized

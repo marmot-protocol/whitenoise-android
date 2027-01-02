@@ -191,7 +191,10 @@ internal class ConversationDictationRecognitionCoordinator {
         val maxRetries: Int,
         /** False once second hearings took as long as they may after Paste, Send or the silence timer. */
         val allowsSecondHearing: Boolean,
-    )
+    ) {
+        /** The provider finished reading the whole chunk without finding a word in it. */
+        val heardInFull: Boolean get() = empty && session?.callerAudioConsumedAll() == true
+    }
 
     fun resetFailure() {
         retry = null

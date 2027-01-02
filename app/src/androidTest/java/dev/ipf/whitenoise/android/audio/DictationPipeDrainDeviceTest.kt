@@ -19,31 +19,45 @@ import java.util.concurrent.TimeUnit
 class DictationPipeDrainDeviceTest {
     /** The service can return blank with all the PCM still waiting in the pipe. */
     @Test
-    fun aBlankCannotCoverBytesStillWaitingInThePipe() = verifyConsumption(readBeforeBlank = false)
+    fun aBlankCannotCoverBytesStillWaitingInThePipe() = verifyConsumption(readBeforeTerminal = false)
 
     /** A service that drains the pipe and waits for EOF can cover the full request. */
     @Test
-    fun aBlankCanCoverAudioReadBeforeWriterClosure() = verifyConsumption(readBeforeBlank = true)
+    fun aBlankCanCoverAudioReadBeforeWriterClosure() = verifyConsumption(readBeforeTerminal = true)
 
     /** A service can report its blank immediately after the final read, before the next feeder poll. */
     @Test
     fun aBlankAfterTheLastReadCanCoverAudioBeforeEof() {
         repeat(12) {
-            verifyConsumption(readBeforeBlank = true, waitForEof = false)
+            verifyConsumption(readBeforeTerminal = true, waitForEof = false)
+        }
+    }
+
+    /** A result can become a blank at the controller, after the reader finishes and before writer closure. */
+    @Test
+    fun aResultAfterTheLastReadCanCoverAudioBeforeEof() {
+        repeat(12) {
+            verifyConsumption(
+                readBeforeTerminal = true,
+                waitForEof = false,
+                terminal = ConversationDictationCallerAudioStream.ProviderTerminal.Result,
+            )
         }
     }
 
     /** A provider can take time to open its decoder after the last write fits into the pipe. */
     @Test
     fun aLateReaderCanCoverAudioReadBeforeWriterClosure() {
-        verifyConsumption(readBeforeBlank = true, readDelayMillis = 750L)
+        verifyConsumption(readBeforeTerminal = true, readDelayMillis = 750L)
     }
 
-    /** Drives a blank through production pipe ownership and checks the exact PCM at the reader. */
+    /** Drives a terminal through production pipe ownership and checks the exact PCM at the reader. */
     private fun verifyConsumption(
-        readBeforeBlank: Boolean,
+        readBeforeTerminal: Boolean,
         readDelayMillis: Long = 0L,
         waitForEof: Boolean = true,
+        terminal: ConversationDictationCallerAudioStream.ProviderTerminal =
+            ConversationDictationCallerAudioStream.ProviderTerminal.EmptyRecognition,
     ) {
         val pcm = byteArrayOf(40, 1, 50, 1)
         val buffer = ConversationDictationAudioChunkBuffer(sessionId = 1L, chunkBytes = pcm.size)
@@ -65,7 +79,7 @@ class DictationPipeDrainDeviceTest {
             DataInputStream(ParcelFileDescriptor.AutoCloseInputStream(stream.providerEnd.dup())).use { provider ->
                 val received = ByteArray(pcm.size)
                 awaitFullWrite(stream)
-                if (readBeforeBlank) {
+                if (readBeforeTerminal) {
                     if (readDelayMillis > 0) SystemClock.sleep(readDelayMillis)
                     provider.readFully(received)
                     if (waitForEof) {
@@ -73,9 +87,9 @@ class DictationPipeDrainDeviceTest {
                         assertEquals(-1, provider.read())
                     }
                 }
-                reportBlank(stream)
-                assertEquals(readBeforeBlank, stream.consumedAllAudio())
-                if (!readBeforeBlank) provider.readFully(received)
+                reportTerminal(stream, terminal)
+                assertEquals(readBeforeTerminal, stream.consumedAllAudio())
+                if (!readBeforeTerminal) provider.readFully(received)
                 assertArrayEquals(pcm, received)
             }
         } finally {
@@ -93,13 +107,13 @@ class DictationPipeDrainDeviceTest {
     }
 
     /** Waits for the feeder to stop before checking the delivery evidence. */
-    private fun reportBlank(stream: ConversationDictationCallerAudioStream) {
-        val terminal = CountDownLatch(1)
-        stream.endFeedAfterProviderTerminal(
-            ConversationDictationCallerAudioStream.ProviderTerminal.EmptyRecognition,
-            terminal::countDown,
-        )
-        assertTrue("blank did not reach the consumer", terminal.await(5, TimeUnit.SECONDS))
+    private fun reportTerminal(
+        stream: ConversationDictationCallerAudioStream,
+        terminal: ConversationDictationCallerAudioStream.ProviderTerminal,
+    ) {
+        val delivered = CountDownLatch(1)
+        stream.endFeedAfterProviderTerminal(terminal, delivered::countDown)
+        assertTrue("terminal did not reach the consumer", delivered.await(5, TimeUnit.SECONDS))
     }
 
     private object SealedRecorder : ConversationDictationAudioCaptureDevice {

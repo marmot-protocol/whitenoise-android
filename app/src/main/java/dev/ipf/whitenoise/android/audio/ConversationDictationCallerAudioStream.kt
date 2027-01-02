@@ -112,16 +112,15 @@ internal class ConversationDictationCallerAudioStream(
         terminal: ProviderTerminal = ProviderTerminal.Result,
         callback: () -> Unit,
     ) {
-        val drained = terminal == ProviderTerminal.EmptyRecognition && pipeDrainedOnBlank()
-        if (providerTerminal.compareAndSet(null, terminal)) {
-            if (drained) writtenAudioConsumed.set(true)
-            buffer.wakeFeeders()
-            onFeedClosed(callback)
-        }
+        val drained = terminal != ProviderTerminal.Failure && pipeDrainedAtTerminal()
+        if (!providerTerminal.compareAndSet(null, terminal)) return
+        if (drained) writtenAudioConsumed.set(true)
+        buffer.wakeFeeders()
+        onFeedClosed(callback)
     }
 
     /** Checks whether the provider finished reading between feeder polls, before its terminal closes the writer. */
-    private fun pipeDrainedOnBlank(): Boolean {
+    private fun pipeDrainedAtTerminal(): Boolean {
         if (!fullyFed.get() || writtenAudioConsumed.get() || !feedOpen()) return false
         return try {
             ParcelFileDescriptor.AutoCloseInputStream(writeEnd.dup()).use { it.available() == 0 }
@@ -132,8 +131,11 @@ internal class ConversationDictationCallerAudioStream(
         }
     }
 
-    /** Releases this generation’s chunk after a final transcript makes its audio expendable. */
-    fun acknowledge(): Boolean = settle(requeue = false)
+    /** Releases the acknowledged chunk, with an atomic capture check when only live audio may be released. */
+    fun acknowledge(whileRecording: Boolean = false): Boolean {
+        if (whileRecording) return capture.acknowledgeWhileRecording(this)
+        return settle(requeue = false)
+    }
 
     /** An accepted result covers the entire feed and settles its transcript-span provenance once. */
     fun acknowledge(transcript: String): ConversationDictationAudioSettlement? {

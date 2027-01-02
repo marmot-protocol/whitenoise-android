@@ -115,7 +115,37 @@ abstract class ConversationDictationRecordedAudioHarness : ConversationDictation
         return f.controller.state as ConversationDictationState.Failed
     }
 
+    /** What a service hears in the three pieces of [minute]. */
+    internal fun pieces(minute: Int): Array<String> {
+        val wordsPerPiece = WORDS_PER_MINUTE / 3
+        return Array(3) { dictationWords(wordsPerPiece, minute * WORDS_PER_MINUTE + it * wordsPerPiece) }
+    }
+
+    /** Answers [minute] with two words and each of its pieces in full. The pieces take four minutes together. */
+    internal fun slowSecondHearing(
+        f: Fixture,
+        minute: Int,
+    ) {
+        slowAnswer(f, dictationWords(2, minute * WORDS_PER_MINUTE))
+        pieces(minute).forEach { slowAnswer(f, it) }
+    }
+
+    /** Lets the next request start, and answers it just before the shortest limit after Paste. */
+    internal fun slowAnswer(
+        f: Fixture,
+        text: String,
+    ) {
+        f.scheduler.advanceBy(RESTART_MILLIS)
+        f.platform.listener.onReady()
+        f.scheduler.advanceBy(SLOW_ANSWER_MILLIS)
+        f.platform.listener.onResult(text)
+    }
+
     internal companion object {
         const val RESTART_MILLIS = 500L
+        const val SLOW_ANSWER_MILLIS = 80_000L
+
+        /** The words of one full minute in the long recording tests. */
+        const val WORDS_PER_MINUTE = 105
     }
 }

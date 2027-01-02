@@ -252,10 +252,12 @@ internal class ConversationDictationCallerAudio internal constructor(
     /** Interrupts a recorder that exceeded its tail deadline, preserving all completed reads. */
     fun forceFinish(onClosed: () -> Unit) {
         onCaptureClosed(onClosed)
-        finishing.set(true)
-        postActionReadsRemaining.set(0)
-        postActionDrainDeadline.set(0L)
-        recording.set(false)
+        synchronized(this) {
+            finishing.set(true)
+            postActionReadsRemaining.set(0)
+            postActionDrainDeadline.set(0L)
+            recording.set(false)
+        }
         thread(name = "dictation-caller-audio-close", isDaemon = true) {
             runCatching(device::stop)
             val noProducer = !captureThreadStarted.get()
@@ -310,6 +312,11 @@ internal class ConversationDictationCallerAudio internal constructor(
             .get()
             .takeUnless { it == NO_SPEECH_AT }
             ?.let { (elapsedRealtime() - it).coerceAtLeast(0L) }
+
+    /** Releases live-only quiet audio under the same lock that starts capture sealing. */
+    @Synchronized
+    internal fun acknowledgeWhileRecording(stream: ConversationDictationCallerAudioStream): Boolean =
+        !finishing.get() && !discarded.get() && stream.acknowledge()
 
     /** Releases the generation lease without clearing a capture failure waiting for its successor. */
     @Synchronized

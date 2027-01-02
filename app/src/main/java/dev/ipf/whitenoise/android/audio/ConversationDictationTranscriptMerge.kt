@@ -124,6 +124,39 @@ internal data class ConversationDictationGapAlignment(
             return ConversationDictationGapAlignment(joinWords(merged), firstTranscriptRange)
         }
 
+        /**
+         * Checks whether the trimmed part of a gap is an unambiguous passage in the recovered text.
+         * A following span must still anchor the other side. Short shared phrases can be separate repetitions.
+         */
+        fun confirmsRecoveredOverlap(
+            first: String,
+            overlap: IntRange,
+            recovered: String,
+            following: String,
+        ): Boolean {
+            val words = transcriptWords(first)
+            val shared = words.filter { it.start in overlap }.map(TranscriptWord::key)
+            var letters = 0f
+            val lastWord =
+                shared.asReversed().indexOfFirst { word ->
+                    letters += conversationDictationLetterCount(word)
+                    letters >= ANCHOR_LETTERS
+                }
+            if (lastWord < 0 || shared.size < ANCHOR_WORDS) return false
+            val anchor = shared.takeLast(maxOf(ANCHOR_WORDS, lastWord + 1))
+            val right = words.filter { it.start > overlap.last }.take(GAP_ANCHOR_WORDS).map(TranscriptWord::key)
+            val next = transcriptWords(following).take(GAP_ANCHOR_WORDS).map(TranscriptWord::key)
+            if (right.size != GAP_ANCHOR_WORDS || right != next) return false
+            val matches =
+                words
+                    .asSequence()
+                    .map(TranscriptWord::key)
+                    .windowed(anchor.size)
+                    .filter { it == anchor }
+            val recoveredWords = transcriptWords(recovered).asSequence().map(TranscriptWord::key)
+            return matches.take(2).count() == 1 && recoveredWords.windowed(anchor.size).any { it == anchor }
+        }
+
         /** Joins an already placed gap and its neighbors without re-aligning phrases across the gap. */
         fun joinReleasedGap(
             before: String,

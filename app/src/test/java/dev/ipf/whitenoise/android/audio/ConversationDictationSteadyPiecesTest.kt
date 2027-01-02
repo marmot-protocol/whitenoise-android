@@ -175,7 +175,32 @@ class ConversationDictationSteadyPiecesTest : ConversationDictationRecordedAudio
 
     /** Words already aligned to a held piece stay in their original place when Retry confirms them. */
     @Test
-    fun retryOfTheMiddlePieceKeepsAlreadyRecognizedWordsOnce() {
+    fun retryOfTheMiddlePieceKeepsAlreadyRecognizedWordsOnce() = assertRetryCombinesMiddleAndFirstReading("")
+
+    @Test
+    fun retryOfTheMiddlePieceKeepsNewWordsWithoutRepeatingTheKnownPassage() {
+        assertRetryCombinesMiddleAndFirstReading(" extra")
+    }
+
+    /** A later reading of a word in a confirmed passage keeps both versions without repeating the shared words. */
+    @Test
+    fun retryOfTheMiddlePieceKeepsBothReadingsOfAChangedWord() {
+        val f = recording(speechAroundFan())
+        val opening = "we should meet at noon"
+        val ending = "then drive home"
+        val firstPass = "$opening bring the signed contract and both keys $ending"
+        finish(f)
+        f.platform.listener.onResult(firstPass)
+        answerPieces(f, null, null, null, null, null, null, ending)
+        assertEquals(firstPass, assertKeptForRetry(f).retainedTranscript)
+
+        f.controller.retry()
+        answerPieces(f, "bring the sealed contract and both keys")
+
+        assertDelivered(f, "$opening bring the sealed signed contract and both keys $ending")
+    }
+
+    private fun assertRetryCombinesMiddleAndFirstReading(addition: String) {
         val f = recording(speechAroundFan())
         val opening = dictationWords(5)
         val middle = dictationWords(6, 35)
@@ -187,9 +212,9 @@ class ConversationDictationSteadyPiecesTest : ConversationDictationRecordedAudio
         assertEquals(firstPass, assertKeptForRetry(f).retainedTranscript)
 
         f.controller.retry()
-        answerPieces(f, middle)
+        answerPieces(f, "$middle$addition")
 
-        assertDelivered(f, firstPass)
+        assertDelivered(f, "$opening $middle$addition $ending")
     }
 
     /** A later occurrence of the opening words does not replace the first occurrence. */
@@ -210,13 +235,18 @@ class ConversationDictationSteadyPiecesTest : ConversationDictationRecordedAudio
     }
 
     @Test
-    fun retryOfTheMiddlePieceKeepsAPhraseRepeatedFromTheOpening() {
+    fun retryOfTheMiddlePieceKeepsAPhraseRepeatedFromTheOpening() = assertRetryKeepsRepeatedPhrase(knownEnding = false)
+
+    @Test
+    fun retryKeepsShortRepeatedPhraseWithAKnownEnding() = assertRetryKeepsRepeatedPhrase(knownEnding = true)
+
+    private fun assertRetryKeepsRepeatedPhrase(knownEnding: Boolean) {
         val f = recording(speechAroundFan())
         val opening = "please call me"
         val middle = "call me at five"
-        val ending = dictationWords(35, 70)
+        val ending = dictationWords(if (knownEnding) 6 else 35, 70)
         finish(f)
-        f.platform.listener.onResult(opening)
+        f.platform.listener.onResult(if (knownEnding) "$opening $ending" else opening)
         answerPieces(f, null, null, null, null, null, null, ending)
         assertEquals("$opening $ending", assertKeptForRetry(f).retainedTranscript)
 

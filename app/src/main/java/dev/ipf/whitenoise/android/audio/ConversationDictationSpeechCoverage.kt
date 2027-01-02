@@ -114,7 +114,11 @@ internal fun ConversationDictationVoice.saysMoreThan(text: String): Boolean =
 
 private fun voiceThreshold(room: Float): Float = max(room * VOICE_OVER_ROOM, MINIMUM_VOICE_LEVEL)
 
-/** Uses a quieter part's room to find sustained speech without counting another part's quiet background. */
+/**
+ * Counts 100 ms RMS frames that meet each part's threshold. A quieter part can lower a louder part's threshold
+ * to 2% of full scale. Sustained ambient sound can qualify and retain audio for Retry. Sound below the measured
+ * threshold can still settle with punctuation alone.
+ */
 internal fun ConversationDictationAudioRequest.hasEnoughVoiceForWords(): Boolean =
     try {
         val parts =

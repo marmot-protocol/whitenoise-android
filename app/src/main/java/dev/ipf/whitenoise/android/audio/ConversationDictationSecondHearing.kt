@@ -28,6 +28,7 @@ internal data class ConversationDictationSecondHearing(
     internal data class ReleasedGap(
         val position: Int,
         val firstTranscriptRange: IntRange,
+        val recoveredSpanId: Long? = null,
     )
 
     internal data class DeferredPiece(
@@ -144,8 +145,7 @@ internal data class ConversationDictationSecondHearing(
                     recoveredWordsInFirstTranscript =
                         active.recoveredWordsInFirstTranscript &&
                             conversationDictationKeepsWords(active.firstTranscript, text),
-                    releasedGap =
-                        active.releasedGap?.let { if (gap < it.position) it.copy(position = it.position + 1) else it },
+                    releasedGap = active.releasedGap?.afterRecovery(gap, piece.chunkId),
                 ),
         )
     }
@@ -181,16 +181,29 @@ internal data class ConversationDictationSecondHearing(
     }
 }
 
+/** The saved gap follows inserted spans, including the recovered span immediately after it. */
+private fun ConversationDictationSecondHearing.ReleasedGap.afterRecovery(
+    recoveredPosition: Int,
+    spanId: Long,
+): ConversationDictationSecondHearing.ReleasedGap =
+    when {
+        recoveredPosition < position -> copy(position = position + 1)
+        recoveredPosition == position && recoveredSpanId == null -> copy(recoveredSpanId = spanId)
+        else -> this
+    }
+
 /** Selects replacement text for the request, or null when the recognized spans already have the best reading. */
 private fun ConversationDictationSecondHearing.Request.bestTranscript(
     spans: List<Span>,
     pieces: List<Span>,
     keepBothReadings: Boolean,
 ): String? {
-    val filled = takeIf { gaps.isNotEmpty() }?.filled(spans, preserveBothReadings = keepBothReadings)
+    val alignment = takeIf { gaps.isNotEmpty() }?.align(spans, preserveBothReadings = keepBothReadings)
+    val filled = alignment?.text
     if (keepBothReadings && releasedGap != null) {
+        val confirmed = alignment != null && releasedGap.confirmsRecoveredOverlap(firstTranscript, alignment, pieces)
         return filled?.takeIf { recoveredWordsInFirstTranscript }
-            ?: releasedGap.mergeAtOriginalPosition(firstTranscript, pieces)
+            ?: releasedGap.mergeAtOriginalPosition(firstTranscript, pieces, recoveredInsideGap = confirmed)
     }
     val pieceText = pieces.joinedDictation()
     val firstLength = conversationDictationLetterCount(firstTranscript)
@@ -204,31 +217,60 @@ private fun ConversationDictationSecondHearing.Request.bestTranscript(
     }
 }
 
-/** Later PCM adds words on either side of the released piece, preserving repetitions across it. */
+/** The new reading may shorten the original gap at its right edge when both spans show their place in the first. */
+private fun ConversationDictationSecondHearing.ReleasedGap.confirmsRecoveredOverlap(
+    first: String,
+    alignment: ConversationDictationGapAlignment,
+    pieces: List<Span>,
+): Boolean {
+    val recovered = pieces.getOrNull(position)?.takeIf { it.id == recoveredSpanId } ?: return false
+    val following = pieces.getOrNull(position + 1) ?: return false
+    val remaining = alignment.firstTranscriptRange ?: return false
+    if (remaining.first != firstTranscriptRange.first || remaining.last >= firstTranscriptRange.last) return false
+    return ConversationDictationGapAlignment.confirmsRecoveredOverlap(
+        first,
+        (remaining.last + 1)..firstTranscriptRange.last,
+        recovered.text,
+        following.text,
+    )
+}
+
+/** Keeps each side of the released gap separate unless the recovered span is confirmed to belong inside it. */
 private fun ConversationDictationSecondHearing.ReleasedGap.mergeAtOriginalPosition(
     first: String,
     pieces: List<Span>,
+    recoveredInsideGap: Boolean,
 ): String {
     val before =
         preserveConversationDictationWords(
             first.substring(0, firstTranscriptRange.first),
             pieces.take(position).joinedDictation(),
         )
+    val gap = first.substring(firstTranscriptRange)
+    val recovered = pieces.getOrNull(position)?.takeIf { recoveredInsideGap }
+    val afterPosition = if (recovered == null) position else position + 1
     val after =
         preserveConversationDictationWords(
             first.substring(firstTranscriptRange.last + 1),
-            pieces.drop(position).joinedDictation(),
+            pieces.drop(afterPosition).joinedDictation(),
         )
-    return ConversationDictationGapAlignment.joinReleasedGap(before, first.substring(firstTranscriptRange), after)
+    val filled = recovered?.let { preserveConversationDictationWords(gap, it.text) } ?: gap
+    return ConversationDictationGapAlignment.joinReleasedGap(before, filled, after)
 }
 
 /** The texts of the pieces among [spans] with every gap filled, or null when a place is unknown. */
 private fun ConversationDictationSecondHearing.Request.filled(
     spans: List<Span>,
     endNeedsWords: Boolean = false,
+): String? = align(spans, endNeedsWords)?.text
+
+/** Aligns the pieces of this request and identifies the range assigned to a single gap. */
+private fun ConversationDictationSecondHearing.Request.align(
+    spans: List<Span>,
+    endNeedsWords: Boolean = false,
     preserveBothReadings: Boolean = preserveFirstWords,
-): String? =
-    fillConversationDictationGaps(
+): ConversationDictationGapAlignment? =
+    ConversationDictationGapAlignment.find(
         firstTranscript,
         spans.drop(spansBefore).map(Span::text),
         gaps,

@@ -282,6 +282,9 @@ internal class AndroidConversationDictationPlatformSession(
     /** Acknowledges only this recognizer generation’s caller-audio chunk after its final result. */
     override fun acknowledgeCallerAudio(): Boolean = callerAudio?.acknowledge() == true
 
+    /** Lets the recorder decide whether this chunk can still settle under the live-only quiet-audio rules. */
+    override fun acknowledgeCallerAudioWhileRecording() = callerAudio?.acknowledge(whileRecording = true) == true
+
     /** Set by a language error or a changed provider app, and never cleared: each request has its own session. */
     override fun needsSetup(): Boolean = needsSetup
 

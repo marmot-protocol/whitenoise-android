@@ -219,7 +219,7 @@ internal fun ConversationDictationController.startRecognition(
                             empty = error.isEmptyRecognition,
                             recordingOpen = !finishRequested && !platform.callerAudioCaptureEnded(),
                             callerAudioPending = callerAudioPending,
-                            countInputRetry = countsCallerAudioFailure(error, failure, shortSettleDisconnect),
+                            countInputRetry = countsAudioRetry(error, failure, shortSettleDisconnect, currentSession),
                             capacityFailure = failure.hasProviderCapacityBackoff,
                             maxRetries = MAX_RETAINED_CALLER_AUDIO_RETRIES,
                             allowsSecondHearing = finishTiming.allowsSecondHearing,
@@ -287,17 +287,25 @@ internal fun ConversationDictationController.startRecognition(
 }
 
 /** Live second hearings share one piece budget across settled blanks and retryable provider errors. */
-private fun ConversationDictationController.countsCallerAudioFailure(
+private fun ConversationDictationController.countsAudioRetry(
     error: ConversationDictationFailure,
     resolved: ConversationDictationFailure,
     shortSettleDisconnect: Boolean,
-): Boolean =
-    when {
-        shortSettleDisconnect -> false
+    session: ConversationDictationRecognitionSession?,
+): Boolean {
+    val secondHearing = recognition.secondHearing
+    // Closing a partial feed requeues its request before the terminal callback, but keeps its chunk ID.
+    val splitPieceClaimed =
+        session?.callerAudioRequest()?.chunk?.let(secondHearing::isPiece)
+            ?: (secondHearing.inProgress && session?.callerAudioChunkId() != null)
+    val waitForUnbind = shortSettleDisconnect && !splitPieceClaimed
+    return when {
+        waitForUnbind -> false
         !finishRequested && recognition.secondHearing.inProgress ->
             error.isEmptyRecognition || canRetryWhileRecording(resolved)
         else -> (finishRequested || error.isEmptyRecognition) && resolved.canRetryRetainedCallerAudio
     }
+}
 
 /** An unsettled result can still supply copyable words if the reply's chat has been removed. */
 private fun ConversationDictationController.failAfterUnsettledResult(

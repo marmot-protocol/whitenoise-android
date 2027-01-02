@@ -15,8 +15,8 @@ internal fun ConversationDictationRecognitionCoordinator.resolveFailure(
     val request = session?.callerAudioRequest()
     val chunk = request?.chunk
     val piece = chunk?.takeIf(secondHearing::isPiece)
-    val heardInFull = input.heardInFull()
-    val unheardVoice = heardInFull && secondHearing.hasUnheardVoice(request)
+    val heardInFull = input.heardInFull
+    val unheardVoice = input.empty && secondHearing.hasUnheardVoice(request)
     val settled =
         session?.takeIf { heardInFull }?.let {
             settleWithoutWords(it, piece, input, split = unheardVoice && input.allowsSecondHearing)
@@ -34,7 +34,7 @@ internal fun ConversationDictationRecognitionCoordinator.resolveFailure(
     val quiet =
         session
             ?.takeIf { piece == null && canGoWithoutWords(input, unheardVoice, exhausted) }
-            ?.let(::releaseQuietAudio)
+            ?.let { releaseQuietAudio(it, input.recordingOpen) }
     return when {
         quiet != null -> quiet
         exhausted -> giveUp(input, piece)
@@ -53,7 +53,7 @@ private fun ConversationDictationRecognitionCoordinator.giveUp(
     input: FailureInput,
     piece: ConversationDictationAudioChunk?,
 ): FailureResolution {
-    if (piece == null || !input.heardInFull() || fullyFedBlanks <= input.maxRetries) return FailureResolution.Exhausted
+    if (piece == null || !input.heardInFull || fullyFedBlanks <= input.maxRetries) return FailureResolution.Exhausted
     val session = input.session ?: return FailureResolution.Exhausted
     if (hasHeldPiece(piece.chunkId)) return FailureResolution.Exhausted
     val finishedSteady = !input.recordingOpen && piece.isSteadyNoise()
@@ -84,7 +84,7 @@ private fun ConversationDictationRecognitionCoordinator.settleLastAttempt(
     val settled =
         if (filled != null && !secondHearing.endsAt(piece.lastSampleExclusive)) {
             filled.takeIf { session.deferCallerAudioPiece() }?.deferPiece(piece.chunkId, recognizedSpans.size)
-        } else if (covered && session.acknowledgeCallerAudio()) {
+        } else if (covered && session.acknowledgeBlank(requiresOpenCapture = filled == null && input.recordingOpen)) {
             filled ?: secondHearing.skippedSilence(recognizedSpans.size)
         } else {
             null
@@ -116,10 +116,11 @@ private fun ConversationDictationRecognitionCoordinator.settleWithoutWords(
 ): FailureResolution? {
     val chunk = session.callerAudioRequest()?.chunk
     val retryingVoicedPiece = piece != null && hasHeldPiece(piece.chunkId)
+    val captureSilent = session.callerAudioContainsSpeech() == false
     val steadyNoise = piece?.isSteadyNoise() == true && (input.recordingOpen || canGoWithoutWords(input))
-    val silent = !retryingVoicedPiece && (session.callerAudioContainsSpeech() == false || steadyNoise)
+    val silent = !retryingVoicedPiece && (captureSilent || steadyNoise)
     return when {
-        silent && session.acknowledgeCallerAudio() -> {
+        silent && session.acknowledgeBlank(requiresOpenCapture = !captureSilent && input.recordingOpen) -> {
             if (piece != null) secondHearing = secondHearing.skippedSilence(recognizedSpans.size)
             silenceReleased(session, chunk)
         }
@@ -132,17 +133,21 @@ private fun ConversationDictationRecognitionCoordinator.settleWithoutWords(
  * Quiet audio is heard once more together with the words before it, when it was not yet and they are still at hand.
  * After that it is let go. Null means it could not be, so it stays pending like any other audio.
  */
-@Suppress("ktlint:standard:function-signature") // One line would pass 120 columns.
 private fun ConversationDictationRecognitionCoordinator.releaseQuietAudio(
     session: ConversationDictationRecognitionSession,
+    recordingOpen: Boolean,
 ): FailureResolution? {
     val chunk = session.callerAudioRequest()?.chunk
     return when {
         replayWithContextOnce(session) -> FailureResolution.Retained(requeued = true)
-        session.acknowledgeCallerAudio() -> silenceReleased(session, chunk)
+        session.acknowledgeBlank(requiresOpenCapture = recordingOpen) -> silenceReleased(session, chunk)
         else -> null
     }
 }
+
+/** Live-only quiet-audio rules must still apply when the PCM is released. */
+private fun ConversationDictationRecognitionSession.acknowledgeBlank(requiresOpenCapture: Boolean): Boolean =
+    if (requiresOpenCapture) acknowledgeCallerAudioWhileRecording() else acknowledgeCallerAudio()
 
 /** The released chunk takes its retry budget with it. */
 @Suppress("ktlint:standard:function-signature") // One line would pass 120 columns.
@@ -178,9 +183,6 @@ private fun ConversationDictationRecognitionCoordinator.requeue(
         else -> replayWithContextOnce(session) || session.retryCallerAudioWithFollowingAudio()
     }
 
-/** The provider finished the whole chunk without finding a word in it. */
-private fun FailureInput.heardInFull(): Boolean = empty && session?.callerAudioConsumedAll() == true
-
 /**
  * The chunk stays below the level the app counts as speech from start to end, and the provider heard no word in it.
  * Once the recording has ended it must also be far quieter than the voice before it, because nothing follows that
@@ -199,7 +201,7 @@ private fun ConversationDictationRecognitionCoordinator.canGoWithoutWords(
             ?.callerAudioRequest()
             ?.chunk
             ?.pcm
-    if (pcm == null || !input.heardInFull()) return false
+    if (pcm == null || !input.heardInFull) return false
     val peak = conversationDictationPcm16Peak(pcm)
     return if (input.recordingOpen) {
         peak < CALLER_AUDIO_SPEECH_PEAK && (!unheardVoice || conversationDictationIsSteadyNoiseChange(pcm))

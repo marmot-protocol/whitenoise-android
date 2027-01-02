@@ -84,6 +84,9 @@ internal interface ConversationDictationRecognitionSession {
     /** Releases the exact caller-audio chunk only after this generation's final was accepted. */
     fun acknowledgeCallerAudio(): Boolean = false
 
+    /** Releases the caller-audio chunk if capture has not begun sealing. */
+    fun acknowledgeCallerAudioWhileRecording(): Boolean = false
+
     /** Production caller-audio requests carry exact replay and newly covered PCM provenance. */
     fun callerAudioRequest(): ConversationDictationAudioRequest? = null
 

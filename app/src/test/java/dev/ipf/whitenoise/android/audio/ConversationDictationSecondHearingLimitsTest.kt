@@ -122,10 +122,10 @@ class ConversationDictationSecondHearingLimitsTest : ConversationDictationRecord
             end(f)
 
             repeat(2) { minute -> slowSecondHearing(f, minute) }
-            (2..9).forEach { minute -> slowAnswer(f, dictationWords(2, minute * WORDS)) }
+            (2..9).forEach { minute -> slowAnswer(f, dictationWords(2, minute * WORDS_PER_MINUTE)) }
 
-            val firstTexts = (2..9).joinToString(" ") { dictationWords(2, it * WORDS) }
-            assertDelivered(f, dictationWords(2 * WORDS) + " " + firstTexts, mode)
+            val firstTexts = (2..9).joinToString(" ") { dictationWords(2, it * WORDS_PER_MINUTE) }
+            assertDelivered(f, dictationWords(2 * WORDS_PER_MINUTE) + " " + firstTexts, mode)
             assertEquals(16, f.platform.sessions.size)
             assertEquals(0, f.platform.audioBuffer!!.bufferedBytes)
         }
@@ -137,9 +137,9 @@ class ConversationDictationSecondHearingLimitsTest : ConversationDictationRecord
         val f = tenMinutes()
         finish(f)
 
-        repeat(10) { minute -> answerPieces(f, dictationWords(2, minute * WORDS), *pieces(minute)) }
+        repeat(10) { minute -> answerPieces(f, dictationWords(2, minute * WORDS_PER_MINUTE), *pieces(minute)) }
 
-        assertDelivered(f, dictationWords(10 * WORDS))
+        assertDelivered(f, dictationWords(10 * WORDS_PER_MINUTE))
         assertEquals(40, f.platform.sessions.size)
     }
 
@@ -149,10 +149,10 @@ class ConversationDictationSecondHearingLimitsTest : ConversationDictationRecord
         val f = tenMinutes()
         finish(f)
 
-        repeat(9) { minute -> slowAnswer(f, dictationWords(WORDS, minute * WORDS)) }
+        repeat(9) { minute -> slowAnswer(f, dictationWords(WORDS_PER_MINUTE, minute * WORDS_PER_MINUTE)) }
         slowSecondHearing(f, 9)
 
-        assertDelivered(f, dictationWords(10 * WORDS))
+        assertDelivered(f, dictationWords(10 * WORDS_PER_MINUTE))
         assertEquals(13, f.platform.sessions.size)
     }
 
@@ -163,7 +163,7 @@ class ConversationDictationSecondHearingLimitsTest : ConversationDictationRecord
         repeat(4) { capture(f, dictationSpeech(60)) }
 
         slowSecondHearing(f, 0)
-        slowAnswer(f, dictationWords(2, WORDS))
+        slowAnswer(f, dictationWords(2, WORDS_PER_MINUTE))
         pieces(1).take(2).forEach { slowAnswer(f, it) }
         f.scheduler.advanceBy(RESTART_MILLIS)
         f.platform.listener.onReady()
@@ -172,10 +172,10 @@ class ConversationDictationSecondHearingLimitsTest : ConversationDictationRecord
         f.scheduler.advanceBy(SLOW_ANSWER_MILLIS)
         f.platform.listener.onResult(pieces(1).last())
         slowSecondHearing(f, 2)
-        (3..4).forEach { minute -> slowAnswer(f, dictationWords(2, minute * WORDS)) }
+        (3..4).forEach { minute -> slowAnswer(f, dictationWords(2, minute * WORDS_PER_MINUTE)) }
 
-        val firstTexts = dictationWords(2, 3 * WORDS) + " " + dictationWords(2, 4 * WORDS)
-        assertDelivered(f, dictationWords(3 * WORDS) + " " + firstTexts)
+        val firstTexts = dictationWords(2, 3 * WORDS_PER_MINUTE) + " " + dictationWords(2, 4 * WORDS_PER_MINUTE)
+        assertDelivered(f, dictationWords(3 * WORDS_PER_MINUTE) + " " + firstTexts)
     }
 
     /** The next recording has all of its own time. */
@@ -185,8 +185,8 @@ class ConversationDictationSecondHearingLimitsTest : ConversationDictationRecord
         repeat(2) { capture(f, dictationSpeech(60)) }
         finish(f)
         repeat(2) { minute -> slowSecondHearing(f, minute) }
-        slowAnswer(f, dictationWords(2, 2 * WORDS))
-        assertDelivered(f, dictationWords(2 * WORDS + 2))
+        slowAnswer(f, dictationWords(2, 2 * WORDS_PER_MINUTE))
+        assertDelivered(f, dictationWords(2 * WORDS_PER_MINUTE + 2))
 
         f.drafts[key()] = TextFieldValue("")
         f.platform.audioBuffer = continuousBuffer()
@@ -196,7 +196,7 @@ class ConversationDictationSecondHearingLimitsTest : ConversationDictationRecord
         finish(f)
         slowSecondHearing(f, 0)
 
-        assertDelivered(f, dictationWords(WORDS))
+        assertDelivered(f, dictationWords(WORDS_PER_MINUTE))
     }
 
     /** Without time for a second hearing, a minute without words waits for Retry, which hears it in pieces. */
@@ -210,12 +210,12 @@ class ConversationDictationSecondHearingLimitsTest : ConversationDictationRecord
         answerPieces(f, null, null, null)
 
         val kept = assertKeptForRetry(f)
-        assertEquals(dictationWords(2 * WORDS), kept.retainedTranscript)
+        assertEquals(dictationWords(2 * WORDS_PER_MINUTE), kept.retainedTranscript)
         assertEquals(asked + 3, f.platform.sessions.size)
         f.controller.retryComposerAudio(f.controller.composerAccess(ACCOUNT, GROUP))
         answerPieces(f, null, *pieces(2))
 
-        assertDelivered(f, dictationWords(3 * WORDS))
+        assertDelivered(f, dictationWords(3 * WORDS_PER_MINUTE))
     }
 
     /** Without time for a second hearing, much quiet speech without words is not taken for the noise of the room. */
@@ -228,30 +228,7 @@ class ConversationDictationSecondHearingLimitsTest : ConversationDictationRecord
         repeat(2) { minute -> slowSecondHearing(f, minute) }
         answerPieces(f, null, null, null)
 
-        assertEquals(dictationWords(2 * WORDS), assertKeptForRetry(f).retainedTranscript)
-    }
-
-    /** Coalescing would move the quietest fifth of the request into its speech and allow it to be discarded. */
-    @Test
-    fun quietSpeechAfterTheCapKeepsItsExactBoundaries() {
-        val quietlySpoken = dictationPcm(List(100) { 40 } + List(350) { 262 })
-        val f = recording(dictationSpeech(60))
-        capture(f, dictationSpeech(60))
-        capture(f, quietlySpoken)
-        assertTrue(f.platform.audioBuffer!!.sealCurrentIfAtLeast(2))
-        capture(f, dictationPcm(List(150) { 262 }))
-        f.platform.useRealFollowingAudioRetry = true
-        finish(f, ConversationDictationDeliveryMode.SendOnFinish)
-        repeat(2) { minute -> slowSecondHearing(f, minute) }
-
-        repeat(3) {
-            f.scheduler.advanceBy(RESTART_MILLIS)
-            val chunk = checkNotNull(f.platform.session.callerAudioRequest()).chunk
-            assertTrue(chunk.pcm.contentEquals(quietlySpoken))
-            f.platform.listener.onError(ConversationDictationFailure.NoMatch)
-        }
-
-        assertEquals(dictationWords(2 * WORDS), assertKeptForRetry(f).retainedTranscript)
+        assertEquals(dictationWords(2 * WORDS_PER_MINUTE), assertKeptForRetry(f).retainedTranscript)
     }
 
     /** What the service says about its own answer changes nothing when the answer has as many words as the voice. */
@@ -274,13 +251,13 @@ class ConversationDictationSecondHearingLimitsTest : ConversationDictationRecord
 
         shadowOf(recognizer).triggerOnResults(
             Bundle().apply {
-                putStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION, arrayListOf(dictationWords(WORDS)))
+                putStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION, arrayListOf(dictationWords(WORDS_PER_MINUTE)))
                 putBoolean("dev.notune.transcribe.extra.INCOMPLETE", true)
             },
         )
         shadowOf(context.mainLooper).idle()
 
-        assertDelivered(f, dictationWords(WORDS))
+        assertDelivered(f, dictationWords(WORDS_PER_MINUTE))
         assertEquals(1, f.platform.sessions.size)
         session.destroy()
     }
@@ -539,7 +516,7 @@ class ConversationDictationSecondHearingLimitsTest : ConversationDictationRecord
     @Test
     fun sendDuringASecondHearingKeepsQuietSpeech() {
         val f = recording(dictationSpeech(60, voice = 1_640))
-        f.platform.listener.onResult(dictationWords(WORDS))
+        f.platform.listener.onResult(dictationWords(WORDS_PER_MINUTE))
         capture(f, dictationSpeech(60, voice = 490, room = 40))
         answerPieces(f, null)
         assertTrue(f.platform.audioBuffer!!.hasPending)
@@ -547,7 +524,7 @@ class ConversationDictationSecondHearingLimitsTest : ConversationDictationRecord
         finish(f, ConversationDictationDeliveryMode.SendOnFinish)
         answerPieces(f, null, null, null)
 
-        assertEquals(dictationWords(WORDS), assertKeptForRetry(f).retainedTranscript)
+        assertEquals(dictationWords(WORDS_PER_MINUTE), assertKeptForRetry(f).retainedTranscript)
     }
 
     @Test
@@ -708,35 +685,5 @@ class ConversationDictationSecondHearingLimitsTest : ConversationDictationRecord
         repeat(9) { capture(f, dictationSpeech(60)) }
         assertFalse("the buffer is full", f.platform.audioBuffer!!.append(ByteArray(2), 2, hasSpeech = true))
         return f
-    }
-
-    /** What a service hears in the three pieces of [minute]. */
-    private fun pieces(minute: Int) = Array(3) { dictationWords(WORDS / 3, minute * WORDS + it * WORDS / 3) }
-
-    /** Answers [minute] with two words and each of its pieces in full. The pieces take four minutes together. */
-    private fun slowSecondHearing(
-        f: Fixture,
-        minute: Int,
-    ) {
-        slowAnswer(f, dictationWords(2, minute * WORDS))
-        pieces(minute).forEach { slowAnswer(f, it) }
-    }
-
-    /** Lets the next request start, and answers it just before the shortest limit after Paste. */
-    private fun slowAnswer(
-        f: Fixture,
-        text: String,
-    ) {
-        f.scheduler.advanceBy(RESTART_MILLIS)
-        f.platform.listener.onReady()
-        f.scheduler.advanceBy(SLOW_ANSWER_MILLIS)
-        f.platform.listener.onResult(text)
-    }
-
-    private companion object {
-        const val SLOW_ANSWER_MILLIS = 80_000L
-
-        /** The words of one full minute. */
-        const val WORDS = 105
     }
 }

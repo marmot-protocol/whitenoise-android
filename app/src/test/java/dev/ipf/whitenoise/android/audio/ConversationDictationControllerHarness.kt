@@ -246,7 +246,13 @@ open class ConversationDictationControllerHarness {
 
         var callerAudioRecorderEnded = false
 
-        override fun callerAudioCaptureEnded(): Boolean = callerAudioRecorderEnded
+        var onRecorderStateRead: () -> Unit = {}
+
+        override fun callerAudioCaptureEnded(): Boolean {
+            val ended = callerAudioRecorderEnded
+            onRecorderStateRead()
+            return ended
+        }
 
         lateinit var listener: ConversationDictationRecognitionListener
         var session = FakeSession()
@@ -496,6 +502,7 @@ open class ConversationDictationControllerHarness {
                     settleAudio = { text -> request?.let { audioBuffer?.requests?.acknowledge(it, text) } },
                     retryAudioWithContext = { request?.let { audioBuffer?.requests?.retryWithContext(it) } == true },
                 )
+            session.isCallerAudioRecording = { !callerAudioRecorderEnded }
             session.onAudioRetry = { chunk?.let { audioBuffer?.retry(it.chunkId) } }
             session.onRetryWithFollowingAudio = followingAudioRetry(session, chunk)
             wireDeferredPiece(session, chunk)
@@ -532,7 +539,7 @@ open class ConversationDictationControllerHarness {
         private val callerAudioOwned: Boolean = false,
         private val callerAudioChunkId: Long? = null,
         private val onCallerAudioAcknowledged: () -> Unit = {},
-        private val audioRequest: ConversationDictationAudioRequest? = null,
+        var audioRequest: ConversationDictationAudioRequest? = null,
         private val settleAudio: (String) -> ConversationDictationAudioSettlement? = { null },
         private val retryAudioWithContext: () -> Boolean = { false },
     ) : ConversationDictationRecognitionSession {
@@ -557,6 +564,7 @@ open class ConversationDictationControllerHarness {
         var callerAudioPipeDrained = true
         var callerAudioFinalChunk = false
         var callerAudioRetryAvailable = callerAudioOwned
+        var isCallerAudioRecording: () -> Boolean = { true }
         var onAudioRetry: () -> Unit = {}
         var onHasSealedAudio: () -> Boolean = { false }
         var onDeferPiece: () -> Boolean = { false }
@@ -644,6 +652,9 @@ open class ConversationDictationControllerHarness {
             onCallerAudioAcknowledged()
             return true
         }
+
+        /** Lets a test seal the recording after the blank handler has read its earlier state. */
+        override fun acknowledgeCallerAudioWhileRecording() = isCallerAudioRecording() && acknowledgeCallerAudio()
 
         override fun callerAudioChunkId(): Long? = callerAudioChunkId.takeIf { callerAudioOwned }
 
