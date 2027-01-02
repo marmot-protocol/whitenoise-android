@@ -104,6 +104,8 @@ internal class ChatRepairRequest {
         val open = unanswered || nothingToReview || reported?.inProgress == true || reported?.needsGrant == true
         return when {
             !running && unchecked && open -> chatRepairUncheckedNotice(checking = checks > 0)
+            // The decision is still pending. Chat info keeps both choices disabled while the call runs.
+            running && reported?.needsGrant == true -> reported
             running || unanswered -> chatRepairRequestedNotice
             else -> refusal?.takeIf { it.second == latest }?.first ?: reported
         }

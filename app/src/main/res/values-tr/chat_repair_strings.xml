@@ -18,7 +18,7 @@
     <string name="chat_repair_refused_setting_up">Bu cihaz hâlâ diğer cihazlarınızla ayarlanıyor. Birkaç dakika sonra tekrar deneyin.</string>
     <string name="chat_repair_refused_unavailable">Bu sohbet başka bir cihazdan onarılamaz.</string>
     <string name="chat_repair_start_failed">Onarım başlatılamadı. Tekrar deneyin.</string>
-    <string name="chat_repair_offer">Bağlı bir cihaz bu sohbetin bir kopyasını sundu. Yalnızca bu cihaza güveniyorsanız devam edin. Davet gelirse ayrıca inceleyeceksiniz.</string>
+    <string name="chat_repair_offer">Bağlı bir cihaz bu sohbetin bir kopyasını sundu. Yalnızca bu cihaza güveniyorsanız devam edin. Onayladığınızda bu sohbet hemen geri yüklenebilir. Davet alırsanız ayrıca inceleyin.</string>
     <string name="chat_repair_confirm_offer">Onarımı onayla</string>
     <string name="chat_repair_cancelled">Onarım iptal edildi.</string>
     <string name="chat_repair_decision_failed">Seçiminiz kaydedilemedi. Onarım durumunu kontrol edip tekrar deneyin.</string>

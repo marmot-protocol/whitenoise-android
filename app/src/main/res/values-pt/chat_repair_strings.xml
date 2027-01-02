@@ -18,7 +18,7 @@
     <string name="chat_repair_refused_setting_up">Este dispositivo ainda está sendo configurado com seus outros dispositivos. Tente novamente em alguns minutos.</string>
     <string name="chat_repair_refused_unavailable">Esta conversa não pode ser reparada por outro dispositivo.</string>
     <string name="chat_repair_start_failed">Não foi possível iniciar o reparo. Tente novamente.</string>
-    <string name="chat_repair_offer">Um dispositivo vinculado ofereceu uma cópia desta conversa. Continue apenas se confiar nesse dispositivo. Você analisará qualquer convite separadamente.</string>
+    <string name="chat_repair_offer">Um dispositivo vinculado ofereceu uma cópia desta conversa. Continue apenas se confiar nesse dispositivo. Ao confirmar, esta conversa pode ser restaurada imediatamente. Se receber um convite, analise-o separadamente.</string>
     <string name="chat_repair_confirm_offer">Confirmar reparo</string>
     <string name="chat_repair_cancelled">Reparo cancelado.</string>
     <string name="chat_repair_decision_failed">Não foi possível salvar sua escolha. Verifique o status do reparo e tente novamente.</string>

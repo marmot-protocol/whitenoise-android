@@ -18,7 +18,7 @@
     <string name="chat_repair_refused_setting_up">Tämän laitteen käyttöönotto muiden laitteidesi kanssa on vielä kesken. Yritä uudelleen muutaman minuutin kuluttua.</string>
     <string name="chat_repair_refused_unavailable">Tätä keskustelua ei voi korjata toiselta laitteelta.</string>
     <string name="chat_repair_start_failed">Korjausta ei voitu aloittaa. Yritä uudelleen.</string>
-    <string name="chat_repair_offer">Linkitetty laite tarjosi kopiota tästä keskustelusta. Jatka vain, jos luotat laitteeseen. Tarkistat mahdollisen kutsun erikseen.</string>
+    <string name="chat_repair_offer">Linkitetty laite tarjosi kopiota tästä keskustelusta. Jatka vain, jos luotat laitteeseen. Vahvistus voi palauttaa keskustelun heti. Jos saat kutsun, tarkista se erikseen.</string>
     <string name="chat_repair_confirm_offer">Vahvista korjaus</string>
     <string name="chat_repair_cancelled">Korjaus peruttu.</string>
     <string name="chat_repair_decision_failed">Valintaa ei voitu tallentaa. Tarkista korjauksen tila ja yritä uudelleen.</string>
