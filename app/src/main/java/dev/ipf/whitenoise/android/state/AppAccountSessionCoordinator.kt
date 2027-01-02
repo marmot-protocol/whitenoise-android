@@ -208,11 +208,11 @@ internal class AppAccountSessionCoordinator(
             bootstrapAttempts.currentOrStart { mutationScope.async { start() } }
         }
 
-    /** Declare intent before waiting so later explicit selections can supersede native creation publication. */
+    /** Return the generation that published the identity, even when link cleanup outlives this selection. */
     suspend fun publishCreatedIdentity(
         label: String,
         publish: () -> Unit,
-    ) {
+    ): Long {
         val generation = handoff.beginRequest(label)
         try {
             withLifetime {
@@ -229,6 +229,7 @@ internal class AppAccountSessionCoordinator(
                 publish()
                 activation.cancelReplacedLink(previous, label)
             }
+            return generation
         } finally {
             handoff.finishRequest(generation)
         }

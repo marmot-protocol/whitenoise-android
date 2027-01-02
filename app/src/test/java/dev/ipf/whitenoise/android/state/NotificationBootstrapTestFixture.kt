@@ -51,6 +51,7 @@ import dev.ipf.marmotkit.NotificationSettingsFfi
 import dev.ipf.marmotkit.NotificationUpdateFfi
 import dev.ipf.marmotkit.NotificationUserFfi
 import dev.ipf.marmotkit.OnboardingSnapshotFfi
+import dev.ipf.marmotkit.OnboardingSubscription
 import dev.ipf.marmotkit.PresentationVersionFfi
 import dev.ipf.marmotkit.PresentedChatListSnapshotFfi
 import dev.ipf.marmotkit.PresentedChatRowFfi
@@ -331,6 +332,9 @@ internal class NotificationBootstrapTestFixture(
     val notificationCardKey
         get() = LocalNotificationFormatter.conversationDismissalKey(update.accountRef, update.groupIdHex)
 
+    /** Optional interleavings for real bootstrap, setup and accepted-identity tests. */
+    var startupProbe: StartupLifecycleProbe? = null
+
     private val proxiedMarmot =
         Proxy.newProxyInstance(
             MarmotInterface::class.java.classLoader,
@@ -341,6 +345,14 @@ internal class NotificationBootstrapTestFixture(
                 "onboardingRecoveryRequired" -> onOnboardingRecoveryRequired(arguments.str(0))
                 "recoverOnboarding" -> onRecoverOnboarding?.invoke(arguments.str(0)) ?: unsupportedMarmot(method.name)
                 "onboardingSnapshot" -> onOnboardingSnapshot?.invoke(arguments.str(0))
+                "subscribeOnboarding" -> {
+                    val probe = startupProbe ?: unsupportedMarmot(method.name)
+                    allocateWithoutConstructor(StartupSetupSubscription::class.java).apply { owner = probe }
+                }
+                "runOnboarding" -> startupProbe?.checkpoint ?: unsupportedMarmot(method.name)
+                "proposeOnboardingRelayRepair" -> startupProbe?.preview() ?: unsupportedMarmot(method.name)
+                "cancelOnboardingRepair" -> startupProbe?.discard() ?: unsupportedMarmot(method.name)
+                "cancelDeviceLink" -> startupProbe?.cancelLink(arguments.str(0)) ?: unsupportedMarmot(method.name)
                 "beginOnboarding" ->
                     try {
                         onBeginOnboarding?.invoke(arguments.str(0)) ?: unsupportedMarmot(method.name)
@@ -591,7 +603,7 @@ internal class NotificationBootstrapTestFixture(
                 }
                 "pauseMaintenance" -> Unit
                 "resumeMaintenance" -> Unit
-                "shutdownAndClose" -> Unit
+                "shutdownAndClose" -> startupProbe?.shutdown() ?: Unit
                 "toString" -> "NotificationBootstrapMarmotFake"
                 "hashCode" -> System.identityHashCode(proxy)
                 "equals" -> proxy === arguments?.firstOrNull()
@@ -753,6 +765,19 @@ internal class NotificationBootstrapTestFixture(
         val unsafeClass = Class.forName("sun.misc.Unsafe")
         val unsafe = unsafeClass.getDeclaredField("theUnsafe").apply { isAccessible = true }.get(null)
         return unsafeClass.getMethod("allocateInstance", Class::class.java).invoke(unsafe, type) as T
+    }
+
+    private class StartupSetupSubscription : OnboardingSubscription(NoPointer) {
+        lateinit var owner: StartupLifecycleProbe
+
+        /** Exposes the same checkpoint as the account inventory. */
+        override fun snapshot() = owner.checkpoint
+
+        /** Remains subscribed until the production controller drains its reader. */
+        override suspend fun next(): OnboardingSnapshotFfi? = kotlinx.coroutines.awaitCancellation()
+
+        /** Allows the test to observe and hold the detached reader. */
+        override fun close() = owner.subscriptionClosed()
     }
 
     private class FixtureRemoteSignerSession : Nip46SessionFfi(NoPointer) {

@@ -16,6 +16,10 @@ import dev.ipf.whitenoise.android.diagnostics.StartupDiagnostics
 import dev.ipf.whitenoise.android.ui.conversation.media.clearGiphyPictures
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
@@ -36,6 +40,8 @@ internal enum class EarlyStartupChats {
 internal class NativeStart {
     /** Observed by screens whose reads need a started runtime. */
     private var pending by mutableStateOf<CompletableDeferred<Result<Unit>>?>(null)
+
+    private var finishing: Deferred<Unit>? = null
 
     /** Lets another caller observe the failure after the first caller closed its runtime. */
     @Volatile
@@ -66,8 +72,10 @@ internal class NativeStart {
         private set
 
     /** Marks when this attempt began, unless it reuses a runtime whose start is still unfinished. */
+    @Synchronized
     fun beginAt(elapsedMs: Long) {
         if (isFinished()) {
+            finishing = null
             retiredFailure = null
             beganAtElapsedMs = elapsedMs
         }
@@ -106,6 +114,23 @@ internal class NativeStart {
         // Open Chats can be a waiter inside the controller being closed. Its wait must remain cancellable.
         if (outcome.isFailure && pending === attempt) closeSetup()
         return outcome
+    }
+
+    /**
+     * All callers join the same process-owned completion, including any drain and shutdown. A setup command
+     * awaiting it may itself be cancelled by that drain, so it cannot own the task or hold the account lock.
+     */
+    suspend fun finishOnce(
+        owner: CoroutineScope,
+        complete: suspend () -> Unit,
+    ) {
+        val completion =
+            synchronized(this) {
+                finishing ?: pending?.let {
+                    owner.async(start = CoroutineStart.LAZY) { complete() }.also { finishing = it }
+                }
+            }
+        if (completion != null) completion.await() else result().getOrThrowAtStartupStage(BootstrapStage.RUNTIME_START)
     }
 
     /** Lets a screen claim its first list before start returns, without preloading rows for a background launch. */
@@ -198,17 +223,30 @@ private fun WhiteNoiseAppState.closeStartupReceiptSubscription(marmot: MarmotInt
     }
 }
 
-/** Finishes the current start before returning to callers that need receiver or account inventory work. */
-internal suspend fun WhiteNoiseAppState.finishNativeStartWith(complete: suspend (Throwable?) -> Unit) {
-    val result = nativeStart.resultAfterSetupDrain { accountSetup.close() }
-    if (!nativeStart.isFinished()) {
-        withAccountLifetime {
-            if (nativeStart.isFinished()) return@withAccountLifetime
-            recordingFailedRuntimeInit { complete(result.exceptionOrNull()) }
-            nativeStart.finish()
-            recordHostPerformanceSince(HostPerformanceOperationFfi.RUNTIME_INIT, nativeStart.beganAtElapsedMs)
-        }
+/** Post-start readiness and shutdown need the lifetime separately. Detached setup cleanup needs it between them. */
+internal suspend fun WhiteNoiseAppState.finishNativeStartWith(
+    coordinator: BootstrapRuntimeCoordinator<AppMarmotRuntime>,
+    close: suspend (AppMarmotRuntime, Throwable?) -> Unit,
+) = nativeStart.finishOnce(mutationsScope) {
+    val result = nativeStart.resultAfterSetupDrain { drainFailedStartupSetup() }
+    var failure = result.exceptionOrNull()
+    recordingFailedRuntimeInit {
+        coordinator.finish(
+            complete = { runtime ->
+                withAccountLifetime {
+                    runCatching { completeNativeStart(runtime) }
+                        .onFailure { if (failure == null) failure = it }
+                        .getOrThrow()
+                }
+            },
+            closeAfterFailure = { runtime ->
+                if (result.isSuccess) drainFailedStartupSetup()
+                withAccountLifetime { close(runtime, failure) }
+            },
+        )
     }
+    nativeStart.finish()
+    recordHostPerformanceSince(HostPerformanceOperationFfi.RUNTIME_INIT, nativeStart.beganAtElapsedMs)
     result.getOrThrowAtStartupStage(BootstrapStage.RUNTIME_START)
 }
 

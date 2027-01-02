@@ -26,7 +26,7 @@ import kotlinx.coroutines.launch
 @Suppress("TooManyFunctions") // These routes share one native identity qualification and lifetime owner.
 internal class AppProfileSignUp(
     private val appState: WhiteNoiseAppState,
-    private val activateCreatedIdentity: suspend (AccountSummaryFfi, Boolean, () -> Boolean) -> Unit,
+    private val activateCreatedIdentity: suspend (AccountSummaryFfi, Boolean, () -> Boolean) -> Long,
     private val configurePrivacyRuntime: suspend () -> Unit,
     private val warmProfile: (String) -> Unit,
     private val markReady: () -> Unit,
@@ -42,6 +42,7 @@ internal class AppProfileSignUp(
         val native: dev.ipf.marmotkit.MarmotInterface,
         val epoch: Int,
         val initialProfile: UserProfileMetadataFfi? = null,
+        val acceptedSelection: Long? = null,
     )
 
     private val creatingRuntimes = java.util.IdentityHashMap<AccountSummaryFfi, CreatingRuntime>()
@@ -168,6 +169,7 @@ internal class AppProfileSignUp(
     @Suppress("TooGenericExceptionCaught")
     suspend fun createIdentityWithoutProfile(selectedRelaysOnly: Boolean = false) {
         val requestedOwner = currentOwner()
+        var acceptedSelection: Long? = null
         val startedAt = SystemClock.elapsedRealtime()
         try {
             val summary =
@@ -180,9 +182,10 @@ internal class AppProfileSignUp(
                         if (!appState.accountSwitchHandoff.isCurrent(requestedOwner.selection)) {
                             throw kotlinx.coroutines.CancellationException("Identity creation superseded")
                         }
-                        activateCreatedIdentity(summary, false) { ownsCreatingRuntime(summary) }
+                        acceptedSelection = activateCreatedIdentity(summary, false) { ownsCreatingRuntime(summary) }
                     },
                 )
+            if (!ownsAcceptedIdentity(summary, requestedOwner, acceptedSelection)) return
             markReady()
             appState.presentTransient(R.string.toast_identity_created)
             appStateDebug { "identity engine setup returned in ${SystemClock.elapsedRealtime() - startedAt}ms" }
@@ -291,7 +294,9 @@ internal class AppProfileSignUp(
     ): Boolean =
         profileIdentityCoordinator.reconcile(summary) { creationOwner ->
             if (creationOwner.sameSelectionAs(currentOwner()) && ownsCreatingRuntime(summary) && ownerAvailable()) {
-                activateCreatedIdentity(summary, false) { ownsCreatingRuntime(summary) }
+                val selection = activateCreatedIdentity(summary, false) { ownsCreatingRuntime(summary) }
+                val receipt = checkNotNull(creatingRuntimes[summary])
+                creatingRuntimes[summary] = receipt.copy(acceptedSelection = selection)
                 SignUpIdentityReconciliation(receiptHandled = true, activated = true)
             } else {
                 appState.refreshAccounts()
@@ -299,15 +304,27 @@ internal class AppProfileSignUp(
             }
         }
 
+    /** Link cancellation can suspend after publication, while a terminal startup failure retires this selection. */
+    private fun ownsAcceptedIdentity(
+        summary: AccountSummaryFfi,
+        owner: SignUpOwner,
+        selection: Long?,
+    ): Boolean {
+        val current = currentOwner()
+        return current.sameRuntimeAs(owner) &&
+            current.accountRef == summary.label &&
+            current.selection == selection &&
+            !appState.accountSetup.blockedUntilRetry &&
+            ownerAvailable()
+    }
+
     /** Only the accepted identity in the original runtime may end the form, which then leaves [draft] to [delivery]. */
     private fun finish(
         summary: AccountSummaryFfi,
         owner: SignUpOwner,
         draft: SignUpProfileDraft,
     ): Boolean {
-        val current = currentOwner()
-        val ownsAccepted = current.sameRuntimeAs(owner) && current.accountRef == summary.label
-        return if (ownsAccepted && ownerAvailable()) {
+        return if (ownsAcceptedIdentity(summary, owner, creatingRuntimes[summary]?.acceptedSelection)) {
             markReady()
             appState.presentTransient(R.string.toast_identity_created)
             launchIdentityPostCreateWarmup(summary)

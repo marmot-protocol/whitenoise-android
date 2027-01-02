@@ -931,8 +931,10 @@ internal class StoredChatsBeforeNativeStartTest : StoredChatsBeforeNativeStartTe
             bootstrap.await()
             assertTrue(fixture.appState.phase is AppPhase.Failed)
             assertEquals(1, blockListOpens.get())
+            assertTrue(fixture.appState.accountSetup.blockedUntilRetry)
             fixture.bootstrap()
             assertEquals(AppPhase.Ready, fixture.appState.phase)
+            assertFalse(fixture.appState.accountSetup.blockedUntilRetry)
             fixture.onMain { withTimeoutOrNull(TIMEOUT_MS) { while (blockListOpens.get() < 2) delay(1L) } }
             assertEquals("the kept chats subscribe again", 2, blockListOpens.get())
         }

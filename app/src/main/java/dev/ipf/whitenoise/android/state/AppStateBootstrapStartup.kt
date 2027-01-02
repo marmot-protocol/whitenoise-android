@@ -360,13 +360,17 @@ private fun WhiteNoiseAppState.startupLandingPublished(): Boolean =
 
 /**
  * Logs why startup failed and closes an account setup opened meanwhile. It is drawn above every phase, so it would
- * hide the error and Retry, and its runtime is closed. A cancelled startup may leave its runtime, and so the setup.
+ * hide the error and Retry even when the runtime remains open after inventory failure.
  */
 internal suspend fun WhiteNoiseAppState.leaveSetupOfFailedStartup(error: Throwable) {
     if (error is CancellationException) return
     appStateDebug(error) { "bootstrap failed: ${error.readableMessage()}" }
-    // An account still being opened, an in-flight sign-in, or a typed sign-up form would otherwise land over the error
-    // or reappear when Retry moves the phase back to Bootstrapping.
+    drainFailedStartupSetup()
+}
+
+/** Retire pending choices and bar new mounts before the first suspension, even if the runtime remains open. */
+internal suspend fun WhiteNoiseAppState.drainFailedStartupSetup() {
+    accountSetup.blockedUntilRetry = true
     accountSwitchHandoff.beginRequest()
     withContext(NonCancellable) { accountSetup.close() }
 }

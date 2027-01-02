@@ -2506,7 +2506,10 @@ class WhiteNoiseAppState private constructor(
      */
     suspend fun retryBootstrap() {
         withContext(Dispatchers.Main.immediate) {
-            if (phase is AppPhase.Failed) phase = AppPhase.Bootstrapping
+            if (phase is AppPhase.Failed) {
+                accountSetup.blockedUntilRetry = false
+                phase = AppPhase.Bootstrapping
+            }
         }
         bootstrap()
     }
@@ -2518,7 +2521,10 @@ class WhiteNoiseAppState private constructor(
     @Suppress("SuspendFunSwallowedCancellation") // A cancelled bootstrap releases the splash before rethrowing.
     private suspend fun bootstrapLocked() {
         try {
-            if (resumeCompletedBootstrap()) return
+            if (resumeCompletedBootstrap()) {
+                accountSetup.blockedUntilRetry = false
+                return
+            }
             StartupDiagnostics.beginAttempt()
             startBootstrapWithNotificationSetup(::startBootstrapRuntime)
             val refreshedAccounts = loadStartupAccounts(::refreshAccountSnapshot, ::finishNativeStart)
@@ -2533,6 +2539,8 @@ class WhiteNoiseAppState private constructor(
             scheduleDisplayThumbnailReconciliation()
             scheduleAttachmentRemovalDrain()
             wipeAccountsUnlinkedWhileAway()
+            // A background bootstrap can restore Chats without a tap on Retry.
+            accountSetup.blockedUntilRetry = false
         } catch (error: CancellationException) {
             // A cancelled bootstrap must release the splash before cancellation reaches its caller.
             phase = AppPhase.Failed(bootstrapFailure(error))
@@ -2626,10 +2634,7 @@ class WhiteNoiseAppState private constructor(
      * Waits for the native start that [startBootstrapRuntime] began, then runs the steps that need it. The wait holds
      * no account lifetime, so stored chats can open beside it. A failed start closes the open setup, then the runtime.
      */
-    internal suspend fun finishNativeStart() =
-        finishNativeStartWith { failure ->
-            bootstrapRuntime.finish(::completeNativeStart) { runtime -> closeFailedBootstrapRuntime(runtime, failure) }
-        }
+    internal suspend fun finishNativeStart() = finishNativeStartWith(bootstrapRuntime, ::closeFailedBootstrapRuntime)
 
     /** Constructs and configures the runtime in one IO hop (see [BootstrapRuntimeCoordinator]), then starts it. */
     private suspend fun openBootstrapRuntimeLocked(): AppMarmotRuntime =

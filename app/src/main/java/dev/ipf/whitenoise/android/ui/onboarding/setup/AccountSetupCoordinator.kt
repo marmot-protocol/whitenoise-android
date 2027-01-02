@@ -47,6 +47,9 @@ internal class AccountSetupCoordinator(
 ) {
     var controller by mutableStateOf<AccountSetupController?>(null)
         private set
+    /** A terminal bootstrap error owns Retry. A timeout only ends a wait and never sets this fence. */
+    @Volatile
+    internal var blockedUntilRetry = false
     private var generation = 0L
     internal val appStateForSetup: WhiteNoiseAppState get() = app
     internal val eligibilityState = AccountSetupEligibilityState()
@@ -264,11 +267,11 @@ internal class AccountSetupCoordinator(
             mayMount: () -> Boolean = { true },
         ) {
             app.requireSetupOwner(owner)
-            requireSetupAction(mayMount(), "Setup action was replaced")
+            requireSetupAction(!blockedUntilRetry && mayMount(), "Setup action was replaced")
             val token = drain()
             app.withAccountLifetime {
                 app.requireSetupOwner(owner)
-                val actionCurrent = mayMount()
+                val actionCurrent = !blockedUntilRetry && mayMount()
                 requireSetupAction(actionCurrent, "Setup action was replaced")
                 requireSetupAction(generation == token, "Setup route was replaced")
                 val runtimeGeneration = owner.epoch
@@ -534,7 +537,7 @@ private suspend fun AccountSetupCoordinator.runLiveSetupRouteCheck(
 
                 snapshot?.requiresSetup() == true -> {
                     if (openPendingSetup) {
-                        if (!superseded()) {
+                        if (!blockedUntilRetry && !superseded()) {
                             open(snapshot, owner.runtime, owner.epoch, mayMount = mayRoute)
                         }
                     } else {
