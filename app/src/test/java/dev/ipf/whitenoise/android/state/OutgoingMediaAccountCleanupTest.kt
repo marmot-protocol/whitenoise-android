@@ -48,7 +48,7 @@ class OutgoingMediaAccountCleanupTest {
     @get:Rule
     val pushTokenKey = PushTokenKeyRule()
 
-    private val context: Application = RuntimeEnvironment.getApplication()
+    private val context: Application = RuntimeEnvironment.getApplication().also(::prepareWipeAccountDirectory)
     private val noBackup get() = context.noBackupFilesDir
 
     /** A restart after an interrupted wipe finishes removing the account's photos. */

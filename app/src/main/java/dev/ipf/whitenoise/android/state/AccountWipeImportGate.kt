@@ -1,25 +1,42 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MarmotKitException
+import dev.ipf.whitenoise.android.media.attachmentHandoffAccountsRoot
 import dev.ipf.whitenoise.android.share.PrivateShareFiles
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.lang.reflect.UndeclaredThrowableException
+import java.nio.file.Files
+import java.nio.file.LinkOption
 
-/**
- * MDK can omit unreadable records from listAccounts. Its local NIP-65 read resolves the individual account
- * first. Only an explicit UnknownAccount for that label is evidence of absence, never an empty relay list,
- * a missing runtime, or a storage error. JVM proxies can wrap the checked binding exception.
- */
+/** A missing runtime or failed storage check keeps the private files and the pending journal. */
 internal suspend fun WhiteNoiseAppState.confirmsAccountAbsence(account: String): Boolean =
     runCatchingException {
-        marmotIo {
-            // Check the typed error at the native call, before coroutine stack recovery can wrap it.
-            val failure = runCatchingException { accountNip65Relays(account) }.exceptionOrNull()
-            val cause = (failure as? UndeclaredThrowableException)?.undeclaredThrowable ?: failure
-            (cause as? MarmotKitException.UnknownAccount)?.accountRef == account
-        }
+        marmotIo { confirmsRemovalForMediaCleanup(account, attachmentHandoffAccountsRoot(appContext)) }
     }.getOrDefault(false)
+
+/**
+ * The pinned binding can return UnknownAccount when it cannot stat an account's record. Android only releases
+ * originals when the local lookup returns that exact error and the account's app-private directory is verifiably
+ * gone. An unreadable parent, a dangling link, or an inaccessible entry must keep the retry pending. The host
+ * never opens a native account record or infers membership from the directory alone.
+ */
+internal fun MarmotInterface.confirmsRemovalForMediaCleanup(
+    account: String,
+    accountsRoot: File,
+): Boolean {
+    val failure = runCatchingException { accountNip65Relays(account) }.exceptionOrNull()
+    val cause = (failure as? UndeclaredThrowableException)?.undeclaredThrowable ?: failure
+    if ((cause as? MarmotKitException.UnknownAccount)?.accountRef != account) return false
+    val root = accountsRoot.toPath()
+    val directory = root.resolve(account)
+    return directory.parent == root &&
+        Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS) &&
+        accountsRoot.list()?.none { it == account } == true &&
+        Files.notExists(directory, LinkOption.NOFOLLOW_LINKS)
+}
 
 /**
  * Settles wipes that a process stop cut short before an import or signer login can restore their label. A record

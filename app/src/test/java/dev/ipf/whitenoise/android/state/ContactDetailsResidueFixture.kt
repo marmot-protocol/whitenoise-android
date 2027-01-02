@@ -46,7 +46,7 @@ internal abstract class ContactDetailsResidueFixture {
     protected var wiped = false
     protected var amberOnboardingFailure: (() -> Throwable)? = null
     protected var onAccountInventory: (() -> Unit)? = null
-    protected val application: Application = RuntimeEnvironment.getApplication()
+    protected val application: Application = RuntimeEnvironment.getApplication().also(::prepareWipeAccountDirectory)
     protected var failDetailCommits = false
     protected var failMarkCommits = false
     private val context: Context =

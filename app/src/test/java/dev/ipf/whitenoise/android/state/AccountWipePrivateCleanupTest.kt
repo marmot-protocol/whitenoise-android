@@ -51,7 +51,7 @@ class AccountWipePrivateCleanupTest {
     @get:Rule
     val pushTokenKey = PushTokenKeyRule()
 
-    private val context: Application = RuntimeEnvironment.getApplication()
+    private val context: Application = RuntimeEnvironment.getApplication().also(::prepareWipeAccountDirectory)
     private var wiped = false
     private var cleanupCompleted = true
 

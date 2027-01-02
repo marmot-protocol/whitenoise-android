@@ -1,8 +1,10 @@
 package dev.ipf.whitenoise.android.state
 
+import android.content.Context
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.whitenoise.android.media.OutgoingMediaDirs
+import dev.ipf.whitenoise.android.media.attachmentHandoffAccountsRoot
 import dev.ipf.whitenoise.android.notifications.PushTokenKeyRule
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -25,7 +27,7 @@ class OutgoingMediaWipeReplayTest {
     @get:Rule
     val pushTokenKey = PushTokenKeyRule()
 
-    private val context = RuntimeEnvironment.getApplication()
+    private val context = RuntimeEnvironment.getApplication().also(::prepareWipeAccountDirectory)
     private val leaving = StateRecords.accountSummary(label = "leaving", accountIdHex = "11".repeat(32))
     private val staying = StateRecords.accountSummary(label = "staying", accountIdHex = "22".repeat(32))
 
@@ -112,6 +114,18 @@ class OutgoingMediaWipeReplayTest {
             throw MarmotKitException.Runtime("storage unavailable")
         }
 
+    /** MDK may report UnknownAccount when the record in a still-present folder cannot be inspected. */
+    @Test
+    fun anOmittedAccountWithAStorageEntryKeepsItsMedia() {
+        val folder = attachmentHandoffAccountsRoot(context).resolve(leaving.label)
+        assertTrue(folder.mkdir())
+        try {
+            replayEmptyInventory(removed = false) { throw MarmotKitException.UnknownAccount(leaving.label) }
+        } finally {
+            assertTrue(folder.delete())
+        }
+    }
+
     /** Replay the persisted intent without importing the account or running device-level cleanup. */
     private fun replayEmptyInventory(
         removed: Boolean,
@@ -171,4 +185,10 @@ class OutgoingMediaWipeReplayTest {
     private companion object {
         const val TIMEOUT_MS = 20_000L
     }
+}
+
+/** Give a mocked native runtime a readable account parent, as a completed wipe leaves behind. */
+internal fun prepareWipeAccountDirectory(context: Context) {
+    val directory = attachmentHandoffAccountsRoot(context)
+    check(directory.isDirectory || directory.mkdirs())
 }
