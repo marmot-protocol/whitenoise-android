@@ -177,45 +177,42 @@ class ChatUpgradeNotificationRoutingRetryTest {
 
     /** Route verification after a switch cannot bypass the intermediate sender mute. */
     @Test
-    fun recoveredRouteChecksTheIntermediateSenderMute() =
-        verifyRouteAfterSwitch(existingChannel = false, intermediateMuted = true)
+    fun recoveredRouteChecksTheIntermediateSenderMute() = verifyRouteAfterSwitch(existingChannel = false, intermediateMuted = true)
 
     /** A successor created before the retry still inherits the pending mute veto. */
     @Test
-    fun existingSuccessorChecksTheIntermediateSenderMute() =
-        verifyRouteAfterSwitch(existingChannel = true, intermediateMuted = true)
+    fun existingSuccessorChecksTheIntermediateSenderMute() = verifyRouteAfterSwitch(existingChannel = true, intermediateMuted = true)
 
     /** A partial transfer can leave a sender mute at the intermediate chat even after route verification. */
     private fun verifyRouteAfterSwitch(
         existingChannel: Boolean,
         intermediateMuted: Boolean = false,
-    ) =
-        runBlocking {
-            val context = applicationWithChannels()
-            val parent = ConversationNotificationChannels.primaryMessageParent(isDm = false).id
-            val manager = checkNotNull(context.getSystemService(NotificationManager::class.java))
-            val existing =
-                if (existingChannel) seedChild(manager, parent, HEAD, NotificationManager.IMPORTANCE_DEFAULT) else null
-            val pausedRead = PausedPredecessorRead(fails = true)
-            val reads = AtomicInteger()
-            withOneFastRetry {
-                withReceipt(
-                    context,
-                    beforePredecessorRead = { if (reads.incrementAndGet() == 1) pausedRead.onRead() },
-                    canSwitch = true,
-                ) { fixture ->
-                    rememberPendingMove(context)
-                    if (intermediateMuted) {
-                        val sender = fixture.update.sender.accountIdHex
-                        fixture.appState.setMemberMutedInGroup(ACCOUNT, INTERMEDIATE, sender, muted = true)
-                    }
-                    receiveWhileSwitching(fixture, pausedRead)
-                    assertEquals("the signed-in receipt must retry the native route read", 2, reads.get())
-                    assertEquals(INTERMEDIATE, ChatUpgradeResources(context).pendingEntries(ACCOUNT)[OLD])
-                    assertFallbackCard(fixture, parent, blocked = intermediateMuted, existing = existing)
+    ) = runBlocking {
+        val context = applicationWithChannels()
+        val parent = ConversationNotificationChannels.primaryMessageParent(isDm = false).id
+        val manager = checkNotNull(context.getSystemService(NotificationManager::class.java))
+        val existing =
+            if (existingChannel) seedChild(manager, parent, HEAD, NotificationManager.IMPORTANCE_DEFAULT) else null
+        val pausedRead = PausedPredecessorRead(fails = true)
+        val reads = AtomicInteger()
+        withOneFastRetry {
+            withReceipt(
+                context,
+                beforePredecessorRead = { if (reads.incrementAndGet() == 1) pausedRead.onRead() },
+                canSwitch = true,
+            ) { fixture ->
+                rememberPendingMove(context)
+                if (intermediateMuted) {
+                    val sender = fixture.update.sender.accountIdHex
+                    fixture.appState.setMemberMutedInGroup(ACCOUNT, INTERMEDIATE, sender, muted = true)
                 }
+                receiveWhileSwitching(fixture, pausedRead)
+                assertEquals("the signed-in receipt must retry the native route read", 2, reads.get())
+                assertEquals(INTERMEDIATE, ChatUpgradeResources(context).pendingEntries(ACCOUNT)[OLD])
+                assertFallbackCard(fixture, parent, blocked = intermediateMuted, existing = existing)
             }
         }
+    }
 
     /** A transient failure reading an existing channel cannot route around its Android block. */
     @Test
