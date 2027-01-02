@@ -68,13 +68,13 @@ internal class SignUpController(
         private set
     var acceptedIdentity by mutableStateOf<AccountSummaryFfi?>(null)
         private set
-    private var discarded = false
+    private var presentationRetired by mutableStateOf(false)
     private val openingOwner = currentOwner()
     private var owner: SignUpOwner? = null
 
     /** The owned form stays routable even when completed bootstrap restores the app phase to Ready. */
     fun canPresent(): Boolean {
-        val retired = discarded || stage == SignUpStage.Complete || stage == SignUpStage.OwnerChanged
+        val retired = presentationRetired || stage == SignUpStage.Complete || stage == SignUpStage.OwnerChanged
         if (retired || !ownerAvailable()) {
             return false
         }
@@ -105,10 +105,15 @@ internal class SignUpController(
         scope.launch { advance() }
     }
 
+    /** Hide a stale form across startup Retry without cancelling the account's accepted profile delivery. */
+    fun retirePresentation() {
+        presentationRetired = true
+    }
+
     /** Back before accepted creation discards only the local draft and never issues a native command. */
     fun discardUnsubmitted(): Boolean {
         if (stage.busy || acceptedIdentity != null || hasPendingIdentityReceipt(owner ?: openingOwner)) return false
-        discarded = true
+        retirePresentation()
         draft = null
         owner = null
         stage = SignUpStage.Editing

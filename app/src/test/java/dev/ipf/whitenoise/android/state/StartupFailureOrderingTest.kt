@@ -218,7 +218,10 @@ internal class StartupFailureOrderingTest : StoredChatsBeforeNativeStartTestBase
                 withTimeout(TIMEOUT_MS) { bootstrap.await() }
                 assertTrue(app.phase is AppPhase.Failed)
                 val retry = if (retryFirst) async { fixture.retryBootstrap() } else null
-                if (retryFirst) awaitMeanwhile("Retry entered bootstrap") { !app.accountSetup.blockedUntilRetry }
+                if (retryFirst) {
+                    awaitMeanwhile("Retry entered bootstrap") { !app.accountSetup.blockedUntilRetry }
+                    assertNull(app.profileSignUpForPresentation)
+                }
                 probe.releaseLink.countDown()
                 fixture.onMain { withTimeout(TIMEOUT_MS) { while (form.stage.busy) delay(1L) } }
                 assertEquals(SignUpStage.OwnerChanged, form.stage)
