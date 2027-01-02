@@ -94,8 +94,7 @@ internal fun ConversationDictationController.claimStartHaptic(sessionId: Long?):
 /**
  * Vibrates for a recognized hold, and marks its session felt so the start action adds no second vibration.
  *
- * The session is also marked as a hold's, so it plays no start sound when it listens: the vibration already said
- * the press took, and someone who speaks on it must not lose words to the sound's mute stretch.
+ * The session is also marked as a hold's. The vibration confirms the press, so it plays no start sound.
  */
 internal fun ConversationDictationController.holdFelt(
     sessionId: Long?,

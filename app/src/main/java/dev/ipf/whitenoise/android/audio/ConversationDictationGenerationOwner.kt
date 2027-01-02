@@ -12,7 +12,7 @@ internal class ConversationDictationGenerationOwner(
     var hasSpeech = false
         private set
 
-    /** The live recorder spans recognizer retries, so they share one cue deadline. */
+    /** The live recorder and its opening timestamp persist across recognizer retries. */
     var callerAudioStartedAtMillis: Long? = null
         private set
     val callerAudioEndpointingActive: Boolean get() = callerAudioStartedAtMillis != null

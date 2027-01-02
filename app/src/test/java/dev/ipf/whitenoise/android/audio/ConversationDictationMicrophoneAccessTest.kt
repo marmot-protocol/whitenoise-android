@@ -158,11 +158,11 @@ class ConversationDictationMicrophoneAccessTest {
     }
 
     /**
-     * A Dictate tap that waits beside an earlier dictation opens no recorder while Android's privacy toggle blocks
-     * the microphone: nothing listens, so nothing is heard or felt. The same tap records when access is allowed.
+     * Continue during an earlier dictation only opens a recorder when Android's microphone privacy allows it.
+     * An accepted recording signals readiness without a speaker cue.
      */
     @Test
-    fun queuedTapOpensARecorderOnlyWhileTheMicrophoneIsAllowed() {
+    fun queuedContinueOpensARecorderOnlyWhileTheMicrophoneIsAllowed() {
         context.getSystemService(AudioManager::class.java).isMicrophoneMute = false
         setMode(AppOpsManager.MODE_IGNORED)
         val blocked = FollowUpRecordingPlatform(access = platform::microphoneAccess)
@@ -176,11 +176,11 @@ class ConversationDictationMicrophoneAccessTest {
 
         assertEquals("no recorder is opened on a blocked microphone", 0, blocked.capturesBegun)
         assertEquals(0, blocked.listeningCues)
-        assertEquals("nothing listens for the tap's vibration to follow", 0L, refused.microphone.listeningSessionId)
+        assertEquals("no microphone readiness signal", 0L, refused.microphone.listeningSessionId)
         assertNull("the recording is dropped", refused.followUp.pending)
         assertFalse(refused.microphone.held)
         assertEquals(1, open.capturesBegun)
-        assertEquals(1, open.listeningCues)
+        assertEquals(0, open.listeningCues)
         assertEquals(accepted.gestureSessionId, accepted.microphone.listeningSessionId)
     }
 

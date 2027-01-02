@@ -260,11 +260,11 @@ internal interface ConversationDictationPlatform {
     }
 
     /**
-     * Plays the short sound that says dictation is listening, and returns the way to stop it.
+     * Plays the listening cue for provider-owned capture and returns a way to stop it.
      *
-     * It returns at once, and audio the app captures while the sound lasts is handed on as silence. Null means
-     * nothing was played: the ringer mode silences it, a screen reader is speaking, another cue still sounds, or
-     * it could not start within its deadline, which counts from [listeningAtElapsedMillis], when listening began.
+     * It returns at once. Null means nothing played because the ringer mode silences it, a screen reader is
+     * speaking, another cue still sounds, or the deadline passed. The deadline starts at
+     * [listeningAtElapsedMillis], when listening began.
      */
     fun playListeningCue(listeningAtElapsedMillis: Long): (() -> Unit)? = null
 

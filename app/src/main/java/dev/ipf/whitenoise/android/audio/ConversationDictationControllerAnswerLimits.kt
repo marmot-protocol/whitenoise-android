@@ -69,7 +69,7 @@ internal fun ConversationDictationController.noteCallerAudioStarted(
     startedAtElapsedMillis: Long,
 ) {
     val firstRequest = !generation.callerAudioEndpointingActive
-    // The watchdog includes setup. The cue starts only when AudioRecord reports recording.
+    // The watchdog deadline includes microphone and provider setup.
     generation.markCallerAudioEndpointing(generation.session?.recorderStartedAtMillis ?: startedAtElapsedMillis)
     if (firstRequest && state is ConversationDictationState.Starting) {
         armStartupTimeout(sessionId, target, generationId, startedAtElapsedMillis)
