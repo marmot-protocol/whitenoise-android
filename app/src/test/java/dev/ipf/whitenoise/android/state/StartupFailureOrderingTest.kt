@@ -160,6 +160,15 @@ internal class StartupFailureOrderingTest : StoredChatsBeforeNativeStartTestBase
         }
     }
 
+    /** Without an upload service, only the accepted account should offer to retry its photo. */
+    private suspend fun assertPhotoRetryBelongsToNewAccount(app: WhiteNoiseAppState) {
+        awaitMeanwhile("the submitted photo can be retried") {
+            app.signUpProfileDelivery.notice(OTHER) == SignUpProfileNotice.Retry
+        }
+        assertNull(app.signUpProfileDelivery.notice(SELF))
+        assertTrue(app.phase is AppPhase.Failed)
+    }
+
     /** Accept the native identity, then hold the previous link's cancellation across an independent failure. */
     @Test fun acceptedIdentityCannotHideRetryAfterDelayedLinkCancellation() {
         val probe = StartupLifecycleProbe()
@@ -207,12 +216,7 @@ internal class StartupFailureOrderingTest : StoredChatsBeforeNativeStartTestBase
                 assertEquals(OTHER, app.activeAccountRef)
                 assertTrue(app.phase is AppPhase.Failed)
                 assertNull(app.profileSignUpForPresentation)
-                // The fixture has no upload service. The accepted account must retain the photo for retry.
-                awaitMeanwhile("the submitted photo can be retried") {
-                    app.signUpProfileDelivery.notice(OTHER) == SignUpProfileNotice.Retry
-                }
-                assertNull(app.signUpProfileDelivery.notice(SELF))
-                assertTrue(app.phase is AppPhase.Failed)
+                assertPhotoRetryBelongsToNewAccount(app)
                 fixture.retryBootstrap()
                 assertEquals(SignUpProfileNotice.Retry, app.signUpProfileDelivery.notice(OTHER))
                 assertEquals(AppPhase.Ready, app.phase)
