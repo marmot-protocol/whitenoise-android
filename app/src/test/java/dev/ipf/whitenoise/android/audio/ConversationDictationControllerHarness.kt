@@ -244,6 +244,10 @@ open class ConversationDictationControllerHarness {
             }
         }
 
+        var callerAudioRecorderEnded = false
+
+        override fun callerAudioCaptureEnded(): Boolean = callerAudioRecorderEnded
+
         lateinit var listener: ConversationDictationRecognitionListener
         var session = FakeSession()
         val listeners = mutableListOf<ConversationDictationRecognitionListener>()
@@ -550,6 +554,7 @@ open class ConversationDictationControllerHarness {
         var retriedCallerAudioWithFollowingAudio = 0
         var callerAudioHasSpeech = true
         var callerAudioFeedComplete = true
+        var callerAudioPipeDrained = true
         var callerAudioFinalChunk = false
         var callerAudioRetryAvailable = callerAudioOwned
         var onAudioRetry: () -> Unit = {}
@@ -651,6 +656,8 @@ open class ConversationDictationControllerHarness {
         override fun callerAudioContainsSpeech(): Boolean? = callerAudioHasSpeech.takeIf { callerAudioOwned }
 
         override fun callerAudioFullyFed(): Boolean = callerAudioOwned && callerAudioFeedComplete
+
+        override fun callerAudioConsumedAll(): Boolean = callerAudioFullyFed() && callerAudioPipeDrained
 
         override fun callerAudioIsFinalChunk(): Boolean = callerAudioOwned && callerAudioFinalChunk
 

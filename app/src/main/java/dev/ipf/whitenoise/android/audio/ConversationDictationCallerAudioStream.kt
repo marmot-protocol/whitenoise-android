@@ -1,10 +1,12 @@
 package dev.ipf.whitenoise.android.audio
 
+import android.os.ParcelFileDescriptor
 import android.system.ErrnoException
 import android.system.OsConstants
 import java.io.FileDescriptor
 import java.io.IOException
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
@@ -35,6 +37,7 @@ internal class ConversationDictationCallerAudioStream(
     private val claim: ConversationDictationStreamClaim = ConversationDictationStreamClaim(),
 ) {
     private val writeEnd = pipe.writeEnd
+    private val writtenAudioConsumed = AtomicBoolean(false)
     val providerEnd = pipe.providerEnd
 
     private val feeding = AtomicBoolean(false)
@@ -138,6 +141,9 @@ internal class ConversationDictationCallerAudioStream(
 
     /** True only after every byte of this generation's exact chunk was supplied successfully. */
     fun fullyFed(): Boolean = fullyFed.get()
+
+    /** A blank can cover the whole request only after the provider drained the written bytes. */
+    fun consumedAllAudio(): Boolean = writtenAudioConsumed.get()
 
     /** An early mark on a claimed final piece of digital silence covers no speech or intentional punctuation. */
     fun hasUnfinishedSilentTail(): Boolean {
@@ -491,6 +497,7 @@ internal class ConversationDictationCallerAudioStream(
         // A terminal that lands during the final write still wins: its result cannot cover this feed.
         if (totalWritten == expectedBytes && feedOpen()) {
             fullyFed.set(true)
+            verifyPipeDrained()
         } else if (providerTerminal.get() != null && !cancelled.get()) {
             conversationDictationDiagnostic(
                 "event=caller_audio_feed_ended reason=provider_result claimed=true bytes=$totalWritten",
@@ -506,6 +513,30 @@ internal class ConversationDictationCallerAudioStream(
                 // The result cannot cover a partial feed; the bounded pipe-failure retry replays this chunk.
                 settle(requeue = true) { reportBrokenFeed(ConversationDictationCallerAudioFailure.PipeFailed) }
             }
+        }
+    }
+
+    /** Observes unread bytes without reading the provider's audio or closing the writer before EOF. */
+    private fun verifyPipeDrained() {
+        try {
+            // Android's available() returns the unread count on the pipe's write descriptor.
+            ParcelFileDescriptor.AutoCloseInputStream(writeEnd.dup()).use(::waitForPipeDrain)
+        } catch (_: IOException) {
+            // Unavailable evidence leaves the request eligible for Retry on a blank.
+        } catch (_: IllegalStateException) {
+            // Cancellation can close the descriptor while this check opens it.
+        }
+    }
+
+    /** Allows the reader the same stall window as a write, including time to start its decoder. */
+    private fun waitForPipeDrain(pipe: ParcelFileDescriptor.AutoCloseInputStream) {
+        val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(PIPE_STALL_TIMEOUT_MILLIS)
+        while (feedOpen() && System.nanoTime() - deadline < 0L) {
+            if (pipe.available() == 0) {
+                if (feedOpen()) writtenAudioConsumed.set(true)
+                return
+            }
+            Thread.sleep(PIPE_RETRY_MILLIS)
         }
     }
 

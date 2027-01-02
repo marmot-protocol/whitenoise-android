@@ -217,7 +217,7 @@ internal fun ConversationDictationController.startRecognition(
                         ConversationDictationRecognitionCoordinator.FailureInput(
                             session = currentSession,
                             empty = error.isEmptyRecognition,
-                            recordingOpen = !finishRequested,
+                            recordingOpen = !finishRequested && !platform.callerAudioCaptureEnded(),
                             callerAudioPending = callerAudioPending,
                             countInputRetry = countsCallerAudioFailure(error, failure, shortSettleDisconnect),
                             capacityFailure = failure.hasProviderCapacityBackoff,
@@ -443,7 +443,7 @@ internal fun ConversationDictationController.advancePastConfirmedSilentCallerAud
 /**
  * Releases a capture-side silent final chunk after Send or Paste when recognized text already exists.
  *
- * Silence is decided from the captured PCM, so this does not wait for the provider to be fully fed.
+ * Digital-zero PCM can settle locally. A nonzero quiet chunk needs evidence of delivery to the reader.
  * A final chunk that may hold speech keeps the bounded retry and retained-audio recovery path.
  * Returns true when the chunk was released and the transcript continues to delivery.
  */
@@ -459,6 +459,8 @@ internal fun ConversationDictationController.dropSilentFinalTail(
     if (runCatching(session::callerAudioContainsSpeech).getOrNull() != false) return false
     val chunk = session.callerAudioRequest()?.chunk
     if (chunk != null && recognition.hasHeldPiece(chunk.chunkId)) return false
+    // Capture-side quietness alone cannot excuse any nonzero audio the provider may have missed.
+    if (chunk != null && !session.callerAudioConsumedAll() && chunk.pcm.any { it != 0.toByte() }) return false
     if (!runCatching(session::acknowledgeCallerAudio).getOrDefault(false)) return false
     if (chunk != null && !recognition.settledThrough(chunk.lastSampleExclusive, session)) {
         failWithRetainedCallerAudio(sessionId, target, ConversationDictationFailure.NoSpeech)

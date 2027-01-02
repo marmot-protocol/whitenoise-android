@@ -502,6 +502,34 @@ class ConversationDictationHalfHeardRequestCoverageTest : ConversationDictationR
         assertDelivered(f, dictationWords(20))
     }
 
+    /** The recorder can seal its audio before Android delivers the microphone failure. */
+    @Test
+    fun blankAfterRecorderSealsKeepsTheLoudSteadyPieceForRetry() {
+        val fan = dictationPcm(List(440) { FAN })
+        val f = recording(dictationSpeech(16, voice = 6_000, room = FAN) + fan)
+        f.platform.listener.onError(ConversationDictationFailure.NoMatch)
+        answerPieces(f, dictationWords(20))
+        f.scheduler.advanceBy(RESTART_MILLIS)
+        val piece = checkNotNull(f.platform.session.callerAudioRequest()).chunk
+        assertTrue(piece.isSteadyNoise())
+        assertTrue(conversationDictationPcm16Peak(piece.pcm) >= CALLER_AUDIO_SPEECH_PEAK)
+
+        f.platform.audioBuffer!!.finish()
+        f.platform.callerAudioRecorderEnded = true
+        f.platform.listener.onError(ConversationDictationFailure.NoMatch)
+        f.scheduler.advanceBy(RESTART_MILLIS)
+        val keptAfterBlank = checkNotNull(f.platform.session.callerAudioRequest()).chunk
+        assertEquals("the first blank must keep this piece", piece.chunkId, keptAfterBlank.chunkId)
+        f.platform.listener.onCallerAudioFailure(ConversationDictationCallerAudioFailure.Silenced) { true }
+        assertEquals(dictationWords(20), assertKeptForRetry(f).retainedTranscript)
+
+        f.controller.retry()
+        f.scheduler.advanceBy(RESTART_MILLIS)
+        val pending = checkNotNull(f.platform.session.callerAudioRequest()).chunk
+        assertEquals(piece.chunkId, pending.chunkId)
+        assertArrayEquals(piece.pcm, pending.pcm)
+    }
+
     /** A short final microphone read can contain speech even when every whole reading is fan noise. */
     @Test
     fun anAudiblePartialFrameAtTheEndOfAPieceSurvivesItsFirstBlank() {

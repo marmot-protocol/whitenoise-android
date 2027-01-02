@@ -179,7 +179,7 @@ private fun ConversationDictationRecognitionCoordinator.requeue(
     }
 
 /** The provider finished the whole chunk without finding a word in it. */
-private fun FailureInput.heardInFull(): Boolean = empty && session?.callerAudioFullyFed() == true
+private fun FailureInput.heardInFull(): Boolean = empty && session?.callerAudioConsumedAll() == true
 
 /**
  * The chunk stays below the level the app counts as speech from start to end, and the provider heard no word in it.

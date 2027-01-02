@@ -102,6 +102,9 @@ internal interface ConversationDictationRecognitionSession {
     /** Pipe closure alone is not proof that the provider received the entire owned chunk. */
     fun callerAudioFullyFed(): Boolean = false
 
+    /** Whether the provider consumed all written bytes before returning an empty answer. */
+    fun callerAudioConsumedAll(): Boolean = callerAudioFullyFed()
+
     /** Whether the provider reads its audio, which it may do before it reports readiness. */
     fun callerAudioIsRead(): Boolean = false
 

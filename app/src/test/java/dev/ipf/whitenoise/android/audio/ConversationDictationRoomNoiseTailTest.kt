@@ -591,6 +591,21 @@ class ConversationDictationRoomNoiseTailTest : ConversationDictationRecordedAudi
             assertTailIsKept(f) { it.platform.session.callerAudioFeedComplete = false }
         }
 
+    /** Bytes waiting in the provider pipe cannot make a quiet tail expendable after Send. */
+    @Test
+    fun aBlankWithUnreadTailKeepsTheOriginalAudioAfterSend() {
+        val tail = room(10)
+        val f = longRequestThen(tail, ConversationDictationDeliveryMode.SendOnFinish)
+        assertTailIsKept(f) {
+            assertTrue(it.platform.session.callerAudioFullyFed())
+            it.platform.session.callerAudioPipeDrained = false
+        }
+
+        f.controller.retry()
+        f.scheduler.advanceBy(RESTART_MILLIS)
+        assertArrayEquals(tail, checkNotNull(f.platform.session.callerAudioRequest()).chunk.pcm)
+    }
+
     /** A speech app that fails says nothing about the pause. */
     @Test
     fun aFailureInThePauseIsStillAFailure() =

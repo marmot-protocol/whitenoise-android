@@ -173,6 +173,25 @@ class ConversationDictationSteadyPiecesTest : ConversationDictationRecordedAudio
         }
     }
 
+    /** Words already aligned to a held piece stay in their original place when Retry confirms them. */
+    @Test
+    fun retryOfTheMiddlePieceKeepsAlreadyRecognizedWordsOnce() {
+        val f = recording(speechAroundFan())
+        val opening = dictationWords(5)
+        val middle = dictationWords(6, 35)
+        val ending = dictationWords(6, 70)
+        val firstPass = "$opening $middle $ending"
+        finish(f)
+        f.platform.listener.onResult(firstPass)
+        answerPieces(f, null, null, null, null, null, null, ending)
+        assertEquals(firstPass, assertKeptForRetry(f).retainedTranscript)
+
+        f.controller.retry()
+        answerPieces(f, middle)
+
+        assertDelivered(f, firstPass)
+    }
+
     /** A later occurrence of the opening words does not replace the first occurrence. */
     @Test
     fun retryOfTheMiddlePieceKeepsBothOccurrencesOfTheOpeningWords() {

@@ -303,6 +303,9 @@ internal class AndroidConversationDictationPlatformSession(
     /** Distinguishes a successful exact-chunk write from cancellation, stalls and broken pipes. */
     override fun callerAudioFullyFed(): Boolean = callerAudio?.fullyFed() == true
 
+    /** Reports delivery to the reader for a blank provider result. */
+    override fun callerAudioConsumedAll(): Boolean = callerAudio?.consumedAllAudio() == true
+
     /** False without caller audio: a provider with its own microphone gives no such sign before it is ready. */
     override fun callerAudioIsRead(): Boolean = callerAudio?.providerReads() == true
 

@@ -179,9 +179,11 @@ private fun ConversationDictationSecondHearing.Request.bestTranscript(
     pieces: List<Span>,
     keepBothReadings: Boolean,
 ): String? {
-    if (keepBothReadings && releasedGap != null) return releasedGap.mergeAtOriginalPosition(firstTranscript, pieces)
-    val pieceText = pieces.joinedDictation()
     val filled = takeIf { gaps.isNotEmpty() }?.filled(spans, preserveBothReadings = keepBothReadings)
+    if (keepBothReadings && releasedGap != null) {
+        return filled ?: releasedGap.mergeAtOriginalPosition(firstTranscript, pieces)
+    }
+    val pieceText = pieces.joinedDictation()
     val firstLength = conversationDictationLetterCount(firstTranscript)
     val shorter = conversationDictationLetterCount(filled ?: pieceText) < firstLength
     val unresolvedGap = gaps.isNotEmpty() && (filled == null || shorter)

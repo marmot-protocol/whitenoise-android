@@ -217,7 +217,7 @@ foreground service. A dictation recording that waits underneath gets its card ba
 when the voice note ends.
 
 A split passage with ambiguous changes, such as a faint television during a pause, can
-stop capture after three fully fed blank replies. The recognized words and audio stay
+stop capture after three fully read blank replies. The recognized words and audio stay
 available for Retry. Later speech requires recording again.
 
 While the microphone is open, a chunk that never reached the level the app counts as
@@ -386,7 +386,7 @@ only when local speech reaches the required ratio above it. If any cut lacks a
 qualifying window, White Noise keeps the first transcript when it has words.
 A request with at least 8 seconds of measured voice and a blank result retries
 the same audio boundaries when it cannot be split or when the five-minute cap
-has elapsed. After three fully fed blanks, a whole request below the speech-peak
+has elapsed. After three fully read blanks, a whole request below the speech-peak
 threshold can be released while the microphone is open if the levels stay steady on
 both sides of one background-level change. That change can go up or down and can
 fall inside an audio measurement frame. An ambiguous whole request stays available
@@ -408,6 +408,13 @@ Without reliable timing both can appear. For other cuts, the transcript with mor
 stays, either the first one or the one from the pieces. The request-wide background
 estimate can include quiet speech. A cut using that estimate can lose a first-pass word
 if the longer replacement omits it.
+A blank result covers the request only after the app writes all its PCM and observes the
+pipe drained before the recognizer returns. The writer gives the reader the existing 30-second
+stall window to consume the remaining bytes before closing for EOF. Without that evidence,
+quiet or varying audio stays available for Retry. A final chunk containing only zero samples
+can still settle locally. Once the recorder seals capture, a racing blank uses the ended
+room-level rules even before the interruption callback reaches the controller.
+
 A piece with no recognized words can be released early as steady noise if it passes both an RMS
 check and a separate individual peak check. The RMS of the full 100 ms windows and the
 25 ms windows, including the final short window, must stay below 1.5 times the room
@@ -417,17 +424,17 @@ full 100 ms frames (those with RMS at or below the room level). A brief peak rea
 that limit can keep the piece for retry. Because a longer piece has more opportunities
 for an intermittent noise sample, the peak limit has more margin. Comparing RMS with RMS
 and peaks with peaks lets ordinary steady fan noise settle right away while recording is open.
-After Paste, Send, Retry, or automatic finish, an unfilled split piece whose fully fed blank
+After Paste, Send, Retry, or automatic finish, an unfilled split piece whose fully read blank
 attempts are exhausted needs steady noise at one level or a detected steady background-level
 change before it can be released. Its peak must also be below 2% of full scale and at least ten
 times below the recognized voice. A nonfinal steady
-piece failing this room-noise check after three fully fed blank attempts keeps its exact audio
+piece failing this room-noise check after three fully read blank attempts keeps its exact audio
 while the app recognizes the request's remaining pieces. Once the last piece settles, earlier
 steady pieces use the recognized voice for the same check. The app holds unresolved audio while
 processing later captured requests, returning it for explicit Retry after attempting ready
 audio. Retry inserts recovered words in their original positions, including words retained only
 from initial recognition. A final steady piece that still fails the room-noise check after
-three fully fed blank attempts keeps its audio for Retry, even when first-pass words align to
+three fully read blank attempts keeps its audio for Retry, even when first-pass words align to
 that piece. Existing words stay in the draft. Sending still requires a new tap.
 Any other piece that gives no words is tried up to three times within its own limits,
 so the pieces are never joined back into the
@@ -471,7 +478,7 @@ answer can be inserted and can gain a symbol from the next replay. Punctuation a
 cannot set or replace the voice level used for room-noise decisions. If three mixed provider errors
 and blanks leave the piece unresolved, its audio waits for Retry. Startup timeouts while the
 microphone remains open count toward the pending piece's three attempts, including timeouts before
-the service claims its audio. If a fully fed blank splits the original request, the first piece
+the service claims its audio. If a fully read blank splits the original request, the first piece
 starts a fresh recording retry allowance for provider errors. The per-piece attempt and time
 limits still apply.
 
@@ -504,7 +511,7 @@ following words for the gap, White Noise can take them for the missing ones, los
 words after four attempts on that audio (one as part of the whole request and three as a piece).
 
 In the second case, the piece meets the quiet-audio rules described above for that moment. A live
-split piece with three fully fed blank responses whose words cannot be filled or held for
+split piece with three fully read blank responses whose words cannot be filled or held for
 confirmation from the first hearing can settle only when its peak is below the speech-peak
 threshold and the measured level is steady on both sides of one background-level change.
 Otherwise, it stays available for Retry even if its peak is quiet. Steady single-level silence can
