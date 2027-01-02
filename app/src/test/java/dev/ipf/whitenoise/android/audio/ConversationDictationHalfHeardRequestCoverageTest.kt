@@ -255,13 +255,18 @@ class ConversationDictationHalfHeardRequestCoverageTest : ConversationDictationR
             f.platform.listener.onError(ConversationDictationFailure.NoMatch)
             answerPieces(f, null, null, "yes", "We should order another box.")
 
-            val recovered = checkNotNull(assertKeptForRetry(f).retainedTranscript)
-            assertTrue(conversationDictationKeepsWords(recovered, "yes We should order another box."))
+            val recovered = "Yes. yes We should order another box."
+            assertEquals(recovered, assertKeptForRetry(f).retainedTranscript)
+            assertEquals(recovered, f.drafts.getValue(key()).text)
             f.controller.retry()
             f.scheduler.advanceBy(RESTART_MILLIS)
             val retried = checkNotNull(f.platform.session.callerAudioRequest()).chunk
             assertEquals(opening.chunkId, retried.chunkId)
             assertArrayEquals(openingPcm, retried.pcm)
+
+            val openingText = "Check that the sound is on."
+            f.platform.listener.onResult(openingText)
+            assertDelivered(f, "$openingText $recovered")
         }
     }
 

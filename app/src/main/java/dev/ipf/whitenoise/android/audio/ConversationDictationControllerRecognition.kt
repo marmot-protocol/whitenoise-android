@@ -232,11 +232,7 @@ internal fun ConversationDictationController.startRecognition(
                     return
                 }
                 if (resolution == ConversationDictationRecognitionCoordinator.FailureResolution.Exhausted) {
-                    conversationDictationDiagnostic(
-                        "event=caller_audio_retry_exhausted failure=${failure.name} " +
-                            "attempts=${recognition.failureAttempts} action=retain",
-                    )
-                    failWithRetainedCallerAudio(sessionId, target, failure)
+                    reportExhaustedAudioRetry(sessionId, target, failure)
                     return
                 }
                 val retained = resolution as ConversationDictationRecognitionCoordinator.FailureResolution.Retained
@@ -284,6 +280,21 @@ internal fun ConversationDictationController.startRecognition(
             noteCallerAudioStarted(sessionId, target, generationId, generationStartedAtElapsedMillis)
         }
     }.onFailure { error -> recoverStartOrFail(sessionId, target, error) }
+}
+
+/** Reports an interruption already sealed by the recorder before retiring the failed recognition generation. */
+private fun ConversationDictationController.reportExhaustedAudioRetry(
+    sessionId: Long,
+    target: ConversationDictationTarget,
+    failure: ConversationDictationFailure,
+) {
+    conversationDictationDiagnostic(
+        "event=caller_audio_retry_exhausted failure=${failure.name} " +
+            "attempts=${recognition.failureAttempts} action=retain",
+    )
+    if (!stopForSilencedCapture(sessionId, target, takeCaptureEnd(sessionId))) {
+        failWithRetainedCallerAudio(sessionId, target, failure)
+    }
 }
 
 /** Live second hearings share one piece budget across settled blanks and retryable provider errors. */

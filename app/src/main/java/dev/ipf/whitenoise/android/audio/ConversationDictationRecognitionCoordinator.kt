@@ -134,7 +134,7 @@ internal class ConversationDictationRecognitionCoordinator {
     /**
      * A changed request version does not grant fresh attempts to the same unresolved input.
      * A failure before any chunk was claimed charges the held retry, whose chunk is still queued next.
-     * During a second hearing the first claim also inherits startup failures recorded for the pending piece.
+     * The first claim of a pending piece inherits startup failures, including on Retry of a completed hearing.
      */
     fun recordFailure(
         chunkId: Long?,
@@ -144,7 +144,10 @@ internal class ConversationDictationRecognitionCoordinator {
     ): Int {
         val current =
             retry?.takeIf {
-                chunkId == null || it.chunkId == chunkId || (secondHearing.inProgress && it.chunkId == null)
+                chunkId == null ||
+                    it.chunkId == chunkId ||
+                    it.chunkId == null &&
+                    (secondHearing.inProgress || hasHeldPiece(chunkId))
             } ?: Retry(chunkId, version).also { retry = it }
         if (chunkId != null && current.chunkId == null) {
             current.chunkId = chunkId

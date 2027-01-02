@@ -269,6 +269,27 @@ class ConversationDictationSteadyPiecesTest : ConversationDictationRecordedAudio
         assertDelivered(f, "$opening bring the sealed signed contract and both keys $ending")
     }
 
+    /** A matching ending cannot place the words that precede it in two different pieces. */
+    @Test
+    fun retryKeepsAnUnconfirmedOpeningBeforeNewWordsWithAUniqueTrailingAnchor() {
+        val f = recording(speechAroundFan())
+        val saved = "wait by the office tomorrow bring the signed contract and both keys"
+        val ending = "then drive home"
+        finish(f)
+        f.platform.listener.onResult("$saved $ending")
+        answerPieces(f, null, null, null, null, null, null, ending)
+        assertEquals("$saved $ending", assertKeptForRetry(f).retainedTranscript)
+
+        f.controller.retry()
+        answerPieces(f, "call Alex tomorrow bring the sealed contract and both keys")
+
+        assertDelivered(
+            f,
+            "wait by the office tomorrow bring the signed " +
+                "call Alex tomorrow bring the sealed contract and both keys $ending",
+        )
+    }
+
     @Test
     fun retryKeepsTheSavedOpeningWhenTheRecoveredMiddleRepeatsItsAnchorTwice() {
         val f = recording(speechAroundFan())

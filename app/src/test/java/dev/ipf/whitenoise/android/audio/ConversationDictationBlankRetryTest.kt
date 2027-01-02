@@ -44,6 +44,42 @@ class ConversationDictationBlankRetryTest : ConversationDictationRecordedAudioHa
         }
     }
 
+    /** Startup blanks and a claimed blank all spend attempts on the same queued audio. */
+    @Test
+    fun lateBlanksBeforeClaimSpendTheHeldPieceBudget() {
+        val f = recording(dictationSpeech(60))
+        finish(f, ConversationDictationDeliveryMode.SendOnFinish)
+        f.platform.listener.onResult("Yes.")
+        f.scheduler.advanceBy(RESTART_MILLIS)
+        val piece = checkNotNull(f.platform.session.callerAudioRequest()).chunk
+        f.platform.listener.onError(ConversationDictationFailure.NoMatch)
+        answerPieces(f, null, null, "yes", "We should order another box.")
+        val retained = assertKeptForRetry(f).retainedTranscript
+        assertFalse(f.controller.recognition.secondHearing.inProgress)
+
+        f.platform.unclaimedCallerAudio = true
+        f.controller.retry()
+        repeat(2) { attempt ->
+            f.scheduler.advanceBy(4 * RESTART_MILLIS + ORDINARY_SILENCE_MILLIS)
+            assertNull(f.platform.session.callerAudioChunkId())
+            f.platform.listener.onError(ConversationDictationFailure.NoMatch)
+            assertEquals(attempt + 1, f.controller.recognition.failureAttempts)
+        }
+        f.platform.unclaimedCallerAudio = false
+        f.scheduler.advanceBy(RESTART_MILLIS)
+        val claimed = checkNotNull(f.platform.session.callerAudioRequest()).chunk
+        assertEquals(piece.chunkId, claimed.chunkId)
+        f.platform.listener.onError(ConversationDictationFailure.NoMatch)
+
+        assertEquals(retained, assertKeptForRetry(f).retainedTranscript)
+        val sessionCount = f.platform.sessions.size
+        f.scheduler.advanceBy(ORDINARY_SILENCE_MILLIS)
+        assertEquals(sessionCount, f.platform.sessions.size)
+        val queued = checkNotNull(f.platform.audioBuffer!!.peekNext(followingBytes = 0))
+        assertEquals(piece.chunkId, queued.chunkId)
+        assertArrayEquals(piece.pcm, queued.pcm)
+    }
+
     /** Coalescing would move the quietest fifth of the request into its speech and allow it to be discarded. */
     @Test
     fun quietSpeechAfterTheCapKeepsItsExactBoundaries() = assertQuietSpeechBoundaries(unreadSecondBlank = false)
@@ -133,6 +169,42 @@ class ConversationDictationBlankRetryTest : ConversationDictationRecordedAudioHa
     @Test
     fun blankWhileRecorderSealsKeepsTheLoudSteadyPieceForRetry() {
         assertBlankKeepsLoudSteadyPiece(sealDuringBlank = true)
+    }
+
+    /** A blank callback can be ahead of the recorder's already pending interruption. */
+    @Test
+    fun exhaustedBlankReportsTheMicrophoneInterruptionAndKeepsAudio() {
+        val fan = dictationPcm(List(440) { FAN })
+        val f = recording(dictationSpeech(16, voice = 6_000, room = FAN) + fan)
+        f.platform.listener.onError(ConversationDictationFailure.NoMatch)
+        val recognized = dictationWords(20)
+        answerPieces(f, recognized)
+        repeat(2) { attempt ->
+            f.scheduler.advanceBy(RESTART_MILLIS)
+            f.platform.session.callerAudioPipeDrained = false
+            f.platform.listener.onError(ConversationDictationFailure.NoMatch)
+            assertEquals(attempt + 1, f.controller.recognition.failureAttempts)
+        }
+
+        f.scheduler.advanceBy(RESTART_MILLIS)
+        val piece = checkNotNull(f.platform.session.callerAudioRequest()).chunk
+        f.platform.session.callerAudioPipeDrained = false
+        f.platform.audioBuffer!!.finish()
+        f.platform.callerAudioRecorderEnded = true
+        f.platform.pendingRecorderFailure = ConversationDictationCallerAudioFailure.Silenced
+        val listener = f.platform.listener
+        listener.onError(ConversationDictationFailure.NoMatch)
+
+        val failed = assertKeptForRetry(f)
+        assertEquals(ConversationDictationFailure.MicrophoneInUse, failed.cause ?: failed.reason)
+        assertEquals(recognized, failed.retainedTranscript)
+        listener.onCallerAudioFailure(ConversationDictationCallerAudioFailure.Silenced) { false }
+        assertEquals(failed, f.controller.state)
+        f.controller.retry()
+        f.scheduler.advanceBy(RESTART_MILLIS)
+        val queued = checkNotNull(f.platform.session.callerAudioRequest()).chunk
+        assertEquals(piece.chunkId, queued.chunkId)
+        assertArrayEquals(piece.pcm, queued.pcm)
     }
 
     private fun assertBlankKeepsLoudSteadyPiece(sealDuringBlank: Boolean) {

@@ -425,10 +425,12 @@ open class ConversationDictationControllerHarness {
             }
         }
 
-        /** The fake recorder never ends by itself, so there is no failure to accept. */
+        var pendingRecorderFailure: ConversationDictationCallerAudioFailure? = null
+
+        /** Allows a test to seal the recorder before its queued failure callback is delivered. */
         override fun acknowledgeRetainedCallerAudioFailure(): ConversationDictationCallerAudioFailure? {
             onRetainedCallerAudioRetry()
-            return null
+            return pendingRecorderFailure.also { pendingRecorderFailure = null }
         }
 
         /** Supplies capture activity independently of provider callbacks. */

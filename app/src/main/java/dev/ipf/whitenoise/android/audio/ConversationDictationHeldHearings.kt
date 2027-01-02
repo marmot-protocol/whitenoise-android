@@ -65,11 +65,12 @@ internal class ConversationDictationHeldHearings private constructor(
         val hearing = entries[index].hearing
         val piece = hearing.deferredPieces.first { it.chunkId == span.id }
         spans.add(piece.spanIndex, span)
+        val following = spans.subList(piece.spanIndex + 1, entries[index].spanEnd + 1)
+        val recovered = hearing.recoveredDeferredPiece(piece, span.text, following)
         return ConversationDictationHeldHearings(
             entries.mapIndexed { position, entry ->
                 when {
-                    position == index ->
-                        Entry(hearing.recoveredDeferredPiece(piece, span.text), entry.spanEnd + 1)
+                    position == index -> Entry(recovered, entry.spanEnd + 1)
                     position > index ->
                         Entry(entry.hearing.shiftedAfterInsertion(), entry.spanEnd + 1)
                     else -> entry

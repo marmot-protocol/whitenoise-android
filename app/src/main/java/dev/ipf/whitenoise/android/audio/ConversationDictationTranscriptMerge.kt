@@ -68,6 +68,32 @@ internal data class ConversationDictationGapAlignment(
     val text: String,
     val firstTranscriptRange: IntRange?,
 ) {
+    /** Offsets of the same words at the end of the gap in the first hearing and in the Retry. */
+    data class RecoveredOverlap(
+        val firstStart: Int,
+        val retryStart: Int,
+    ) {
+        /** Keeps the saved opening ahead of new words unless the start of the Retry also matches uniquely. */
+        fun mergeWithoutKnownOpening(
+            first: String,
+            gap: IntRange,
+            retry: String,
+        ): String {
+            val before = first.substring(gap.first, firstStart)
+            val retryPrefix = retry.substring(0, retryStart)
+            val retryOpening = transcriptWords(retry).take(GAP_ANCHOR_WORDS).map(TranscriptWord::key)
+            val firstWords = transcriptWords(first.substring(gap))
+            val openingMatches = retryOpening.size == GAP_ANCHOR_WORDS && uniqueStart(firstWords, retryOpening) != null
+            val prefix =
+                if (openingMatches) {
+                    preserveConversationDictationWords(before, retryPrefix)
+                } else {
+                    appendConversationDictationSegment(before, retryPrefix)
+                }
+            return joinReleasedGap(prefix, retry.substring(retryStart), "")
+        }
+    }
+
     companion object {
         /** Finds the first-hearing words that cover the gaps between recognized pieces. */
         fun find(
@@ -125,39 +151,59 @@ internal data class ConversationDictationGapAlignment(
             return ConversationDictationGapAlignment(joinWords(merged), firstTranscriptRange)
         }
 
+        /** Keeps a single first-hearing word separate when a different piece also heard it. */
+        fun sharedSingleWordRange(
+            first: String,
+            otherPieces: List<String>,
+        ): IntRange? {
+            val word = transcriptWords(first).singleOrNull() ?: return null
+            return (word.start until word.end).takeIf {
+                otherPieces.any { piece -> conversationDictationKeepsWords(piece, first) }
+            }
+        }
+
         /**
-         * Checks whether the trimmed part of a gap is an unambiguous passage in the recovered text.
+         * Finds the unambiguous trailing passage of a gap in the recovered text.
          * A following span must still anchor the other side. Short shared phrases can be separate repetitions.
          */
-        fun confirmsRecoveredOverlap(
+        fun recoveredOverlap(
             first: String,
             overlap: IntRange,
             recovered: String,
             following: String,
-        ): Boolean {
+        ): RecoveredOverlap? {
             val words = transcriptWords(first)
-            val shared = words.filter { it.start in overlap }.map(TranscriptWord::key)
+            val shared = words.filter { it.start in overlap }
             var letters = 0f
             val lastWord =
                 shared.asReversed().indexOfFirst { word ->
-                    letters += conversationDictationLetterCount(word)
+                    letters += conversationDictationLetterCount(word.key)
                     letters >= ANCHOR_LETTERS
                 }
-            if (lastWord < 0 || shared.size < ANCHOR_WORDS) return false
             val anchor = shared.takeLast(maxOf(ANCHOR_WORDS, lastWord + 1))
+            val keys = anchor.map(TranscriptWord::key)
             val right = words.filter { it.start > overlap.last }.take(GAP_ANCHOR_WORDS).map(TranscriptWord::key)
             val next = transcriptWords(following).take(GAP_ANCHOR_WORDS).map(TranscriptWord::key)
-            if (right.size != GAP_ANCHOR_WORDS || right != next) return false
-            val matches =
-                words
-                    .asSequence()
-                    .map(TranscriptWord::key)
-                    .windowed(anchor.size)
-                    .filter { it == anchor }
-            val recoveredWords = transcriptWords(recovered).asSequence().map(TranscriptWord::key)
-            val recoveredMatches = recoveredWords.windowed(anchor.size).filter { it == anchor }
-            return matches.take(2).count() == 1 && recoveredMatches.take(2).count() == 1
+            val validAnchor = lastWord >= 0 && anchor.size >= ANCHOR_WORDS && right.size == GAP_ANCHOR_WORDS
+            if (!validAnchor || right != next) return null
+            val recoveredWords = transcriptWords(recovered)
+            val firstStart = uniqueStart(words, keys)
+            val retryStart = uniqueStart(recoveredWords, keys)
+            return if (firstStart == null || retryStart == null) null else RecoveredOverlap(firstStart, retryStart)
         }
+
+        private fun uniqueStart(
+            words: List<TranscriptWord>,
+            keys: List<String>,
+        ): Int? =
+            words
+                .asSequence()
+                .windowed(keys.size)
+                .filter { run -> run.map(TranscriptWord::key) == keys }
+                .take(2)
+                .singleOrNull()
+                ?.first()
+                ?.start
 
         /** Joins an already placed gap and its neighbors without re-aligning phrases across the gap. */
         fun joinReleasedGap(

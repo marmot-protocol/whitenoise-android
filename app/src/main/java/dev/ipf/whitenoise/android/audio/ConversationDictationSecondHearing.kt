@@ -128,9 +128,16 @@ internal data class ConversationDictationSecondHearing(
     fun recoveredDeferredPiece(
         piece: DeferredPiece,
         text: String,
+        following: List<Span>,
     ): ConversationDictationSecondHearing {
         val active = checkNotNull(request)
         val gap = piece.spanIndex - active.spansBefore
+        val released = active.releasedGap?.afterRecovery(gap, piece.chunkId)
+        val unplacedWord =
+            active.firstTranscript
+                .takeIf { gap == 0 && piece.steadyPeak == null && !conversationDictationKeepsWords(text, it) }
+                ?.let { ConversationDictationGapAlignment.sharedSingleWordRange(it, following.map(Span::text)) }
+                ?.let { ReleasedGap(position = 1, firstTranscriptRange = it) }
         val shiftedGaps =
             active.gaps
                 .filterNot { it == gap && piece.steadyPeak == null }
@@ -147,7 +154,7 @@ internal data class ConversationDictationSecondHearing(
                     recoveredWordsInFirstTranscript =
                         active.recoveredWordsInFirstTranscript &&
                             conversationDictationKeepsWords(active.firstTranscript, text),
-                    releasedGap = active.releasedGap?.afterRecovery(gap, piece.chunkId),
+                    releasedGap = released ?: unplacedWord,
                     recoveredSteadySpanIds =
                         if (piece.steadyPeak == null) {
                             active.recoveredSteadySpanIds
