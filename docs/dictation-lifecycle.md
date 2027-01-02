@@ -303,7 +303,10 @@ chat membership for a deleted reply before saving recovered words to the draft i
 split request fails or a completed split still holds audio for Retry. This includes a
 timeout or exhausted retries during a split request, and a later request that ends with
 words or silence, times out, or runs out of retries before White Noise lines up the held
-piece again.
+piece again. The same check runs before saving provisional words from an unfinished
+split piece or offering Retry when the split holds audio but has produced no accepted
+words. Confirmed removal discards that audio. For the current recovery session, White
+Noise remembers a reply deletion it already knew about when the chat closed.
 
 Fresh Retry of an empty failure checks the mounted reply selection through provider
 startup even after the deleted reply was cleared. Selecting another reply during pending

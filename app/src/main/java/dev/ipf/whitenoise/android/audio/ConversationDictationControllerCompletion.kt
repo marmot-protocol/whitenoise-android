@@ -108,7 +108,10 @@ internal fun ConversationDictationController.validateDeletedReplyRecovery(
 ): Boolean {
     val validator = targetValidator ?: return false
     val scope = targetValidationScope ?: return false
-    if (!finishRequested || accumulatedTranscript.isBlank() || !replyMessageGone(target)) return false
+    val hasRecovery = accumulatedTranscript.isNotBlank() || recognition.hasUnresolvedSplitAudio
+    if (!finishRequested || !hasRecovery) return false
+    val detachedReplyDeleted = state.target == target && completion.detachedReplyDeleted
+    if (!detachedReplyDeleted && !replyMessageGone(target)) return false
     val validation = completion.validation
     val token = validation.beginValidation(sessionId) ?: return true
     completion.replyDeleted = true

@@ -12,7 +12,7 @@ internal fun ConversationDictationController.syncTranslationBinding(binding: Con
     if (activeTranslation && mismatched) originTranslationInvalidatedSessionId = state.sessionId
 }
 
-/** Latches a mounted reply/edit mismatch before the composer unmounts so detached Send still fails closed. */
+/** Keeps a reply deletion or reply/edit mismatch known when the composer unmounts. */
 internal fun ConversationDictationController.noteMountedOriginDetaching(
     accountRef: String?,
     groupIdHex: String,
@@ -30,8 +30,10 @@ internal fun ConversationDictationController.noteMountedOriginDetaching(
         (inActiveRecognitionState || restart.freshReplyRetryFailure != null) &&
             !sendHoldsDraft &&
             target.matchesConversation(accountRef, groupIdHex)
-    val mismatched = !target.isShownBy(replyToMessageIdHex, editingMessageId)
-    if (activeOrigin && mismatched) originReplyInvalidatedSessionId = sessionId
+    if (activeOrigin) {
+        if (!target.isShownBy(replyToMessageIdHex, editingMessageId)) originReplyInvalidatedSessionId = sessionId
+        if (replyMessageGone(target)) completion.detachedReplyDeleted = true
+    }
 }
 
 /**
