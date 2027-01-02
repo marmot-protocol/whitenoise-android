@@ -149,7 +149,7 @@ class ChatUpgradeNotificationRoutingRetryTest {
     /** A member mute on a possible predecessor can veto the last quiet card. */
     @Test
     fun finalRetryHonorsTheUnresolvedPredecessorsMemberMute() {
-        verifyUnresolvedRouteAtFinalRetry(blocked = false, senderMuted = true)
+        verifyUnresolvedRouteAtFinalRetry(blocked = false, senderMuted = true, switchesAccount = true)
     }
 
     /** A still-signed-in account's receipt can use the fallback after its selection retires. */
@@ -426,6 +426,8 @@ class ChatUpgradeNotificationRoutingRetryTest {
                 ) { fixture ->
                     val readsBeforeReceipt = reads.get()
                     val update = fixture.update.copy(isMention = true)
+                    val sender = update.sender.accountIdHex
+                    fixture.appState.setMemberMutedInGroup(ACCOUNT, OLD, sender, muted = true)
                     fixture.runWithMainLooperPumping { fixture.appState.processNotificationUpdateForTest(update) }
                     awaitMainLooper { !fixture.appState.notificationCandidateGate.retries.hasPending }
                     val key = LocalNotificationFormatter.notificationDismissalKey(update)
