@@ -6,6 +6,7 @@ import dev.ipf.whitenoise.android.state.AttachmentCollectionOperation
 import dev.ipf.whitenoise.android.state.CollectionItemKind
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.attachmentCollections
+import dev.ipf.whitenoise.android.ui.conversation.media.PendingMediaSlot
 
 /** An inactive cleanup digest cannot authorize a different timestamp on its own. */
 internal const val LATE_PHOTO_PROOF = ":late:"
@@ -15,6 +16,12 @@ internal fun AttachmentCollectionOperation.earlyPhotoRows(): Set<String> =
     items
         .filter { it.kind == CollectionItemKind.MEDIA && it.storedDraft == null }
         .mapTo(HashSet()) { stagedPhotoAttachmentId(accountRef, groupIdHex, it.id) }
+
+/** Only a pick still owned by the composer may finish preparation or publish a native row. */
+internal fun ConversationMediaDraftState.canPreparePhoto(
+    slot: PendingMediaSlot,
+    accountRef: String,
+): Boolean = ownsActiveVisual(slot, accountRef) && !appState.earlySendOwnsPhoto(accountRef, groupIdHex, slot.id)
 
 /** A preparation that waited for admission cannot put the collection's pick back into the composer. */
 internal fun WhiteNoiseAppState.earlySendOwnsPhoto(

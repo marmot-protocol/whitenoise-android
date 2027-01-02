@@ -541,13 +541,10 @@ internal class ConversationMediaDraftState(
         prep: DraftPreparationContext = DraftPreparationContext.Direct,
     ) = preparePhotoSlot(slot, prep)
 
-    internal fun canPreparePhoto(
+    internal fun ownsActiveVisual(
         slot: PendingMediaSlot,
         accountRef: String,
-    ): Boolean =
-        ownsSlot(slot.id, accountRef) &&
-            !visualRemovals.isRemoving(accountRef, slot) &&
-            !appState.earlySendOwnsPhoto(accountRef, groupIdHex, slot.id)
+    ): Boolean = ownsSlot(slot.id, accountRef) && !visualRemovals.isRemoving(accountRef, slot)
 
     internal suspend fun publishPreparedVisual(
         slot: PendingMediaSlot,
