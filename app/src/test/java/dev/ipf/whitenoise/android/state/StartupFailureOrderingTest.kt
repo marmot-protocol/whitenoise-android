@@ -6,6 +6,7 @@ import dev.ipf.marmotkit.OnboardingActionFfi
 import dev.ipf.marmotkit.OnboardingSnapshotFfi
 import dev.ipf.marmotkit.OnboardingStepFfi
 import dev.ipf.whitenoise.android.media.ImageUploadDraft
+import dev.ipf.whitenoise.android.ui.onboarding.SignUpController
 import dev.ipf.whitenoise.android.ui.onboarding.SignUpProfileDraft
 import dev.ipf.whitenoise.android.ui.onboarding.SignUpStage
 import dev.ipf.whitenoise.android.ui.onboarding.setup.SETUP_TEST_ACCOUNT
@@ -166,11 +167,26 @@ internal class StartupFailureOrderingTest : StoredChatsBeforeNativeStartTestBase
             app.signUpProfileDelivery.notice(OTHER) == SignUpProfileNotice.Retry
         }
         assertNull(app.signUpProfileDelivery.notice(SELF))
-        assertTrue(app.phase is AppPhase.Failed)
     }
 
-    /** Accept the native identity, then hold the previous link's cancellation across an independent failure. */
-    @Test fun acceptedIdentityCannotHideRetryAfterDelayedLinkCancellation() {
+    /** The stale form must leave the startup error visible while its accepted account retains the photo. */
+    @Test fun acceptedIdentityCannotHideRetryAfterDelayedLinkCancellation() = delayedPhoto(retryFirst = false)
+
+    /** Retry may clear the startup error before the accepted account can take over its photo. */
+    @Test fun retryWhileLinkCancellationIsHeldKeepsTheAcceptedPhoto() = delayedPhoto(retryFirst = true)
+
+    /** Submit a photo while a previous account still owns an unfinished link. */
+    private fun submitLinkedProfilePhoto(app: WhiteNoiseAppState): SignUpController {
+        app.unconfirmedLinkOwner = SELF to app.runtimeGeneration
+        app.beginProfileSignUp()
+        val photo = ImageUploadDraft(byteArrayOf(1, 2, 3), "image/jpeg", null, null, null)
+        return checkNotNull(app.profileSignUpForPresentation).also {
+            it.submit(SignUpProfileDraft("New", "", photo = photo))
+        }
+    }
+
+    /** Exercise both orderings of Retry and link cleanup with the production form and startup coordinator. */
+    private fun delayedPhoto(retryFirst: Boolean) {
         val probe = StartupLifecycleProbe()
         val reading = CountDownLatch(1)
         val failRead = CountDownLatch(1)
@@ -194,30 +210,28 @@ internal class StartupFailureOrderingTest : StoredChatsBeforeNativeStartTestBase
             try {
                 fixture.allowRuntimeStart()
                 awaitMeanwhile("startup is reading inventory") { reading.count == 0L }
-                val form =
-                    fixture.onMain {
-                        app.unconfirmedLinkOwner = SELF to app.runtimeGeneration
-                        app.beginProfileSignUp()
-                        val photo = ImageUploadDraft(byteArrayOf(1, 2, 3), "image/jpeg", null, null, null)
-                        checkNotNull(app.profileSignUpForPresentation).also {
-                            it.submit(SignUpProfileDraft("New", "", photo = photo))
-                        }
-                    }
+                val form = fixture.onMain { submitLinkedProfilePhoto(app) }
                 awaitMeanwhile("previous link cancellation entered native") { probe.linkEntered.count == 0L }
                 assertEquals(SELF, probe.cancelledAccount)
                 assertEquals(OTHER, app.activeAccountRef)
                 failRead.countDown()
                 withTimeout(TIMEOUT_MS) { bootstrap.await() }
                 assertTrue(app.phase is AppPhase.Failed)
+                val retry = if (retryFirst) async { fixture.retryBootstrap() } else null
+                if (retryFirst) awaitMeanwhile("Retry entered bootstrap") { !app.accountSetup.blockedUntilRetry }
                 probe.releaseLink.countDown()
                 fixture.onMain { withTimeout(TIMEOUT_MS) { while (form.stage.busy) delay(1L) } }
                 assertEquals(SignUpStage.OwnerChanged, form.stage)
                 assertEquals(OTHER, form.acceptedIdentity?.label)
                 assertEquals(OTHER, app.activeAccountRef)
-                assertTrue(app.phase is AppPhase.Failed)
                 assertNull(app.profileSignUpForPresentation)
                 assertPhotoRetryBelongsToNewAccount(app)
-                fixture.retryBootstrap()
+                if (retry == null) {
+                    assertTrue(app.phase is AppPhase.Failed)
+                    fixture.retryBootstrap()
+                } else {
+                    withTimeout(TIMEOUT_MS) { retry.await() }
+                }
                 assertEquals(SignUpProfileNotice.Retry, app.signUpProfileDelivery.notice(OTHER))
                 assertEquals(AppPhase.Ready, app.phase)
                 assertEquals(OTHER, app.activeAccountRef)

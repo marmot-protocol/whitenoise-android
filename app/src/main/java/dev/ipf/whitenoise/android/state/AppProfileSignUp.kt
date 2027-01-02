@@ -324,7 +324,7 @@ internal class AppProfileSignUp(
             !appState.accountSetup.blockedUntilRetry
 
     /**
-     * Link cancellation may outlast startup. The accepted account still owns its photo when startup fails,
+     * Link cancellation may outlast startup and even Retry. Delivery stays with the accepted account,
      * but only the original selection can finish the form and replace the current screen.
      */
     private fun finish(
@@ -339,7 +339,7 @@ internal class AppProfileSignUp(
             markReady()
             appState.presentTransient(R.string.toast_identity_created)
             launchIdentityPostCreateWarmup(summary)
-        } else if (!appState.accountSetup.blockedUntilRetry || !canDeliver(summary, owner)) {
+        } else if (!canDeliver(summary, owner)) {
             return false
         }
         delivery.start(summary, draft, receipt.initialProfile ?: draft.profileMetadata(picture = null))
