@@ -24,6 +24,7 @@ import dev.ipf.whitenoise.android.audio.minimalCleanM4aBytes
 import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.media.AttachmentPlaintextCache
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
+import dev.ipf.whitenoise.android.media.OutgoingMediaDirs
 import dev.ipf.whitenoise.android.media.sharedPlaintextPrefix
 import dev.ipf.whitenoise.android.notifications.CONVERSATION_SHORTCUT_PREFIX
 import dev.ipf.whitenoise.android.notifications.LocalNotificationFormatter
@@ -670,6 +671,21 @@ class AccountWipeMemberMuteRetentionTest {
             }
             assertFalse(playing.exists())
             org.junit.Assert.assertNull(state.wipeDecryptedMediaFromDisk(WIPED_ACCOUNT, retireSession = false))
+        }
+
+    /** An active wipe deletes captures and pastes from the durable folders and the ones older builds used. */
+    @Test
+    fun activeWipeDeletesDurableAndLegacyOriginals() =
+        runBlocking {
+            val state = appState(active = WIPED_ACCOUNT)
+            val originals =
+                OutgoingMediaDirs.originals(context.cacheDir, context.noBackupFilesDir).map { (_, directory) ->
+                    File(directory.apply { mkdirs() }, "entry").apply { writeText("private fixture") }
+                }
+
+            state.wipeDecryptedMediaFromDisk(WIPED_ACCOUNT, retireSession = true)
+
+            assertEquals(emptyList<File>(), originals.filter(File::exists))
         }
 
     /** An old active-profile confirmation and a profile that is no longer unlinked have no authority to wipe. */

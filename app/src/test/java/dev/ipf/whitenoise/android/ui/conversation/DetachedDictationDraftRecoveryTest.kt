@@ -45,7 +45,7 @@ class DetachedDictationDraftRecoveryTest {
     fun aWipedAccountGetsNoWordsBack() =
         earlyPhotoConversation { fixture ->
             fixture.leaveWith(this, photos = 3)
-            val wipe = {
+            val wipe: () -> Unit = {
                 fixture.draft.beforeRead = { error("the account is wiped") }
                 fixture.state.attachmentCollections.forgetAccount(fixture.account)
             }

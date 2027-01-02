@@ -80,27 +80,22 @@ class LastAccountDeviceResidueTest {
      */
     @Test
     fun preRemovalRefreshPreservesWipeJournalObligationAcrossRestartBeforeAndroidCleanup() =
-        runBlocking {
+        runMainLooperTest {
             val dirs = seedAllDeviceDiagnostics()
-            val beforeCrash =
-                WhiteNoiseAppState(
-                    context = context,
-                    draftStore = DraftStore.forContext(context),
-                    accountIdHexResolver = { null },
-                    accounts = listOf(account("only-account")),
-                    activeAccountRef = "only-account",
-                )
+            val beforeCrash = appStateWithEmptyPostWipeRuntime(listOf(account("only-account")))
             assertTrue(beforeCrash.prepareAccountWipeCleanup("only-account", shareAccount = null, retireSession = true))
             assertEqualsTrue(beforeCrash.readAccountWipeCleanup { pendingFor("only-account")?.deviceResiduePending })
 
             // Pre-removal refresh still sees the departing account; it must not clear the journal obligation.
             val refreshToken = beforeCrash.accountListLifetime.advance()
             beforeCrash.scheduleAccountResidueReconciliation(listOf(account("only-account")), refreshToken)
-            assertTrue(beforeCrash.reconcilePendingLastAccountDeviceResidue(listOf(account("only-account"))) { true })
+            assertTrue(beforeCrash.reconcilePendingLastAccountDeviceResidue(beforeCrash.accounts, refreshToken))
             assertEqualsTrue(beforeCrash.readAccountWipeCleanup { pendingFor("only-account")?.deviceResiduePending })
             assertTrue("pre-removal refresh must not delete active diagnostics", dirs.startupFiles.exists())
 
-            // Simulate process restart after native removal committed and before Android cleanup ran.
+            // Stop after the native result returns and before the separate media cache cleanup can run.
+            assertTrue(beforeCrash.wipeAccountAndPurgeVoiceDrafts("only-account").localCleanup.completed)
+            assertEqualsTrue(beforeCrash.readAccountWipeCleanup { pendingFor("only-account")?.removed })
             val restarted =
                 WhiteNoiseAppState(
                     context = context,
@@ -375,6 +370,41 @@ class LastAccountDeviceResidueTest {
         assertFalse(PerformanceDiagnostics.isActive())
         assertFalse(perfDir.exists())
     }
+
+    /** The cached and refreshed inventories may omit a survivor even though its recoverable files exist. */
+    @Test
+    fun apparentLastAccountDoesNotDeleteAnOmittedAccountsPhotoQueue() =
+        runMainLooperTest {
+            val state = appStateWithEmptyPostWipeRuntime(listOf(account("leaving")))
+            val leaving = seedOutgoingMedia(context, "leaving")
+            val survivor = seedOutgoingMedia(context, "omitted")
+            val completion = checkNotNull(state.signOutAndWipeActiveAccount())
+
+            assertTrue(completion.native.localCleanup.completed)
+            assertTrue(leaving.journaled.none(File::exists))
+            assertTrue(survivor.journaled.all(File::isFile))
+        }
+
+    /** A malformed survivor record must prevent broad deletion through both direct cleanup and startup replay. */
+    @Test
+    fun apparentLastAccountKeepsUnknownPhotosUntilItsSurvivorJournalCanBeRead() =
+        runMainLooperTest {
+            val state = appStateWithEmptyPostWipeRuntime(listOf(account("leaving")))
+            val survivor = seedOutgoingMedia(context, "omitted")
+            val root = attachmentCollectionJournalDirectory(context.noBackupFilesDir)
+            val record = root.walkTopDown().single(File::isFile)
+            val saved = record.readBytes()
+            record.writeText("{truncated")
+            val completion = checkNotNull(state.signOutAndWipeActiveAccount())
+
+            assertTrue(completion.native.localCleanup.completed)
+            assertFalse(completion.report.clean)
+            assertTrue((survivor.journaled + survivor.loose).all(File::isFile))
+            record.writeBytes(saved)
+            val token = state.accountListLifetime.capture()
+            withTimeout(5_000) { state.retryAccountWipeCleanup(emptyList(), token).join() }
+            assertTrue(survivor.journaled.all(File::isFile))
+        }
 
     /** Populates every device-wide diagnostic store and notification-emoji cache for wipe assertions. */
     private fun seedAllDeviceDiagnostics(): Dirs {

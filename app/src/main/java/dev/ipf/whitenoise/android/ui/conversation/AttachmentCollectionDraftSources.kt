@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.core.content.FileProvider
 import dev.ipf.whitenoise.android.media.MediaPipeline
 import dev.ipf.whitenoise.android.media.SharedPlaintextWrite
+import dev.ipf.whitenoise.android.media.editor.withOptionalLock
 import dev.ipf.whitenoise.android.media.pdf.PdfMetadataResult
 import dev.ipf.whitenoise.android.media.pdf.PdfMetadataScrubber
 import dev.ipf.whitenoise.android.media.withSharedPlaintextWrite
@@ -116,7 +117,7 @@ internal suspend fun WhiteNoiseAppState.admitCollectionOperation(
         !started -> CollectionAdmissionResult.STORAGE_FAILED
         canQueue() && claimHandover() -> CollectionAdmissionResult.ADMITTED
         else -> {
-            attachmentCollections.discard(operation.id)
+            attachmentCollections.discard(operation.id, keepOriginals = true)
             CollectionAdmissionResult.ROUTE_CHANGED
         }
     }
@@ -182,8 +183,9 @@ internal suspend fun WhiteNoiseAppState.copyStoredCollectionSources(
     }
 
 /**
- * Journals will use the operation's private copies, so disposing or restoring the composer cannot remove a later
- * chunk's input. The caller deletes this operation's directory if it never commits the journal. Runs on I/O.
+ * Journals will use the operation's private copies, so disposing or restoring the composer, or clearing the cache,
+ * cannot remove a later chunk's input. That covers stored bodies and the prepared bytes, edits included, that are
+ * only in memory. The caller deletes this operation's directory if it never commits the journal. Runs on I/O.
  */
 internal suspend fun ownCollectionDraftSources(
     context: Context,
@@ -194,12 +196,21 @@ internal suspend fun ownCollectionDraftSources(
     val prepared =
         request.imageSlots.map { request.preparedImages[it.id] } +
             request.documentUris.map { request.preparedDocuments[it] }
-    val files = CollectionDraftSourceFiles(context.cacheDir)
+    val files = CollectionDraftSourceFiles(context)
     val owned =
         operation.items.zip(prepared).mapIndexed { index, (item, body) ->
             val descriptor = body?.draftFile
-            if (body == null || descriptor == null) {
-                item.copy(storedDraft = body?.captureDraftSource())
+            if (body == null) {
+                item
+            } else if (descriptor == null && body.plaintextBytes.isEmpty()) {
+                item.copy(storedDraft = body.captureDraftSource())
+            } else if (descriptor == null) {
+                val target = files.fileFor(context, operation, index, heldSuffix(body.mediaType))
+                item.copy(
+                    uri = writePreparedCollectionItem(context, target, body),
+                    storedDraft = body.captureDraftSource(),
+                    heldMediaType = body.mediaType,
+                )
             } else {
                 val target = files.fileFor(context, operation, index, heldSuffix(body.mediaType))
                 item.copy(
@@ -216,6 +227,23 @@ internal suspend fun ownCollectionDraftSources(
             }
         }
     return operation.copy(items = owned)
+}
+
+/** Writes a prepared body held only in memory to the operation's own file, and returns its provider URI. */
+private fun writePreparedCollectionItem(
+    context: Context,
+    target: File,
+    body: PendingAttachment,
+): String {
+    val directory = checkNotNull(target.parentFile)
+    if (!prepareStagingDirectory(directory) ||
+        usableSpaceFor(directory) < body.byteCount + FILE_BACKED_DISK_RESERVE_BYTES
+    ) {
+        throw IOException("Could not retain a prepared collection attachment")
+    }
+    target.writeBytes(body.plaintextBytes)
+    val name = MediaPipeline.safeDisplayName(body.fileName, "attachment")
+    return FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", target, name).toString()
 }
 
 /** Uses a private buffer on disk, verifies the exact body, and publishes only its completed provider URI. */
@@ -246,12 +274,19 @@ internal suspend fun WhiteNoiseAppState.admitCollectionOperation(
     operation: AttachmentCollectionOperation,
     sessionEpoch: Long,
     admission: CollectionAdmission,
-): CollectionAdmissionResult =
-    admitCollectionOperation(
-        operation.accountRef,
-        sessionEpoch,
-        operation,
-        admission,
-        request.sendAdmission.canQueue,
-        request.sendAdmission.handover::claim,
-    )
+): CollectionAdmissionResult {
+    val send = request.sendAdmission
+    // Provider reads have finished. A native commit either precedes this read or sees the collection's claim.
+    val commits = send.photoCommitMutex.takeIf { operation.sentEarly && !send.detached }
+    return commits.withOptionalLock {
+        val bound = if (send.detached) operation else bindCollectionCaptionToDraft(this, operation)
+        admitCollectionOperation(
+            operation.accountRef,
+            sessionEpoch,
+            bound,
+            admission,
+            send.canQueue,
+            send.handover::claim,
+        )
+    }
+}

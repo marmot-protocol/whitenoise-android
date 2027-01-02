@@ -218,15 +218,15 @@ class BandwidthMediaCacheInvariantsTest {
             assertTrue(playerDir.deleteRecursively())
             val remainingFiles = cacheRoot.walkTopDown().filter(File::isFile).toList()
             assertTrue("expected zero lingering video files, found $remainingFiles", remainingFiles.isEmpty())
-            assertFalse(clearInactivePlaybackAndCheckRemaining(cacheRoot))
+            assertFalse(clearInactivePlaybackAndCheckRemaining(cacheRoot, File(cacheRoot, "no-backup")))
 
             // An open player still counts as active playback until its directory is removed.
             val activePlayerDir = File(processDir, UUID.randomUUID().toString()).apply { mkdirs() }
             requireNotNull(downloadNostrVideo(activePlayerDir, videoUrl, client = client))
             assertEquals(2, networkRequests.get())
-            assertTrue(clearInactivePlaybackAndCheckRemaining(cacheRoot))
+            assertTrue(clearInactivePlaybackAndCheckRemaining(cacheRoot, File(cacheRoot, "no-backup")))
             assertTrue(activePlayerDir.deleteRecursively())
-            assertFalse(clearInactivePlaybackAndCheckRemaining(cacheRoot))
+            assertFalse(clearInactivePlaybackAndCheckRemaining(cacheRoot, File(cacheRoot, "no-backup")))
         }
 
     /** Inactive cleanup flags a remaining camera capture without deleting it; full session cleanup deletes it. */
@@ -238,14 +238,14 @@ class BandwidthMediaCacheInvariantsTest {
 
         assertTrue(
             "camera captures must count as unattributed residual media on inactive wipe",
-            clearInactivePlaybackAndCheckRemaining(cacheRoot),
+            clearInactivePlaybackAndCheckRemaining(cacheRoot, File(cacheRoot, "no-backup")),
         )
         assertTrue("inactive cleanup must not delete unattributed camera captures", capture.isFile)
 
-        wipeSessionAttachmentPlaintext(cacheRoot) { area, failure ->
+        wipeSessionAttachmentPlaintext(cacheRoot, File(cacheRoot, "no-backup")) { area, failure ->
             throw AssertionError("unexpected failure wiping $area", failure)
         }
         assertFalse("full session cleanup must delete camera captures", capture.exists())
-        assertFalse(clearInactivePlaybackAndCheckRemaining(cacheRoot))
+        assertFalse(clearInactivePlaybackAndCheckRemaining(cacheRoot, File(cacheRoot, "no-backup")))
     }
 }

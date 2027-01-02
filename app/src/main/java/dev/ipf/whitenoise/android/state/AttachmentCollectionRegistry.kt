@@ -22,6 +22,7 @@ import java.util.concurrent.TimeUnit
  * one background thread in the same order, so no caller encodes or writes the journal on the main thread and
  * a write from an earlier transition can never land after a later deletion.
  */
+@Suppress("TooManyFunctions") // Single serialized owner for collection send state and journal cleanup.
 internal class AttachmentCollectionRegistry(
     private val journal: AttachmentCollectionJournal,
     onDraftOriginalsReleased: (accountRef: String, groupIdHex: String) -> Unit = { _, _ -> },
@@ -49,8 +50,8 @@ internal class AttachmentCollectionRegistry(
     fun now(): Long = clock()
 
     /**
-     * Adds [operation] and journals it; false when the journal could not hold it, and the operation is removed
-     * again. Blocks on the journal, so it is called off the main thread.
+     * Adds [operation] and journals it; false when the journal could not hold it or cleanup already deleted a camera,
+     * paste or copied file it reads, and the operation is removed again. Blocks on the journal. Call off Main.
      */
     fun start(
         operation: AttachmentCollectionOperation,
@@ -64,7 +65,7 @@ internal class AttachmentCollectionRegistry(
                 if (!canStart() || (admission != null && !admissions.accept(admission, operation))) return false
                 val old = state.value[operation.id]
                 state.update { it + (operation.id to provisional) }
-                old to draftReleaseJournal.queueWrite(operation, keepRecord = true)
+                old to draftReleaseJournal.queueWrite(operation, keepRecord = true, checkSources = true)
             }
         val written = effect.get()
         return synchronized(lock) {
@@ -124,8 +125,11 @@ internal class AttachmentCollectionRegistry(
         return AppliedTransition(next, effect, released.isNotEmpty())
     }
 
-    /** Discards a collection and reports whether its durable result will refresh the composer. */
-    fun discard(operationId: String): Boolean {
+    /** Rollback keeps the composer's originals. Returns whether durable release will refresh the composer. */
+    fun discard(
+        operationId: String,
+        keepOriginals: Boolean = false,
+    ): Boolean {
         val transition =
             synchronized(lock) {
                 val removed = state.value[operationId]?.takeIf { it.canDiscard } ?: return false
@@ -142,7 +146,7 @@ internal class AttachmentCollectionRegistry(
                     }
                 } else {
                     val released = releasedStoredOriginals(removed, removed, remainsRegistered = false)
-                    val effect = draftReleaseJournal.queueWrite(removed, keepRecord = false, released = released)
+                    val effect = draftReleaseJournal.queueWrite(removed, false, released, keepOriginals)
                     // Discard abandons the remaining files, but cannot claim an active or accepted upload.
                     discards.retire(removed.cancelUnaccepted(now()))
                     state.update { it - operationId }
@@ -194,19 +198,30 @@ internal class AttachmentCollectionRegistry(
         }
     }
 
-    /** Forgets every operation of a signed-out account. */
-    fun forgetAccount(accountRef: String) {
+    /** Forgets every operation of a signed-out account; the result reports whether its records left the disk. */
+    fun forgetAccount(accountRef: String): Future<Boolean> =
         synchronized(lock) {
             admissions.invalidate(accountRef, removed = true)
             retiredDictations.forget(accountRef)
             draftReleaseJournal.forget(accountRef)
             state.update { current -> current.filterValues { it.accountRef != accountRef } }
-            journaled {
-                journal.deleteAccount(accountRef)
-                true
-            }
+            journaled { journal.deleteAccount(accountRef) }
         }
-    }
+
+    /**
+     * Runs [effect] on the journal thread with the originals still named after every queued effect and those of
+     * sends waiting for their first write, or null when unreadable. No send can be journaled between that read and a
+     * deletion. Blocks; call from I/O, and do not call back into the registry from [effect].
+     */
+    fun <T> withJournaledOriginals(effect: (Set<String>?) -> T): T =
+        onAttachmentCollectionJournal {
+            val admitting =
+                state.value.values
+                    .filter { it.admitting }
+                    .flatMap { it.items }
+            // Keeping a name too many is harmless, so any URI's last segment counts.
+            effect(journal.originalNames()?.plus(admitting.map { it.uri.substringAfterLast('/') }))
+        }
 
     /**
      * Journaled operations of one conversation that this process does not already run, with expired
@@ -326,8 +341,10 @@ internal class CollectionDraftReleaseJournal(
         operation: AttachmentCollectionOperation,
         keepRecord: Boolean,
         released: Set<String> = emptySet(),
+        keepOriginals: Boolean = false,
+        checkSources: Boolean = false,
     ): Future<Boolean> {
-        val write = JournalWrite(operation, keepRecord, ++journalSequence)
+        val write = JournalWrite(operation, keepRecord, ++journalSequence, keepOriginals)
         // Protect every terminal deletion until unlink succeeds, even when no draft originals need release.
         val pending =
             pendingReleases[operation.id] ?: if (keepRecord && released.isEmpty()) null else PendingRelease(write)
@@ -336,14 +353,15 @@ internal class CollectionDraftReleaseJournal(
             released.forEach { pending.heldThrough[it] = write.sequence }
             pendingReleases[operation.id] = pending
         }
-        return journaled { persist(write) }
+        return journaled { (!checkSources || journal.holdsSources(operation)) && persist(write) }
     }
 
     /** A successful write acknowledges only the releases already captured when that write was queued. */
     private fun persist(write: JournalWrite): Boolean {
         val saved =
             runCatching {
-                write.record?.let(journal::write) ?: journal.delete(write.account, write.group, write.id)
+                write.record?.let(journal::write)
+                    ?: journal.delete(write.account, write.group, write.id, write.keepOriginals)
             }.getOrDefault(false)
         if (!saved) {
             scheduleRetry(write)
@@ -402,6 +420,7 @@ internal class CollectionDraftReleaseJournal(
         operation: AttachmentCollectionOperation,
         keepRecord: Boolean,
         val sequence: Long,
+        val keepOriginals: Boolean,
     ) {
         val account = operation.accountRef
         val group = operation.groupIdHex
@@ -465,78 +484,6 @@ internal fun WhiteNoiseAppState.hasCollectionDrafts(
     } ||
         attachmentCollections.draftReleaseJournal.ownedOriginals(account, group).isNotEmpty()
 
-/** One pre-journal collection attempt, invalidated by removal of its account or conversation. */
-internal class CollectionAdmission(
-    val accountRef: String,
-    val groupIdHex: String,
-)
-
-/** Tracks temporary admission permits under the registry lock so deletion cannot race a new journal write. */
-internal class CollectionAdmissionFence(
-    private val lock: Any,
-) {
-    private val preparing = mutableSetOf<CollectionAdmission>()
-    private val lastRemoval = mutableMapOf<Pair<String, String?>, Long>()
-
-    /** Wake a locked recovery when its account or chat is removed, without exposing any identifiers. */
-    val removalRevision = MutableStateFlow(0L)
-
-    /** Captures the destination before staging begins. */
-    fun begin(
-        accountRef: String,
-        groupIdHex: String,
-    ): CollectionAdmission = synchronized(lock) { CollectionAdmission(accountRef, groupIdHex).also(preparing::add) }
-
-    /** Consumes exactly the attempt named by the operation, if its destination still owns it. */
-    fun accept(
-        admission: CollectionAdmission,
-        operation: AttachmentCollectionOperation,
-    ): Boolean =
-        synchronized(lock) {
-            admission.accountRef == operation.accountRef &&
-                admission.groupIdHex == operation.groupIdHex &&
-                preparing.remove(admission)
-        }
-
-    /** Releases an absent, aborted, or already-consumed staging attempt. */
-    fun release(admission: CollectionAdmission) {
-        synchronized(lock) { preparing.remove(admission) }
-    }
-
-    /** Whether a collection send for [accountRef] and [groupIdHex] is still preparing before admission. */
-    fun hasPending(
-        accountRef: String,
-        groupIdHex: String,
-    ): Boolean = synchronized(lock) { preparing.any { it.accountRef == accountRef && it.groupIdHex == groupIdHex } }
-
-    /** A successor might be removed after handover but before its id becomes known. */
-    fun removedSince(
-        accountRef: String,
-        groups: Set<String>,
-        revision: Long,
-    ): Boolean =
-        synchronized(lock) {
-            (lastRemoval[accountRef to null] ?: 0L) > revision ||
-                groups.any { (lastRemoval[accountRef to it] ?: 0L) > revision }
-        }
-
-    /** Always stop staged work, but fence off returning words only when the chat or account was removed. */
-    fun invalidate(
-        accountRef: String,
-        groupIdHex: String? = null,
-        removed: Boolean,
-    ) {
-        synchronized(lock) {
-            if (removed) {
-                val next = removalRevision.value + 1
-                lastRemoval[accountRef to groupIdHex] = next
-                removalRevision.value = next
-            }
-            preparing.removeAll { it.accountRef == accountRef && (groupIdHex == null || it.groupIdHex == groupIdHex) }
-        }
-    }
-}
-
 private const val RELEASE_RETRY_INITIAL_MILLIS = 1_000L
 private const val RELEASE_RETRY_MAX_MILLIS = 30_000L
 
@@ -553,7 +500,10 @@ private fun journaled(effect: () -> Boolean): Future<Boolean> {
     return JOURNAL_EFFECTS.submit(task)
 }
 
-/** Waits until every journal effect queued so far has run, so what was decided before the call is on disk. */
+/** Runs [block] on the journal thread, after every queued effect and before any later one. Blocks; call from I/O. */
+internal fun <T> onAttachmentCollectionJournal(block: () -> T): T = JOURNAL_EFFECTS.submit(Callable(block)).get()
+
+/** Waits until every journal effect queued so far has run; tests use it before reading the files. */
 internal fun awaitAttachmentCollectionJournal() {
     journaled { true }.get()
 }
@@ -571,7 +521,7 @@ internal val WhiteNoiseAppState.attachmentCollections: AttachmentCollectionRegis
     get() =
         synchronized(registries) {
             registries.getOrPut(this) {
-                val sources = CollectionDraftSourceFiles(appContext.cacheDir)
+                val sources = CollectionDraftSourceFiles(appContext)
                 val journal = AttachmentCollectionJournal(appContext.noBackupFilesDir, draftSources = sources)
                 val owner = WeakReference(this)
                 AttachmentCollectionRegistry(

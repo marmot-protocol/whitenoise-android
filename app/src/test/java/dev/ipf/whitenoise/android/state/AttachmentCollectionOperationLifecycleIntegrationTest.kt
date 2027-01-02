@@ -314,7 +314,7 @@ class AttachmentCollectionOperationLifecycleIntegrationTest {
             assertTrue(fixture.calls.publishes.isEmpty())
         }
 
-    /** The panel retries from the original sources, naming an unavailable item without blocking later items. */
+    /** The panel retries from the sources the send holds, naming an unavailable item without blocking later items. */
     @Test
     fun panelRetryPromptsToReselectAnUnreadableSource() =
         lifecycle(uploadFailures = setOf(1)) { fixture ->
@@ -325,7 +325,9 @@ class AttachmentCollectionOperationLifecycleIntegrationTest {
             val failed = operation.failedChunks.single()
             assertNull("the caption moved on, and the failed message that held it was withdrawn", failed.clientToken)
             assertFalse(fixture.controller.timeline.any { it.status == MessageStatus.Failed })
-            assertTrue(File(requireNotNull(picks.first().first.path)).delete())
+            val held = Uri.parse(operation.items.first().uri)
+            val resolver = fixture.state.appContext.contentResolver
+            assertEquals(1, resolver.delete(held, null, null))
             fixture.controller.retryCollectionChunk(operation.id, failed.id)
             awaitUntil("retry finished") { fixture.operation == null }
             assertEquals(listOf(listOf(picks.last().second.fileName)), fixture.calls.uploads)

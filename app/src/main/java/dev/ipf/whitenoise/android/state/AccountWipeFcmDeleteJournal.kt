@@ -89,7 +89,8 @@ internal suspend fun reconcilePendingFcmDeleteJournal(
                                 withContext(storageDispatcher) {
                                     runCatching { pushTokenStore.recordPendingFcmTokenDelete() }.getOrDefault(false)
                                 }
-                            recorded && journal.record(entry.copy(removed = true, fcmTokenDelete = false))
+                            // Settling a device token cannot prove that an omitted account lost its local data.
+                            recorded && journal.record(entry.copy(fcmTokenDelete = false))
                         }
                         wipeInProgress -> false
                         else -> journal.record(entry.copy(fcmTokenDelete = false))

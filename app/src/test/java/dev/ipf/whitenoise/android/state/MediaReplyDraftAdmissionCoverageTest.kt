@@ -356,7 +356,7 @@ class MediaReplyDraftAdmissionCoverageTest {
         )
         assertTrue(
             "sendWithCaption must forward admission to sendStagedAttachments",
-            "admission = admission.copy(" in stagedSource.functionBody("sendWithCaption"),
+            "admission=admission.copy(" in stagedSource.functionBody("sendWithCaption").filterNot(Char::isWhitespace),
         )
         val senderSource = appModuleSource("$CONVERSATION/ConversationMediaSender.kt")
         assertTrue(
@@ -380,7 +380,7 @@ class MediaReplyDraftAdmissionCoverageTest {
         )
         assertTrue(
             "admitCollectionOperation must discard unstarted operation if route changed during IO",
-            "attachmentCollections.discard(operation.id)" in admitBody,
+            "attachmentCollections.discard(operation.id, keepOriginals = true)" in admitBody,
         )
         assertTrue(
             "reconcileDraftSends must drain deferred accepted-reply cleanups",

@@ -2,6 +2,8 @@ package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.Lud16Resolver
+import dev.ipf.whitenoise.android.core.Nip05Resolver
 import dev.ipf.whitenoise.android.media.AttachmentCachePublication
 import dev.ipf.whitenoise.android.media.PerAccountConsentPreferences
 import dev.ipf.whitenoise.android.media.clearInactivePlaybackAndCheckRemaining
@@ -12,6 +14,7 @@ import dev.ipf.whitenoise.android.media.remoteGiphyAutoLoadPreferences
 import dev.ipf.whitenoise.android.media.wipeSessionAttachmentPlaintext
 import dev.ipf.whitenoise.android.media.wipeSharedPlaintext
 import dev.ipf.whitenoise.android.share.PrivateShareFiles
+import dev.ipf.whitenoise.android.ui.conversation.media.clearRemoteGiphyPickerCaches
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
@@ -65,18 +68,24 @@ internal suspend fun WhiteNoiseAppState.wipeDecryptedMediaFromDisk(
             failed = true
             appStateDebug { "$area cleanup failed: ${failure.javaClass.simpleName}" }
         }
+        // Revoke provider links before waiting on any plaintext writer or retiring the wipe record.
+        if (wipedAccountRef != null) attachmentHandoffs.retireAccount(wipedAccountRef)
+        // An inactive wipe owns the departing records and keyed copies, never an unclaimed camera or paste.
+        val scope = if (retireSession) null else emptySet<String>()
+        if (wipedAccountRef != null && !deleteDepartingOutgoingMedia(wipedAccountRef, originalsAtDeparture = scope)) {
+            failed = true
+        }
         if (retireSession) {
-            dev.ipf.whitenoise.android.core.Nip05Resolver
-                .clearCache()
-            dev.ipf.whitenoise.android.core.Lud16Resolver
-                .clearCache()
-            dev.ipf.whitenoise.android.ui.conversation.media
-                .clearRemoteGiphyPickerCaches()
+            Nip05Resolver.clearCache()
+            Lud16Resolver.clearCache()
+            clearRemoteGiphyPickerCaches()
             AttachmentCachePublication.onWipeStarted()
             try {
                 val reportDiskFailure: (Throwable) -> Unit = { onFailure("disk media cache", it) }
                 runCatching { clearMediaDiskCaches(reportDiskFailure) }.onFailure(reportDiskFailure)
-                wipeSessionAttachmentPlaintext(appContext.cacheDir, onFailure)
+                attachmentCollections.withJournaledOriginals { kept ->
+                    wipeSessionAttachmentPlaintext(appContext.cacheDir, appContext.noBackupFilesDir, kept, onFailure)
+                }
                 if (wipedAccountRef == null) {
                     runCatching { forwardRequestPersistence.clear() }
                         .onFailure { onFailure("pending forward request", it) }
@@ -86,8 +95,11 @@ internal suspend fun WhiteNoiseAppState.wipeDecryptedMediaFromDisk(
             }
         } else if (wipedAccountRef != null) {
             retained =
-                runCatching { clearInactivePlaybackAndCheckRemaining(appContext.cacheDir) }
-                    .onFailure { onFailure("unattributed media", it) }
+                runCatching {
+                    attachmentCollections.withJournaledOriginals { kept ->
+                        clearInactivePlaybackAndCheckRemaining(appContext.cacheDir, appContext.noBackupFilesDir, kept)
+                    }
+                }.onFailure { onFailure("unattributed media", it) }
                     .getOrDefault(true)
         }
         if (wipedAccountRef != null) {
@@ -95,8 +107,6 @@ internal suspend fun WhiteNoiseAppState.wipeDecryptedMediaFromDisk(
                 .onFailure { onFailure("display avatar cache", it) }
             runCatching { forwardRequestPersistence.removeForAccount(wipedAccountRef) }
                 .onFailure { onFailure("pending forward request", it) }
-            // Ends the links first: the wipe record that refuses them until now is cleared by the next step.
-            attachmentHandoffs.retireAccount(wipedAccountRef)
             wipeSharedPlaintext(appContext, wipedAccountRef, retireSession, onFailure)
             attachmentHandoffs.retireAccountAndAwait(wipedAccountRef, onFailure)
             val cleanup = AccountWipeCleanup(wipedAccountRef, wipedShareAccount, removed = true)
@@ -192,8 +202,9 @@ internal suspend fun WhiteNoiseAppState.wipeSignedOutMedia(accountRef: String): 
         }
     }
     val handoffsCleared = attachmentHandoffs.retireAccountAndAwait(accountRef)
+    val outgoingCleared = withContext(NonCancellable + Dispatchers.IO) { deleteDepartingOutgoingMedia(accountRef) }
     val mediaWiped = wipeDecryptedMediaFromDisk() == null
-    return !avatarFailed && handoffsCleared && mediaWiped
+    return !avatarFailed && handoffsCleared && outgoingCleared && mediaWiped
 }
 
 /** Replays deferred derivative cleanup only for a successful, still-current native inventory. */

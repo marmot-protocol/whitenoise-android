@@ -235,6 +235,7 @@ class AccountResidueCoverageTest {
             "noBackupFilesDir/dm-create-diagnostics" to Decision.Registry("DmCreationDiagnostics.wipe("),
             "noBackupFilesDir/inbound-share-files" to Decision.Own("shareFiles.leases.releaseAccount(account)"),
             "noBackupFilesDir/local-group-delete-cleanup" to Decision.Registry("localGroupDeleteCleanupJournal.run {"),
+            "noBackupFilesDir/outgoing_media" to Decision.Own("deleteDepartingOutgoingMedia("),
             "noBackupFilesDir/pending-forward-requests" to
                 Decision.Own("forwardRequestPersistence.removeForAccount(wipedAccountRef)"),
             "noBackupFilesDir/pending-share-requests" to Decision.Device("one inbound share awaiting a destination"),
@@ -335,7 +336,10 @@ class AccountResidueCoverageTest {
         val wipeCleanup = wipe.indexOf("clearWipedAccountResidue(wipedRef, wipedShareAccount, knownGroupIds)")
         assertTrue(wipeCleanup >= 0)
         assertTrue(wipe.indexOf("clearRevokedConversationShortcutsForAccount(") in 0 until wipeCleanup)
-        assertTrue("clearSignedOutAccountResidue(account)" in appState.functionBody("finishOwnedSignOutLocked"))
+        assertTrue(
+            "clearSignedOutAccountResidue(account, voiceCleared)" in
+                appState.functionBody("finishOwnedSignOutLocked"),
+        )
         assertTrue(
             "scheduleAccountResidueReconciliation(refreshedAccounts, requestToken)" in
                 appState.functionBody("refreshAccountSnapshot"),
@@ -405,12 +409,16 @@ class AccountResidueCoverageTest {
         assertTrue("AccountWipeCleanup(wipedAccountRef, wipedShareAccount, removed = true)" in media)
         val cleanup = sources.getValue("state/AccountWipePrivateCleanup.kt")
         val prepareBody = cleanup.functionBody("prepareAccountWipeCleanup")
-        assertTrue("if (recorded) unrecordedAccountWipeRemovals -= accountRef" in prepareBody)
+        val afterJournalWrite = prepareBody.substringAfter("if (recorded) {", "").substringBefore('}')
+        assertTrue("unrecordedAccountWipeRemovals -= accountRef" in afterJournalWrite)
         val drafts = cleanup.functionBody("finishAccountWipeCleanup")
         assertTrue("journal.pendingFor(cleanup.account)" in drafts)
         // The retry confirms removal and passes its account-list fence, which is checked under the cleanup lock.
         assertTrue(drafts.indexOf("if (!stillCurrent()) return@withLock false") in 0 until drafts.indexOf("journal"))
-        assertTrue("cleanup.copy(removed = true)" in cleanup && "deviceEmpty = accounts.isEmpty()" in cleanup)
+        val retry = cleanup.functionBody("retryAccountWipeCleanup")
+        val confirmed = retry.indexOf("cleanup.copy(removed = true, reconstructed = false)")
+        assertTrue(retry.indexOf("isRetryEligible(cleanup, present, signedIn)") in 0 until confirmed)
+        assertTrue("deviceEmpty = accounts.isEmpty().takeIf { !it || cleanup.departureConfirmed }" in retry)
         assertTrue("retainPostWipeAccountState(" in wipe)
         assertTrue("wipeReport(outcome, mediaFailure, editorFailure, residueFailure)" in wipe)
         val activation = appState.substringAfter("inner class AccountSessionActivation").functionBody("prepare")
@@ -468,7 +476,13 @@ class AccountResidueCoverageTest {
 
     private fun sessionPlaintextDirectories(): Set<String> {
         val path = "media/MediaCacheDirs.kt"
-        val body = sources.getValue(path).functionBody("wipeSessionAttachmentPlaintext")
+        // The camera and paste folders are listed by the helper the session wipe walks.
+        val body =
+            sources.getValue(path).functionBody("wipeSessionAttachmentPlaintext") +
+                sources
+                    .getValue("media/OutgoingMediaDirs.kt")
+                    .substringAfter("fun originals(")
+                    .substringBefore("fun deleteUnkeptOriginals(")
         return Regex("""MediaCacheDirs\.\w+""").findAll(body).mapNotNullTo(mutableSetOf()) { resolve(path, it.value) }
     }
 

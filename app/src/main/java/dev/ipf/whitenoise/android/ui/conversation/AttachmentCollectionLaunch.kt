@@ -1,3 +1,5 @@
+@file:Suppress("TooManyFunctions") // Coordinates collection planning, handoff, recovery, and chunk launches.
+
 package dev.ipf.whitenoise.android.ui.conversation
 
 import android.content.Context
@@ -30,9 +32,7 @@ import dev.ipf.whitenoise.android.state.registerVisibleCollectionHandoff
 import dev.ipf.whitenoise.android.state.releaseCollectionResume
 import dev.ipf.whitenoise.android.state.replanned
 import dev.ipf.whitenoise.android.state.resolveFollowUpAgentMentions
-import dev.ipf.whitenoise.android.state.resumedWithout
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
-import dev.ipf.whitenoise.android.state.shouldAcceptMediaUploadForAccount
 import dev.ipf.whitenoise.android.state.withChunkState
 import dev.ipf.whitenoise.android.state.withoutFailedItems
 import dev.ipf.whitenoise.android.ui.conversation.media.PendingMediaSlot
@@ -57,6 +57,10 @@ internal data class CollectionSendRequest(
     val sendAdmission: StagedSendAdmission = StagedSendAdmission(),
     val followUpAgentMentions: List<String> = emptyList(),
 ) {
+    /** Detached sends and edited translations have their own draft ownership rules. */
+    val draftText: String?
+        get() = sendAdmission.draftCaption.takeUnless { sendAdmission.detached || draftClear?.translationEdit != null }
+
     /** The slot ids of [unpreparedPhotos]. */
     val unpreparedPhotoIds: Set<String> get() = unpreparedPhotos.keys
 }
@@ -67,6 +71,13 @@ private fun CollectionSendRequest.keptPdfUris(operation: AttachmentCollectionOpe
         .zip(operation.items.drop(imageSlots.size))
         .filter { (originalUri, _) -> originalUri in keepPdfMetadata }
         .mapTo(mutableSetOf()) { (_, item) -> Uri.parse(item.uri) }
+
+/** The prepared documents keyed by the URI [operation] now reads each one from. */
+private fun CollectionSendRequest.documentsFor(operation: AttachmentCollectionOperation): Map<Uri, PendingAttachment> =
+    documentUris
+        .zip(operation.items.drop(imageSlots.size))
+        .mapNotNull { (originalUri, item) -> preparedDocuments[originalUri]?.let { Uri.parse(item.uri) to it } }
+        .toMap()
 
 /** Keeps prepared inputs on the first run, while a recovered run rebuilds from the journal. */
 private fun CollectionSendRequest.startRun(
@@ -80,9 +91,10 @@ private fun CollectionSendRequest.startRun(
         epoch,
         caption,
         preparedImages.withoutStoredFiles(),
-        preparedDocuments.withoutStoredFiles(),
+        documentsFor(operation).withoutStoredFiles(),
         draftClear,
         keepPdfMetadata = keptPdfUris(operation),
+        draftText = draftText,
     )
 
 /** What MDK knows about a chunk token after the process that recorded it ended. */
@@ -194,7 +206,7 @@ internal fun ConversationMediaSender.startCollectionSend(
             if (!started) {
                 stagedOperation?.let { plan ->
                     withContext(NonCancellable + Dispatchers.IO) {
-                        CollectionDraftSourceFiles(context.cacheDir).deleteKey(journalHash(plan.id))
+                        CollectionDraftSourceFiles(context).deleteKey(journalHash(plan.id))
                     }
                 }
                 completion.reject()
@@ -249,18 +261,21 @@ internal fun planCollectionOperation(
         createdAtMs = nowMs,
         updatedAtMs = nowMs,
         followUpAgentMentions = request.followUpAgentMentions,
-        liveCaption = request.caption?.let { LiveCollectionCaption(it, request.draftClear) },
+        liveCaption = request.caption?.let { LiveCollectionCaption(it, request.draftClear, request.draftText) },
     )
 }
 
 /**
- * Only a send with no accepted or still-queued chunk can return to the composer. A retained failed message
- * keeps its token until the runner retries it. Photos taken early have no draft to return to.
+ * Only return a send to the composer if no chunk was accepted or still has a live token. The operation
+ * retains early photos and private files that no unconsumed native draft can restore.
  */
 internal val AttachmentCollectionOperation.ownedByComposerDraft: Boolean
     get() =
         !sentEarly &&
-            chunks.none { it.state == CollectionChunkState.ACCEPTED || (!it.state.isSettled && it.clientToken != null) }
+            chunks.none { chunk ->
+                chunk.state == CollectionChunkState.ACCEPTED || (!chunk.state.isSettled && chunk.clientToken != null)
+            } &&
+            items.none { !it.state.isSettled && it.holdsPrivateSource && it.storedDraft?.consumed != false }
 
 /** MDK's answer for each recorded token of an unsettled chunk not queued here; a failed probe is unresolved. */
 internal suspend fun collectionTokenStatuses(
@@ -324,24 +339,8 @@ internal fun ConversationMediaSender.resumeCollection(
                     return@launchMutation
                 }
                 keepPdfMetadata = confirmResumedPdfMetadata(reconciled, canAskForPdfConsent) ?: return@launchMutation
-                if (!shouldAcceptMediaUploadForAccount(
-                        paused.accountRef,
-                        sessionEpoch,
-                        appState.activeAccountRef,
-                        appState.mediaUploadSessionEpoch(),
-                    ) ||
-                    registry.operations.value[operationId] != paused
-                ) {
-                    return@launchMutation
-                }
-                withContext(Dispatchers.IO) {
-                    registry.update(operationId) { current ->
-                        skipped = current.unrecoverableItemIds.size
-                        current
-                            .withTokenStatuses(statuses, registry.now())
-                            .resumedWithout(current.unrecoverableItemIds, 1, registry.now())
-                    }
-                }
+                skipped = reconciled.unrecoverableItemIds.size
+                appState.resumeWithSavedCaption(paused, reconciled, sessionEpoch)
             } finally {
                 releaseCollectionResume(operationId)
             }

@@ -48,7 +48,7 @@ internal class ConversationMediaDraftState(
     internal val context: Context,
     private val scope: CoroutineScope,
     private val messages: PhotoEditorMessages,
-    private val pendingCameraFiles: PendingCameraCaptureFiles? = null,
+    internal val pendingCameraFiles: PendingCameraCaptureFiles? = null,
     internal val providerReadTimeoutMs: Long = DEFAULT_PROVIDER_READ_TIMEOUT_MS,
     internal val providerFirstByteTimeoutMs: Long = composerFirstByteTimeoutMs(providerReadTimeoutMs),
     maxPendingCommitBytes: Long = MAX_PENDING_COMMIT_BYTES,
@@ -541,7 +541,7 @@ internal class ConversationMediaDraftState(
         prep: DraftPreparationContext = DraftPreparationContext.Direct,
     ) = preparePhotoSlot(slot, prep)
 
-    internal fun canPreparePhoto(
+    internal fun ownsActiveVisual(
         slot: PendingMediaSlot,
         accountRef: String,
     ): Boolean = ownsSlot(slot.id, accountRef) && !visualRemovals.isRemoving(accountRef, slot)

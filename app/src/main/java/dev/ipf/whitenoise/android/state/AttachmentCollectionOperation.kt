@@ -114,6 +114,12 @@ internal data class CollectionItem(
     /** The type to read the operation's own copy as, or null while the provider still answers for the pick. */
     val ownedMediaType: String?
         get() = heldMediaType ?: storedDraft?.takeIf { it.fileBacked }?.mediaType
+
+    /** An app-private original or staged body the journal can retain without a native draft row. */
+    val holdsPrivateSource: Boolean
+        get() =
+            ownedMediaType != null ||
+                (".fileprovider/" in uri && isOutgoingOriginalName(uri.substringAfterLast('/')))
 }
 
 /**
@@ -218,6 +224,8 @@ internal enum class CollectionOperationPhase {
 internal class LiveCollectionCaption(
     val text: String?,
     val draftClear: DraftSendClearToken?,
+    /** Text the composer owned before the outgoing caption acquired its agent address. */
+    val draftText: String? = null,
 ) {
     /** Closed-chat albums keep their original admission guard across Resume. */
     var destination: DetachedAlbumDestination? = null
@@ -257,6 +265,8 @@ internal data class AttachmentCollectionOperation(
     /** In-memory only. Restore must leave this ID alone while the journal admits it. */
     val admitting: Boolean = false,
     val liveCaption: LiveCollectionCaption? = null,
+    /** Identifies the native save of an unsent caption without storing its text or asserting MDK acceptance. */
+    val draftCaptionProof: String? = null,
 ) {
     /** Mention prefix carried by follow-up chunks (and resumed runs without prose), or null when unaddressed. */
     val followUpCaption: String?
@@ -367,9 +377,14 @@ internal data class AttachmentCollectionOperation(
     val canDiscard: Boolean
         get() = !paused || !hasUnresolvedDraftToken
 
-    /** Nothing else holds the photos Send took early, so they wait until the person resumes or discards them. */
+    /** Keeps unfinished photos that the composer could not save until the person resumes or discards them. */
     val outlivesExpiry: Boolean
-        get() = sentEarly && phase != CollectionOperationPhase.FINISHED && items.any { it.uri.isNotEmpty() }
+        get() =
+            phase != CollectionOperationPhase.FINISHED &&
+                items.any {
+                    val privateSource = !it.state.isSettled && it.storedDraft == null && it.holdsPrivateSource
+                    it.uri.isNotEmpty() && (sentEarly || privateSource)
+                }
 
     /** The operation's coarse state for presentation and the runner. */
     val phase: CollectionOperationPhase

@@ -137,7 +137,7 @@ class CollectionDraftDurableReleaseTest {
             val group = conversationTimelineTestGroup()
             val gateway = DraftRestoreRemovalGateway(null)
             val repository = MessageDraftRepository(gateway, EditorSessionStore(EmptyRestoreEditorStrings), dispatcher)
-            val sources = CollectionDraftSourceFiles(context.cacheDir)
+            val sources = CollectionDraftSourceFiles(context)
             val blockUnlink = AtomicBoolean(true)
             val released = CompletableFuture<Pair<String, String>>()
             val journal =

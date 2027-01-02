@@ -52,6 +52,7 @@ internal class CollectionRun(
     private val pickScope: String? = null,
     /** PDFs the person chose to send with their metadata, for this run only; a resumed run asks again. */
     val keepPdfMetadata: Set<Uri> = emptySet(),
+    val draftText: String? = null,
 ) {
     /**
      * The pick an item's slot id or document URI is drafted under: unchanged for a send from the composer, scoped to
@@ -92,7 +93,7 @@ private fun markCollectionChunk(
 ) {
     val retained = controller.retainedMediaUploads.get(queued.key) ?: return
     retained.draftHandling = RetainedDraftHandling.COLLECTION_CHUNK
-    retained.collectionCaption = captionRun?.caption
+    retained.collectionCaption = captionRun?.draftText ?: captionRun?.caption
     captionRun?.draftClear?.let { retained.draftSendClearToken = it }
 }
 
@@ -439,7 +440,12 @@ private suspend fun AttachmentCollectionRegistry.recordChunkToken(
 ): AttachmentCollectionOperation? =
     updateDurably(run.operationId) { op ->
         val now = now()
-        val caption = if (chunk.carriesCaption) LiveCollectionCaption(run.caption, run.draftClear) else op.liveCaption
+        val caption =
+            if (chunk.carriesCaption) {
+                LiveCollectionCaption(run.caption, run.draftClear, run.draftText)
+            } else {
+                op.liveCaption
+            }
         op
             .copy(liveCaption = caption)
             .withChunkToken(chunk.id, token, now)
@@ -500,6 +506,7 @@ internal suspend fun ConversationMediaSender.driveResumedCollection(
             sessionEpoch,
             caption = caption?.text,
             draftClear = caption?.draftClear,
+            draftText = caption?.draftText,
             pickScope = operation.id,
             keepPdfMetadata = keepPdfMetadata,
         )

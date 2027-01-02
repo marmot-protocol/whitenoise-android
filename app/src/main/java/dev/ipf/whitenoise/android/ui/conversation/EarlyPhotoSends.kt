@@ -15,7 +15,6 @@ import dev.ipf.whitenoise.android.state.CollectionItem
 import dev.ipf.whitenoise.android.state.CollectionItemKind
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MediaQuality
-import dev.ipf.whitenoise.android.state.PendingAttachment
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.attachmentCollections
 import dev.ipf.whitenoise.android.state.skipItems
@@ -61,9 +60,9 @@ internal fun estimatedPreparedPhotoBytes(
 }
 
 /**
- * Gives an [operation] that took unprepared photos its own copy of every photo or video still in memory or in the
- * picker, so the send survives the composer, the picker's grant and the process. A photo is read before the shared
- * write lock is taken, because a slow provider must not hold up other files.
+ * Gives an [operation] that took unprepared photos its own copy of each one still in the picker, so the send survives
+ * the composer, the picker's grant and the process. A photo is read before the shared write lock is taken, because a
+ * slow provider must not hold up other files.
  *
  * Send is held until this returns, so all the photos use what planning left of the send's one [shared] limit, of which
  * a photo gets only a part while others wait behind it. One that is not copied by then keeps its picker URI and is read
@@ -78,16 +77,15 @@ internal suspend fun holdEarlyPhotos(
     shared: SharedReadDeadline,
 ): AttachmentCollectionOperation {
     if (request.unpreparedPhotoIds.isEmpty()) return operation
-    val files = CollectionDraftSourceFiles(context.cacheDir)
+    val files = CollectionDraftSourceFiles(context)
     val lastToRead = operation.items.indexOfLast { it.id in request.unpreparedPhotoIds }
     val items =
         operation.items.mapIndexed { index, item ->
             val deadline = shared.forPick(othersWait = index < lastToRead)
+            // Prepared bodies already have their copy, made with the stored ones.
             val body =
-                if (item.id in request.unpreparedPhotoIds) {
-                    deadline.withTimeLeft { readPickedPhoto(context, Uri.parse(item.uri), it) }
-                } else {
-                    request.preparedImages[item.id]?.heldBody()
+                item.uri.takeIf { item.id in request.unpreparedPhotoIds }?.let { uri ->
+                    deadline.withTimeLeft { readPickedPhoto(context, Uri.parse(uri), it) }
                 }
             if (body == null) {
                 item
@@ -182,13 +180,13 @@ internal suspend fun WhiteNoiseAppState.dropEarlySendRows(
     val rows =
         attachmentCollections.operations.value.values
             .filter { it.accountRef == account && it.groupIdHex == group && it.sentEarly }
-            .flatMap { it.items }
-            .filter { it.kind == CollectionItemKind.MEDIA && it.storedDraft == null }
-            .mapTo(HashSet()) { stagedPhotoAttachmentId(account, group, it.id) }
+            .flatMapTo(HashSet()) { it.earlyPhotoRows() }
     if (rows.isEmpty()) return
     val read = messageDraftRepository.files.revisioned(account, group, InlineBodies.None).getOrNull()
-    val stored = read?.draft?.mediaAttachments.orEmpty()
-    removeNativeAttachments(account, group, stored.map { it.id }.filter(rows::contains))
+    val saved = read?.draft ?: return
+    if (!recordLatePhotoRows(account, group, saved)) return
+    removeNativeAttachments(account, group, saved.mediaAttachments.map { it.id }.filter(rows::contains))
+    bindCleanedCollectionCaptions(account, group)
 }
 
 /** One pick's body on its way into the operation's private file: [bytes], or a stream over [source] when too large. */
@@ -260,12 +258,6 @@ private class HeldBody(
             }
         } ?: false
     }
-}
-
-/** The prepared body as the composer would have sent it, edits included; null when a file already holds it. */
-private fun PendingAttachment.heldBody(): HeldBody? {
-    val inMemory = plaintextBytes.isNotEmpty() && draftFile == null
-    return if (inMemory) HeldBody(mediaType, bytes = plaintextBytes) else null
 }
 
 /** Reads the picked photo at [uri] within [providerReadTimeoutMs], or null when its provider refuses or stalls. */

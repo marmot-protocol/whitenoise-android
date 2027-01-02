@@ -1,23 +1,28 @@
 package dev.ipf.whitenoise.android.media
 
 import dev.ipf.whitenoise.android.appModuleSource
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
  * Guards the attachment handoff security boundary (#5817):
- * - `file_paths.xml` must never expose `Marmot/accounts/` or any `<files-path>` root.
+ * - `file_paths.xml` must never expose `Marmot/accounts/`; its only `<files-path>` is the outgoing-media folder.
  * - `AttachmentHandoffProvider` must remain non-exported with URI grants enabled and read-only enforcement.
  * - `AttachmentHandoffCoordinator` must shield native open/release from caller coroutine cancellation and
  *   route cancellation to `control.cancel()` while bounding dispatched lease bytes.
  */
 class AttachmentHandoffSecurityCoverageTest {
-    /** Guards that `file_paths.xml` never adds `<files-path>` or exposes account directories. */
+    /** Guards that the one `<files-path>` stays on outgoing media and no account directory is exposed. */
     @Test
-    fun filePathsNeverExposesMarmotAccountsOrFilesPath() {
+    fun filePathsNeverExposesMarmotAccountsOrAWiderFilesPath() {
         val filePaths = appModuleSource("src/main/res/xml/file_paths.xml")
-        assertFalse("file_paths.xml must never add a files-path root", "<files-path" in filePaths)
+        assertEquals(
+            "file_paths.xml may expose only the outgoing-media folder outside the cache",
+            listOf("""<files-path name="outgoing_media" path="../no_backup/outgoing_media/" />"""),
+            Regex("<(?:root-path|files-path|external[a-z-]*path)[^>]*>").findAll(filePaths).map { it.value }.toList(),
+        )
         assertFalse("file_paths.xml must never reference Marmot/accounts", "Marmot" in filePaths)
         assertFalse("file_paths.xml must never reference accounts/", "accounts" in filePaths)
     }

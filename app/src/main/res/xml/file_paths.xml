@@ -10,4 +10,9 @@
     <cache-path name="audit_logs" path="audit_logs/" />
     <cache-path name="startup_diagnostics" path="startup_diagnostics/" />
     <cache-path name="transcripts" path="transcripts/" />
+    <!--
+        Outgoing originals that must survive a cleared cache. FileProvider has no tag for noBackupFilesDir, the
+        sibling of filesDir, so this names exactly that one folder. Never widen it.
+    -->
+    <files-path name="outgoing_media" path="../no_backup/outgoing_media/" />
 </paths>

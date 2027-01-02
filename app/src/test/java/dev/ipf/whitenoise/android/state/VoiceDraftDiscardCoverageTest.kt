@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.state
 
 import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.kotlinBlockFrom
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -78,7 +79,12 @@ class VoiceDraftDiscardCoverageTest {
         assertTrue("stop capture before wiping", stop in 0 until wipe.indexOf("wipeAccountAndPurgeVoiceDrafts"))
         val wipeDrafts = source("state/AppStateCaptureOwners.kt", "wipeAccountAndPurgeVoiceDrafts")
         assertTrue("signOutAndWipe(account)" in wipeDrafts)
-        assertTrue("if (outcome.localCleanup.completed) purgeCaptureDrafts(account)" in wipeDrafts)
+        val confirmed = wipeDrafts.indexOf("if (outcome.localCleanup.completed) {")
+        assertTrue(confirmed > wipeDrafts.indexOf("signOutAndWipe(account)"))
+        val committed = wipeDrafts.kotlinBlockFrom(wipeDrafts.indexOf('{', confirmed), "successful cleanup")
+        val recorded = committed.indexOf("recordWipedAccountDeviceResidueCleanup(account)")
+        assertTrue(recorded in 0 until committed.indexOf("purgeCaptureDrafts(account)"))
+        assertEquals(1, wipeDrafts.split("purgeCaptureDrafts(account)").size - 1)
         val accountDrafts = source("state/AppStateCaptureOwners.kt", "purgeCaptureDrafts")
         assertTrue("voiceNotes.purgeAccountDrafts(account)" in accountDrafts)
     }
