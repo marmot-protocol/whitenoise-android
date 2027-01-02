@@ -25,6 +25,7 @@ import dev.ipf.marmotkit.GroupRecoveryStatusFfi
 import dev.ipf.marmotkit.GroupRejoinInvitationFfi
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.SiblingChatRecoveryStateFfi
+import dev.ipf.marmotkit.SiblingChatRecoveryStatusFfi
 import dev.ipf.whitenoise.android.state.groupRecoveryReadFailureIsPresentable
 import dev.ipf.whitenoise.android.state.siblingRepair
 import dev.ipf.whitenoise.android.ui.featureRecoveryStatus
@@ -62,6 +63,28 @@ class GroupRecoveryCardScreenshotTest : ShotsComposeTest() {
         composeRule.onNodeWithText("Replaces this device’s group encryption data. Your messages stay.").assertExists()
         composeRule.onNodeWithText("Restore group").assertExists()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/group_recovery_confirmation_light.png")
+    }
+
+    /** A pending repair offer appears by itself and continuing it answers the offer. */
+    @Test fun conversationCanAcceptAPendingRepairOffer() {
+        val offer = siblingRepair(SiblingChatRecoveryStateFfi.AWAITING_GRANT_CONFIRMATION)
+        var answeredOffer: Pair<SiblingChatRecoveryStatusFfi, Boolean>? = null
+        composeRule.setFeatureShotContent {
+            GroupRecoveryCard(
+                status = statusWith().copy(siblingRecovery = offer),
+                busy = false,
+                inviterName = { it },
+                inviterIdentity = { it },
+                onConfirm = { error("The repair is waiting for its initial decision") },
+                onDecline = {},
+                onAnswerOffer = { answer, confirm -> answeredOffer = answer to confirm },
+                modifier = Modifier.width(360.dp).testTag(CARD_TAG),
+            )
+        }
+        composeRule.onNodeWithTag(CARD_TAG).captureRoboImage("src/test/snapshots/group_recovery_repair_offer_light.png")
+        composeRule.onNodeWithText("Repair offer from linked device").performClick()
+        composeRule.onNodeWithText("Accept").performClick()
+        composeRule.runOnIdle { assertEquals(offer to true, answeredOffer) }
     }
 
     /** A conversation can open the same repair review without passing through Chat info. */

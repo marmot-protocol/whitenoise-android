@@ -20,6 +20,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.espresso.Espresso
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.marmotkit.GroupRecoveryStatusFfi
@@ -65,6 +66,7 @@ class ChatRepairSectionTest {
     private lateinit var controller: ConversationController
     private val requests = mutableListOf<List<Any?>>()
     private val confirmed = mutableListOf<Any?>()
+    private val offerAnswers = mutableListOf<Pair<String, List<Any?>>>()
 
     /** Nothing is sent before the confirmation, which sends one request and then shows MDK's answer. */
     @Test
@@ -92,6 +94,24 @@ class ChatRepairSectionTest {
             ).performScrollTo()
             .assertIsDisplayed()
         composeRule.onNodeWithTag(CHAT_REPAIR_ACTION_TAG).assertIsNotEnabled()
+    }
+
+    /** Back leaves the offer pending. Declining answers it without opening a new repair. */
+    @Test
+    fun backLeavesTheOfferPendingUntilTheUserDeclinesIt() {
+        status = status.copy(siblingRecovery = siblingRepair(SiblingChatRecoveryStateFfi.AWAITING_GRANT_CONFIRMATION))
+        render()
+        composeRule.onNodeWithTag(CHAT_REPAIR_ACTION_TAG).performScrollTo().performClick()
+        composeRule.onNodeWithText(app.getString(R.string.accept)).assertIsDisplayed()
+        Espresso.pressBack()
+        composeRule.onNodeWithText(app.getString(R.string.accept)).assertDoesNotExist()
+        assertEquals(emptyList<Pair<String, List<Any?>>>(), offerAnswers)
+        composeRule.onNodeWithTag(CHAT_REPAIR_ACTION_TAG).performClick()
+        composeRule.onNodeWithText(app.getString(R.string.decline)).performClick()
+        composeRule.onNodeWithText(app.getString(R.string.chat_repair_stopped)).performScrollTo().assertIsDisplayed()
+        assertEquals(listOf("cancelSiblingChatResync" to listOf<Any?>(ACCOUNT_REF, GROUP_HEX)), offerAnswers)
+        assertEquals(emptyList<List<Any?>>(), requests)
+        composeRule.onNodeWithTag(CHAT_REPAIR_ACTION_TAG).assertIsEnabled()
     }
 
     /** Another device's copy is accepted only through the restore review that rejoin invitations already use. */
@@ -332,6 +352,11 @@ class ChatRepairSectionTest {
                 "linkedDevices" -> devices()
                 "npub" -> "npub1${arguments.first()}"
                 "requestSiblingChatResync" -> answerRepair(arguments)
+                "cancelSiblingChatResync" -> {
+                    offerAnswers += method.name to arguments.dropLast(1)
+                    status = status.copy(siblingRecovery = siblingRepair(SiblingChatRecoveryStateFfi.CANCELLED))
+                    status
+                }
                 "confirmGroupRejoin" -> {
                     confirmed.addAll(arguments.dropLast(1))
                     throw MarmotKitException.TransportClosed()

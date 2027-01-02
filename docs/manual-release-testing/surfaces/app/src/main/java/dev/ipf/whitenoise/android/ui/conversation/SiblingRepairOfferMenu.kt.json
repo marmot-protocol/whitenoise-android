@@ -1,0 +1,50 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/SiblingRepairOfferMenu.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "SiblingRepairOfferReview",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/SiblingRepairOfferMenu.kt",
+        "anchor": "fun SiblingRepairOfferReview(",
+        "test_ids": [
+          "GRP-078"
+        ]
+      },
+      {
+        "surface": "SiblingRepairOfferMenu",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/SiblingRepairOfferMenu.kt",
+        "anchor": "fun SiblingRepairOfferMenu(",
+        "test_ids": [
+          "GRP-078"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "R.string.chat_repair_review",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/SiblingRepairOfferMenu.kt",
+        "anchor": "R.string.chat_repair_review",
+        "test_ids": [
+          "GRP-078"
+        ]
+      },
+      {
+        "surface": "R.string.accept",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/SiblingRepairOfferMenu.kt",
+        "anchor": "R.string.accept",
+        "test_ids": [
+          "GRP-078"
+        ]
+      },
+      {
+        "surface": "R.string.decline",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/SiblingRepairOfferMenu.kt",
+        "anchor": "R.string.decline",
+        "test_ids": [
+          "GRP-078"
+        ]
+      }
+    ]
+  }
+}

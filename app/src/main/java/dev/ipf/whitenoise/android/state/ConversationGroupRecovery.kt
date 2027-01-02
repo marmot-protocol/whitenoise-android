@@ -6,11 +6,10 @@ import androidx.annotation.VisibleForTesting
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import dev.ipf.marmotkit.GroupCommitRefusedRelayFfi
 import dev.ipf.marmotkit.GroupRecoveryStatusFfi
 import dev.ipf.marmotkit.GroupRejoinInvitationFfi
 import dev.ipf.marmotkit.HistoryNoticeFfi
-import dev.ipf.marmotkit.MarmotInterface
+import dev.ipf.marmotkit.SiblingChatRecoveryStatusFfi
 import dev.ipf.whitenoise.android.R
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -27,46 +26,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicBoolean
-
-/** Controller inputs the group recovery owner reads at call time. */
-internal interface ConversationGroupRecoveryHost {
-    val conversationAccountRef: String?
-    val groupIdHex: String
-    val runtimeGeneration: Int
-    val conversationRuntimeGeneration: Int
-    val controllerCleared: Boolean
-    val timelineSessionLock: Any
-    val freshGroupCreations: FreshGroupCreationRegistry
-    val groupSync: GroupSyncStatus
-
-    fun isAccountTeardownRequested(): Boolean
-
-    /** Invalidates the details screen's advisory account-devices capability read. */
-    fun advanceAccountDevicesGroupRevision()
-
-    suspend fun <T> marmotIo(block: suspend MarmotInterface.() -> T): T
-
-    suspend fun readGroupCommitRefusal(
-        account: String,
-        groupIdHex: String,
-    ): List<GroupCommitRefusedRelayFfi>?
-
-    fun publishGroupCommitRefusal(refused: List<GroupCommitRefusedRelayFfi>)
-
-    fun recordMutationFailure(
-        @StringRes title: Int,
-        operationCode: String,
-        throwable: Throwable,
-    )
-
-    fun presentConversationTransient(
-        @StringRes titleRes: Int,
-    )
-
-    suspend fun reloadMembers()
-
-    suspend fun reloadTimeline(account: String)
-}
 
 /**
  * One conversation's group recovery and convergence state: the engine's recovery evidence, whether MDK parked
@@ -254,6 +213,45 @@ internal class ConversationGroupRecovery(
             if (chatRepair.needsStatus) refreshGroupRecoveryStatus()
         } finally {
             chatRepair.ended()
+            groupRecoveryMutationInFlight = false
+        }
+    }
+
+    /** Rechecks the chat's current offer before dispatching the user's decision to its owning runtime. */
+    suspend fun answerChatRepairOffer(
+        offer: SiblingChatRecoveryStatusFfi,
+        confirm: Boolean,
+    ) {
+        if (groupRecoveryMutationInFlight) return
+        val call = captureRecoveryCall() ?: return
+
+        fun ownsOffer() =
+            groupRecoveryLifetime.isCurrent(call.epoch) &&
+                ownsRecovery(call) &&
+                groupRecoveryStatus.pendingSiblingRepairOffer == offer
+        groupRecoveryMutationInFlight = true
+        try {
+            recoveryLock.withLock {
+                if (!ownsOffer() || !readGroupRecoveryStatus(call)) return
+                runCatchingCancellable {
+                    host.marmotIo {
+                        if (!ownsOffer()) return@marmotIo null
+                        if (confirm) {
+                            confirmSiblingChatResync(call.accountRef, call.groupIdHex)
+                        } else {
+                            cancelSiblingChatResync(call.accountRef, call.groupIdHex)
+                        }
+                    }
+                }.onSuccess { status ->
+                    if (status != null && !publishGroupRecoveryStatus(call, status)) readGroupRecoveryStatus(call)
+                }.onFailure { failure ->
+                    readGroupRecoveryStatus(call)
+                    publishRecovery(call) {
+                        host.recordMutationFailure(R.string.chat_repair_offer_failed, "CHAT_REPAIR_OFFER", failure)
+                    }
+                }
+            }
+        } finally {
             groupRecoveryMutationInFlight = false
         }
     }

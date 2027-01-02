@@ -97,6 +97,7 @@ internal fun productionSources(): Map<String, String> =
         "NotificationDeliveryController.kt",
         "ChatsController.kt",
         "ConversationController.kt",
+        "ConversationGroupRecovery.kt",
         "ConversationTimelineSession.kt",
         "ConversationMutationPresentation.kt",
         "GroupPendingCommitWatch.kt",

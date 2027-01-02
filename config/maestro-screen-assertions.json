@@ -2610,6 +2610,13 @@
       "second_device": ["GRP-078"]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/SiblingRepairOfferMenu.kt",
+      "symbol": "SiblingRepairOfferMenu",
+      "bindings": [],
+      "remaining": "The menu follows an offer from a second device of the same account. GRP-078 checks both entry points and decisions. ChatRepairSectionTest checks that Back leaves the offer pending.",
+      "second_device": ["GRP-078"]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ConversationNotificationSettingsScreen.kt",
       "symbol": "ConversationNotificationSettingsScreen",
       "bindings": [

@@ -57,8 +57,8 @@ class StalenessGuardCoverageTest {
                         "memberRosterRefreshGeneration",
                         "timelineWindowGeneration",
                         "managementStateLifetime",
-                        "groupRecoveryLifetime",
                     ),
+                "ConversationGroupRecovery.kt" to listOf("groupRecoveryLifetime = StalenessGuard()"),
                 "AccountUnreadStore.kt" to listOf("refreshes"),
                 "AttachmentOpenCoordinator.kt" to listOf("dispatchLifetimes", "userActions"),
                 "AttachmentTransferCoordinator.kt" to listOf("terminalLifetimes", "refreshLifetimes"),
@@ -99,7 +99,7 @@ class StalenessGuardCoverageTest {
         val nativePushFallback = productionSource("NativePushFallbackRuntime.kt")
         val directChatResolution = productionSource("DirectChatResolution.kt")
         val timelineSession = productionSource("ConversationTimelineSession.kt")
-        val groupRecovery = productionSource("ConversationControllerGroupRecovery.kt")
+        val groupRecovery = productionSource("ConversationGroupRecovery.kt")
         val mutationPresentation = productionSource("ConversationMutationPresentation.kt")
         val guardedPaths =
             mapOf(
@@ -282,7 +282,7 @@ class StalenessGuardCoverageTest {
                     listOf("refreshListedSnapshot(forMutation = false)"),
                 "ManagementSnapshotRead.kt:readManagementSnapshot" to
                     listOf("managementStateLifetime.advance", "managementStateLifetime.runIfCurrent"),
-                "ConversationControllerGroupRecovery.kt:runGroupConvergenceEventLoop" to
+                "ConversationGroupRecovery.kt:runGroupConvergenceEventLoop" to
                     listOf(
                         "val runtime = host.conversationRuntimeGeneration",
                         "ownsGroupRecoveryRead(account, groupId, runtime)",
@@ -291,29 +291,37 @@ class StalenessGuardCoverageTest {
                         "if (!invalidateEligibility()) break",
                         "watchGroupConvergenceEvents(stream, account, groupId, ::ownsStream, ::invalidateEligibility)",
                     ),
-                "ConversationControllerGroupRecovery.kt:watchGroupConvergenceEvents" to
+                "ConversationGroupRecovery.kt:watchGroupConvergenceEvents" to
                     listOf("stream.next()", "if (!invalidateEligibility()) return", "requestGroupConvergenceRead()"),
                 // Every call that returns or changes the recovery status holds one lock until its answer is published.
-                "ConversationControllerGroupRecovery.kt:refreshGroupRecoveryStatus" to
+                "ConversationGroupRecovery.kt:refreshGroupRecoveryStatus" to
                     listOf("recoveryLock.withLock", "readGroupRecoveryStatus(", "publishReadFailure(call, failure)"),
-                "ConversationControllerGroupRecovery.kt:readGroupRecoveryStatus" to
+                "ConversationGroupRecovery.kt:readGroupRecoveryStatus" to
                     listOf("captureRecoveryCall()", "publishGroupRecoveryStatus(call, it)", "publishReadFailure(call"),
-                "ConversationControllerGroupRecovery.kt:publishGroupRecoveryStatus" to
+                "ConversationGroupRecovery.kt:publishGroupRecoveryStatus" to
                     listOf("publishRecovery(call)"),
-                "ConversationControllerGroupRecovery.kt:publishRecovery" to
+                "ConversationGroupRecovery.kt:publishRecovery" to
                     listOf("groupRecoveryLifetime.runIfCurrent(call.epoch)", "ownsRecovery(call)"),
-                "ConversationControllerGroupRecovery.kt:requestChatRepair" to
+                "ConversationGroupRecovery.kt:requestChatRepair" to
                     listOf(
                         "recoveryLock.withLock",
                         "captureRecoveryCall()",
                         "publishGroupRecoveryStatus(call, it)",
                         "ownsRecovery(call)",
                     ),
-                "ConversationControllerGroupRecovery.kt:confirmGroupRejoin" to
+                "ConversationGroupRecovery.kt:answerChatRepairOffer" to
+                    listOf(
+                        "recoveryLock.withLock",
+                        "groupRecoveryLifetime.isCurrent(call.epoch)",
+                        "groupRecoveryStatus.pendingSiblingRepairOffer == offer",
+                        "if (!ownsOffer()) return@marmotIo null",
+                        "publishGroupRecoveryStatus(call, status)",
+                    ),
+                "ConversationGroupRecovery.kt:confirmGroupRejoin" to
                     listOf("recoveryLock.withLock", "captureRecoveryCall()", "publishGroupRecoveryStatus(call, it)"),
-                "ConversationControllerGroupRecovery.kt:dismissGroupHistoryNotices" to
+                "ConversationGroupRecovery.kt:dismissGroupHistoryNotices" to
                     listOf("recoveryLock.withLock", "captureRecoveryCall()", "publishRecovery(call)"),
-                "ConversationControllerGroupRecovery.kt:declineGroupRejoin" to
+                "ConversationGroupRecovery.kt:declineGroupRejoin" to
                     listOf(
                         "recoveryLock.withLock",
                         "captureRecoveryCall()",
@@ -515,7 +523,7 @@ class StalenessGuardCoverageTest {
                     conversation,
                     managementSnapshot.functionSections(indentation = ""),
                 ) +
-                asyncPublicationCandidates("ConversationControllerGroupRecovery.kt", groupRecovery) +
+                asyncPublicationCandidates("ConversationGroupRecovery.kt", groupRecovery) +
                 asyncPublicationCandidates("DirectChatResolution.kt", directChatResolution) +
                 asyncPublicationCandidates("ConversationTimelineSession.kt", timelineSession) +
                 asyncPublicationCandidates("ConversationMutationPresentation.kt", mutationPresentation)

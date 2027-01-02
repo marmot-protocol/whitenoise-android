@@ -7,6 +7,9 @@
     <string name="chat_repair_looking">Recherche d’une copie fonctionnelle. Gardez White Noise ouvert sur un appareil où cette discussion fonctionne.</string>
     <string name="chat_repair_running">Un autre appareil a une copie fonctionnelle. Réparation de cette discussion…</string>
     <string name="chat_repair_needs_confirmation">Un autre appareil a une copie fonctionnelle. Examinez-la pour terminer la réparation.</string>
+    <string name="chat_repair_review">Réparation proposée par un appareil associé</string>
+    <string name="chat_repair_stopped">Réparation refusée. Votre copie de la discussion est inchangée.</string>
+    <string name="chat_repair_offer_failed">Impossible de mettre à jour cette réparation de la discussion. Réessayez.</string>
     <string name="chat_repair_done">Cette discussion a été réparée depuis un autre appareil.</string>
     <string name="chat_repair_already_matches">Cet appareil correspond déjà aux autres. Rien n’a été modifié.</string>
     <string name="chat_repair_needs_admin">Vos autres appareils ne peuvent pas réparer cette discussion. Un administrateur doit ajouter à nouveau cet appareil.</string>

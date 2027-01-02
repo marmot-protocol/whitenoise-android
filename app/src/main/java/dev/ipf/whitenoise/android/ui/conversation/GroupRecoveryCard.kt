@@ -28,10 +28,12 @@ import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.GroupRecoveryStatusFfi
 import dev.ipf.marmotkit.GroupRejoinInvitationFfi
 import dev.ipf.marmotkit.SiblingChatRecoveryStateFfi
+import dev.ipf.marmotkit.SiblingChatRecoveryStatusFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.dismissGroupCommitRefusal
+import dev.ipf.whitenoise.android.state.pendingSiblingRepairOffer
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
@@ -74,6 +76,10 @@ internal fun ConversationGroupRecoveryCard(
         onDecline = { invitation ->
             appState.launchMutation { controller.declineGroupRejoin(invitation) }
         },
+        onAnswerOffer = { offer, confirm ->
+            appState.launchMutation { controller.groupRecovery.answerChatRepairOffer(offer, confirm) }
+        },
+        repairOwner = controller,
         readFailed = controller.groupRecoveryReadFailed,
         onRetry = { appState.launchMutation { controller.retryGroupRecoveryStatus() } },
         onDismissHistoryNotices = { appState.launchMutation { controller.dismissGroupHistoryNotices() } },
@@ -122,6 +128,7 @@ internal fun GroupRecoveryStatusFfi?.hasVisibleRecoveryState(convergenceParked: 
                 pendingReinvites > 0u ||
                 failedReinvites > 0u ||
                 rejoinInvitations.isNotEmpty() ||
+                pendingSiblingRepairOffer != null ||
                 historyMayBeIncomplete
         )
 
@@ -144,6 +151,8 @@ internal fun GroupRecoveryCard(
     refusal: GroupCommitRefusalNoticeModel = GroupCommitRefusalNoticeModel(),
     onDismissCommitRefusal: () -> Unit = {},
     modifier: Modifier = Modifier,
+    repairOwner: Any? = null,
+    onAnswerOffer: (SiblingChatRecoveryStatusFfi, Boolean) -> Unit = { _, _ -> },
 ) {
     if (!hasVisibleGroupRecoveryCard(status, readFailed, convergence.parked, refusal.refusedRelays.isNotEmpty())) return
     val showRecoveryTitle =
@@ -166,6 +175,11 @@ internal fun GroupRecoveryCard(
         RecoveryStatusLine(R.string.group_recovery_failed_reinvites, (status?.failedReinvites ?: 0u) > 0u)
         GroupHistoryNotice(status, historyRejoined, busy, onDismissHistoryNotices)
         GroupRejoinInvitations(status, busy, inviterName, inviterIdentity, onConfirm, onDecline)
+        status.pendingSiblingRepairOffer?.takeUnless { readFailed }?.let { offer ->
+            key(repairOwner, status?.groupIdHex, offer) {
+                SiblingRepairOfferReview(offer, busy, onAnswerOffer)
+            }
+        }
         if (readFailed) {
             Text(
                 stringResource(R.string.group_recovery_check_failed),

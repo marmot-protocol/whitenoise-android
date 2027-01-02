@@ -7,6 +7,9 @@
     <string name="chat_repair_looking">Etsitään toimivaa kopiota. Pidä White Noise auki laitteella, jolla tämä keskustelu toimii.</string>
     <string name="chat_repair_running">Toisella laitteella on toimiva kopio. Korjataan tätä keskustelua…</string>
     <string name="chat_repair_needs_confirmation">Toisella laitteella on toimiva kopio. Tarkista se, niin korjaus voidaan viimeistellä.</string>
+    <string name="chat_repair_review">Linkitetty laite tarjoaa korjausta</string>
+    <string name="chat_repair_stopped">Korjaus hylättiin. Kopiosi keskustelusta on ennallaan.</string>
+    <string name="chat_repair_offer_failed">Tätä keskustelun korjausta ei voitu päivittää. Yritä uudelleen.</string>
     <string name="chat_repair_done">Tämä keskustelu korjattiin toiselta laitteelta.</string>
     <string name="chat_repair_already_matches">Tämä laite vastaa jo muita laitteita. Mitään ei muutettu.</string>
     <string name="chat_repair_needs_admin">Muut laitteesi eivät voi korjata tätä keskustelua. Ylläpitäjän on lisättävä tämä laite uudelleen.</string>

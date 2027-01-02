@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.common
 
 import androidx.annotation.DrawableRes
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -19,6 +20,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.EmojiLabel
@@ -44,6 +46,8 @@ fun WhiteNoiseDropdownMenu(
     modifier: Modifier = Modifier,
     header: (@Composable () -> Unit)? = null,
     keyboardPreserving: Boolean = false,
+    anchorSpacing: Dp = 0.dp,
+    itemPadding: PaddingValues = MenuDefaults.DropdownMenuItemContentPadding,
 ) {
     val menuScrollState = rememberScrollState()
     AnimatedDropdownMenu(
@@ -56,10 +60,13 @@ fun WhiteNoiseDropdownMenu(
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         border = amoledOutlineBorder(),
         keyboardPreserving = keyboardPreserving,
+        anchorSpacing = anchorSpacing,
     ) { surface ->
         header?.invoke()
         items.forEachIndexed { index, item ->
-            item.sectionLabel?.let { WhiteNoiseMenuSectionLabel(it, divided = index > 0 || header != null) }
+            item.sectionLabel?.let {
+                WhiteNoiseMenuSectionLabel(it, divided = index > 0 || header != null, itemPadding = itemPadding)
+            }
             val contentColor =
                 if (item.destructive) {
                     MaterialTheme.colorScheme.error
@@ -90,7 +97,7 @@ fun WhiteNoiseDropdownMenu(
                 } else {
                     Modifier to runAction
                 }
-            WhiteNoiseDropdownMenuRow(item, contentColor, activate, originModifier)
+            WhiteNoiseDropdownMenuRow(item, contentColor, activate, originModifier, itemPadding)
         }
     }
 }
@@ -100,6 +107,7 @@ fun WhiteNoiseDropdownMenu(
 private fun WhiteNoiseMenuSectionLabel(
     label: String,
     divided: Boolean,
+    itemPadding: PaddingValues,
 ) {
     if (divided) AppDivider(Modifier.padding(vertical = MenuSectionGap))
     Text(
@@ -108,7 +116,7 @@ private fun WhiteNoiseMenuSectionLabel(
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier =
             Modifier
-                .padding(MenuDefaults.DropdownMenuItemContentPadding)
+                .padding(itemPadding)
                 .padding(vertical = MenuSectionGap)
                 .semantics { heading() },
     )
@@ -121,6 +129,7 @@ private fun WhiteNoiseDropdownMenuRow(
     contentColor: Color,
     activate: () -> Unit,
     originModifier: Modifier,
+    itemPadding: PaddingValues,
 ) {
     DropdownMenuItem(
         text = { if (item.emojiLabel) EmojiLabel(item.label) else Text(item.label) },
@@ -151,6 +160,7 @@ private fun WhiteNoiseDropdownMenuRow(
                 null
             },
         enabled = item.enabled,
+        contentPadding = itemPadding,
         // Material's default disabled colours do not show on a dark menu, so an unavailable row names its own.
         colors =
             MenuDefaults.itemColors(
