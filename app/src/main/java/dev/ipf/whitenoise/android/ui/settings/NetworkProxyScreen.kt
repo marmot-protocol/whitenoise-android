@@ -114,8 +114,8 @@ internal fun NetworkProxyScreenContent(
         passwordField.clearSecretText()
     }
     val hasDraft =
-        networkProxyDraftRequiresConfirmation(
-            hasChanges || state.hasHiddenDnsDraft,
+        state.networkProxyDraftRequiresConfirmation(
+            hasChanges,
             endpointText.takeIf { endpointEdited },
             controller.initialCustomEndpoint,
             usernameText,
@@ -184,7 +184,8 @@ internal fun NetworkProxyScreenContent(
 private val NetworkProxyUiState.hasHiddenDnsDraft: Boolean
     get() = selectedOption != NetworkProxyOption.CustomSocks5 && customTorEgress
 
-private fun networkProxyDraftRequiresConfirmation(
+/** Include retained DNS edits even when the selected transport hides the toggle. */
+private fun NetworkProxyUiState.networkProxyDraftRequiresConfirmation(
     hasChanges: Boolean,
     editedEndpoint: String?,
     savedEndpoint: String,
@@ -192,6 +193,7 @@ private fun networkProxyDraftRequiresConfirmation(
     password: String,
 ): Boolean =
     hasChanges ||
+        hasHiddenDnsDraft ||
         (editedEndpoint != null && editedEndpoint != savedEndpoint) ||
         username.isNotEmpty() ||
         password.isNotEmpty()
