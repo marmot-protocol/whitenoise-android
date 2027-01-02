@@ -47,7 +47,8 @@ internal fun WhiteNoiseAppState.profileGroupRecipient(
                     shown.nip05 != local.nip05 ||
                     shown.pictureUrl != local.pictureUrl
             result.takeIf { addsClaim }?.copy(
-                name = null,
+                // A secondary directory name can be the only reason the picker warns about this person.
+                name = result.name.takeIf { local.displayName == null },
                 displayName = shown.displayName,
                 nip05 = shown.nip05,
                 picture = shown.pictureUrl,

@@ -15,6 +15,7 @@ import dev.ipf.whitenoise.android.state.AccountSwitchProfileSeed
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
 import dev.ipf.whitenoise.android.ui.chats.newchat.NewGroupCreationFlow
+import dev.ipf.whitenoise.android.ui.chats.newchat.forSelection
 import dev.ipf.whitenoise.android.ui.chats.newchat.restoredRecipients
 import dev.ipf.whitenoise.android.ui.chats.newchat.savedRecipient
 import dev.ipf.whitenoise.android.ui.common.DirectChatPeersFixture
@@ -87,16 +88,35 @@ class StartGroupRecipientNameTest {
         assertEquals("Alice", picked.displayName)
     }
 
-    /** Start group keeps the profile's directory name and warning while its unnamed local profile is unchanged. */
+    /** An unchanged, unnamed local record has no newer name to replace the directory warning. */
     @Test
     fun startingFromADiscoveredProfileRetainsItsDirectoryNameAndWarning() {
-        val state = fixture.state
         val unnamed = profile("").copy(name = null, displayName = null)
-        state.profiles.applyAccountSwitchProfileSeed(AccountSwitchProfileSeed(KNOWN, unnamed, null, null))
-        state.presentDiscoveredProfile(KNOWN, profile("White Noise"), origin = null)
+        fixture.state.profiles.applyAccountSwitchProfileSeed(AccountSwitchProfileSeed(KNOWN, unnamed, null, null))
+        checkDirectoryWarning()
+    }
+
+    /** Starting a group without a cached record must preserve the same public claims as a direct pick. */
+    @Test
+    fun startingWithNoCachedProfileRetainsTheSecondaryDirectoryName() {
+        assertNull(fixture.state.profiles.cachedUserProfile(KNOWN))
+        checkDirectoryWarning()
+    }
+
+    /** Only the secondary name matches here. The display name and address give no reason to warn. */
+    private fun checkDirectoryWarning() {
+        val state = fixture.state
+        val discovery = profile("Robin", name = "White Noise")
+        val direct = RecipientSearch.Candidate(KNOWN, "Robin", KNOWN, searchProfile = discovery).forSelection(state)
+        state.presentDiscoveredProfile(KNOWN, discovery, origin = null)
         startGroupFromDiscoveredProfile()
-        composeRule.awaitTextDisplayed("White Noise")
+        composeRule.awaitTextDisplayed("Robin")
         composeRule.awaitTextDisplayed("Unofficial account")
+        composeRule.runOnIdle {
+            val picked = checkNotNull(selected)
+            assertEquals(direct.searchProfile, picked.searchProfile)
+            assertEquals(direct.cachedProfileAtSelection, picked.cachedProfileAtSelection)
+        }
     }
 
     /** A cached name still needs the warning from an address available only on the discovered profile. */
