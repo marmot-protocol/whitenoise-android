@@ -2,6 +2,8 @@ package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.Lud16Resolver
+import dev.ipf.whitenoise.android.core.Nip05Resolver
 import dev.ipf.whitenoise.android.media.AttachmentCachePublication
 import dev.ipf.whitenoise.android.media.PerAccountConsentPreferences
 import dev.ipf.whitenoise.android.media.clearInactivePlaybackAndCheckRemaining
@@ -12,6 +14,7 @@ import dev.ipf.whitenoise.android.media.remoteGiphyAutoLoadPreferences
 import dev.ipf.whitenoise.android.media.wipeSessionAttachmentPlaintext
 import dev.ipf.whitenoise.android.media.wipeSharedPlaintext
 import dev.ipf.whitenoise.android.share.PrivateShareFiles
+import dev.ipf.whitenoise.android.ui.conversation.media.clearRemoteGiphyPickerCaches
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
@@ -73,12 +76,9 @@ internal suspend fun WhiteNoiseAppState.wipeDecryptedMediaFromDisk(
             failed = true
         }
         if (retireSession) {
-            dev.ipf.whitenoise.android.core.Nip05Resolver
-                .clearCache()
-            dev.ipf.whitenoise.android.core.Lud16Resolver
-                .clearCache()
-            dev.ipf.whitenoise.android.ui.conversation.media
-                .clearRemoteGiphyPickerCaches()
+            Nip05Resolver.clearCache()
+            Lud16Resolver.clearCache()
+            clearRemoteGiphyPickerCaches()
             AttachmentCachePublication.onWipeStarted()
             try {
                 val reportDiskFailure: (Throwable) -> Unit = { onFailure("disk media cache", it) }

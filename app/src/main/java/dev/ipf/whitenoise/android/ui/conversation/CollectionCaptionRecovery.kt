@@ -19,10 +19,13 @@ private const val CAPTION_FLUSH_MS = 1_000L
 private const val UNVERIFIED_CAPTION = "unverified"
 
 /** An operation retaining photos outside the draft needs a way to recognize its caption after process death. */
-internal suspend fun WhiteNoiseAppState.bindCollectionCaption(operation: AttachmentCollectionOperation): AttachmentCollectionOperation {
+internal suspend fun bindCollectionCaptionToDraft(
+    state: WhiteNoiseAppState,
+    operation: AttachmentCollectionOperation,
+): AttachmentCollectionOperation {
     val live = operation.liveCaption ?: return operation
     if (operation.ownedByComposerDraft || live.text.isNullOrBlank()) return operation
-    val save = savedCaption(operation, live.draftClear)?.takeIf { it.content.trim() == live.text }
+    val save = state.savedCaption(operation, live.draftClear)?.takeIf { it.content.trim() == live.text }
     // Live sending may proceed from memory. Never silently drop the caption after a failed initial read.
     return operation.copy(draftCaptionProof = save?.proofFor(operation) ?: UNVERIFIED_CAPTION)
 }
@@ -31,14 +34,17 @@ internal suspend fun WhiteNoiseAppState.bindCollectionCaption(operation: Attachm
  * Resume only borrows an unchanged native caption for an unsettled carrier. A missing or edited save leaves
  * the photos paused. The normal send path still records its own acceptance receipt before native admission.
  */
-internal suspend fun WhiteNoiseAppState.recoverCollectionCaption(operation: AttachmentCollectionOperation): AttachmentCollectionOperation? {
+internal suspend fun recoverSavedCollectionCaption(
+    state: WhiteNoiseAppState,
+    operation: AttachmentCollectionOperation,
+): AttachmentCollectionOperation? {
     val proof = operation.draftCaptionProof ?: return operation
     if (operation.liveCaption != null || operation.chunks.none { it.carriesCaption && !it.state.isSettled }) {
         return operation
     }
     if (proof == UNVERIFIED_CAPTION) return null
-    val clear = captureDraftForSend(operation.accountRef, operation.groupIdHex)
-    val save = savedCaption(operation, clear) ?: return null
+    val clear = state.captureDraftForSend(operation.accountRef, operation.groupIdHex)
+    val save = state.savedCaption(operation, clear) ?: return null
     return operation
         .takeIf { save.proofFor(it) == proof }
         ?.copy(liveCaption = LiveCollectionCaption(save.content.trim(), clear))
@@ -74,7 +80,7 @@ internal suspend fun WhiteNoiseAppState.resumeWithSavedCaption(
     reconciled: AttachmentCollectionOperation,
     sessionEpoch: Long,
 ): AttachmentCollectionOperation? {
-    val ready = recoverCollectionCaption(reconciled)
+    val ready = recoverSavedCollectionCaption(this, reconciled)
     val current =
         shouldAcceptMediaUploadForAccount(paused.accountRef, sessionEpoch, activeAccountRef, mediaUploadSessionEpoch())
     val registry = attachmentCollections

@@ -74,9 +74,9 @@ class OutgoingOriginalOwnershipTest {
             assertEquals(changed, fixture.draft.current)
 
             fixture.draft.current = null
-            assertNull(fixture.state.recoverCollectionCaption(restored))
+            assertNull(recoverSavedCollectionCaption(fixture.state, restored))
             fixture.draft.current = original.copy(updatedAtMs = original.updatedAtMs + 1)
-            assertNull(fixture.state.recoverCollectionCaption(restored))
+            assertNull(recoverSavedCollectionCaption(fixture.state, restored))
             fixture.draft.current = changed
             fixture.controller.discardPausedCollection(restored.id)
             assertNull(fixture.operation)
@@ -97,14 +97,13 @@ class OutgoingOriginalOwnershipTest {
             val retry = attempt.withTokenStatuses(mapOf("token" to CollectionTokenStatus.NOT_ACCEPTED), 10L)
             assertEquals(
                 CAPTION,
-                fixture.state
-                    .recoverCollectionCaption(retry)
+                recoverSavedCollectionCaption(fixture.state, retry)
                     ?.liveCaption
                     ?.text,
             )
             val accepted = attempt.withTokenStatuses(mapOf("token" to CollectionTokenStatus.ACCEPTED), 10L)
             assertNull(accepted.draftCaptionProof)
-            assertNull(requireNotNull(fixture.state.recoverCollectionCaption(accepted)).liveCaption)
+            assertNull(requireNotNull(recoverSavedCollectionCaption(fixture.state, accepted)).liveCaption)
             assertEquals(receipt, accepted.pendingSentCaption)
         }
 
@@ -132,7 +131,7 @@ class OutgoingOriginalOwnershipTest {
             val owned = ownCollectionDraftSources(context, plan, request) { _, _ -> false }
             assertFalse(owned.sentEarly)
             assertTrue(fixture.draftRows.isEmpty())
-            val bound = state.bindCollectionCaption(owned)
+            val bound = bindCollectionCaptionToDraft(state, owned)
             assertTrue(bound.draftCaptionProof != null)
             assertFalse(encodeCollectionOperation(bound, withUris = true).decodeToString().contains(CAPTION))
             assertTrue(AttachmentCollectionJournal(context.noBackupFilesDir).write(bound))

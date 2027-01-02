@@ -277,7 +277,7 @@ internal suspend fun WhiteNoiseAppState.admitCollectionOperation(
     admitCollectionOperation(
         operation.accountRef,
         sessionEpoch,
-        if (request.sendAdmission.detached) operation else bindCollectionCaption(operation),
+        if (request.sendAdmission.detached) operation else bindCollectionCaptionToDraft(this, operation),
         admission,
         request.sendAdmission.canQueue,
         request.sendAdmission.handover::claim,

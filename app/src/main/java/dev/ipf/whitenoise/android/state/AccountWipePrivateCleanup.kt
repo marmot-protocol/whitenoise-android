@@ -262,6 +262,18 @@ private fun AccountWipeCleanupJournal.owesConfirmedCleanup(account: String): Boo
 internal suspend fun <T> WhiteNoiseAppState.readAccountWipeCleanup(read: AccountWipeCleanupJournal.() -> T): T =
     withContext(Dispatchers.IO) { accountWipeCleanupMutex.withLock { accountWipeCleanupJournal().read() } }
 
+/** An inactive wipe cannot acquire the current session's originals, even on a later retry. */
+private fun WhiteNoiseAppState.originalsForWipe(
+    existing: AccountWipeCleanup?,
+    owed: Boolean,
+    retireSession: Boolean,
+): Set<String>? =
+    if (owed || !retireSession) {
+        existing?.outgoingOriginalsAtDeparture.orEmpty()
+    } else {
+        runCatching { outgoingOriginalsAtDeparture() }.getOrNull()
+    }
+
 /** Records the private draft cleanup with the shared-file obligation, failing closed before native removal. */
 internal suspend fun WhiteNoiseAppState.prepareAccountWipeCleanup(
     accountRef: String,
@@ -276,13 +288,7 @@ internal suspend fun WhiteNoiseAppState.prepareAccountWipeCleanup(
                 val journal = accountWipeCleanupJournal()
                 val existing = journal.pendingFor(accountRef)
                 val owed = journal.owesConfirmedCleanup(accountRef)
-                // An inactive wipe cannot acquire the current session's originals, even on a later retry.
-                val originals =
-                    if (owed || !retireSession) {
-                        existing?.outgoingOriginalsAtDeparture.orEmpty()
-                    } else {
-                        runCatching { outgoingOriginalsAtDeparture() }.getOrNull() ?: return@withLock false
-                    }
+                val originals = originalsForWipe(existing, owed, retireSession) ?: return@withLock false
                 val fcmTokenDelete =
                     (owed && existing?.fcmTokenDelete != false) ||
                         (retireSession && accounts.none { it.label != accountRef && it.isSignedInSigningAccount() })
