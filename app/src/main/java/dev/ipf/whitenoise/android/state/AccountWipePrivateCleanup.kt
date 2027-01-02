@@ -276,7 +276,6 @@ internal suspend fun WhiteNoiseAppState.prepareAccountWipeCleanup(
                 val journal = accountWipeCleanupJournal()
                 val existing = journal.pendingFor(accountRef)
                 val owed = journal.owesConfirmedCleanup(accountRef)
-                val originals = originalsForWipe(existing, owed, retireSession) ?: return@withLock false
                 val fcmTokenDelete =
                     (owed && existing?.fcmTokenDelete != false) ||
                         (retireSession && accounts.none { it.label != accountRef && it.isSignedInSigningAccount() })
@@ -291,9 +290,9 @@ internal suspend fun WhiteNoiseAppState.prepareAccountWipeCleanup(
                         fcmTokenDelete = fcmTokenDelete,
                         // Only a confirmed prior removal can carry session-wide cleanup into an inactive wipe.
                         sessionRetired = retireSession || (owed && existing?.sessionRetired == true),
-                        outgoingOriginalsAtDeparture = originals,
                     )
-                journal.record(record).also { recorded ->
+                val originals = originalsForWipe(existing, owed, retireSession, record) ?: return@withLock false
+                journal.record(record.copy(outgoingOriginalsAtDeparture = originals)).also { recorded ->
                     if (recorded) {
                         unrecordedAccountWipeRemovals -= accountRef
                         unrecordedSignedOutVoiceCleanups -= accountRef
@@ -522,7 +521,7 @@ internal suspend fun WhiteNoiseAppState.shareAccountOf(account: String): String?
     accounts.firstOrNull { it.label == account }?.accountIdHex
         ?: runCatchingCancellable { resolveAccountIdHex(account) }.getOrNull()
 
-/** Retries recorded cleanup and defers unconfirmed departures when native returns an ambiguous empty list. */
+/** Retries confirmed removals and sign-outs. An omitted account alone cannot establish a removal. */
 internal fun WhiteNoiseAppState.retryAccountWipeCleanup(
     accounts: List<AccountSummaryFfi>,
     accountListToken: Long,
@@ -538,7 +537,7 @@ internal fun WhiteNoiseAppState.retryAccountWipeCleanup(
         val current = { accountListLifetime.isCurrent(accountListToken) }
         eligible.forEach { cleanup ->
             if (!current()) return@launch
-            // Save a departure confirmed by a populated inventory before deleting its account-owned files.
+            // Persist the independently confirmed departure before deleting any account-owned files.
             val settled =
                 when {
                     shareFiles == null -> false

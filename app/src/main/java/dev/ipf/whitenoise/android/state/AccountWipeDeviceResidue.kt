@@ -194,7 +194,8 @@ internal suspend fun WhiteNoiseAppState.reconcilePendingLastAccountDeviceResidue
                     when {
                         !hasReadableObligation -> true
                         !accountListLifetime.isCurrent(accountListToken) -> false
-                        else -> settlePendingDeviceResidueEntries(journal, eligibleDisk, eligibleMemory)
+                        else ->
+                            settlePendingDeviceResidueEntries(journal, eligibleDisk, eligibleMemory, knownWipedAccount)
                     }
                 !hasReadableObligation && !journalUnreadable && !hasKnownObligation -> true
                 !accountListLifetime.isCurrent(accountListToken) -> false
@@ -219,8 +220,7 @@ private fun WhiteNoiseAppState.clearAndSettleEmptyDeviceResidue(
 ): Boolean {
     val cleared = clearLastAccountDeviceResidueForInventory(accountListToken)
     if (cleared && accountListLifetime.isCurrent(accountListToken)) {
-        val confirmedDisk = eligibleDisk.filter { it.removed || it.account == knownWipedAccount }
-        return settlePendingDeviceResidueEntries(journal, confirmedDisk, eligibleMemory)
+        return settlePendingDeviceResidueEntries(journal, eligibleDisk, eligibleMemory, knownWipedAccount)
     }
     if (!cleared && knownWipedAccount != null && eligibleDisk.none { it.account == knownWipedAccount }) {
         unrecordedDeviceResidueCleanups += knownWipedAccount
@@ -230,9 +230,11 @@ private fun WhiteNoiseAppState.clearAndSettleEmptyDeviceResidue(
 
 private fun settlePendingDeviceResidueEntries(
     journal: AccountWipeCleanupJournal,
-    diskEntries: List<AccountWipeCleanup>,
+    candidates: List<AccountWipeCleanup>,
     memoryAccounts: List<String>,
+    knownWipedAccount: String?,
 ): Boolean {
+    val diskEntries = candidates.filter { it.removed || it.account == knownWipedAccount }
     var allSettled = true
     diskEntries.forEach { entry ->
         val settled =
@@ -274,8 +276,8 @@ internal fun AccountWipeCleanupJournal.pendingAccountWipeRetryEntries(): List<Ac
     return disk + memoryEditor + memoryVoice
 }
 
-/** Determines retry eligibility without treating a best-effort empty list as proof of a pending departure. */
-internal fun isRetryEligible(
+/** A missing label is only a reason to check that account directly, never proof that its removal committed. */
+internal suspend fun WhiteNoiseAppState.isRetryEligible(
     cleanup: AccountWipeCleanup,
     present: Set<String>,
     signedIn: Set<String>,
@@ -283,7 +285,7 @@ internal fun isRetryEligible(
     when {
         present.isEmpty() && !cleanup.removed -> false
         cleanup.voiceOnly -> cleanup.account !in signedIn && (cleanup.removed || cleanup.account in present)
-        cleanup.account !in present -> true
+        cleanup.account !in present -> cleanup.removed || confirmsAccountAbsence(cleanup.account)
         else -> (cleanup.voicePending || cleanup.signOutPending) && cleanup.account !in signedIn
     }
 

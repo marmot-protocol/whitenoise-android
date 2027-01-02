@@ -61,16 +61,17 @@ internal suspend fun WhiteNoiseAppState.deleteDepartingOutgoingMedia(
     }
 }
 
-/** An inactive wipe cannot acquire the current session's originals, even on a later retry. */
+/** An inactive wipe inherits a shared-folder snapshot only from a confirmed session departure. */
 internal fun WhiteNoiseAppState.originalsForWipe(
     existing: AccountWipeCleanup?,
     owed: Boolean,
     retireSession: Boolean,
+    prepared: AccountWipeCleanup,
 ): Set<String>? =
-    if (owed || !retireSession) {
-        existing?.outgoingOriginalsAtDeparture.orEmpty()
-    } else {
-        runCatching { outgoingOriginalsAtDeparture() }.getOrNull()
+    when {
+        !prepared.retiresSession -> emptySet()
+        owed || !retireSession -> existing?.outgoingOriginalsAtDeparture.orEmpty()
+        else -> runCatching { outgoingOriginalsAtDeparture() }.getOrNull()
     }
 
 /** Captures the names that could be unattributed at departure, including old-version camera and paste folders. */
@@ -93,7 +94,7 @@ private fun File.originalEntries(): List<String> {
 
 /** Whether this cleanup belongs to a retired session. A pending sign-out cannot widen a destructive wipe. */
 internal val AccountWipeCleanup.retiresSession: Boolean
-    get() = sessionRetired || voiceOnly || voicePending || (signOutPending && !deviceResiduePending)
+    get() = sessionRetired || voiceOnly || voicePending
 
 /**
  * Saves the plain sign-out obligation (voice drafts and outgoing media) before native sign-out, so a restart that

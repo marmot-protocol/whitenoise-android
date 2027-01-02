@@ -9,6 +9,7 @@ import android.os.Looper
 import dev.ipf.marmotkit.AttachmentDownloadPolicyFfi
 import dev.ipf.marmotkit.LocalCleanupReportFfi
 import dev.ipf.marmotkit.MarmotInterface
+import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.WipeOutcomeFfi
 import dev.ipf.whitenoise.android.notifications.PushTokenKeyRule
 import kotlinx.coroutines.CoroutineScope
@@ -187,6 +188,10 @@ internal abstract class ContactDetailsResidueFixture {
                 "listAccounts" -> {
                     onAccountInventory?.invoke()
                     if (wiped) listOf(account(staying)) else listOf(account(leaving), account(staying))
+                }
+                "accountNip65Relays" -> {
+                    if (wiped && arguments?.first() == leaving) throw MarmotKitException.UnknownAccount(leaving)
+                    emptyList<String>()
                 }
                 "accountIdHex" -> arguments?.first()
                 "beginExternalSignerOnboarding" ->

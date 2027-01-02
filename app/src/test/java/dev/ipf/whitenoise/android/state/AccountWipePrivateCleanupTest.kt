@@ -7,6 +7,7 @@ import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AttachmentDownloadPolicyFfi
 import dev.ipf.marmotkit.LocalCleanupReportFfi
 import dev.ipf.marmotkit.MarmotInterface
+import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.WipeOutcomeFfi
 import dev.ipf.whitenoise.android.audio.VoiceDraftStore
 import dev.ipf.whitenoise.android.audio.VoiceNoteKey
@@ -43,11 +44,7 @@ import kotlin.coroutines.Continuation
 import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
 import kotlin.coroutines.resumeWithException
 
-/**
- * Sign Out & Wipe reports app-private cleanup it could not finish: the wiped account's saved voice takes and the
- * inbound-share originals its shelves and queued sends hold. Unfinished cleanup stays recorded and is retried once an
- * accepted account list no longer has the account, without touching another account's files.
- */
+/** Retry incomplete voice and share cleanup only after confirming removal, preserving other accounts' files. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class AccountWipePrivateCleanupTest {
@@ -79,6 +76,10 @@ class AccountWipePrivateCleanupTest {
                 }
                 "listAccounts" ->
                     if (wiped) listOf(account(SURVIVING)) else listOf(account(WIPED), account(SURVIVING))
+                "accountNip65Relays" -> {
+                    if (wiped && arguments?.first() == WIPED) throw MarmotKitException.UnknownAccount(WIPED)
+                    emptyList<String>()
+                }
                 "signInAccount" -> Unit
                 "onboardingRecoveryRequired" -> false
                 "onboardingSnapshot" -> null
@@ -241,10 +242,7 @@ class AccountWipePrivateCleanupTest {
             assertTrue(retained.isFile)
         }
 
-    /**
-     * A native wipe that failed without an outcome keeps its record unconfirmed, so signing that account in again
-     * keeps the drafts it still owns; the account-list retry removes them only once a list no longer has the account.
-     */
+    /** Drafts survive until the individual account lookup also confirms that the account was removed. */
     @Test
     fun signingInAnAccountWhoseRemovalWasNeverConfirmedKeepsItsDrafts() =
         runBlocking {
@@ -254,12 +252,13 @@ class AccountWipePrivateCleanupTest {
             assertTrue(state.clearWipedDrafts(WIPED))
             assertTrue("drafts of an account that was never removed must survive", kept.isFile)
             assertNotNull(state.accountWipeCleanupJournal().pendingFor(WIPED))
+            wiped = true
             state.scheduleAccountResidueReconciliation(listOf(account(SURVIVING)), state.accountListLifetime.advance())
             withTimeout(RETRY_TIMEOUT_MS) { while (kept.exists()) delay(RETRY_POLL_MS) }
             assertNull(state.readAccountWipeCleanup { pendingFor(WIPED) })
         }
 
-    /** A current list without the account confirms its removal even when the retry's delete fails. */
+    /** Per-account absence confirms removal even when the retry cannot delete a file. */
     @Test
     fun aFailedRetryForAnAbsentAccountStillKeepsItsSessionClosed() =
         runBlocking {
@@ -268,6 +267,7 @@ class AccountWipePrivateCleanupTest {
             val state = appState()
             val journal = state.accountWipeCleanupJournal()
             assertTrue(journal.record(AccountWipeCleanup(WIPED, shareAccount = null)))
+            wiped = true
             assertTrue(chatDirectory.setWritable(false))
             try {
                 val token = state.accountListLifetime.advance()
