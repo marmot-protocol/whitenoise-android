@@ -61,6 +61,18 @@ internal suspend fun WhiteNoiseAppState.deleteDepartingOutgoingMedia(
     }
 }
 
+/** An inactive wipe cannot acquire the current session's originals, even on a later retry. */
+internal fun WhiteNoiseAppState.originalsForWipe(
+    existing: AccountWipeCleanup?,
+    owed: Boolean,
+    retireSession: Boolean,
+): Set<String>? =
+    if (owed || !retireSession) {
+        existing?.outgoingOriginalsAtDeparture.orEmpty()
+    } else {
+        runCatching { outgoingOriginalsAtDeparture() }.getOrNull()
+    }
+
 /** Captures the names that could be unattributed at departure, including old-version camera and paste folders. */
 internal fun WhiteNoiseAppState.outgoingOriginalsAtDeparture(): Set<String> =
     OutgoingMediaDirs
