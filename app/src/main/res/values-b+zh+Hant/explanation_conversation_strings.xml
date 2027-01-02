@@ -51,7 +51,7 @@
     <string name="explanation_message_action_select">開啟選取模式，一次選取多則訊息。</string>
     <string name="explanation_message_action_select_text">讓你選取這則訊息中的一部分文字。</string>
     <string name="explanation_message_action_copy">將訊息文字複製到手機剪貼簿。</string>
-    <string name="explanation_message_action_translate">開啟顯示譯文的面板。翻譯透過 Offline Translator 應用程式在你的裝置上進行。</string>
+    <string name="explanation_message_action_translate">開啟顯示翻譯的面板。在翻譯設定中選擇的應用程式會在此裝置上進行翻譯。</string>
     <string name="explanation_message_action_read_aloud">朗讀這則訊息，然後繼續朗讀後面的訊息。</string>
     <string name="explanation_message_action_read_code_literally">朗讀這則訊息，並依原樣逐字讀出程式碼，然後繼續朗讀後面的訊息。</string>
     <string name="explanation_message_action_forward">開啟聊天選擇器。所選聊天會收到這則訊息的新副本。</string>

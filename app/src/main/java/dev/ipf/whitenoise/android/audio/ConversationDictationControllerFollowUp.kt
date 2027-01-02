@@ -81,7 +81,9 @@ internal fun ConversationDictationController.continueDictation(): Boolean {
             target.accountRef,
             target.groupIdHex,
             replyOwner.replyToMessageIdHex,
-            replyOwner.outgoingTranslation,
+            replyOwner.outgoingTranslation?.let { choice ->
+                followUp.captureTranslationProvider()?.let { choice.copy(provider = it) } ?: choice
+            },
             replyOwner.editingMessageId,
         )
     if (queued && replyOwner.translationEditedSince) keepQueuedWordsInDraft(target.accountRef, target.groupIdHex)
@@ -187,7 +189,14 @@ internal fun ConversationDictationController.sealFollowUp(requested: Conversatio
         Phase.Sealed -> Unit
         Phase.Arming -> followUp.removeNewest()
         Phase.Capturing -> {
-            followUp.replaceNewest(pending.copy(phase = Phase.Sealed, mode = mode))
+            followUp.replaceNewest(
+                pending.copy(
+                    phase = Phase.Sealed,
+                    mode = mode,
+                    translationLockGeneration = translationAppLock.captureGeneration(),
+                    sendNeedsDraftReview = pending.sendNeedsDraftReview && requested == null,
+                ),
+            )
             conversationDictationDiagnostic("event=follow_up action=sealed chosen=${mode?.name ?: "none"}")
             val closed: () -> Unit = { finishPlaybackInterruption(pending.sessionId) }
             val finished = runCatching { platform.followUpCaptures()?.finishFollowUp(pending.sessionId, closed) }

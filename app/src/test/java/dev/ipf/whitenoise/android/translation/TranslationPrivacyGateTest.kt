@@ -1,8 +1,13 @@
 package dev.ipf.whitenoise.android.translation
 
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 
@@ -92,15 +97,90 @@ class TranslationPrivacyGateTest {
             assertEquals("translated $nsec translated $ncryptsec translated", result)
         }
 
+    /** Protecting short code spans must not make an otherwise supported message exceed Perfect's input limit. */
+    @Test
+    fun fitsPerfectLimitBeforeProtectingInlineCode() =
+        runTest {
+            val prose = "x".repeat(7_890)
+            val inlineCode = " `x` ".repeat(20)
+            val original = prose + inlineCode
+            val engine = CountingEngine(TranslationTrust.LOCAL, perfectIdentity) { it.uppercase() }
+
+            assertEquals(7_990, original.length)
+            assertTrue(protectTranslationSpans(original).masked.length > PERFECT_MAX_INPUT_CHARS)
+            assertEquals(prose.uppercase() + inlineCode, translateWithPrivacyGate(engine, original, "", "fr"))
+            assertEquals(listOf(prose), engine.texts)
+        }
+
+    /** When Perfect drops a marker, outgoing fragment calls must share the original request's budget. */
+    @Test
+    fun outgoingPerfectFallbackUsesTheOriginalDeadline() =
+        runTest {
+            val engine =
+                CountingEngine(TranslationTrust.LOCAL, perfectIdentity) {
+                    delay(90_000L)
+                    "translated"
+                }
+
+            try {
+                translateWithPrivacyGate(engine, "before `code` after", "", "fr")
+                fail("fragment fallback outlasted the request deadline")
+            } catch (failure: TranslationException) {
+                assertEquals(TranslationFailure.REQUEST_DEADLINE, failure.failure)
+            }
+            assertEquals(2, engine.requests)
+            assertTrue(testScheduler.currentTime in 149_000L..150_000L)
+        }
+
+    /** Unsupported input stays original. Loss of the target language still pauses automatic work. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun unsupportedSourceDoesNotPauseOtherMessages() =
+        runTest {
+            val engine =
+                CountingEngine(TranslationTrust.LOCAL, perfectIdentity) {
+                    when (it) {
+                        "unrecognized source" ->
+                            throw TranslationException(TranslationFailure.UNSUPPORTED_MESSAGE_LANGUAGE)
+                        "unavailable target" -> throw TranslationException(TranslationFailure.UNSUPPORTED_LANGUAGE)
+                        else -> "translated"
+                    }
+                }
+            val session = ConversationTranslationSession(this, { engine }, { true })
+            val unrecognized = TranslationSource("one", "unrecognized source", "fr")
+            val recognized = TranslationSource("two", "recognized source", "fr")
+            val unavailable = TranslationSource("three", "unavailable target", "fr")
+            val paused = TranslationSource("four", "paused source", "fr")
+
+            session.requestAutomatic(listOf(unrecognized))
+            runCurrent()
+            assertNull(session.renditions[unrecognized])
+            assertNull(session.failure)
+            session.requestAutomatic(listOf(recognized))
+            runCurrent()
+            assertEquals("translated", session.renditions[recognized]?.text)
+
+            session.requestAutomatic(listOf(unavailable))
+            runCurrent()
+            assertEquals(TranslationFailure.UNSUPPORTED_LANGUAGE, session.failure)
+            session.requestAutomatic(listOf(paused))
+            runCurrent()
+            assertNull(session.renditions[paused])
+            assertEquals(listOf(unrecognized.text, recognized.text, unavailable.text), engine.texts)
+        }
+
+    private val perfectIdentity = TranslationEngineIdentity(PERFECT_TRANSLATOR_PACKAGE, "verified", 171L)
+
     private class CountingEngine(
         override val trust: TranslationTrust,
+        override val identity: TranslationEngineIdentity = TranslationEngineIdentity("provider", "verified", 1),
+        private val translateText: suspend (String) -> String = { "translated" },
     ) : TranslationEngine {
-        override val identity = TranslationEngineIdentity("provider", "verified", 1)
         val pairs = mutableListOf<Pair<String, String>>()
         val texts = mutableListOf<String>()
         val requests get() = pairs.size
 
-        /** Records the submitted text and language pair and returns a fixed rendition. */
+        /** Records the submitted text and language pair before returning the scripted rendition. */
         override suspend fun translate(
             text: String,
             source: String,
@@ -108,7 +188,7 @@ class TranslationPrivacyGateTest {
         ): String {
             pairs += source to target
             texts += text
-            return "translated"
+            return translateText(text)
         }
     }
 }

@@ -48,7 +48,7 @@
     <string name="learn_screen_listen_transcribe">Turn &lt;b&gt;voice messages into text&lt;/b&gt; with the Offline Speech to Text app.</string>
     <string name="learn_screen_listen_dictate">Tap + and choose Dictate text to &lt;b&gt;speak instead of typing&lt;/b&gt;.</string>
     <string name="learn_screen_listen_read">&lt;b&gt;Hear messages read aloud&lt;/b&gt; from a message’s menu.</string>
-    <string name="learn_screen_language_translate">&lt;b&gt;Translate messages on your device&lt;/b&gt; from a message’s menu, with the Offline Translator app.</string>
+    <string name="learn_screen_language_translate">&lt;b&gt;Translate messages on your device&lt;/b&gt; from a message’s menu with the app chosen in Translate settings.</string>
     <string name="learn_screen_language_write">Tap + and turn on Translate to &lt;b&gt;write in your own language&lt;/b&gt;.</string>
     <string name="learn_screen_organized_title">Stay organized</string>
     <string name="learn_screen_organized_search">Tap search above your chats to &lt;b&gt;search all your chats at once&lt;/b&gt;, or a chat’s name to search just that one.</string>

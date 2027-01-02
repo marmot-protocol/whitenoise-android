@@ -9,6 +9,7 @@ internal class ConversationDictationCompletionOwner(
     private val completionWrite: (
         (ConversationDictationTarget, Long, TextFieldValue) -> ConversationDictationDraftWrite
     )? = null,
+    translationAppLock: DictationTranslationAppLock = DictationTranslationAppLock { 0L },
 ) {
     internal enum class PasteResult { Accepted, Retained, DeferredByHost, Superseded, Abandoned }
 
@@ -28,6 +29,8 @@ internal class ConversationDictationCompletionOwner(
     )
 
     private var deferredWrite: DeferredWrite? = null
+
+    var sendNeedsDraftReview = false
 
     /** Retries the exact refused host operation; later editor revisions are never rebased or appended. */
     fun retryDeferred(
@@ -68,7 +71,7 @@ internal class ConversationDictationCompletionOwner(
 
     var draftRecovery = ConversationDictationDraftRecovery(readDraft, writeDraft)
         private set
-    val intent = ConversationDictationCompletionIntent()
+    val intent = ConversationDictationCompletionIntent(translationAppLock)
     var transcript = ""
         private set
     val validation = ConversationDictationCompletionValidationOwner()
@@ -88,6 +91,7 @@ internal class ConversationDictationCompletionOwner(
     /** Recognition teardown retires validation and an unadmitted send. */
     fun reset() {
         deferredWrite = null
+        sendNeedsDraftReview = false
         validation.reset()
         dispatch.reset()
         transcript = ""
@@ -183,4 +187,14 @@ internal class ConversationDictationCompletionOwner(
         } catch (_: Throwable) {
             PasteResult.Retained
         }
+}
+
+/** Only a fresh explicit Send can approve including recently restored draft text. */
+internal fun ConversationDictationCompletionOwner.chooseForStop(
+    mode: ConversationDictationDeliveryMode?,
+    automatic: Boolean,
+): Boolean {
+    if (!intent.choose(mode, automatic)) return false
+    if (!automatic && mode == ConversationDictationDeliveryMode.SendOnFinish) sendNeedsDraftReview = false
+    return true
 }

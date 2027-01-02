@@ -374,11 +374,10 @@ class WhiteNoiseAppState private constructor(
             microphoneCaptureCoordinator = microphoneCaptureCoordinator,
             host =
                 object : AppConversationDictationHost {
-                    override val accounts: List<AccountSummaryFfi> get() = this@WhiteNoiseAppState.accounts
+                    override val canUseAccount: (String) -> Boolean get() = this@WhiteNoiseAppState::canUseDictationAccount
                     override val mutationsScope: CoroutineScope get() = this@WhiteNoiseAppState.mutationsScope
                     override val appInForeground: Boolean get() = this@WhiteNoiseAppState.appInForeground
-                    override val appLockScreenVisible: Boolean get() = appLock.screenVisible
-                    override val appLockEvaluationPending: Boolean get() = appLock.evaluationPending
+                    override val dictationAppLock: AppLockController get() = appLock
                     override val currentRuntimeGeneration: Int get() = this@WhiteNoiseAppState.runtimeGeneration
                     override val draftWriter: CoalescingMessageDraftWriter get() = this@WhiteNoiseAppState.draftWriter
                     override val draftStore: DraftStore get() = this@WhiteNoiseAppState.draftStore

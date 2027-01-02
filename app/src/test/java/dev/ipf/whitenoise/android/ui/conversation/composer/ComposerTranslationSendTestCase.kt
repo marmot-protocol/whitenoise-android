@@ -27,6 +27,7 @@ import dev.ipf.whitenoise.android.state.ConversationUnsavedEdits
 import dev.ipf.whitenoise.android.translation.ComposerTranslationState
 import dev.ipf.whitenoise.android.translation.TranslationEngine
 import dev.ipf.whitenoise.android.translation.TranslationEngineIdentity
+import dev.ipf.whitenoise.android.translation.TranslationPreferences
 import dev.ipf.whitenoise.android.translation.TranslationTrust
 import dev.ipf.whitenoise.android.ui.conversation.agent.ComposerAgentRecipientPreview
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
@@ -91,6 +92,7 @@ abstract class ComposerTranslationSendTestCase {
             initialTarget = initialTarget,
             settleMillis = 0L,
             edits = edits,
+            selectedProvider = TranslationPreferences(context)::provider,
         ).also { it.toggle() }
 
     /**

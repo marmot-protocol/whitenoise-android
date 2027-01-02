@@ -53,7 +53,9 @@ class ExternalStoreLaunchCoverageTest {
             appModuleSource("src/main/java/dev/ipf/whitenoise/android/translation/OfflineTranslatorAcquisition.kt")
         val translatorBody = translator.functionBody("openOfflineTranslator")
         assertTrue(translatorBody.contains("openExternalStoreListing("))
-        assertTrue(translatorBody.contains("Intent.FLAG_ACTIVITY_NEW_TASK"))
+        assertTrue(translatorBody.contains("verifiedTranslatorLaunchIntent("))
+        val translatorAppLaunchBody = translator.functionBody("verifiedTranslatorLaunchIntent")
+        assertTrue(translatorAppLaunchBody.contains("Intent.FLAG_ACTIVITY_NEW_TASK"))
         assertFalse(translatorBody.contains("Intent.ACTION_VIEW"))
 
         val appUpdates =
@@ -157,6 +159,7 @@ class ExternalStoreLaunchCoverageTest {
                 "ZAPSTORE_LISTING_URL",
                 "OSTT_ZAPSTORE_URL",
                 "OFFLINE_TRANSLATOR_ZAPSTORE_URL",
+                "PERFECT_TRANSLATOR_RELEASE_URL",
             )
     }
 }

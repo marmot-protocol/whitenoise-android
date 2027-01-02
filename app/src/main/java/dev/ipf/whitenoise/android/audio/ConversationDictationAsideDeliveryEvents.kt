@@ -1,5 +1,8 @@
 package dev.ipf.whitenoise.android.audio
 
+import dev.ipf.whitenoise.android.audio.ConversationDictationDeliveryMode.PasteIntoDraft
+import dev.ipf.whitenoise.android.audio.ConversationDictationDeliveryMode.SendOnFinish
+
 /**
  * The person lost a chat. Its sends beside the slot stop, and their words, which reached no draft, stay readable once
  * the slot shows them, as for a dictation that loses its chat in the slot.
@@ -125,3 +128,55 @@ internal fun ConversationDictationController.takeSlotAfterCaptureClosed() {
     promoteFollowUp(previousDelivered = true)
     if (state is ConversationDictationState.Idle && foregroundLease.handedOver) releaseDurableSessionLease()
 }
+
+/** A waiting or automatic Send needs confirmation after a failed message restores its draft. */
+internal fun ConversationDictationController.holdSendsAfterDraftRestored(
+    restoredSessionId: Long,
+    target: ConversationDictationTarget,
+) {
+    val key = ConversationDictationKey.from(target.accountRef, target.groupIdHex)
+
+    fun follows(
+        sessionId: Long?,
+        origin: ConversationDictationTarget?,
+    ) = sessionId != null &&
+        sessionId > restoredSessionId &&
+        origin?.matchesConversation(key.accountRef, key.groupIdHex) == true
+
+    val activeTarget = state.target
+    if (follows(state.sessionId, activeTarget) &&
+        couldSendWithoutNewChoice(requestedDeliveryMode, activeTarget) &&
+        !completion.dispatch.launched
+    ) {
+        completion.sendNeedsDraftReview = true
+    }
+    for (delivery in asideDeliveries.all) {
+        if (delivery.sessionId > restoredSessionId && delivery.key == key && !delivery.completion.dispatch.launched) {
+            delivery.completion.sendNeedsDraftReview = true
+        }
+    }
+    followUp.queue =
+        followUp.queue.map { pending ->
+            if (
+                pending.sessionId > restoredSessionId &&
+                pending.key == key &&
+                pending.mode != PasteIntoDraft
+            ) {
+                // A live follow-up reads the silence policy again when it takes the slot.
+                pending.copy(sendNeedsDraftReview = true)
+            } else {
+                pending
+            }
+        }
+}
+
+/** Considers both an existing Send choice and the choice a silence timer can make on a live recording. */
+private fun couldSendWithoutNewChoice(
+    mode: ConversationDictationDeliveryMode?,
+    target: ConversationDictationTarget?,
+): Boolean =
+    when (mode) {
+        SendOnFinish -> true
+        null -> target?.silenceDeliveryMode == SendOnFinish
+        else -> false
+    }

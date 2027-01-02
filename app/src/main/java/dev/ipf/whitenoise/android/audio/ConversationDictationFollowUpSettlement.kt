@@ -144,6 +144,7 @@ private fun ConversationDictationController.startPromotedFollowUp(
     val cutShort = takeEndedRecorder(sessionId)
     // Without its reply the message is not the one the person meant to send either, so Send leaves it for review.
     if (target.replyChangedSince) followUp.blockedSendSessionId = sessionId
+    completion.sendNeedsDraftReview = pending.sendNeedsDraftReview
     if (pending.phase == Phase.Capturing && !cutShort) {
         // Still recording: from here this is an ordinary live session over the already open capture.
         followUp.promotedRecordingSessionId = sessionId
@@ -163,7 +164,11 @@ private fun ConversationDictationController.startPromotedFollowUp(
         if (mode == ConversationDictationDeliveryMode.SendOnFinish && sendBlocked) {
             followUp.blockedSendSessionId = sessionId
         }
-        completion.intent.choose(mode ?: ConversationDictationDeliveryMode.PasteIntoDraft, automatic = mode == null)
+        completion.intent.choose(
+            mode ?: ConversationDictationDeliveryMode.PasteIntoDraft,
+            automatic = mode == null,
+            lockGeneration = pending.translationLockGeneration,
+        )
         finishRequested = true
         armCallerAudioDrainTimeout(sessionId, target)
         recognition.resetFailure()

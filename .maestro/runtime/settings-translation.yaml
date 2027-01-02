@@ -38,6 +38,26 @@ name: settings-translation
       - hideKeyboard
 - back
 - assertNotVisible: "Search languages"
+- scrollUntilVisible:
+    element:
+      id: "translation.provider"
+    direction: DOWN
+- tapOn:
+    id: "translation.provider"
+- assertVisible:
+    id: "translation.provider_choice.perfect_offline_translator"
+- assertVisible:
+    id: "translation.provider_choice.offline_translator"
+- assertVisible:
+    id: "translation.engine"
+- tapOn:
+    id: "translation.provider_choice.perfect_offline_translator"
+- assertVisible:
+    id: "translation.provider_switch"
+- tapOn: "Cancel"
+- assertNotVisible:
+    id: "translation.provider_switch"
+- assertVisible: "^(Translation app[,\\n ]+)?Offline Translator$"
 - tapOn: "Back"
 - assertVisible:
     id: "settings.voice_language.group"

@@ -37,6 +37,7 @@ import dev.ipf.whitenoise.android.media.editor.EditorSessionStore
 import dev.ipf.whitenoise.android.media.editor.EditorStringStore
 import dev.ipf.whitenoise.android.media.editor.MessageDraftGateway
 import dev.ipf.whitenoise.android.media.editor.MessageDraftRepository
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeout
@@ -157,6 +158,7 @@ internal abstract class ComposerExpansionDestructiveLifecycleFixture : Lifecycle
         groupRecord: AppGroupRecordFfi = group(),
         missingProjection: MissingProjection = MissingProjection.NONE,
         drafts: MessageDraftRepository = draftRepository(failDraftDelete),
+        appLockPersistenceDispatcher: CoroutineDispatcher = Dispatchers.Unconfined,
     ): LifecycleFixture {
         val appState =
             WhiteNoiseAppState(
@@ -166,7 +168,7 @@ internal abstract class ComposerExpansionDestructiveLifecycleFixture : Lifecycle
                 accounts = listOf(account()),
                 activeAccountRef = ACCOUNT_REF,
                 messageDraftRepository = drafts,
-                appLockPersistenceDispatcher = Dispatchers.Unconfined,
+                appLockPersistenceDispatcher = appLockPersistenceDispatcher,
             ).joinedByMainLoop()
         val calls = LifecycleCalls()
         val marmot =

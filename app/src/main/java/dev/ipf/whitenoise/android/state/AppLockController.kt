@@ -66,6 +66,11 @@ internal class AppLockController(
     var screenVisible by mutableStateOf(false)
         private set
 
+    /** Changes when authentication becomes necessary, even if the app unlocks before a worker checks. */
+    @Volatile
+    var lockGeneration = 0L
+        private set
+
     /**
      * Whether the lock screen is what the user sees now. [screenVisible] stays true after they leave the app without
      * unlocking, when nothing is on screen to cover (#6351). Also read off Main.
@@ -76,6 +81,15 @@ internal class AppLockController(
     /** Admission for foreground work that requires an unobscured screen, also read off Main. */
     val foregroundWorkAllowed: Boolean
         get() = foregroundEvaluated && appInForeground() && !screenVisible && !evaluationPending
+
+    /** The current lifecycle edge is still within its grace interval while credentials are checked. */
+    internal fun hasPendingBackgroundGrace(): Boolean =
+        pendingBackgroundBaseline?.let {
+            notificationBackgroundGraceAllows(it.elapsedRealtimeMillis, elapsedRealtime(), lockDelay)
+        } == true
+
+    internal val coveredForegroundReturn: Boolean
+        get() = appInForeground() && evaluationPending && sessions.activeSessionId == null
 
     /**
      * Rechecks App Lock on IO. The action receiver and dictation service check device lock at entry
@@ -133,6 +147,8 @@ internal class AppLockController(
 
     @Volatile
     private var pendingBackgroundBaseline: AppLockBaseline? = null
+    internal var verifiedBackgroundProbeGeneration: Long? = null
+        private set
     private var pendingForegroundNowMillis: Long? = null
     internal val probeGeneration = AtomicLong(0L)
     internal val activeProbeJob = AtomicReference<Job?>(null)
@@ -230,6 +246,7 @@ internal class AppLockController(
 
     /** Starts authentication after the current lock decision has already checked the device credential. */
     private fun beginUnlockWithKnownCredential() {
+        lockGeneration += 1L
         showScreen()
         if (sessions.begin()) unlockError = null
     }
@@ -330,6 +347,8 @@ internal class AppLockController(
     private fun launchBackgroundGraceProbe(capturedBaseline: AppLockBaseline) {
         pendingBackgroundBaseline = capturedBaseline
         launchCredentialProbe { availability ->
+            val verified = availability == AppLockCredentialAvailability.Available
+            if (verified) verifiedBackgroundProbeGeneration = probeGeneration.get()
             applyBackgroundGraceValidation(availability, capturedBaseline)
             pendingBackgroundBaseline = null
         }
@@ -352,9 +371,9 @@ internal class AppLockController(
                 credentialAvailable = true
                 if (required && !appInForeground() && !screenVisible) {
                     notificationBackgroundedAt = capturedBaseline.elapsedRealtimeMillis
-                    notifyAdmissionChanged()
                     lastUnlockBaseline = capturedBaseline
                     persistTimestamp(capturedBaseline)
+                    notifyAdmissionChanged()
                 }
                 return
             }

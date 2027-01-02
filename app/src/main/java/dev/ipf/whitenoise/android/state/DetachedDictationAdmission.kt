@@ -29,14 +29,18 @@ internal suspend fun MarmotInterface.admitDetachedDictationText(
         if (probeExistingAdmission) recoveredLocalSend(request.accountRef, request.groupIdHex, clientToken) else null
     if (recovered != null) return recovered
     val replyTarget = request.replyToMessageIdHex?.takeIf(String::isNotBlank)
-    val canAdmit =
-        probeExistingAdmission ||
-            selectedDraftOrNull(request.accountRef, request.groupIdHex)?.let { selected ->
-                val storedReply = selected.draft?.replyToMessageIdHex?.takeIf(String::isNotBlank)
-                val replyOk = storedReply == null || storedReply.equals(replyTarget, ignoreCase = true)
-                selected.draft?.mediaAttachments.isNullOrEmpty() && replyOk
-            } == true
-    return if (canAdmit && targetStillCurrent() && handover.claim()) {
+    val admitted =
+        handover.claimIf {
+            val draftMatches =
+                probeExistingAdmission ||
+                    selectedDraftOrNull(request.accountRef, request.groupIdHex)?.let { selected ->
+                        val storedReply = selected.draft?.replyToMessageIdHex?.takeIf(String::isNotBlank)
+                        val replyOk = storedReply == null || storedReply.equals(replyTarget, ignoreCase = true)
+                        selected.draft?.mediaAttachments.isNullOrEmpty() && replyOk
+                    } == true
+            draftMatches && targetStillCurrent()
+        }
+    return if (admitted) {
         sendComposerTextWithToken(
             account = request.accountRef,
             group = request.groupIdHex,
@@ -53,7 +57,7 @@ internal suspend fun MarmotInterface.admitDetachedDictationText(
 /**
  * One detached dictation's client token and its handover, which happens at most once across every retry.
  *
- * The first MDK send call may already own the message when it fails, so from [claim] on the send only finishes
+ * The first MDK send call may already own the message when it fails, so from [claimIf] on the send only finishes
  * or recovers, and Paste and Cancel stay off. Before it, a retry starts over as if nothing had been sent.
  */
 internal class DetachedDictationHandover private constructor(
@@ -66,10 +70,21 @@ internal class DetachedDictationHandover private constructor(
     var claimed = false
         private set
 
-    /** Asks the dictation on its own thread, where Paste and Cancel compete for the same claim. */
-    suspend fun claim(): Boolean {
-        if (!claimed) withContext(owner) { claimed = request.beginDispatch() }
-        return claimed
+    /** Recheck the destination if App Lock changes during a native read. The send deadline bounds retries. */
+    suspend fun claimIf(canAdmit: suspend () -> Boolean): Boolean {
+        if (claimed) return canAdmit()
+        while (withContext(owner) { request.awaitDispatchAdmission() } && canAdmit()) {
+            val claim =
+                withContext(owner) {
+                    if (request.dispatchAdmissionIsCurrent()) {
+                        request.beginDispatch().also { claimed = it }
+                    } else {
+                        null
+                    }
+                }
+            if (claim != null) return claim
+        }
+        return false
     }
 
     companion object {

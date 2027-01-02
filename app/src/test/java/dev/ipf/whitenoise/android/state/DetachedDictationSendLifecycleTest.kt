@@ -37,7 +37,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadow.api.Shadow
 import org.robolectric.shadows.ShadowBiometricManager
 
-/** Verifies detached confirmed-reply dictation sends, retry token probing, and detached translation gates. */
+/** Verifies detached confirmed-reply dictation sends, retry token probing, and app lifecycle gates. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en")
 internal class DetachedDictationSendLifecycleTest : ComposerExpansionDestructiveLifecycleFixture() {
@@ -548,10 +548,10 @@ internal class DetachedDictationSendLifecycleTest : ComposerExpansionDestructive
                 capturedDraftRevision = 0L,
                 mode = ConversationDictationMode.InApp,
             )
-        val choice = ConversationDictationTranslationChoice("de")
-        assertNull(appState.dictation.detachedDictationTranslation(target, choice))
-
         val context = ApplicationProvider.getApplicationContext<Context>()
+        val choice: ConversationDictationTranslationChoice = context.capturedDictationTranslationChoice()
+        assertNull(appState.dictation.detachedDictationTranslation(target, choice)?.currentEpoch())
+
         val prefs = TranslationPreferences(context)
         prefs.acceptProviderNotice()
 
@@ -561,19 +561,23 @@ internal class DetachedDictationSendLifecycleTest : ComposerExpansionDestructive
         Shadow
             .extract<ShadowBiometricManager>(context.getSystemService(BiometricManager::class.java))
             .setCanAuthenticate(true)
+        appState.suppression = appState.suppression.onForeground()
+        appState.appLock.onAppForegrounded()
         appState.appLock.updateRequired(true)
         assertTrue(appState.appLock.screenVisible)
         assertNull(translation?.currentEpoch())
-        assertNull(appState.dictation.detachedDictationTranslation(target, choice))
+        assertNull(appState.dictation.detachedDictationTranslation(target, choice)?.currentEpoch())
         appState.appLock.markUnlockSucceeded(dismissRetainedVisibleConversation = false)
         assertFalse(appState.appLock.screenVisible)
-        assertTrue(translation?.currentEpoch() != null)
+        assertNull("Unlock must not reauthorize a previous Send", translation?.currentEpoch())
+        val afterUnlock = checkNotNull(appState.dictation.detachedDictationTranslation(target, choice))
+        assertTrue("A new Send may translate after unlock", afterUnlock.currentEpoch() != null)
 
         WhiteNoiseAppState::class.java
             .getDeclaredMethod("setRuntimeGeneration", Int::class.java)
             .apply { isAccessible = true }
             .invoke(appState, appState.runtimeGeneration + 1)
-        assertNull(translation?.currentEpoch())
+        assertNull(afterUnlock.currentEpoch())
 
         val signedOutState =
             WhiteNoiseAppState(
@@ -584,7 +588,8 @@ internal class DetachedDictationSendLifecycleTest : ComposerExpansionDestructive
                 activeAccountRef = ACCOUNT_REF,
                 messageDraftRepository = draftRepository(failDelete = false),
             )
-        assertNull(signedOutState.dictation.detachedDictationTranslation(target, choice))
-        assertNull(appState.dictation.detachedDictationTranslation(target.copy(accountRef = "other-account"), choice))
+        assertNull(signedOutState.dictation.detachedDictationTranslation(target, choice)?.currentEpoch())
+        val otherAccount = target.copy(accountRef = "other-account")
+        assertNull(appState.dictation.detachedDictationTranslation(otherAccount, choice)?.currentEpoch())
     }
 }

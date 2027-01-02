@@ -17,6 +17,7 @@ internal suspend fun translateOnBoundTranslator(
     text: String,
     source: String,
     target: String,
+    beforeTextSubmission: () -> Unit = {},
     prepareSubmission: suspend (CompletableDeferred<String>) -> Unit,
 ): String {
     OfflineTranslatorLanguageCatalog.requestFailure(engineVersion, source, target)?.let { failure ->
@@ -28,7 +29,11 @@ internal suspend fun translateOnBoundTranslator(
     val result = CompletableDeferred<String>()
     try {
         prepareSubmission(result)
-        runTranslatorBinderCall { service.translate(text, source, target, translationCallback(result)) }
+        val callback = translationCallback(result)
+        runTranslatorBinderCall(TranslationProvider.OFFLINE_TRANSLATOR) {
+            beforeTextSubmission()
+            service.translate(text, source, target, callback)
+        }
         return result.await()
     } finally {
         result.cancel()
@@ -45,7 +50,9 @@ private suspend fun awaitLegacyCatalog(
         prepareSubmission(ready)
         // Legacy services resolve language codes before waiting for their catalog. Wait for
         // the empty request's callback before sending message text on the same binding.
-        runTranslatorBinderCall { service.translate("", "", "", catalogReadyCallback(ready)) }
+        runTranslatorBinderCall(TranslationProvider.OFFLINE_TRANSLATOR) {
+            service.translate("", "", "", catalogReadyCallback(ready))
+        }
         ready.await()
     } finally {
         ready.cancel()

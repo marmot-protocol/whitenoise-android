@@ -7,7 +7,7 @@
     <string name="translation_loading">Traduzione sul dispositivo…</string>
     <string name="translation_open_engine">Apri Offline Translator</string>
     <string name="translation_missing_engine">Installa Offline Translator per tradurre su questo dispositivo.</string>
-    <string name="translation_unverified_engine">Questo motore non è verificato o supportato. Nessun testo è stato inviato.</string>
+    <string name="translation_unverified_engine">Impossibile verificare questa app di traduzione.</string>
     <string name="translation_detection_failed">Scegli una lingua di origine e riprova.</string>
     <string name="translation_source_model_missing">Installa il pacchetto della lingua di origine nel motore.</string>
     <string name="translation_engine_failed">Traduzione non riuscita. Controlla i pacchetti linguistici e riprova.</string>
@@ -30,4 +30,24 @@
     <string name="translation_connection_failed">Impossibile raggiungere Offline Translator. Aprilo una volta e riprova.</string>
     <string name="translation_service_stopped">Offline Translator si è fermato o ha impiegato troppo tempo. Riprova.</string>
     <string name="translation_incompatible_engine">Questa versione di Offline Translator non è supportata. Aggiornala e riprova.</string>
+    <string name="translation_provider">App di traduzione</string>
+    <string name="translation_provider_question">Quale app deve tradurre?</string>
+    <string name="translation_perfect_privacy_warning">White Noise condivide il testo dei messaggi di chat con Perfect Offline Translator. Questa app separata può leggere quel testo quando vengono richieste traduzioni, incluse quelle automatiche.</string>
+    <string name="translation_open_perfect">Apri Perfect Offline Translator</string>
+    <string name="translation_install_perfect">Installa Perfect Offline Translator</string>
+    <string name="translation_perfect_model_missing">Installa il modello linguistico in Perfect Offline Translator.</string>
+    <string name="translation_perfect_unsupported_language">Scegli una lingua supportata da Perfect Offline Translator.</string>
+    <string name="translation_perfect_unsupported_source">Perfect Offline Translator non supporta la lingua di questo testo.</string>
+    <string name="translation_perfect_unsupported_request_language">Perfect Offline Translator non supporta una delle lingue di questa traduzione.</string>
+    <string name="translation_perfect_input_too_long">Messaggio troppo lungo. Il limite di traduzione è di 8.000 caratteri.</string>
+    <string name="translation_perfect_busy">Perfect Offline Translator è occupato. Riprova.</string>
+    <string name="translation_perfect_connection_failed">Impossibile connettersi a Perfect Offline Translator.</string>
+    <string name="translation_perfect_incompatible">Aggiorna Perfect Offline Translator, poi riprova.</string>
+    <string name="translation_perfect_stopped">Perfect Offline Translator si è interrotto. Riprova.</string>
+    <string name="translation_perfect_open_failed">Impossibile aprire Perfect Offline Translator.</string>
+    <string name="translation_provider_switch_title">Passare a %1$s?</string>
+    <string name="translation_provider_switch">Cambia</string>
+    <string name="translation_perfect_switch_warning">Riceve testo dalle chat per tutte le traduzioni.</string>
+    <string name="translation_setup_install">Installa</string>
+    <string name="translation_setup_open">Apri</string>
 </resources>

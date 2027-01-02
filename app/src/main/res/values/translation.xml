@@ -7,7 +7,7 @@
     <string name="translation_loading">Translating on device…</string>
     <string name="translation_open_engine">Open Offline Translator</string>
     <string name="translation_missing_engine">Install Offline Translator to translate on this device.</string>
-    <string name="translation_unverified_engine">This engine is unverified or unsupported. No text was sent.</string>
+    <string name="translation_unverified_engine">This translation app could not be verified.</string>
     <string name="translation_detection_failed">Choose a source language and retry.</string>
     <string name="translation_source_model_missing">Install the source language pack in the engine.</string>
     <string name="translation_engine_failed">Translation failed. Check language packs in the engine, then retry.</string>
@@ -30,4 +30,26 @@
     <string name="translation_connection_failed">Couldn’t reach Offline Translator. Open it once, then retry.</string>
     <string name="translation_service_stopped">Offline Translator stopped or took too long. Retry.</string>
     <string name="translation_incompatible_engine">This Offline Translator version isn’t supported. Update it, then retry.</string>
+    <string name="translation_provider">Translation app</string>
+    <string name="translation_provider_question">Which app should translate?</string>
+    <string name="translation_provider_offline" translatable="false">Offline Translator</string>
+    <string name="translation_provider_perfect" translatable="false">Perfect Offline Translator</string>
+    <string name="translation_perfect_privacy_warning">White Noise shares chat message text with Perfect Offline Translator. This separate app can read that text when translations are requested, including automatic translations.</string>
+    <string name="translation_open_perfect">Open Perfect Offline Translator</string>
+    <string name="translation_install_perfect">Install Perfect Offline Translator</string>
+    <string name="translation_perfect_model_missing">Install the language model in Perfect Offline Translator.</string>
+    <string name="translation_perfect_unsupported_language">Choose a language supported by Perfect Offline Translator.</string>
+    <string name="translation_perfect_unsupported_source">Perfect Offline Translator doesn’t support the language of this text.</string>
+    <string name="translation_perfect_unsupported_request_language">Perfect Offline Translator doesn’t support one of the languages for this translation.</string>
+    <string name="translation_perfect_input_too_long">Message is too long. Translation limit is 8,000 characters.</string>
+    <string name="translation_perfect_busy">Perfect Offline Translator is busy. Try again.</string>
+    <string name="translation_perfect_connection_failed">Could not connect to Perfect Offline Translator.</string>
+    <string name="translation_perfect_incompatible">Update Perfect Offline Translator, then retry.</string>
+    <string name="translation_perfect_stopped">Perfect Offline Translator stopped. Try again.</string>
+    <string name="translation_perfect_open_failed">Could not open Perfect Offline Translator.</string>
+    <string name="translation_provider_switch_title">Switch to %1$s?</string>
+    <string name="translation_provider_switch">Switch</string>
+    <string name="translation_perfect_switch_warning">Receives chat text for all translations.</string>
+    <string name="translation_setup_install">Install</string>
+    <string name="translation_setup_open">Open</string>
 </resources>

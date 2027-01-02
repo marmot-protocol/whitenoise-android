@@ -6,14 +6,17 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.AlertDialogDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
@@ -33,10 +36,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -77,6 +82,8 @@ internal object ChoiceDialogDefaults {
  * callers precompute localized strings and preview typefaces in composition. [trailing] draws an optional cue after a
  * choice's text and [accessibilityLabel] replaces what TalkBack reads for that choice.
  * [introductoryText] appears before the choices in visual and accessibility order. [rowModifier] identifies a choice.
+ * [highlightSelected] adds a fill behind the selected row alongside its indicator. Turn off [allowReselect] to
+ * mark the current value with a static check and make the other choices plain rows.
  */
 @Composable
 internal fun <T> ChoiceDialog(
@@ -94,6 +101,8 @@ internal fun <T> ChoiceDialog(
     accessibilityLabel: (T) -> String? = { null },
     introductoryText: String? = null,
     rowModifier: (T) -> Modifier = { Modifier },
+    highlightSelected: Boolean = true,
+    allowReselect: Boolean = true,
 ) {
     WhiteNoiseAlertDialog(
         onDismissRequest = onDismiss,
@@ -114,12 +123,19 @@ internal fun <T> ChoiceDialog(
                         WhiteNoiseDialogChoiceRow(
                             title = label(value),
                             selected = value == selected,
-                            onClick = { closeNow { onSelect(value) } },
+                            onClick =
+                                if (value != selected || allowReselect) {
+                                    { closeNow { onSelect(value) } }
+                                } else {
+                                    null
+                                },
                             enabled = acceptsInput,
                             fontFamily = labelFontFamily(value),
                             modifier = rowModifier(value),
                             subtitle = subtitle(value),
                             accessibilityLabel = accessibilityLabel(value),
+                            highlightSelected = highlightSelected,
+                            showRadioIndicator = allowReselect,
                             trailing = trailing(value),
                         )
                     }
@@ -148,7 +164,7 @@ internal fun <T> ChoiceDialog(
 internal fun WhiteNoiseDialogChoiceRow(
     title: String,
     selected: Boolean,
-    onClick: () -> Unit,
+    onClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
     fontFamily: FontFamily? = null,
     subtitle: String? = null,
@@ -156,6 +172,7 @@ internal fun WhiteNoiseDialogChoiceRow(
     accessibilityLabel: String? = null,
     highlightSelected: Boolean = true,
     trailing: (@Composable () -> Unit)? = null,
+    showRadioIndicator: Boolean = true,
 ) {
     WhiteNoiseChoiceRow(
         title = title,
@@ -169,6 +186,7 @@ internal fun WhiteNoiseDialogChoiceRow(
         highlightSelected = highlightSelected,
         horizontalContentPadding = ChoiceDialogDefaults.RowOverhang,
         trailing = trailing,
+        showRadioIndicator = showRadioIndicator,
     )
 }
 
@@ -177,12 +195,13 @@ internal fun WhiteNoiseDialogChoiceRow(
  * optional decorative cue drawn between the radio and the text, such as a language flag; it stays out of semantics.
  * [trailing] is an optional separate action after the text, such as a preview button, with its own target and label.
  * [horizontalContentPadding] is inside the selection shape. The parent owns any gutter outside the row.
+ * [showRadioIndicator] controls the decorative radio. A selected row without a click action shows a static check.
  */
 @Composable
 internal fun WhiteNoiseChoiceRow(
     title: String,
     selected: Boolean,
-    onClick: () -> Unit,
+    onClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
     fontFamily: FontFamily? = null,
     subtitle: String? = null,
@@ -192,14 +211,19 @@ internal fun WhiteNoiseChoiceRow(
     horizontalContentPadding: Dp = Dimens.spaceLg,
     leading: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
+    showRadioIndicator: Boolean = true,
 ) {
+    val colors = MaterialTheme.colorScheme
+    val radioChoice =
+        onClick?.let { Modifier.selectable(selected, enabled, Role.RadioButton, onClick = it) }
+            ?: Modifier.semantics(mergeDescendants = true) { this.selected = selected }
     Row(
         modifier =
             modifier
                 .fillMaxWidth()
                 .heightIn(min = ChoiceDialogDefaults.RowMinHeight)
                 .whiteNoiseDialogSelection(selected && enabled && highlightSelected)
-                .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onClick)
+                .then(radioChoice)
                 .then(
                     if (accessibilityLabel == null) {
                         Modifier
@@ -209,12 +233,17 @@ internal fun WhiteNoiseChoiceRow(
                 ).padding(horizontal = horizontalContentPadding),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        RadioButton(
-            selected = selected,
-            onClick = null,
-            enabled = enabled,
-            modifier = Modifier.clearAndSetSemantics {},
-        )
+        when {
+            onClick == null && selected -> Icon(painterResource(R.drawable.ic_check), contentDescription = null)
+            showRadioIndicator ->
+                RadioButton(
+                    selected = selected,
+                    onClick = null,
+                    enabled = enabled,
+                    modifier = Modifier.clearAndSetSemantics {},
+                )
+            else -> Spacer(Modifier.width(Dimens.spaceXl))
+        }
         if (leading != null) {
             Box(Modifier.padding(start = Dimens.spaceLg).clearAndSetSemantics {}) { leading() }
         }
@@ -226,12 +255,7 @@ internal fun WhiteNoiseChoiceRow(
         ) {
             EmojiLabel(
                 text = title,
-                color =
-                    if (enabled) {
-                        MaterialTheme.colorScheme.onSurface
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
+                color = if (enabled) colors.onSurface else colors.onSurfaceVariant,
                 style = MaterialTheme.typography.bodyLarge.merge(TextStyle(fontFamily = fontFamily)),
             )
             if (subtitle != null) {

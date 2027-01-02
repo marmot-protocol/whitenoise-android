@@ -190,12 +190,18 @@ class LearnTourScreenshotTest : ShotsComposeTest() {
         showTour()
         jumpTo(LearnScreen.Voice)
         composeRule.onNodeWithText("speak instead of typing", substring = true).performClick()
+        composeRule.onNodeWithText("Translate messages on your device", substring = true).performClick()
         jumpTo(LearnScreen.Privacy)
         composeRule.onNodeWithText("Block someone", substring = true).performClick()
         jumpTo(LearnScreen.Agents)
         composeRule.onNodeWithText("Connect your AI agent", substring = true).performClick()
         assertEquals(
-            listOf(SettingsDetail.Composer, SettingsDetail.BlockedUsers, SettingsDetail.AiAgents),
+            listOf(
+                SettingsDetail.Composer,
+                SettingsDetail.Translation,
+                SettingsDetail.BlockedUsers,
+                SettingsDetail.AiAgents,
+            ),
             opened,
         )
     }
@@ -206,6 +212,7 @@ class LearnTourScreenshotTest : ShotsComposeTest() {
         showTour(settingsAvailable = false)
         jumpTo(LearnScreen.Voice)
         composeRule.onNodeWithText("speak instead of typing", substring = true).assertHasNoClickAction()
+        composeRule.onNodeWithText("Translate messages on your device", substring = true).assertHasNoClickAction()
         composeRule.onNodeWithText("Offline Speech to Text", substring = true).assertHasClickAction()
         assertEquals(emptyList<SettingsDetail>(), opened)
     }

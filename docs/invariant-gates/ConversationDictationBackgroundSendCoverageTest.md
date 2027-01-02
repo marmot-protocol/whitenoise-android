@@ -8,4 +8,4 @@ Send on the dictation card delivers a translated message once while its chat sta
 
 ## Owning primitive or boundary
 
-`prepareOutgoingTranslation` in `ConversationDictationControllerDelivery` with `ConversationDictationTranslationBinding.keeps`
+`prepareOutgoingTranslation` in `ConversationDictationControllerTranslation` with `ConversationDictationTranslationBinding.keeps`

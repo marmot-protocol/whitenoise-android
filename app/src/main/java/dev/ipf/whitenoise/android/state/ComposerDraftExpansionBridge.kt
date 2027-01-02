@@ -130,22 +130,46 @@ internal class ComposerDraftExpansionBridge(
         return claimed
     }
 
-    /** Restores a definite failure and publishes a revision so the mounted field rehydrates. */
-    fun restoreAfterTerminalFailure(token: DraftSendClearToken) {
-        draftWriter.runIfCurrent(token.accountRef, token.groupIdHex, token.generation) {
+    /** Restores a definite failure and returns the draft token that a later Retry may clear. */
+    fun restoreAfterTerminalFailure(
+        token: DraftSendClearToken,
+        dictationDraft: TextFieldValue? = null,
+    ): DraftSendClearToken {
+        val accountRef = token.accountRef
+        val groupIdHex = token.groupIdHex
+
+        fun restorePresentation() {
             sentPresentation.restore(token)
-            val original = token.recoveryDraft?.textFieldValue?.text
-            translations.of(token.accountRef, token.groupIdHex).refuse(token.translationEdit, original.orEmpty())
-            token.recoveryDraft?.let { recovery ->
-                draftStore.restoreSnapshot(token.accountRef, token.groupIdHex, recovery)
+            val recovered = token.recoveryDraft
+            val original = dictationDraft?.text ?: recovered?.textFieldValue?.text.orEmpty()
+            translations.of(accountRef, groupIdHex).refuse(token.translationEdit, original)
+            if (dictationDraft == null && recovered != null) {
+                draftStore.restoreSnapshot(accountRef, groupIdHex, recovered)
             }
             expansionRetention.onSendTerminalFailure(
-                token.accountRef,
-                token.groupIdHex,
+                accountRef,
+                groupIdHex,
                 token.generation.value,
                 token.composerExpansionRevision,
             )
-            onDraftPresentationChanged(token.accountRef, token.groupIdHex, false)
+        }
+
+        return if (dictationDraft == null) {
+            draftWriter.runIfCurrent(accountRef, groupIdHex, token.generation) {
+                restorePresentation()
+                onDraftPresentationChanged(accountRef, groupIdHex, false)
+            }
+            token
+        } else {
+            val generation =
+                draftWriter.submitIfTextCurrent(accountRef, groupIdHex, token.generation, dictationDraft.text)
+                    ?: return token
+            restorePresentation()
+            draftStore.set(accountRef, groupIdHex, dictationDraft)
+            sentPresentation.onDraftChanged(accountRef, groupIdHex, generation, dictationDraft.text)
+            expansionRetention.onDraftGenerationAdvanced(accountRef, groupIdHex, generation.value)
+            onDraftPresentationChanged(accountRef, groupIdHex, false)
+            token.copy(generation = generation, recoveryDraft = draftStore.getDraft(accountRef, groupIdHex))
         }
     }
 
@@ -162,13 +186,13 @@ internal class ComposerDraftExpansionBridge(
         val sentGeneration = token.generation
         val translation = translations.of(accountRef, groupIdHex)
         translation.settle(token.translationEdit, clearsDraft = false)
-        val current = if (keepAttachments) draftWriter.generation(accountRef, groupIdHex) else sentGeneration
-        if (keepAttachments) {
-            val ownsText = draftRepository.coordinated.isTextCurrent(accountRef, groupIdHex, sentGeneration)
-            if (!ownsText) return
-        }
         val cleanupGeneration =
-            draftWriter.beginSuccessfulSendCleanup(accountRef, groupIdHex, current) {
+            draftWriter.beginSuccessfulSendCleanup(
+                accountRef,
+                groupIdHex,
+                sentGeneration,
+                keepAttachments,
+            ) {
                 draftStore.set(accountRef, groupIdHex, TextFieldValue(""))
             } ?: return
         translation.settle(token.translationEdit, clearsDraft = true)

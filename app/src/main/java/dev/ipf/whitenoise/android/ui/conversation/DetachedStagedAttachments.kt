@@ -184,7 +184,7 @@ internal class DetachedStagedAttachmentSends {
         val claim = { claimWhole(appState, request, hold, known, latest) }
         val reply = appState.detachedReplyDestination(request, origin, latest)
         val sender = shelf.sender(saved.text, targetIsCurrent, { hold.dispatched = true }, hold::release, reply)
-        val sent = sender.sendWithCaption(request.payload, claim, request.onPendingShown)
+        val sent = sender.sendWithCaption(request, claim)
         // Only pre-claim redirects need a notice here. An admitted upload owns its own recovery.
         reply?.redirectedBeforeClaim?.let {
             origin.follow(it)

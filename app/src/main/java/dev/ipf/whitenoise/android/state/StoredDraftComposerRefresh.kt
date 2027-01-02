@@ -47,7 +47,7 @@ internal fun WhiteNoiseAppState.clearDraftAfterSuccessfulSend(
         textOnly ||
             pendingClear.keepAttachments ||
             hasCollectionDrafts(pendingClear.accountRef, pendingClear.groupIdHex)
-    composerDraftExpansionBridge.clearAfterDurableAcceptance(pendingClear, keepAttachments = keep)
+    composerDraftExpansionBridge.clearAfterDurableAcceptance(pendingClear, keep)
 }
 
 /** Refreshes the exact conversation's restored shelf when stored files have been durably accepted. */

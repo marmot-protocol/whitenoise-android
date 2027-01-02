@@ -15,14 +15,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,21 +32,16 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.ConversationDictationTranslation
 import dev.ipf.whitenoise.android.audio.ConversationDictationTranslationChoice
-import dev.ipf.whitenoise.android.audio.noteOriginTranslationChoiceInvalidated
+import dev.ipf.whitenoise.android.audio.ConversationDictationTranslationProvider
 import dev.ipf.whitenoise.android.state.ConversationUnsavedEdits
-import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.ui.common.ConfirmDialog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /** One finished translation, valid only while the editor still holds exactly [source] and [target] is chosen. */
 internal data class ComposerTranslationResult(
@@ -79,6 +70,11 @@ internal class ComposerTranslationState(
     private val suggestedTarget: () -> String? = { null },
     private val onChoiceInvalidated: () -> Unit = {},
     private val edits: ConversationUnsavedEdits = ConversationUnsavedEdits(),
+    private val selectedProvider: () -> TranslationProvider = { TranslationProvider.OFFLINE_TRANSLATOR },
+    private val providerInstallation: (TranslationProvider) -> TranslationProviderInstallation? = { null },
+    private val providerSelection: () -> TranslationProviderSelection? = { null },
+    private val loadProviderInstallation: suspend (TranslationProvider) -> TranslationProviderInstallation? =
+        { providerInstallation(it) },
 ) {
     /** True while the translation line is shown and Send delivers only its current translation. */
     var active by mutableStateOf(edits.translation?.open == true)
@@ -98,7 +94,7 @@ internal class ComposerTranslationState(
     private var savedTarget = initialTarget?.takeIf(OfflineTranslatorLanguageCatalog::supportsTarget)
 
     /** The selected or suggested outgoing language for the current compose session. */
-    var target by mutableStateOf(savedTarget ?: edit?.target)
+    var target by mutableStateOf((savedTarget ?: edit?.target)?.takeIf(::supportsTarget))
         private set
 
     /** The latest translation, which Send may use only while it still matches the editor and target. */
@@ -113,11 +109,29 @@ internal class ComposerTranslationState(
     var failure by mutableStateOf<TranslationFailure?>(null)
         private set
 
+    private var installation by mutableStateOf<Pair<TranslationProvider, TranslationProviderInstallation?>?>(null)
+    private var installationRefresh: Job? = null
+
+    /** Show recovery while the failed attempt's provider, installation and language are still current. */
+    val visibleFailure: TranslationFailure?
+        get() =
+            failure ?: edit
+                ?.retryFailure
+                ?.takeIf {
+                    it.provider == selectedProvider() &&
+                        installation == (it.provider to it.installation) &&
+                        it.target == target
+                }?.cause
+
     /** Bumped by every external reset so the composer asks for its current text again. */
     var epoch by mutableLongStateOf(0L)
         private set
     private var job: Job? = null
     private var generation = 0L
+
+    init {
+        refreshRetryInstallation()
+    }
 
     /** Turns translate mode on or off; the first turn-on asks for the privacy notice instead of translating. */
     fun toggle() {
@@ -154,6 +168,7 @@ internal class ComposerTranslationState(
         consenting = false
         if (!active) return
         active = false
+        refreshRetryInstallation()
         if (userInitiated) {
             edits.translations.setOpen(false)
             onChoiceInvalidated()
@@ -163,7 +178,7 @@ internal class ComposerTranslationState(
 
     /** Saves [code] as this chat's outgoing language and retranslates the current text. */
     fun selectTarget(code: String) {
-        if (!OfflineTranslatorLanguageCatalog.supportsTarget(code) || code == savedTarget) return
+        if (!supportsTarget(code) || code == savedTarget) return
         savedTarget = code
         onTargetSaved(code)
         if (code == target) return
@@ -178,6 +193,34 @@ internal class ComposerTranslationState(
         result = null
         epoch += 1
     }
+
+    /** Refresh recovery when the app returns or the installed provider changes. */
+    fun refreshProviderInstallation() {
+        refreshRetryInstallation()
+        invalidate()
+    }
+
+    /** A reopened edit shows recovery only if the failed request still belongs to this provider installation. */
+    private fun refreshRetryInstallation() {
+        installationRefresh?.cancel()
+        installation = null
+        val provider = selectedProvider()
+        if (edit?.retryFailure?.provider != provider) return
+        installationRefresh =
+            scope.launch {
+                installation = provider to loadProviderInstallation(provider)
+            }
+    }
+
+    /** Recheck a mounted composer before it asks the new provider for another preview. */
+    fun providerChanged() {
+        target = (savedTarget ?: target ?: edit?.target)?.takeIf(::supportsTarget)
+        refreshProviderInstallation()
+    }
+
+    private fun supportsTarget(code: String): Boolean =
+        OfflineTranslatorLanguageCatalog.supportsTarget(code) &&
+            selectedProvider().showsLanguage(code)
 
     /**
      * Requests [text] once typing settles, unless the shown translation already matches it. An edited translation is
@@ -217,7 +260,7 @@ internal class ComposerTranslationState(
         val current = edit ?: return
         val chosen = target ?: return
         cancelPreview()
-        edits.changeTranslation(current.copy(source = text, target = chosen))
+        edits.changeTranslation(current.copy(source = text, target = chosen, retryFailure = null))
     }
 
     /** Translates [text] again. The edit it replaces stays until the new translation arrives, so a failure keeps it. */
@@ -237,20 +280,18 @@ internal class ComposerTranslationState(
     /**
      * What Send delivers for exactly [text]: the text itself outside translate mode, otherwise its current
      * translation, or null while that is missing, pending or stale. An edited translation goes out exactly as shown,
-     * and nothing does while it is empty or outdated. Blank text has nothing to translate, so an attachment can
-     * still go without a caption.
+     * and nothing does while it is empty, outdated or a retry failed. A blank caption still lets an attachment go.
      */
     fun outgoingFor(text: String): String? {
         val edited = edit
         return when {
             !active -> text
             edited != null ->
-                edited.text.takeIf { !pending && it.isNotBlank() && edited.matches(text, target) }
+                edited.text.takeIf {
+                    !pending && edited.retryFailure == null && it.isNotBlank() && edited.matches(text, target)
+                }
             text.isBlank() -> text
-            else ->
-                result
-                    ?.takeIf { !pending && failure == null && it.source == text && it.target == target }
-                    ?.text
+            else -> result?.takeIf { !pending && failure == null && it.source == text && it.target == target }?.text
         }
     }
 
@@ -258,11 +299,15 @@ internal class ComposerTranslationState(
     fun dictationTranslation(originCurrent: () -> Boolean): ConversationDictationTranslation? {
         if (!active) return null
         val chosen = target
+        val provider =
+            providerSelection()?.let {
+                ConversationDictationTranslationProvider(it, providerInstallation(it.provider))
+            }
+
+        fun choiceCurrent() = active && target == chosen && noticeAccepted() && ownerCurrent() && originCurrent()
         return ConversationDictationTranslation(
-            choice = ConversationDictationTranslationChoice(chosen, edited = edit != null),
-            currentEpoch = {
-                epoch.takeIf { active && target == chosen && noticeAccepted() && ownerCurrent() && originCurrent() }
-            },
+            choice = ConversationDictationTranslationChoice(chosen, edited = edit != null, provider = provider),
+            currentEpoch = { epoch.takeIf { choiceCurrent() } },
             translate = { text -> chosen?.let { translateWithPrivacyGate(engine(), text, "", it) } },
         )
     }
@@ -275,12 +320,9 @@ internal class ComposerTranslationState(
     /** Turns translate mode on and asks the composer for its current text. */
     private fun open() {
         edits.translations.setOpen(true)
-        target =
-            savedTarget
-                ?: edits.translation?.target
-                ?: suggestedTarget()?.takeIf(OfflineTranslatorLanguageCatalog::supportsTarget)
+        target = (savedTarget ?: edits.translation?.target ?: suggestedTarget())?.takeIf(::supportsTarget)
         active = true
-        invalidate()
+        refreshProviderInstallation()
     }
 
     /** Stops the current request and forgets its failure; a shown result stays until the caller drops it. */
@@ -302,9 +344,15 @@ internal class ComposerTranslationState(
         requestGeneration: Long,
         settle: Long,
     ) {
+        val provider = selectedProvider()
+        var requestInstallation: TranslationProviderInstallation? = null
         try {
             delay(settle)
             if (!current(requestGeneration)) return
+            if (edit != null) {
+                requestInstallation = loadProviderInstallation(provider)
+                if (!current(requestGeneration)) return
+            }
             val translated = translateWithPrivacyGate(engine(), text, "", chosen)
             if (current(requestGeneration)) {
                 result = ComposerTranslationResult(text, chosen, translated)
@@ -317,86 +365,28 @@ internal class ComposerTranslationState(
         } catch (_: Exception) {
             if (current(requestGeneration)) failure = TranslationFailure.CONNECTION
         } finally {
-            if (requestGeneration == generation) pending = false
+            if (requestGeneration == generation) finishRequest(provider, chosen, requestInstallation)
         }
+    }
+
+    /** Keeps a failed attempt with its edited translation so the composer can offer recovery. */
+    private fun finishRequest(
+        provider: TranslationProvider,
+        chosen: String,
+        requestInstallation: TranslationProviderInstallation?,
+    ) {
+        val edited = edit
+        val retryFailure = failure?.let { ComposerTranslationRetryFailure(it, provider, chosen, requestInstallation) }
+        if (edited != null && retryFailure != null) {
+            installationRefresh?.cancel()
+            installation = provider to requestInstallation
+            edits.changeTranslation(edited.copy(retryFailure = retryFailure))
+        }
+        pending = false
     }
 
     private companion object {
         const val TYPING_SETTLE_MS = 400L
-    }
-}
-
-/**
- * The composer's translation owner for one chat. Like the conversation session, it clears on pause, resume,
- * app lock, runtime or account changes and engine package changes, so no late result reaches another chat. Only a
- * translation changed by hand stays, in [edits] of the same chat.
- */
-@Composable
-internal fun rememberComposerTranslation(
-    appState: WhiteNoiseAppState,
-    account: String?,
-    group: String?,
-    replyId: String? = null,
-    edits: ConversationUnsavedEdits = remember(account, group) { ConversationUnsavedEdits() },
-): ComposerTranslationState? {
-    if (account.isNullOrBlank() || group.isNullOrBlank()) return null
-    val context = LocalContext.current
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val scope = rememberCoroutineScope()
-    val preferences = rememberTranslationPreferences()
-    val runtime = appState.runtimeGeneration
-    val session by rememberUpdatedState(LocalConversationTranslation.current)
-    SideEffect { session?.replyLanguage?.select(replyId) }
-    val currentReplyId by rememberUpdatedState(replyId)
-    val state =
-        remember(account, group, runtime, edits) {
-            ComposerTranslationState(
-                scope = scope,
-                engine = { withContext(Dispatchers.IO) { OfflineTranslatorClient(context.applicationContext) } },
-                ownerCurrent = { appState.translationOwnerCurrent(account, runtime, lifecycle) },
-                initialTarget = preferences.outgoingTarget(account, group),
-                onTargetSaved = { preferences.setOutgoingTarget(account, group, it) },
-                noticeAccepted = preferences::providerNoticeAccepted,
-                onNoticeAccepted = preferences::acceptProviderNotice,
-                suggestedTarget = { session?.suggestedTarget(currentReplyId) },
-                onChoiceInvalidated = {
-                    appState.initializedConversationDictation()?.noteOriginTranslationChoiceInvalidated(account, group)
-                },
-                edits = edits,
-            )
-        }
-    LaunchedEffect(state, appState.appLock.screenVisible) { state.invalidate() }
-    val editOpen by remember(edits) { derivedStateOf { edits.translation?.open == true } }
-    LaunchedEffect(state, editOpen) { if (editOpen) state.showReturnedEdit() }
-    TranslationOwnerResetEffect(state, onReset = state::invalidate, onDispose = { state.close(userInitiated = false) })
-    return state
-}
-
-/** The one-time notice that Offline Translator may log text; nothing is translated until it is accepted. */
-@Composable
-internal fun ComposerTranslationNotice(state: ComposerTranslationState) {
-    if (!state.consenting) return
-    val request = state.consentRequestId
-    ConfirmDialog(
-        title = stringResource(R.string.translation_composer_toggle),
-        message = stringResource(R.string.translation_privacy_warning),
-        confirmLabel = stringResource(R.string.accept),
-        ownerKey = state to request,
-        onConfirm = { state.acceptNotice(request) },
-        onDismiss = { state.declineNotice(request) },
-    )
-}
-
-/** Keeps the translation in step with the editor; the composer calls this while translate mode is shown. */
-@Composable
-internal fun ComposerTranslationSync(
-    state: ComposerTranslationState,
-    text: String,
-    dictating: Boolean,
-) {
-    val latest by rememberUpdatedState(text)
-    LaunchedEffect(state, text, state.active, state.target, state.epoch, dictating) {
-        if (dictating) state.cancelPreview() else state.update(latest)
     }
 }
 
@@ -425,7 +415,7 @@ internal fun ComposerTranslationPreview(
         // A blank draft has nothing to send yet, so the line keeps showing where its translation will appear.
         outgoing = if (dictating) null else state.outgoingFor(text)?.takeIf(String::isNotBlank),
         pending = !dictating && state.pending,
-        failure = state.failure.takeUnless { dictating },
+        failure = state.visibleFailure.takeUnless { dictating || state.pending },
         onChooseLanguage = { choosing = true },
         onRetry = state::invalidate,
         onOpenEngine = { openOfflineTranslator(context) },
@@ -435,6 +425,7 @@ internal fun ComposerTranslationPreview(
             ComposerTranslationEditing(
                 text = state.edit?.text,
                 outdated = state.editOutdated(text),
+                retryFailed = state.edit?.retryFailure != null,
                 enabled = !dictating,
                 onChange = state::changeTranslation,
                 onFocused = onFocused,
@@ -544,7 +535,7 @@ private fun ComposerTranslationContent(
             .testTag("composer.translation.text")
     if (failure != null) {
         Text(
-            stringResource(composerFailureResource(failure)),
+            stringResource(composerFailureResource(failure, rememberTranslationProvider())),
             modifier = lineModifier.clickable(onClick = onRetry),
             color = MaterialTheme.colorScheme.error,
             style = MaterialTheme.typography.bodySmall,
@@ -564,11 +555,19 @@ private fun ComposerTranslationContent(
 }
 
 /** Composer status identifies the problem beside the relevant recovery action. */
-internal fun composerFailureResource(failure: TranslationFailure): Int =
+internal fun composerFailureResource(
+    failure: TranslationFailure,
+    provider: TranslationProvider,
+): Int =
     when (failure) {
         TranslationFailure.DETECTION -> R.string.translation_composer_detection_failed
-        TranslationFailure.MISSING_ENGINE -> R.string.translation_composer_missing_engine
-        else -> translationFailureResource(failure)
+        TranslationFailure.MISSING_ENGINE ->
+            if (provider == TranslationProvider.OFFLINE_TRANSLATOR) {
+                R.string.translation_composer_missing_engine
+            } else {
+                R.string.translation_install_perfect
+            }
+        else -> translationFailureResource(failure, provider)
     }
 
 /** Failures that opening or updating Offline Translator can fix, unlike a dropped connection or bad text. */
@@ -578,6 +577,7 @@ private fun needsEngine(failure: TranslationFailure): Boolean =
         TranslationFailure.UNVERIFIED_ENGINE,
         TranslationFailure.INCOMPATIBLE_ENGINE,
         TranslationFailure.SOURCE_MODEL,
+        TranslationFailure.MODEL_MISSING,
         TranslationFailure.ENGINE,
         TranslationFailure.ENGINE_UPDATE_REQUIRED,
         -> true

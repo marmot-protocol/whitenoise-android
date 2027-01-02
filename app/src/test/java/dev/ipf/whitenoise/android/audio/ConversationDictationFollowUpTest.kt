@@ -2,6 +2,9 @@ package dev.ipf.whitenoise.android.audio
 
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
+import dev.ipf.whitenoise.android.translation.TranslationProvider
+import dev.ipf.whitenoise.android.translation.TranslationProviderInstallation
+import dev.ipf.whitenoise.android.translation.TranslationProviderSelection
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
@@ -319,6 +322,41 @@ class ConversationDictationFollowUpTest {
         assertFalse(fixture.controller.queueDictation("account", "bob", null))
     }
 
+    /** The new recording uses the updated provider and the original recording keeps its snapshot. */
+    @Test
+    fun continueUsesTheProviderInstallationAtTheNewGesture() {
+        val fixture = Fixture(sendScope = CoroutineScope(Dispatchers.Unconfined))
+        val controller = fixture.controller
+        val selection = TranslationProviderSelection(TranslationProvider.PERFECT_OFFLINE_TRANSLATOR, 1L)
+        val installation = TranslationProviderInstallation(1L, 1L, 23L, true)
+        val prior = ConversationDictationTranslationProvider(selection, installation)
+        val current = prior.copy(installation = installation.copy(lastUpdateTime = 2L))
+        val originalChoice = ConversationDictationTranslationChoice("de", provider = prior)
+        val refreshedChoice = originalChoice.copy(provider = current)
+        val original = fixture.target.copy(outgoingTranslation = originalChoice)
+        val calls = mutableListOf<String>()
+        controller.state = ConversationDictationState.Processing(1L, original)
+        controller.followUp.captureTranslationProvider = { current }
+        controller.composerTranslationBinding =
+            ConversationDictationTranslationBinding(ConversationDictationKey.from("account", "group")) {
+                ConversationDictationTranslation(refreshedChoice, { 1L }) { source ->
+                    calls += source
+                    "Translated"
+                }
+            }
+
+        assertTrue(controller.continueDictation())
+        assertEquals(originalChoice, controller.state.target?.outgoingTranslation)
+        controller.send()
+        controller.complete(original)
+        val promoted = requireNotNull(controller.state.target)
+        assertEquals(refreshedChoice, promoted.outgoingTranslation)
+        controller.validateAndDeliverTranscript(requireNotNull(controller.state.sessionId), promoted, "New take")
+
+        assertEquals(listOf("New take"), calls)
+        assertEquals(listOf("Translated"), fixture.sent)
+    }
+
     /** A translation edited after the recording was queued keeps its words in that chat's draft instead of sending. */
     @Test
     fun aTranslationEditedAfterQueueingKeepsTheWordsInItsOwnDraft() {
@@ -339,6 +377,32 @@ class ConversationDictationFollowUpTest {
 
             assertEquals(if (editedSince) emptyList() else listOf("de: Original dictated"), fixture.sent)
             if (editedSince) assertEquals("Original dictated", fixture.drafts["bob"]?.text)
+        }
+    }
+
+    @Test
+    fun appLockChangeWhileWaitingKeepsQueuedTranslationInItsDraft() {
+        for (lockChanged in listOf(false, true)) {
+            val fixture = Fixture(sendScope = CoroutineScope(Dispatchers.Unconfined))
+            val controller = fixture.controller
+            fixture.drafts["bob"] = TextFieldValue("Original", TextRange(8))
+            val choice = ConversationDictationTranslationChoice("de")
+            assertTrue(controller.queueDictation("account", "bob", null, choice))
+            controller.send()
+            val sendOnFinish = ConversationDictationDeliveryMode.SendOnFinish
+            val waiting = controller.followUp.queue.single()
+            assertEquals(sendOnFinish, waiting.mode)
+            if (lockChanged) fixture.translationLockGeneration = 1L
+            controller.complete(fixture.target)
+
+            val promoted = requireNotNull(controller.state.target)
+            assertEquals("bob", promoted.groupIdHex)
+            assertEquals(sendOnFinish, controller.requestedDeliveryMode)
+            controller.validateAndDeliverTranscript(requireNotNull(controller.state.sessionId), promoted, "dictated")
+
+            assertEquals(if (lockChanged) emptyList() else listOf("Original dictated"), fixture.translatedSources)
+            assertEquals(if (lockChanged) emptyList() else listOf("de: Original dictated"), fixture.sent)
+            if (lockChanged) assertEquals("Original dictated", fixture.drafts["bob"]?.text)
         }
     }
 

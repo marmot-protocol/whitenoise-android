@@ -47,13 +47,15 @@ import kotlinx.coroutines.flow.drop
 
 /**
  * An outgoing translation the person changed by hand. It is current only for the draft [source] and language [target]
- * it was made or kept for. [open] is false once Translate was turned off, which sets the edit aside.
+ * it was made or kept for. [open] is false once Translate was turned off, which sets the edit aside. A failed
+ * retry leaves [retryFailure] set until the person keeps the edit or a new translation replaces it.
  */
 internal data class ComposerTranslationEdit(
     val source: String,
     val target: String,
     val text: String,
     val open: Boolean = true,
+    val retryFailure: ComposerTranslationRetryFailure? = null,
 ) {
     /** Whether this edit still belongs to exactly this [draft] and [language]. */
     fun matches(
@@ -62,10 +64,19 @@ internal data class ComposerTranslationEdit(
     ): Boolean = source == draft && target == language
 }
 
+/** A failed retry holds the edit for review and scopes its recovery to that attempt. */
+internal data class ComposerTranslationRetryFailure(
+    val cause: TranslationFailure,
+    val provider: TranslationProvider,
+    val target: String,
+    val installation: TranslationProviderInstallation?,
+)
+
 /** The hand-edited text of the top line, null while the engine's own text is shown, and what its controls do. */
 internal data class ComposerTranslationEditing(
     val text: String? = null,
     val outdated: Boolean = false,
+    val retryFailed: Boolean = false,
     val enabled: Boolean = true,
     val onChange: (String) -> Unit = {},
     val onFocused: () -> Unit = {},
@@ -175,8 +186,8 @@ private fun ComposerTranslationLabel(
 }
 
 /**
- * Why Send is off for an edited translation, and the ways out: translate the original again, or keep an edit that no
- * longer matches it. An edit that is ready to go shows nothing here.
+ * Why Send is off for an edited translation, with actions to translate the original again or keep the edit.
+ * An edit that is ready to go shows nothing here.
  */
 @Composable
 internal fun ComposerTranslationEditNotice(
@@ -185,16 +196,10 @@ internal fun ComposerTranslationEditNotice(
     failure: TranslationFailure?,
 ) {
     val cleared = (editing.text ?: return).isBlank()
-    val problem = failure?.takeIf { !pending }
-    val canKeep = editing.outdated && !cleared
-    val message =
-        when {
-            pending -> R.string.translation_loading
-            problem != null -> composerFailureResource(problem)
-            canKeep -> R.string.translation_composer_outdated
-            else -> null
-        }
-    if (message == null && !cleared) return
+    val problem = failure.takeUnless { pending }
+    val canKeep = (editing.outdated || editing.retryFailed || problem != null) && !cleared
+    val message = composerEditStatus(pending, problem, editing.outdated && !cleared, rememberTranslationProvider())
+    if (message == null && !canKeep && !cleared) return
     Column(Modifier.fillMaxWidth()) {
         if (message != null) {
             Text(
@@ -212,6 +217,20 @@ internal fun ComposerTranslationEditNotice(
         }
     }
 }
+
+/** A pending retry takes precedence over a prior failure and the original's edit status. */
+private fun composerEditStatus(
+    pending: Boolean,
+    failure: TranslationFailure?,
+    outdated: Boolean,
+    provider: TranslationProvider,
+): Int? =
+    when {
+        pending -> R.string.translation_loading
+        failure != null -> composerFailureResource(failure, provider)
+        outdated -> R.string.translation_composer_outdated
+        else -> null
+    }
 
 /** Translate again, and Keep edit while [canKeep]. Long labels wrap onto a second line. */
 @OptIn(ExperimentalLayoutApi::class)

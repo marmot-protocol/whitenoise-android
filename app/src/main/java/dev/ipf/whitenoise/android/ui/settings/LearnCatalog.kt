@@ -4,7 +4,6 @@ import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.WhiteNoiseUrls
-import dev.ipf.whitenoise.android.translation.OFFLINE_TRANSLATOR_ZAPSTORE_URL
 import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
 
 /**
@@ -95,7 +94,7 @@ internal enum class LearnScreen(
             LearnRow(
                 R.drawable.ic_translate,
                 R.string.learn_screen_language_translate,
-                url = OFFLINE_TRANSLATOR_ZAPSTORE_URL,
+                setting = SettingsDetail.Translation,
             ),
             LearnRow(R.drawable.ic_keyboard, R.string.learn_screen_language_write, SettingsDetail.Translation),
         ),

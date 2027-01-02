@@ -25,6 +25,7 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -35,6 +36,34 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class MessageDraftDictationWriteTest {
+    /** Recovery accepts attachment-only revisions and stops when the composer owns newer text. */
+    @Test
+    fun recoveredTextClaimsPastAttachmentRevisionsButNotNewerText() {
+        val generations = MessageDraftMutationGenerations()
+        val key = DraftKey(ACCOUNT, GROUP)
+        val send = generations.current(key)
+        repeat(2) { generations.advance(key, fencesText = false) }
+        val recovered = checkNotNull(generations.advanceIfRecoveryCurrent(key, send))
+        assertEquals(generations.current(key), recovered)
+        generations.advance(key)
+        assertNull(generations.advanceIfRecoveryCurrent(key, recovered))
+    }
+
+    /** Text cleanup retires a delayed native save but preserves recovery captured after an attachment change. */
+    @Test
+    fun textCleanupRetiresTheOldSaveWithoutRetiringRecovery() {
+        val generations = MessageDraftMutationGenerations()
+        val key = DraftKey(ACCOUNT, GROUP)
+        val sent = generations.advance(key)
+        val dictation = generations.advance(key, fencesText = false)
+        assertTrue(generations.advanceForTextCleanup(key, sent) != null)
+
+        assertFalse(generations.isTextCurrent(key, sent))
+        val recovered = checkNotNull(generations.advanceIfRecoveryCurrent(key, dictation))
+        assertTrue(generations.isTextCurrent(key, recovered))
+        assertNull(generations.advanceIfRecoveryCurrent(key, dictation))
+    }
+
     /** Unchanged empty-field caret and IME updates keep an explicit dictation Send eligible. */
     @Test
     fun emptyPresentationUpdatesKeepDictationSendEligible() =

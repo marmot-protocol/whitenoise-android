@@ -32,12 +32,17 @@ internal class ConversationDictationFollowUpOwner {
         val phase: Phase,
         /** Null until the user chooses, or when recording ended without a choice. */
         val mode: ConversationDictationDeliveryMode? = null,
+        val translationLockGeneration: Long? = null,
+        val sendNeedsDraftReview: Boolean = false,
     ) {
         val key: ConversationDictationKey
             get() = ConversationDictationKey.from(target.accountRef, target.groupIdHex)
     }
 
     var queue: List<Pending> by mutableStateOf(emptyList())
+
+    /** Captures the provider for a fresh Continue while retaining the origin's language. */
+    var captureTranslationProvider: () -> ConversationDictationTranslationProvider? = { null }
 
     /** Discarded recorders whose native closure has not been acknowledged yet. */
     var discardsClosing by mutableIntStateOf(0)

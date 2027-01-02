@@ -135,6 +135,52 @@ class MessageTranslationAutomaticEligibilityTest {
         assertEquals("EN:Secret ephemere", session.renditions[manualSource]?.text)
     }
 
+    /** A saved target the provider cannot use pauses automatic work and rejects a manual tap before binding. */
+    @Test
+    fun unsupportedSavedTargetKeepsTheOriginalAndNeverAcquiresTheEngine() {
+        val choice = TranslationChoice(enabled = true, target = null, unavailableProviderTarget = "ms")
+        var engineAcquisitions = 0
+        var sources = emptyList<TranslationSource>()
+        lateinit var session: ConversationTranslationSession
+        composeRule.setContent {
+            val scope = rememberCoroutineScope()
+            session =
+                remember {
+                    ConversationTranslationSession(
+                        scope,
+                        {
+                            engineAcquisitions++
+                            error("The engine should never receive this request")
+                        },
+                        { true },
+                        incomingChoice = { choice },
+                        implicitTarget = { "en" },
+                    )
+                }
+            CompositionLocalProvider(LocalConversationTranslation provides session) {
+                sources =
+                    rememberMessageTranslationSources(
+                        messageId = "message",
+                        text = "Bonjour",
+                        account = "acct",
+                        group = "group",
+                        automaticEligible = true,
+                    )
+            }
+        }
+        composeRule.runOnIdle {
+            assertEquals(TranslationSource("message", "Bonjour", "ms"), sources.single())
+            assertEquals(0, engineAcquisitions)
+            assertEquals(null, session.failure)
+            session.translateMessage(sources)
+        }
+        composeRule.runOnIdle {
+            assertEquals(TranslationFailure.UNSUPPORTED_LANGUAGE, session.failure)
+            assertTrue(session.renditions.isEmpty())
+            assertEquals(0, engineAcquisitions)
+        }
+    }
+
     /** A shown transcript is translated automatically, except for a disappearing voice note, which waits for a tap. */
     @Test
     fun disappearingVoiceNoteSkipsAutomaticTranslationButAllowsExplicitTap() {

@@ -69,23 +69,15 @@ internal fun ConversationDictationController.sendTranscriptOnFinish(
     transcript: String,
 ) {
     val owner = completionOf(sessionId)
+    if (owner.sendNeedsDraftReview) {
+        owner.sendNeedsDraftReview = false
+        blockSend(sessionId, target, transcript)
+        return
+    }
     // A saved recovery already holds the transcript in the draft, so the composer is the whole payload.
     val recovered = owner.draftRecovery.owns(sessionId, target)
-    val recoveryHeld =
-        !recovered ||
-            recoverRecognizedDraftResult(sessionId, target, transcript) !=
-            ConversationDictationDraftRecovery.Result.Unavailable
-    val admission = owner.draftRecovery.sendTarget(sessionId, target, honorEdits = true)
-    val current = runCatching { readDraft(target.accountRef, target.groupIdHex) }.getOrNull()
-    val sendTarget =
-        when {
-            current == null || admission == null || !recoveryHeld -> null
-            recovered -> admission.takeIf { it.capturedDraftRevision == current.revision }
-            else -> target.rebasedOnto(current)
-        }
+    val sendTarget = selectDictationSendTarget(sessionId, target, transcript, owner, recovered)
     if (sendTarget == null) {
-        val reason = if (current == null) "draft_unreadable" else "recovery_superseded"
-        conversationDictationDiagnostic("event=send_outcome outcome=retained reason=$reason")
         blockSend(sessionId, target, transcript)
         return
     }
@@ -102,6 +94,33 @@ internal fun ConversationDictationController.sendTranscriptOnFinish(
     showSendInSlot(sessionId, target)
     launchGuardedDispatch(sessionId, target, transcript, sendRequest, sendTarget)
     stepAsideForWaitingRecording()
+}
+
+/** Keeps an existing recovery receipt fenced to the draft, or rebases new dictation onto the current field. */
+private fun ConversationDictationController.selectDictationSendTarget(
+    sessionId: Long,
+    target: ConversationDictationTarget,
+    transcript: String,
+    owner: ConversationDictationCompletionOwner,
+    recovered: Boolean,
+): ConversationDictationTarget? {
+    val recoveryHeld =
+        !recovered ||
+            recoverRecognizedDraftResult(sessionId, target, transcript) !=
+            ConversationDictationDraftRecovery.Result.Unavailable
+    val admission = owner.draftRecovery.sendTarget(sessionId, target, honorEdits = true)
+    val current = runCatching { readDraft(target.accountRef, target.groupIdHex) }.getOrNull()
+    val sendTarget =
+        when {
+            current == null || admission == null || !recoveryHeld -> null
+            recovered -> admission.takeIf { it.capturedDraftRevision == current.revision }
+            else -> target.rebasedOnto(current)
+        }
+    if (sendTarget == null) {
+        val reason = if (current == null) "draft_unreadable" else "recovery_superseded"
+        conversationDictationDiagnostic("event=send_outcome outcome=retained reason=$reason")
+    }
+    return sendTarget
 }
 
 /** A Send in the session slot releases its recognizer and shows as processing. One beside the slot has neither. */
@@ -162,6 +181,7 @@ internal fun ConversationDictationController.launchGuardedDispatch(
                             completeDelivery(sessionId, target)
                         },
                         onSeparateNotice = { completeDelivery(sessionId, target, delivered = false) },
+                        onDraftRestored = { holdSendsAfterDraftRestored(sessionId, target) },
                         onAccepted = { claim ->
                             conversationDictationDiagnostic("event=send_outcome outcome=accepted")
                             if (claim.emptiedRevision == null) emptyDraftForDispatch(admissionTarget)
@@ -175,88 +195,6 @@ internal fun ConversationDictationController.launchGuardedDispatch(
                     ),
             ),
     )
-}
-
-/**
- * Translate the complete source under the translator's own deadline, then admit the existing
- * origin-fenced dispatch. The handoff deadline starts with that dispatch, which rechecks the choice.
- * If the user leaves the conversation or the app before or during translation, falls back to [detachedTranslation]
- * while failing closed on any explicit choice invalidation or mounted composer mismatch. Behind another app the
- * composer stays mounted with its choice but may not translate, so only its choice counts there.
- */
-@Suppress("ReturnCount", "CyclomaticComplexMethod")
-private suspend fun ConversationDictationController.prepareOutgoingTranslation(
-    sessionId: Long,
-    request: ConversationDictationSendRequest,
-    target: ConversationDictationTarget,
-): ConversationDictationSend? {
-    if (replyInvalidatedFor(sessionId)) return null
-    val choice = target.outgoingTranslation ?: return sendTranscriptIfOriginUnchanged
-    if (translationInvalidatedFor(sessionId)) return null
-    val mountedBinding = composerTranslationBinding?.takeIf { it.matches(target) }
-    if (mountedBinding != null) {
-        if (!mountedBinding.keeps(choice)) return null
-        if (mountedBinding.resolve()?.currentEpoch() != null) {
-            return prepareMountedOutgoingTranslation(sessionId, mountedBinding, request, target, choice)
-        }
-    }
-    val detached = detachedTranslation(target, choice)?.takeIf { it.choice == choice }
-    val epoch = detached?.currentEpoch()
-    val outgoing = detached?.takeIf { epoch != null }?.translate(request.payload)
-    return if (outgoing.isNullOrBlank()) {
-        null
-    } else {
-        { admitted ->
-            val stillValid = !translationInvalidatedFor(sessionId) && !replyInvalidatedFor(sessionId)
-            val remounted = composerTranslationBinding?.takeIf { it.matches(target) }
-            val remountedMatches = remounted == null || remounted.keeps(choice)
-            stillValid &&
-                remountedMatches &&
-                detached?.currentEpoch() == epoch &&
-                sendTranscriptIfOriginUnchanged(admitted.translated(outgoing))
-        }
-    }
-}
-
-/**
- * Translates an outgoing transcript through the mounted composer binding while capturing a runtime-generation fence so
- * a mounted-to-detached transition still fails closed on runtime reset, lock, account switch, or remounted change.
- * Leaving the app ends the composer's own permission to translate, which that same fence then stands in for.
- */
-private suspend fun ConversationDictationController.prepareMountedOutgoingTranslation(
-    sessionId: Long,
-    mountedBinding: ConversationDictationTranslationBinding,
-    request: ConversationDictationSendRequest,
-    target: ConversationDictationTarget,
-    choice: ConversationDictationTranslationChoice,
-): ConversationDictationSend? {
-    val translation = mountedBinding.resolve()?.takeIf { it.choice == choice }
-    val epoch = translation?.currentEpoch()
-    val detachedFence = detachedTranslation(target, choice)
-    val detachedEpoch = detachedFence?.currentEpoch()
-    val outgoing = translation?.takeIf { epoch != null }?.translate(request.payload)
-    return if (outgoing.isNullOrBlank()) {
-        null
-    } else {
-        { admitted ->
-            val stillValid = !translationInvalidatedFor(sessionId) && !replyInvalidatedFor(sessionId)
-            val currentBinding = composerTranslationBinding
-            val detachedStillCurrent = detachedEpoch != null && detachedFence.currentEpoch() == detachedEpoch
-            val allowed =
-                when {
-                    !stillValid -> false
-                    currentBinding === mountedBinding ->
-                        translation?.currentEpoch() == epoch || (mountedBinding.keeps(choice) && detachedStillCurrent)
-                    currentBinding?.matches(target) != true -> detachedStillCurrent
-                    else -> {
-                        val remountedCurrent =
-                            currentBinding.resolve()?.takeIf { it.choice == choice }?.currentEpoch() != null
-                        remountedCurrent && (detachedEpoch == null || detachedStillCurrent)
-                    }
-                }
-            allowed && sendTranscriptIfOriginUnchanged(admitted.translated(outgoing))
-        }
-    }
 }
 
 /**

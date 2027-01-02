@@ -15,9 +15,9 @@ internal class ConversationDictationAsideDelivery(
     val target: ConversationDictationTarget,
     val completion: ConversationDictationCompletionOwner,
     /** The reply of its composer changed, so the send must not go out under the reply it captured. */
-    var replyInvalidated: Boolean,
+    @Volatile var replyInvalidated: Boolean,
     /** The translation choice of its composer changed, so no translated text may go out. */
-    var translationInvalidated: Boolean,
+    @Volatile var translationInvalidated: Boolean,
 ) {
     /** The person lost this chat while the send was beside the slot. */
     var targetRemoved = false
@@ -91,6 +91,7 @@ internal fun ConversationDictationController.newCompletionOwner() =
         readDraft = { readTargetDraft(it) },
         writeDraft = { target, revision, value -> writeTargetDraft(target, revision, value) },
         completionWrite = { target, revision, value -> completeTargetDraft(target, revision, value) },
+        translationAppLock = translationAppLock,
     )
 
 /** The completion state of [sessionId]: its own while its send is beside the slot, the slot's otherwise. */

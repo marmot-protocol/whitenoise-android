@@ -6,7 +6,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.input.TextFieldValue
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.R
@@ -18,6 +17,7 @@ import dev.ipf.whitenoise.android.audio.ConversationDictationSendRequest
 import dev.ipf.whitenoise.android.audio.ConversationDictationTarget
 import dev.ipf.whitenoise.android.audio.ConversationDictationTranslation
 import dev.ipf.whitenoise.android.audio.ConversationDictationTranslationChoice
+import dev.ipf.whitenoise.android.audio.ConversationDictationTranslationProvider
 import dev.ipf.whitenoise.android.audio.DictationProviderRecoveryGuidance
 import dev.ipf.whitenoise.android.audio.MicrophoneCaptureCoordinator
 import dev.ipf.whitenoise.android.audio.OFFLINE_SPEECH_TO_TEXT_PACKAGE
@@ -30,22 +30,30 @@ import dev.ipf.whitenoise.android.audio.speechProviderInstallation
 import dev.ipf.whitenoise.android.core.OutgoingSecretDetector
 import dev.ipf.whitenoise.android.core.exceedsOutgoingMessageLimit
 import dev.ipf.whitenoise.android.media.editor.CoalescingMessageDraftWriter
+import dev.ipf.whitenoise.android.media.editor.MessageDraftGeneration
+import dev.ipf.whitenoise.android.translation.DictationTranslationOrigin
 import dev.ipf.whitenoise.android.translation.OfflineTranslatorClient
 import dev.ipf.whitenoise.android.translation.OfflineTranslatorLanguageCatalog
+import dev.ipf.whitenoise.android.translation.TranslationEngine
+import dev.ipf.whitenoise.android.translation.TranslationPreferences
+import dev.ipf.whitenoise.android.translation.TranslationProviderSelection
 import dev.ipf.whitenoise.android.translation.isTranslationProviderNoticeAccepted
 import dev.ipf.whitenoise.android.translation.translateWithPrivacyGate
+import dev.ipf.whitenoise.android.translation.translationProviderInstallation
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withContext
 import dev.ipf.whitenoise.android.audio.ConversationDictationTargetValidation as TargetValidation
 
 /** App state that conversation dictation reads at call time. Nothing here is read while it is constructed. */
 internal interface AppConversationDictationHost {
-    val accounts: List<AccountSummaryFfi>
+    val canUseAccount: (String) -> Boolean
     val mutationsScope: CoroutineScope
     val appInForeground: Boolean
-    val appLockScreenVisible: Boolean
-    val appLockEvaluationPending: Boolean
+    val dictationAppLock: AppLockController
+    val appLockScreenVisible: Boolean get() = dictationAppLock.screenVisible
+    val appLockEvaluationPending: Boolean get() = dictationAppLock.evaluationPending
     val currentRuntimeGeneration: Int
 
     val draftWriter: CoalescingMessageDraftWriter
@@ -140,17 +148,14 @@ internal class AppConversationDictation(
                 completionWrite = ::writeCompletedDictationDraft,
                 mountedEdits = { account, group -> host.newestMatchingController(account, group)?.unsavedEdits },
                 // Chat rows are a refreshable projection, not proof that the immutable origin was removed.
-                targetAvailable = { accountRef, _ ->
-                    host.accounts.any { it.label == accountRef && it.signedOut != true }
-                },
+                targetAvailable = { accountRef, _ -> host.canUseAccount(accountRef) },
                 targetReplyAvailable = { account, group, reply ->
                     host.replyTargetResolution(account, group, reply).available
                 },
                 targetValidator = { account, group ->
                     val cached = host.newestMatchingController(account, group)
                     when {
-                        host.accounts.none { it.label == account && it.signedOut != true } ->
-                            TargetValidation.DefinitelyRemoved
+                        !host.canUseAccount(account) -> TargetValidation.DefinitelyRemoved
                         cached?.membersVerified == true && cached.isSelfMember -> TargetValidation.Available
                         cached?.membersVerified == true -> TargetValidation.DefinitelyRemoved
                         else ->
@@ -177,7 +182,8 @@ internal class AppConversationDictation(
                     preferences().current().silenceDeliveryMode
                 },
                 sendTranscriptIfOriginUnchanged = ::sendDictationTranscriptIfOriginUnchanged,
-                detachedTranslation = ::detachedDictationTranslation,
+                detachedTranslation = { target, choice -> detachedDictationTranslation(target, choice) },
+                translationAppLock = translationAppLock,
                 preferredWords = host::preferredSpeechWords,
                 onSendBlocked = { failure ->
                     val cause = failure?.let { AppText.Resource(dictationFailureLabelResource(appContext, it)) }
@@ -186,40 +192,58 @@ internal class AppConversationDictation(
                 onRecoveryElsewhere = {
                     host.presentDictationRecoveryElsewhere(chatGone = initialized?.lostTheChatOf(it) == true)
                 },
-            ).also { initialized = it }
+            ).also {
+                it.followUp.captureTranslationProvider = ::captureDictationTranslationProvider
+                initialized = it
+            }
         }
+
+    internal val translationAppLock by lazy { AppLockDictationTranslation(host.dictationAppLock) }
+
+    /** A new take keeps its language and captures the provider installed when Continue is pressed. */
+    private fun captureDictationTranslationProvider(): ConversationDictationTranslationProvider {
+        val selection = TranslationPreferences(appContext).providerSelection()
+        val installation = appContext.translationProviderInstallation(selection.provider)
+        return ConversationDictationTranslationProvider(selection, installation)
+    }
 
     /** Translates a detached Send only while its account, runtime and provider privacy notice remain valid. */
     internal fun detachedDictationTranslation(
         target: ConversationDictationTarget,
         choice: ConversationDictationTranslationChoice,
+        createEngine: suspend (TranslationProviderSelection) -> TranslationEngine = { provider ->
+            withContext(Dispatchers.IO) { OfflineTranslatorClient(appContext, provider) }
+        },
     ): ConversationDictationTranslation? {
-        val targetLanguage = choice.target?.takeIf(OfflineTranslatorLanguageCatalog::supportsTarget)
+        val targetLanguage = choice.target?.takeIf(OfflineTranslatorLanguageCatalog::supportsTarget) ?: return null
         val runtime = host.currentRuntimeGeneration
+        val lockGeneration = translationAppLock.admittedGeneration()
 
+        val preferences = TranslationPreferences(appContext)
+        val captured = choice.provider ?: return null
+        val provider = captured.selection
+
+        /** The original account, runtime and provider must also own the translation at dispatch. */
         fun originValid(): Boolean =
-            host.currentRuntimeGeneration == runtime &&
-                !host.appLockScreenVisible &&
-                !host.appLockEvaluationPending &&
+            preferences.providerSelection() == provider &&
+                host.currentRuntimeGeneration == runtime &&
                 isTranslationProviderNoticeAccepted(appContext) &&
-                host.accounts.any { it.label == target.accountRef && it.signedOut != true }
-        if (targetLanguage == null || !originValid()) return null
+                host.canUseAccount(target.accountRef) &&
+                lockGeneration != null &&
+                translationAppLock.admittedGeneration() == lockGeneration &&
+                appContext.translationProviderInstallation(provider.provider) == captured.installation &&
+                translationAppLock.admittedGeneration() == lockGeneration
         return ConversationDictationTranslation(
             choice = choice,
             currentEpoch = { runtime.toLong().takeIf { originValid() } },
-            translate = { text ->
-                if (!originValid()) {
-                    null
-                } else {
-                    runCatchingCancellable {
-                        val engine = withContext(Dispatchers.IO) { OfflineTranslatorClient(appContext) }
-                        if (!originValid()) {
-                            null
-                        } else {
-                            translateWithPrivacyGate(engine, text, "", targetLanguage)
-                        }
-                    }.getOrNull()
-                }
+            translate = translate@{ text ->
+                if (!originValid()) return@translate null
+                runCatchingCancellable {
+                    val engine = createEngine(provider)
+                    val origin = currentCoroutineContext()[DictationTranslationOrigin]
+                    if (origin?.awaitCurrent() == false || !originValid()) return@runCatchingCancellable null
+                    translateWithPrivacyGate(engine, text, "", targetLanguage)
+                }.getOrNull()
             },
         )
     }
@@ -229,11 +253,8 @@ internal class AppConversationDictation(
         accountRef: String,
         groupIdHex: String,
     ): ConversationDictationDraftSnapshot {
-        // A repository/attachment mutation can advance the generation from a
-        // worker while this main-thread lifecycle cache is read. Take a second
-        // generation sample and retry once so the pair normally describes one
-        // stable observation; the conditional write still fails closed if a
-        // later mutation wins the race.
+        // A worker can advance the generation while the main thread reads the cached draft. Sample the generation
+        // before and after the read and retry once. The conditional write still rejects a later mutation.
         repeat(2) {
             val before = host.draftWriter.generation(accountRef, groupIdHex)
             val value = host.draftStore.getDraft(accountRef, groupIdHex)?.textFieldValue ?: TextFieldValue("")
@@ -256,7 +277,8 @@ internal class AppConversationDictation(
         return ConversationDictationDraftSnapshot(value, revision, translation.waitsWith(value.text))
     }
 
-    private fun writeCompletedDictationDraft(
+    /** A committed Paste still belongs to the original draft while the app is in the background. */
+    internal fun writeCompletedDictationDraft(
         accountRef: String,
         groupIdHex: String,
         expectedRevision: Long,
@@ -271,14 +293,21 @@ internal class AppConversationDictation(
                 ?: ConversationDictationDraftWrite.Refused
         }
 
-    private fun setConversationDictationDraftIfCurrent(
+    /** Reserving an already-empty field leaves an earlier pending send's recovery current. */
+    internal fun setConversationDictationDraftIfCurrent(
         accountRef: String,
         groupIdHex: String,
         expectedRevision: Long,
         value: TextFieldValue,
     ): Long? =
         writeConversationDictationDraftWhenUnlocked(host.appLockScreenVisible, host.appLockEvaluationPending) {
-            host.composerDraftExpansionBridge.writeDraftIfCurrent(accountRef, groupIdHex, expectedRevision, value)
+            val current = host.draftStore.getDraft(accountRef, groupIdHex)?.textFieldValue
+            if (value.text.isEmpty() && current?.text.isNullOrEmpty()) {
+                val expected = MessageDraftGeneration(expectedRevision)
+                expectedRevision.takeIf { host.draftWriter.isCurrent(accountRef, groupIdHex, expected) }
+            } else {
+                host.composerDraftExpansionBridge.writeDraftIfCurrent(accountRef, groupIdHex, expectedRevision, value)
+            }
         }
 
     /**
@@ -295,8 +324,7 @@ internal class AppConversationDictation(
         // The event ID is fixed here, as the row that maps a send token to it can be gone when the send publishes.
         val replyNames = setOfNotNull(reply, reply?.let { opened?.confirmedReplyTarget(it) })
         val claim = { !replyLost(admitted, opened, replyNames) && admitted.beginDispatch() }
-        val request = admitted.copy(beginDispatch = claim)
-        if (!canBeginDictationDispatch(request)) return false
+        val request = reserveDictationDispatch(admitted.copy(beginDispatch = claim)) ?: return false
         return if (OutgoingSecretDetector.detect(request.payload) != null) {
             // Dictation cannot show the composer's confirmation dialog; refuse before transport
             // so the text stays in the draft under the inline warning banner.
@@ -321,9 +349,9 @@ internal class AppConversationDictation(
 
     /**
      * Verifies the draft revision, the reply origin and that no edited translation returned, then reserves the captured
-     * draft before any send checks run.
+     * draft before any send checks run. A plain mounted send can restore the pre-reservation field on rejection.
      */
-    private fun canBeginDictationDispatch(request: ConversationDictationSendRequest): Boolean {
+    private fun reserveDictationDispatch(request: ConversationDictationSendRequest): ConversationDictationSendRequest? {
         val current = conversationDictationDraftSnapshot(request.accountRef, request.groupIdHex)
         val initialReply =
             host.replyTargetResolution(
@@ -344,7 +372,9 @@ internal class AppConversationDictation(
                         !initialReply.controller.lostReplyTarget(request.replyToMessageIdHex)
             }
         val admitted = draftMatches && replyOriginAvailable && !current.editedTranslationWaits
-        return admitted && request.reserveDispatch()
+        if (!admitted || !request.reserveDispatch()) return null
+        val reservedDraft = current.value.takeIf { request.untranslated == null && it.text.isNotBlank() }
+        return request.copy(reservedDraft = reservedDraft)
     }
 
     private suspend fun sendDetachedDictationChecked(request: ConversationDictationSendRequest): Boolean =
@@ -547,6 +577,10 @@ private fun ConversationController.captureDraftText(): () -> Boolean {
  * Whether the edited message [id] is known to be deleted or expired. A row that merely left the loaded window is not.
  */
 private fun ConversationController.editedMessageDeleted(id: String) = lostReplyTarget(id) || isRetainedRowGone(id)
+
+/** Whether the captured dictation account still exists and is not being removed. */
+internal fun WhiteNoiseAppState.canUseDictationAccount(accountRef: String): Boolean =
+    accounts.any { it.label == accountRef && it.signedOut != true } && !isContactRefBeingCleared(accountRef)
 
 /** Closes the edit with its conversation. Nobody chose to drop what was dictated for it, so that speech is kept. */
 internal fun ConversationController.leaveMessageEdit() {

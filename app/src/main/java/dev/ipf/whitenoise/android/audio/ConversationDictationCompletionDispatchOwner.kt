@@ -12,6 +12,22 @@ import kotlinx.coroutines.launch
 /** One admitted dictation send; true once the transport accepts it. */
 internal typealias ConversationDictationSend = suspend (ConversationDictationSendRequest) -> Boolean
 
+/** Keep the dictated words for recovery and recheck translation ownership at handover. */
+internal fun ConversationDictationSend.withTranslatedPayload(
+    text: String,
+    translationStillCurrent: () -> Boolean,
+    awaitTranslationAdmission: suspend () -> Boolean,
+): ConversationDictationSend =
+    { request ->
+        val guarded =
+            request.translated(text).copy(
+                awaitDispatchAdmission = { awaitTranslationAdmission() && translationStillCurrent() },
+                dispatchAdmissionIsCurrent = translationStillCurrent,
+                beginDispatch = { translationStillCurrent() && request.beginDispatch() },
+            )
+        guarded.awaitDispatchAdmission() && this(guarded)
+    }
+
 /**
  * Owns the immutable send claim until admission, rejection or pending transport.
  *
@@ -94,6 +110,7 @@ internal class ConversationDictationCompletionDispatchOwner(
         val onAccepted: (ConversationDictationDispatchClaim) -> Unit,
         val onRetained: (ConversationDictationDispatchClaim, Boolean?) -> Unit,
         val onSeparateNotice: () -> Unit = {},
+        val onDraftRestored: () -> Unit = {},
     )
 
     internal data class DispatchCallbacks(
@@ -178,6 +195,7 @@ internal class ConversationDictationCompletionDispatchOwner(
         val unclaimed = { claimIsCurrent() && dispatchedSessionId == null }
         val reserve = { unclaimed() && reserveDraft(context, guards, claim) }
         return context.request.copy(
+            onDraftRestored = outcomes.onDraftRestored,
             onTextSendSettled = { durablyAccepted ->
                 val outcome = if (durablyAccepted) "durably_accepted" else "terminal_failure"
                 // The next dictation may already be active when this transport finishes.

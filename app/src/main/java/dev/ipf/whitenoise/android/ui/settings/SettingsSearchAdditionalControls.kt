@@ -327,6 +327,15 @@ private fun MutableList<SettingsSearchEntry>.addTranslationAndHelpControls() {
         "search.TranslationSettings.1",
         "target",
     )
+    control(
+        "Translation.provider",
+        R.string.translation_provider,
+        trCat,
+        tr,
+        "search.TranslationSettings.1",
+        "provider",
+        aliases = R.string.translation_provider_perfect,
+    )
     control("Help.about", R.string.about, help, SettingsDetail.About)
     control("Help.bug_report", R.string.report_a_bug, help, SettingsDetail.BugReport)
 }

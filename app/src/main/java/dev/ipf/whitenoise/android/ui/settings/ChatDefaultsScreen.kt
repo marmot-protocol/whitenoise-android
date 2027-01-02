@@ -54,7 +54,7 @@ internal fun chatDefaultsSearchEntries(): List<SettingsSearchEntry> =
                 SettingsDetail.ChatDefaults,
                 "search.ChatDefaults.1",
                 if (spec == TRANSLATION_TARGET) TRANSLATION_ENABLED.key.id else spec.key.id,
-                summary = spec.description,
+                summary = spec.description.takeUnless { spec == TRANSLATION_ENABLED },
                 alias = spec.aliases,
                 account = true,
             )

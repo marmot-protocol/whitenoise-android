@@ -88,6 +88,41 @@ class ComposerTranslationStateTest {
             assertEquals("it", openedWith(saved = null))
         }
 
+    /** A reply can suggest Georgian for Offline Translator, but Perfect needs the language picker. */
+    @Test
+    fun anUnsupportedReplySuggestionOpensWithoutATargetForPerfect() =
+        runTest {
+            val now = 100_000uL
+            val session = translationTestSession(backgroundScope, detectIncoming = { "ka" }) { "English" }
+            val reply = TranslationSource("reply", "გამარჯობა", "en", incomingRecordedAt = now)
+            session.replyLanguage.select(reply.messageId)
+            session.translateMessage(listOf(reply))
+            runCurrent()
+            assertEquals("ka", session.suggestedTarget(reply.messageId, now))
+
+            var provider = TranslationProvider.OFFLINE_TRANSLATOR
+            val state =
+                ComposerTranslationState(
+                    scope = backgroundScope,
+                    engine = { error("No draft should reach the engine without a supported target") },
+                    ownerCurrent = { true },
+                    initialTarget = null,
+                    suggestedTarget = { session.suggestedTarget(reply.messageId, now, provider) },
+                    selectedProvider = { provider },
+                )
+            state.toggle()
+            assertEquals("ka", state.target)
+            provider = TranslationProvider.PERFECT_OFFLINE_TRANSLATOR
+            state.providerChanged()
+            state.update("Hello")
+            advanceTimeBy(1_000L)
+            runCurrent()
+            assertTrue(state.active)
+            assertNull(state.target)
+            assertNull(state.failure)
+            assertNull(state.outgoingFor("Hello"))
+        }
+
     @Test fun consentCannotApproveAReplacementOrRetiredOwner() =
         runTest {
             var current = true
@@ -429,6 +464,90 @@ class ComposerTranslationStateTest {
             assertEquals("de:bye", state.outgoingFor("bye"))
         }
 
+    @Test
+    fun aFailedRetryKeepsAMatchingEditButBlocksSendUntilTheUserKeepsIt() =
+        runTest {
+            val edits = ConversationUnsavedEdits()
+            var installed = true
+            val state =
+                state(backgroundScope, edits = edits) { _, _ ->
+                    if (!installed) throw TranslationException(TranslationFailure.MODEL_MISSING)
+                    "guten Tag"
+                }
+            translated(state, "hello")
+            state.changeTranslation("moin")
+            installed = false
+            state.translateAgain("hello")
+            runCurrent()
+            assertEquals(TranslationFailure.MODEL_MISSING, state.failure)
+            assertEquals("moin", state.edit?.text)
+            assertNull(state.outgoingFor("hello"))
+
+            state.invalidate()
+            state.update("hello")
+            assertNull(state.failure)
+            assertNull(state.outgoingFor("hello"))
+
+            state.close(userInitiated = false)
+            val returned = state(backgroundScope, edits = edits) { _, _ -> error("the edit is retained") }
+            returned.update("hello")
+            assertEquals("moin", returned.edit?.text)
+            assertEquals(TranslationFailure.MODEL_MISSING, returned.edit?.retryFailure?.cause)
+            assertNull(returned.outgoingFor("hello"))
+            returned.keepEdit("hello")
+            assertNull(returned.edit?.retryFailure)
+            assertEquals("moin", returned.outgoingFor("hello"))
+        }
+
+    /** Recovery instructions belong to the failed attempt, while every retained edit still requires confirmation. */
+    @Test
+    fun failedRetryRecoveryTracksTargetAndInstallationAcrossReopen() =
+        runTest {
+            val edits = ConversationUnsavedEdits()
+            var installation = TranslationProviderInstallation(1L, 1L, 30L, enabled = true)
+            var missingModel = false
+
+            fun composer(target: String) =
+                ComposerTranslationState(
+                    scope = backgroundScope,
+                    engine = {
+                        engine { _, _ ->
+                            if (missingModel) throw TranslationException(TranslationFailure.MODEL_MISSING)
+                            "guten Tag"
+                        }
+                    },
+                    ownerCurrent = { true },
+                    initialTarget = target,
+                    settleMillis = SETTLE,
+                    edits = edits,
+                    providerInstallation = { installation },
+                )
+
+            val state = composer("de")
+            translated(state, "hello")
+            state.changeTranslation("moin")
+            missingModel = true
+            state.translateAgain("hello")
+            runCurrent()
+            assertEquals(TranslationFailure.MODEL_MISSING, state.visibleFailure)
+
+            state.selectTarget("es")
+            assertNull(state.visibleFailure)
+            assertNull(state.outgoingFor("hello"))
+            state.selectTarget("de")
+            assertEquals(TranslationFailure.MODEL_MISSING, state.visibleFailure)
+            state.close(userInitiated = false)
+
+            installation = installation.copy(lastUpdateTime = 2L)
+            val returned = composer("de")
+            runCurrent()
+            assertNull(returned.visibleFailure)
+            assertEquals("moin", returned.edit?.text)
+            assertNull(returned.outgoingFor("hello"))
+            returned.keepEdit("hello")
+            assertEquals("moin", returned.outgoingFor("hello"))
+        }
+
     /** A request still running when the person edits, or edits further, cannot replace what they typed. */
     @Test
     fun aLateTranslationDoesNotReplaceAnEdit() =
@@ -564,4 +683,35 @@ class ComposerTranslationStateTest {
     private companion object {
         const val SETTLE = 400L
     }
+}
+
+class ComposerTranslationInstallationTest {
+    /** Mount and lifecycle refresh leave an inactive composer's package manager untouched. */
+    @Test
+    fun translateOffNeverQueriesTheInstalledProviderOnMountOrRefresh() =
+        runTest {
+            val edits = ConversationUnsavedEdits()
+            val provider = TranslationProvider.OFFLINE_TRANSLATOR
+            val failure = ComposerTranslationRetryFailure(TranslationFailure.MODEL_MISSING, provider, "de", null)
+            edits.translation = ComposerTranslationEdit("hello", "de", "moin", retryFailure = failure)
+            edits.translations.setOpen(false)
+            var queries = 0
+            val state =
+                ComposerTranslationState(
+                    scope = backgroundScope,
+                    engine = { error("Translate is off") },
+                    ownerCurrent = { true },
+                    initialTarget = "de",
+                    edits = edits,
+                    providerInstallation = {
+                        queries += 1
+                        null
+                    },
+                )
+            state.refreshProviderInstallation()
+            state.providerChanged()
+            runCurrent()
+            assertEquals(0, queries)
+            assertEquals("hello", state.outgoingFor("hello"))
+        }
 }

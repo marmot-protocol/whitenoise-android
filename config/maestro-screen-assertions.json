@@ -7419,6 +7419,44 @@
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationSettings.kt",
+      "symbol": "ProviderChangeDialog",
+      "bindings": [
+        {
+          "case": "settings-translation",
+          "selector": {
+            "id": "translation.provider_switch"
+          },
+          "scope": "Choosing Perfect Offline Translator opens the confirmation. Cancel keeps the saved provider.",
+          "opened_by": {
+            "id": "translation.provider_choice.perfect_offline_translator"
+          },
+          "entry_assertion": {
+            "id": "translation.provider_switch"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationSettings.kt",
+      "symbol": "TranslationProviderChooser",
+      "bindings": [
+        {
+          "case": "settings-translation",
+          "selector": {
+            "id": "translation.provider_choice.offline_translator"
+          },
+          "scope": "The app chooser offers both translators and setup for the selected app. Changing apps requires confirmation.",
+          "opened_by": {
+            "id": "translation.provider"
+          },
+          "entry_assertion": {
+            "id": "translation.provider_choice.perfect_offline_translator"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationSettings.kt",
       "symbol": "TranslationLanguagePicker",
       "bindings": [
         {
@@ -7456,7 +7494,7 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/ComposerTranslation.kt",
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationRoute.kt",
       "symbol": "ComposerTranslationNotice",
       "bindings": [
         {

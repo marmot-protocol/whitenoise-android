@@ -28,7 +28,7 @@ internal fun ConversationDictationController.deliverRetainedTranscript(
     pendingForegroundRecoverySessionId = null
     notificationActionGeneration += 1L
     completion.intent.reset()
-    completion.intent.choose(mode)
+    completion.chooseForStop(mode, automatic = false)
     finishRequested = true
     state = ConversationDictationState.Processing(failed.sessionId, failed.target)
     validateAndDeliverTranscript(failed.sessionId, failed.target, requireNotNull(failed.retainedTranscript))
@@ -52,7 +52,7 @@ internal fun ConversationDictationController.stopWithDeliveryMode(
         previousMode != nextMode &&
             current.sessionId?.let(completion.validation::validationInProgress) == true
     if (!inActiveRecognitionState ||
-        !completion.intent.choose(deliveryMode, automatic)
+        !completion.chooseForStop(deliveryMode, automatic)
     ) {
         conversationDictationDiagnostic(
             "event=completion_action action=$action source=$source accepted=false reason=state",

@@ -51,7 +51,7 @@
     <string name="explanation_message_action_select">Active le mode sélection pour choisir plusieurs messages à la fois.</string>
     <string name="explanation_message_action_select_text">Vous permet de sélectionner une partie du texte de ce message.</string>
     <string name="explanation_message_action_copy">Copie le texte du message dans le presse-papiers du téléphone.</string>
-    <string name="explanation_message_action_translate">Ouvre un panneau avec une traduction. La traduction s\'effectue sur votre appareil via l\'app Offline Translator.</string>
+    <string name="explanation_message_action_translate">Ouvre un panneau avec une traduction. L’application choisie dans les paramètres de traduction l’effectue sur cet appareil.</string>
     <string name="explanation_message_action_read_aloud">Lit ce message à voix haute, puis continue avec les messages suivants.</string>
     <string name="explanation_message_action_read_code_literally">Lit ce message à voix haute en prononçant le code exactement comme écrit, puis continue avec les messages suivants.</string>
     <string name="explanation_message_action_forward">Ouvre un sélecteur de conversations. Les conversations choisies reçoivent une nouvelle copie de ce message.</string>

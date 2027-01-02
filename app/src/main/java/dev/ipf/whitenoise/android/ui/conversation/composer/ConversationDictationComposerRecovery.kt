@@ -29,6 +29,7 @@ import dev.ipf.whitenoise.android.audio.ConversationDictationFailure
 import dev.ipf.whitenoise.android.audio.ConversationDictationKey
 import dev.ipf.whitenoise.android.audio.ConversationDictationTranslation
 import dev.ipf.whitenoise.android.audio.ConversationDictationTranslationBinding
+import dev.ipf.whitenoise.android.audio.composerTranslationBinding
 import dev.ipf.whitenoise.android.audio.queueDictation
 import dev.ipf.whitenoise.android.audio.requestFreshComposerStart
 import dev.ipf.whitenoise.android.state.dictationFailureLabelResource

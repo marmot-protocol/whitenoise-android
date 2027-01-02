@@ -22,12 +22,12 @@
         ]
       },
       {
-        "surface": "R.string.translation_privacy_warning",
+        "surface": "Selected provider disclosure",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/MessageTranslationControls.kt",
-        "anchor": "R.string.translation_privacy_warning",
+        "anchor": "rememberTranslationProvider().disclosureResource()",
         "test_ids": [
           "SET-033",
-          "CON-045"
+          "SET-141"
         ]
       },
       {

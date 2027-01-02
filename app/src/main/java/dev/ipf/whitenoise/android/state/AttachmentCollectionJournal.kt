@@ -17,6 +17,7 @@ internal const val ATTACHMENT_COLLECTION_JOURNAL_TTL_MS = 24L * 60 * 60 * 1000
 private const val JOURNAL_VERSION = 1
 private const val JOURNAL_DIRECTORY = "attachment_collections"
 private const val JOURNAL_SUFFIX = ".json"
+private const val STAGED_SUFFIX = ".pending"
 private const val JOURNAL_NAME_HEX_CHARS = 32
 
 /**
@@ -45,20 +46,46 @@ internal class AttachmentCollectionJournal(
      * without its URIs, so a restart still learns what MDK accepted and names the rest as unrecoverable.
      */
     @Synchronized
-    fun write(operation: AttachmentCollectionOperation): Boolean {
+    fun write(operation: AttachmentCollectionOperation): Boolean = writeRecord(operation, staged = false)
+
+    /** Writes the plan without making it recoverable before the composer hands over the send. */
+    @Synchronized
+    fun stage(operation: AttachmentCollectionOperation): Boolean = writeRecord(operation, staged = true)
+
+    /** Makes an accepted plan visible to recovery through one rename. */
+    @Synchronized
+    fun publishStaged(operation: AttachmentCollectionOperation): Boolean {
+        val target = fileFor(operation.accountRef, operation.groupIdHex, operation.id)
+        return runCatching { stagedFile(operation).renameTo(target) }.getOrDefault(false)
+    }
+
+    /** Removes an unclaimed record and any partial write without touching the composer's originals. */
+    @Synchronized
+    fun deleteStaged(operation: AttachmentCollectionOperation) {
+        val file = stagedFile(operation)
+        runCatching { unlinkMetadata(file) }
+        runCatching { unlinkMetadata(File(file.parentFile, file.name + ".tmp")) }
+    }
+
+    /** Encodes the same plan for both staging and ordinary updates. */
+    private fun writeRecord(
+        operation: AttachmentCollectionOperation,
+        staged: Boolean,
+    ): Boolean {
         val full = encodeCollectionOperation(operation, withUris = true)
         val bytes =
             full.takeIf { it.size <= ATTACHMENT_COLLECTION_JOURNAL_MAX_BYTES }
                 ?: encodeCollectionOperation(operation, withUris = false)
         val withinCount = operation.items.size <= ATTACHMENT_COLLECTION_MAX_ITEMS
         if (!withinCount || bytes.size > ATTACHMENT_COLLECTION_JOURNAL_MAX_BYTES) return false
-        val target = fileFor(operation.accountRef, operation.groupIdHex, operation.id)
+        val target =
+            if (staged) stagedFile(operation) else fileFor(operation.accountRef, operation.groupIdHex, operation.id)
         return runCatching {
             target.parentFile?.mkdirs()
             val temporary = File(target.parentFile, target.name + ".tmp")
             temporary.writeBytes(bytes)
             check(temporary.renameTo(target)) { "journal rename failed" }
-            if (operation.phase == CollectionOperationPhase.FINISHED) {
+            if (!staged && operation.phase == CollectionOperationPhase.FINISHED) {
                 draftSources?.deleteKey(target.nameWithoutExtension)
             }
         }.isSuccess
@@ -124,7 +151,7 @@ internal class AttachmentCollectionJournal(
         val now = clock()
         val held = protectedIds.mapTo(HashSet(), ::journalHash)
         root.walkBottomUp().filter(File::isFile).forEach { file ->
-            if (file.extension == "json" && file.nameWithoutExtension in held) return@forEach
+            if (file.name.substringBefore('.') in held) return@forEach
             when (readRecoverable(file, now)) {
                 is RecordReadOutcome.Valid -> held += file.nameWithoutExtension
                 RecordReadOutcome.Unreadable -> {
@@ -198,7 +225,17 @@ internal class AttachmentCollectionJournal(
         accountRef: String,
         groupIdHex: String,
         operationId: String,
-    ): File = File(conversationDirectory(accountRef, groupIdHex), journalHash(operationId) + JOURNAL_SUFFIX)
+        suffix: String = JOURNAL_SUFFIX,
+    ): File = File(conversationDirectory(accountRef, groupIdHex), journalHash(operationId) + suffix)
+
+    /** Names the non-recoverable copy in the same directory as the eventual record. */
+    private fun stagedFile(operation: AttachmentCollectionOperation): File =
+        fileFor(
+            operation.accountRef,
+            operation.groupIdHex,
+            operation.id,
+            STAGED_SUFFIX,
+        )
 }
 
 private sealed interface RecordReadOutcome {

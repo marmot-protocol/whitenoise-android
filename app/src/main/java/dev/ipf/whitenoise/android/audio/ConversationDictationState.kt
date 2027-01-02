@@ -1,6 +1,8 @@
 package dev.ipf.whitenoise.android.audio
 
 import androidx.compose.ui.text.input.TextFieldValue
+import dev.ipf.whitenoise.android.translation.TranslationProviderInstallation
+import dev.ipf.whitenoise.android.translation.TranslationProviderSelection
 
 internal data class ConversationDictationTarget(
     val accountRef: String,
@@ -62,6 +64,13 @@ internal data class ConversationDictationTranslationChoice(
     val target: String?,
     /** The person changed this translation, so dictated text joins the original and waits for their choice. */
     val edited: Boolean = false,
+    val provider: ConversationDictationTranslationProvider? = null,
+)
+
+/** The provider choice and installation captured alongside the language when dictation starts. */
+internal data class ConversationDictationTranslationProvider(
+    val selection: TranslationProviderSelection,
+    val installation: TranslationProviderInstallation?,
 )
 
 internal class ConversationDictationTranslationBinding(
@@ -120,6 +129,10 @@ internal data class ConversationDictationSendRequest(
     val reserveDispatch: () -> Boolean = { true },
     /** The exact empty write claimed before attachment preparation, independent of later composer edits. */
     val reservedRevision: () -> Long? = { expectedDraftRevision },
+    /** Waits for any background App Lock probe before the final synchronous handover checks. */
+    val awaitDispatchAdmission: suspend () -> Boolean = { true },
+    /** Checks whether admission is still current after a suspending destination read. */
+    val dispatchAdmissionIsCurrent: () -> Boolean = { true },
     /**
      * The handover, claimed once on the main thread in the frame the pending message is added, or before the
      * first MDK send call without a mounted chat. False means Paste, Cancel or another owner won: send nothing.
@@ -135,6 +148,10 @@ internal data class ConversationDictationSendRequest(
     val untranslated: String? = null,
     /** Transfers unsent words to a copyable notice once, without a pending message or draft rollback. */
     val takeForNotice: () -> Boolean = { true },
+    /** Composer text and caret before reservation cleared the draft. Used if the mounted text transport rejects it. */
+    val reservedDraft: TextFieldValue? = null,
+    /** Called if the mounted transport writes recovered text into the composer after a rejection. */
+    val onDraftRestored: () -> Unit = {},
 ) {
     /** What a refused send gives back to the draft: never a translation, which the next send would translate again. */
     val recoveryText: String get() = untranslated ?: payload

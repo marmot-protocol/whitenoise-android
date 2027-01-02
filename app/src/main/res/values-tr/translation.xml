@@ -7,7 +7,7 @@
     <string name="translation_loading">Cihazda çevriliyor…</string>
     <string name="translation_open_engine">Offline Translator’ı aç</string>
     <string name="translation_missing_engine">Bu cihazda çeviri için Offline Translator yükleyin.</string>
-    <string name="translation_unverified_engine">Bu çeviri uygulaması doğrulanmamış veya desteklenmiyor. Metin gönderilmedi.</string>
+    <string name="translation_unverified_engine">Bu çeviri uygulaması doğrulanamadı.</string>
     <string name="translation_detection_failed">Bir kaynak dil seçip tekrar deneyin.</string>
     <string name="translation_source_model_missing">Kaynak dil paketini çeviri uygulamasında yükleyin.</string>
     <string name="translation_engine_failed">Çeviri başarısız. Dil paketlerini kontrol edip tekrar deneyin.</string>
@@ -30,4 +30,24 @@
     <string name="translation_connection_failed">Offline Translator’a ulaşılamadı. Bir kez açıp tekrar deneyin.</string>
     <string name="translation_service_stopped">Offline Translator durdu veya çok uzun sürdü. Tekrar deneyin.</string>
     <string name="translation_incompatible_engine">Bu Offline Translator sürümü desteklenmiyor. Güncelleyip tekrar deneyin.</string>
+    <string name="translation_provider">Çeviri uygulaması</string>
+    <string name="translation_provider_question">Hangi uygulama çeviri yapsın?</string>
+    <string name="translation_perfect_privacy_warning">White Noise, sohbet mesajı metnini Perfect Offline Translator ile paylaşır. Bu ayrı uygulama, otomatik çeviriler dahil olmak üzere çeviri istendiğinde bu metni okuyabilir.</string>
+    <string name="translation_open_perfect">Perfect Offline Translator\'ı aç</string>
+    <string name="translation_install_perfect">Perfect Offline Translator\'ı yükle</string>
+    <string name="translation_perfect_model_missing">Perfect Offline Translator\'da dil modelini yükleyin.</string>
+    <string name="translation_perfect_unsupported_language">Perfect Offline Translator tarafından desteklenen bir dil seçin.</string>
+    <string name="translation_perfect_unsupported_source">Perfect Offline Translator bu metnin dilini desteklemiyor.</string>
+    <string name="translation_perfect_unsupported_request_language">Perfect Offline Translator, bu çevirideki dillerden birini desteklemiyor.</string>
+    <string name="translation_perfect_input_too_long">Mesaj çok uzun. Çeviri sınırı 8.000 karakterdir.</string>
+    <string name="translation_perfect_busy">Perfect Offline Translator meşgul. Tekrar deneyin.</string>
+    <string name="translation_perfect_connection_failed">Perfect Offline Translator\'a bağlanılamadı.</string>
+    <string name="translation_perfect_incompatible">Perfect Offline Translator\'ı güncelleyin ve tekrar deneyin.</string>
+    <string name="translation_perfect_stopped">Perfect Offline Translator durdu. Tekrar deneyin.</string>
+    <string name="translation_perfect_open_failed">Perfect Offline Translator açılamadı.</string>
+    <string name="translation_provider_switch_title">%1$s uygulamasına geçilsin mi?</string>
+    <string name="translation_provider_switch">Geçiş yap</string>
+    <string name="translation_perfect_switch_warning">Tüm çeviriler için sohbet metnini alır.</string>
+    <string name="translation_setup_install">Yükle</string>
+    <string name="translation_setup_open">Aç</string>
 </resources>

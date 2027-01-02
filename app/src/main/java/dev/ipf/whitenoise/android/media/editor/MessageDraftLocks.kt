@@ -42,13 +42,16 @@ internal class MessageDraftMutationGenerations {
     private val lock = Any()
     private val lifetimes = mutableMapOf<DraftKey, StalenessGuard>()
 
-    // The newest generation per key that was not an attachment-only mutation; text accepted before it is stale.
-    private val textFences = mutableMapOf<DraftKey, Long>()
+    private val textFences = mutableMapOf<DraftKey, TextFence>()
+
+    private data class TextFence(
+        val write: Long,
+        val recovery: Long = write,
+    )
 
     /**
-     * Accepts a new mutation for [key] and returns its guarded generation. With [fencesText] false, for a mutation that
-     * changes only attachments, it still supersedes send cleanup and hydration captured before it, but text already
-     * accepted stays current and is still written.
+     * Accepts a new mutation for [key] and returns its guarded generation. With [fencesText] false, it still supersedes
+     * earlier cleanup and hydration while preserving text writes for attachment changes.
      */
     fun advance(
         key: DraftKey,
@@ -56,7 +59,7 @@ internal class MessageDraftMutationGenerations {
     ): MessageDraftGeneration =
         synchronized(lock) {
             val generation = lifetime(key).advance()
-            if (fencesText) textFences[key] = generation
+            if (fencesText) textFences[key] = TextFence(generation)
             MessageDraftGeneration(generation)
         }
 
@@ -66,7 +69,9 @@ internal class MessageDraftMutationGenerations {
         expected: MessageDraftGeneration,
     ): MessageDraftGeneration? =
         synchronized(lock) {
-            lifetime(key).advanceIfCurrent(expected.value)?.also { textFences[key] = it }?.let(::MessageDraftGeneration)
+            val generation = lifetime(key).advanceIfCurrent(expected.value) ?: return@synchronized null
+            textFences[key] = TextFence(generation)
+            MessageDraftGeneration(generation)
         }
 
     /** Captures the mutation generation currently visible for [key]. */
@@ -87,8 +92,35 @@ internal class MessageDraftMutationGenerations {
         generation: MessageDraftGeneration,
     ): Boolean =
         synchronized(lock) {
-            generation.value >= (textFences[key] ?: 0L) && generation.value <= lifetime(key).capture()
+            isTextCurrentLocked(key, generation)
         }
+
+    /** Claims transcript recovery across attachment changes and successful sends, until the text changes. */
+    fun advanceIfRecoveryCurrent(
+        key: DraftKey,
+        expected: MessageDraftGeneration,
+    ): MessageDraftGeneration? =
+        synchronized(lock) {
+            val recovery = textFences[key]?.recovery ?: 0L
+            if (expected.value in recovery..lifetime(key).capture()) advance(key) else null
+        }
+
+    /** Retires writes of sent text and keeps overlapping dictation recovery in the same text revision. */
+    fun advanceForTextCleanup(
+        key: DraftKey,
+        expected: MessageDraftGeneration,
+    ): MessageDraftGeneration? =
+        synchronized(lock) {
+            if (!isTextCurrentLocked(key, expected)) return@synchronized null
+            advance(key, fencesText = false).also { generation ->
+                textFences[key] = TextFence(generation.value, textFences[key]?.recovery ?: 0L)
+            }
+        }
+
+    private fun isTextCurrentLocked(
+        key: DraftKey,
+        expected: MessageDraftGeneration,
+    ): Boolean = expected.value in (textFences[key]?.write ?: 0L)..lifetime(key).capture()
 
     /** Returns the single staleness primitive assigned to one draft key. */
     private fun lifetime(key: DraftKey): StalenessGuard = lifetimes.getOrPut(key, ::StalenessGuard)

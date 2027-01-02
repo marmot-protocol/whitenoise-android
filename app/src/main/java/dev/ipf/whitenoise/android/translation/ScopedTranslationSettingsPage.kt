@@ -42,14 +42,17 @@ internal fun ScopedTranslationSettingsLink(
     tag: String,
     onOpen: () -> Unit,
 ) {
+    val provider = rememberTranslationProvider()
+    val effectiveTarget = target.forTranslationProvider(provider)
+    val targetAvailable = usableTarget(effectiveTarget.value)?.let(provider::showsLanguage) == true
     val value =
         when {
-            usableTarget(target.value) == null -> stringResource(R.string.translation_choose_language)
+            !targetAvailable -> stringResource(R.string.translation_choose_language)
             automatic.value ->
                 stringResource(
                     R.string.setting_value_with_detail,
                     stringResource(R.string.setting_on),
-                    TRANSLATION_TARGET.valueLabel(target.value),
+                    TRANSLATION_TARGET.valueLabel(effectiveTarget.value),
                 )
             else -> stringResource(R.string.setting_off)
         }
@@ -86,7 +89,9 @@ internal fun ScopedTranslationSettingsPage(
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
         var chooseLanguage by rememberSaveable { mutableStateOf(openLanguageOnEntry) }
-        val target = language.explicit ?: language.parent.value
+        val provider = rememberTranslationProvider()
+        val parent = language.parent.forTranslationProvider(provider)
+        val target = language.explicit ?: parent.value
         SettingsScaffold(
             title = stringResource(R.string.chat_translation_settings),
             onBack = dismiss,
@@ -94,7 +99,9 @@ internal fun ScopedTranslationSettingsPage(
         ) {
             SettingsList {
                 item("mode_heading") { SettingsSection(stringResource(R.string.translation_automatic)) }
-                item("privacy") { SettingsExplainer(stringResource(R.string.translation_privacy_warning)) }
+                item("privacy") {
+                    SettingsExplainer(stringResource(provider.disclosureResource()))
+                }
                 item("mode") { ScopedTranslationModeChoices(mode) }
                 item("language") {
                     SettingsGroup {
@@ -114,7 +121,10 @@ internal fun ScopedTranslationSettingsPage(
             }
         }
         if (chooseLanguage) {
-            ScopedSettingPicker(TRANSLATION_TARGET, language.copy(onDismiss = { chooseLanguage = false }))
+            ScopedSettingPicker(
+                TRANSLATION_TARGET,
+                language.copy(parent = parent, onDismiss = { chooseLanguage = false }),
+            )
         }
     }
 }

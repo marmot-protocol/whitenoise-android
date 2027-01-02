@@ -29,7 +29,7 @@ class OfflineTranslatorBinderCallTest {
             try {
                 val request =
                     async {
-                        runTranslatorBinderCall {
+                        runTranslatorBinderCall(TranslationProvider.OFFLINE_TRANSLATOR) {
                             started.complete(Unit)
                             try {
                                 release.await(5, TimeUnit.SECONDS)
@@ -47,13 +47,42 @@ class OfflineTranslatorBinderCallTest {
             }
         }
 
+    /** A provider switch can translate while both workers for the old app are still in Binder. */
+    @Test
+    fun stalledPerfectTransactionsDoNotBlockOfflineTranslator() =
+        runBlocking {
+            val release = CountDownLatch(1)
+            val entered = List(2) { CompletableDeferred<Unit>() }
+            val stalled =
+                entered.map { started ->
+                    async {
+                        runTranslatorBinderCall(TranslationProvider.PERFECT_OFFLINE_TRANSLATOR) {
+                            started.complete(Unit)
+                            check(release.await(5, TimeUnit.SECONDS))
+                        }
+                    }
+                }
+            try {
+                withTimeout(2_000L) { entered.forEach { it.await() } }
+                val translated =
+                    withTimeout(2_000L) {
+                        runTranslatorBinderCall(TranslationProvider.OFFLINE_TRANSLATOR) { "Translated" }
+                    }
+                assertEquals("Translated", translated)
+            } finally {
+                release.countDown()
+                stalled.forEach { it.await() }
+            }
+        }
+
     /** Binder death has its actionable typed recovery result, rather than a generic connection error. */
     @Test
     fun synchronousBinderDeathUsesTheServiceDiedFailure() =
         runBlocking {
             val failure =
-                runCatching { runTranslatorBinderCall<Unit> { throw RemoteException() } }
-                    .exceptionOrNull() as TranslationException
+                runCatching {
+                    runTranslatorBinderCall<Unit>(TranslationProvider.OFFLINE_TRANSLATOR) { throw RemoteException() }
+                }.exceptionOrNull() as TranslationException
             assertEquals(TranslationFailure.SERVICE_DIED, failure.failure)
         }
 
@@ -63,7 +92,9 @@ class OfflineTranslatorBinderCallTest {
             val failure = IllegalStateException("Synthetic adapter failure")
             val observed =
                 withTimeout(2_000L) {
-                    runCatching { runTranslatorBinderCall<Unit> { throw failure } }.exceptionOrNull()
+                    runCatching {
+                        runTranslatorBinderCall<Unit>(TranslationProvider.OFFLINE_TRANSLATOR) { throw failure }
+                    }.exceptionOrNull()
                 }
             assertTrue(observed is IllegalStateException)
             assertEquals(failure.message, observed?.message)

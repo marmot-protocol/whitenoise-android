@@ -17,7 +17,6 @@ import dev.ipf.whitenoise.android.state.MediaReplyDraftAdmissionFixture.replyApp
 import dev.ipf.whitenoise.android.state.MediaReplyDraftAdmissionFixture.replyController
 import dev.ipf.whitenoise.android.state.MediaReplyDraftAdmissionFixture.replyRecord
 import dev.ipf.whitenoise.android.state.MediaReplyDraftAdmissionFixture.stagedComposer
-import dev.ipf.whitenoise.android.ui.conversation.CollectionAdmissionResult
 import dev.ipf.whitenoise.android.ui.conversation.ConversationMediaDraftState
 import dev.ipf.whitenoise.android.ui.conversation.PhotoEditorMessages
 import dev.ipf.whitenoise.android.ui.conversation.admitCollectionOperation
@@ -537,10 +536,10 @@ class MediaReplyDraftConcurrentEditIntegrationTest {
                         sessionEpoch = state.mediaUploadSessionEpoch(),
                         operation = op,
                         admission = admission,
-                        canQueue = { ++checks == 1 },
+                        canQueue = { ++checks < 3 },
                     )
                 assertEquals(CollectionAdmissionResult.ROUTE_CHANGED, outcome)
-                assertEquals(2, checks)
+                assertEquals(3, checks)
                 assertNull(state.attachmentCollections.operations.value[op.id])
                 assertNull("route change refusal must not show storage error toast", state.toast)
             } finally {

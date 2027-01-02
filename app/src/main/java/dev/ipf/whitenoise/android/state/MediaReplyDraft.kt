@@ -418,7 +418,7 @@ internal suspend fun ConversationController.admitMediaSource(
     caption: String?,
     attachments: List<PendingAttachment>,
     canQueue: () -> Boolean,
-    beforeQueue: () -> Boolean,
+    beforeQueue: suspend (() -> Boolean) -> Boolean,
     stageReplyInDraft: Boolean,
     draftCaption: String? = caption,
     detachedReply: DetachedAlbumDestination? = null,
@@ -443,16 +443,22 @@ internal suspend fun ConversationController.commitQueuedMediaSource(
     account: String,
     reply: MediaReplyDraft?,
     canQueue: () -> Boolean,
-    beforeQueue: () -> Boolean,
+    beforeQueue: suspend (() -> Boolean) -> Boolean,
 ): Boolean {
-    if (currentCoroutineContext().isActive && canQueueMediaForAccount(account, canQueue) && beforeQueue()) return true
-    if (reply != null) {
-        withContext(NonCancellable) {
-            runCatchingCancellable { appState.marmotIo { rollbackStagedMediaReply(account, reply) } }
-                .onSuccess {
-                    appState.retainedConversationStates.recordNativeComposerCleanup(account, group.groupIdHex)
-                }.onFailure { appStateDebug(it) { "voice queue reply staging rollback failed" } }
+    val context = currentCoroutineContext()
+    val stillCurrent = { context.isActive && canQueueMediaForAccount(account, canQueue) }
+    var committed = false
+    try {
+        committed = stillCurrent() && beforeQueue(stillCurrent)
+        return committed
+    } finally {
+        if (!committed && reply != null) {
+            withContext(NonCancellable) {
+                runCatchingCancellable { appState.marmotIo { rollbackStagedMediaReply(account, reply) } }
+                    .onSuccess {
+                        appState.retainedConversationStates.recordNativeComposerCleanup(account, group.groupIdHex)
+                    }.onFailure { appStateDebug(it) { "voice queue reply staging rollback failed" } }
+            }
         }
     }
-    return false
 }

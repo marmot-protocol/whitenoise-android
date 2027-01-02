@@ -129,7 +129,16 @@ class SentenceCaseStringsTest {
                 "translation_engine_update_required",
                 "translation_incompatible_engine",
                 "translation_install_engine",
+                "translation_install_perfect",
                 "translation_open_engine",
+                "translation_open_perfect",
+                "translation_perfect_busy",
+                "translation_perfect_connection_failed",
+                "translation_perfect_incompatible",
+                "translation_perfect_open_failed",
+                "translation_perfect_stopped",
+                "translation_provider_offline",
+                "translation_provider_perfect",
                 "translation_service_stopped",
             )
 

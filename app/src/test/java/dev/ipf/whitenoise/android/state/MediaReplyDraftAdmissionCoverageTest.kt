@@ -379,8 +379,8 @@ class MediaReplyDraftAdmissionCoverageTest {
             "if (!canQueue()) return CollectionAdmissionResult.ROUTE_CHANGED" in admitBody,
         )
         assertTrue(
-            "admitCollectionOperation must discard unstarted operation if route changed during IO",
-            "attachmentCollections.discard(operation.id)" in admitBody,
+            "admitCollectionOperation must recheck the route immediately before claiming the staged operation",
+            "claimHandover = { canQueue() && claimHandover() }" in admitBody,
         )
         assertTrue(
             "reconcileDraftSends must drain deferred accepted-reply cleanups",

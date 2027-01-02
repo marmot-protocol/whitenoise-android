@@ -63,6 +63,19 @@ internal class CoalescingMessageDraftWriter(
                 ?.let { recordAcceptedLocked(Key(accountRef, groupIdHex), content, it) }
         }
 
+    /** Queues recovered words as one text claim, preserving any files added since the send. */
+    fun submitIfTextCurrent(
+        accountRef: String,
+        groupIdHex: String,
+        expected: MessageDraftGeneration,
+        content: String,
+    ): MessageDraftGeneration? =
+        synchronized(lock) {
+            drafts.coordinated
+                .acceptTextRecoveryIfCurrent(accountRef, groupIdHex, expected)
+                ?.let { recordAcceptedLocked(Key(accountRef, groupIdHex), content, it) }
+        }
+
     /** Unblocks hydration for [key] and queues the accepted [content] at [generation]. */
     private fun recordAcceptedLocked(
         key: Key,
@@ -119,13 +132,18 @@ internal class CoalescingMessageDraftWriter(
         accountRef: String,
         groupIdHex: String,
         sentGeneration: MessageDraftGeneration,
+        keepAttachments: Boolean = false,
         onClaimed: () -> Unit = {},
     ): MessageDraftGeneration? {
         val key = Key(accountRef, groupIdHex)
         return synchronized(lock) {
             val cleanupGeneration =
-                drafts.coordinated.acceptMutationIfCurrent(accountRef, groupIdHex, sentGeneration)
-                    ?: return@synchronized null
+                drafts.coordinated.acceptMutationIfCurrent(
+                    accountRef,
+                    groupIdHex,
+                    sentGeneration,
+                    preserveTextRecovery = keepAttachments,
+                ) ?: return@synchronized null
             hydrationBlockedGenerations[key] = cleanupGeneration
             onClaimed()
             cleanupGeneration

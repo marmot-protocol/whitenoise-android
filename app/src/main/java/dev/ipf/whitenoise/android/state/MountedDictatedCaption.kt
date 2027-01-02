@@ -24,6 +24,7 @@ internal class MountedDictatedCaption(
     val group: String,
     reservedRevision: Long,
     private val words: String,
+    private val onDraftRestored: () -> Unit = {},
 ) {
     private val reservation = MessageDraftGeneration(reservedRevision)
     private var recoveryAttempt = 0L
@@ -62,6 +63,7 @@ internal class MountedDictatedCaption(
             if (controller.optimisticSendIsMdkOwnedOrUnknown(key)) return@launch
             val restored = restoreDraft(state) ?: return@launch
             controller.bindRestoredCaption(key, row, restored)
+            onDraftRestored()
         }
     }
 
@@ -72,26 +74,19 @@ internal class MountedDictatedCaption(
         token: String,
     ): Boolean = !retained.admissionDispatched || state.isLocalSendKnownUnsent(account, group, token)
 
-    /** Recapture after an attachment-only change, but never cross a newer text edit or clear. */
+    /** Restore across attachment changes and an earlier send's cleanup, until the composer text changes. */
     internal fun restoreDraft(
         state: WhiteNoiseAppState,
         captured: DraftSendClearToken? = state.captureDraftForSend(account, group),
     ): DraftSendClearToken? {
-        val drafts = state.messageDraftRepository.coordinated
+        val empty = captured?.takeIf { it.accountRef == account && it.groupIdHex == group } ?: return null
+        if (empty.recoveryDraft != null) return null
         val value = TextFieldValue(words, TextRange(words.length))
-        var empty = captured?.takeIf { it.accountRef == account && it.groupIdHex == group }
-        while (empty != null && empty.recoveryDraft == null && drafts.isTextCurrent(account, group, reservation)) {
-            val written =
-                state.composerDraftExpansionBridge
-                    .writeDraftIfCurrent(account, group, empty.generation.value, value, refreshEditor = true)
-            if (written != null) {
-                restoredWords = words
-                val snapshot = ComposerDraftSnapshot(value, focusOnRestore = false)
-                return empty.copy(generation = MessageDraftGeneration(written), recoveryDraft = snapshot)
-            }
-            empty = state.captureDraftForSend(account, group)
-        }
-        return null
+        val restored =
+            state.composerDraftExpansionBridge.restoreAfterTerminalFailure(empty.copy(generation = reservation), value)
+        if (restored.generation == reservation) return null
+        restoredWords = words
+        return restored
     }
 }
 

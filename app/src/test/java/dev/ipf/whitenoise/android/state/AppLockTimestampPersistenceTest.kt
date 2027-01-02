@@ -218,9 +218,35 @@ class AppLockTimestampPersistenceTest {
                 assertTrue(writes.last().wallMillis in before..after)
                 assertEquals(backgroundedAtElapsed, writes.last().elapsedRealtimeMillis)
                 assertTrue(state.appLock.notificationActionsAllowed)
+                assertEquals(state.appLock.lockGeneration, state.dictation.translationAppLock.admittedGeneration())
                 ShadowSystemClock.advanceBy(Duration.ofMillis(AppLockDelay.OneMinute.delayMillis))
                 assertFalse(state.appLock.screenVisible)
                 assertFalse(state.appLock.notificationActionsAllowed)
+                assertEquals(null, state.dictation.translationAppLock.admittedGeneration())
+            } finally {
+                state.cancelAndJoinScopes()
+                Dispatchers.resetMain()
+            }
+        }
+
+    /** An open app without a device credential can send translated dictation while it stays in the foreground. */
+    @Test
+    fun translatedDictationCanFinishInTheForegroundWithoutADeviceCredential() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            Dispatchers.setMain(dispatcher)
+            val state = baselineState(dispatcher, credentialAvailable = false) {}
+            try {
+                state.setAppInForeground(true, dismissRetainedVisibleConversation = false)
+                assertEquals(null, state.dictation.translationAppLock.admittedGeneration())
+                runCurrent()
+                assertTrue(state.appLock.required)
+                assertTrue(state.appLock.foregroundWorkAllowed)
+                assertFalse(state.appLock.notificationActionsAllowed)
+                assertEquals(state.appLock.lockGeneration, state.dictation.translationAppLock.admittedGeneration())
+
+                state.setAppInForeground(false)
+                assertEquals(null, state.dictation.translationAppLock.admittedGeneration())
             } finally {
                 state.cancelAndJoinScopes()
                 Dispatchers.resetMain()

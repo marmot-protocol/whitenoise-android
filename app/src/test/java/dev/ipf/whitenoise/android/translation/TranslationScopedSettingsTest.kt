@@ -92,6 +92,47 @@ class TranslationScopedSettingsTest {
         assertEquals(TranslationChoice(false, null), state.translationChoiceForChat("account-c", GROUP))
     }
 
+    @Test
+    @Config(qualifiers = "ms")
+    fun providerUsesAnAvailableFactoryTargetAndKeepsExplicitOverrides() {
+        assertEquals("ms", OfflineTranslatorLanguageCatalog.systemTarget())
+        val state = appState()
+        state.save(SettingScope.Device, enabled = true)
+        assertEquals(TranslationChoice(true, "ms"), state.translationChoiceForChat("account-a", GROUP))
+
+        val preferences = TranslationPreferences(context)
+        val perfect = TranslationProvider.PERFECT_OFFLINE_TRANSLATOR
+        preferences.selectProvider(perfect)
+        assertEquals(TranslationChoice(true, "en"), state.translationChoiceForChat("account-a", GROUP))
+        assertEquals(ResolvedSetting("en", SettingSource.Factory, null), state.chat(ownerA).target)
+
+        state.save(SettingScope.Account(ownerA), target = "ms")
+        val choice = state.translationChoiceForChat("account-a", GROUP)
+        assertEquals(TranslationChoice(true, null, unavailableProviderTarget = "ms"), choice)
+        assertEquals(ResolvedSetting("ms", SettingSource.Account, null), state.chat(ownerA).target)
+
+        state.save(SettingScope.Chat(ownerA, OTHER_GROUP), target = "be")
+        assertEquals(
+            TranslationChoice(true, null, unavailableProviderTarget = "be"),
+            state.translationChoiceForChat("account-a", OTHER_GROUP),
+        )
+        preferences.selectProvider(TranslationProvider.OFFLINE_TRANSLATOR)
+        assertEquals(TranslationChoice(true, "ms"), state.translationChoiceForChat("account-a", GROUP))
+        assertEquals(TranslationChoice(true, "be"), state.translationChoiceForChat("account-a", OTHER_GROUP))
+    }
+
+    @Test
+    @Config(qualifiers = "mr")
+    fun perfectUsesItsSupportedDeviceLanguageEvenIfLegacyCannotDefaultToIt() {
+        val state = appState()
+        state.save(SettingScope.Device, enabled = true)
+        assertEquals(TranslationChoice(true, "en"), state.translationChoiceForChat("account-a", GROUP))
+
+        TranslationPreferences(context).selectProvider(TranslationProvider.PERFECT_OFFLINE_TRANSLATOR)
+        assertEquals(TranslationChoice(true, "mr"), state.translationChoiceForChat("account-a", GROUP))
+        assertEquals(ResolvedSetting("mr", SettingSource.Factory, null), state.chat(ownerA).target)
+    }
+
     /** A saved code outside the catalog, or a malformed one, pauses translation instead of substituting. */
     @Test
     fun unusableTargetsPauseInsteadOfSubstituting() {

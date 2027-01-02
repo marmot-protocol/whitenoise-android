@@ -52,6 +52,7 @@
             <data android:mimeType="*/*" />
         </intent>
         <package android:name="dev.davidv.translator" />
+        <package android:name="app.offlinetranslator" />
         <!-- The dictation settings recommend Offline Speech to Text only when
              its production package is not already installed. -->
         <package android:name="app.offlinespeechtotext" />

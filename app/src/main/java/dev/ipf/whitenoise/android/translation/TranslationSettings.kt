@@ -14,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
@@ -23,8 +24,11 @@ import androidx.compose.ui.res.stringResource
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.SettingScope
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.common.ChoiceDialog
+import dev.ipf.whitenoise.android.ui.common.ConfirmDialog
 import dev.ipf.whitenoise.android.ui.settings.SettingsExplainer
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
+import dev.ipf.whitenoise.android.ui.settings.SettingsGroupScope
 import dev.ipf.whitenoise.android.ui.settings.SettingsLeadingIcon
 import dev.ipf.whitenoise.android.ui.settings.SettingsLink
 import dev.ipf.whitenoise.android.ui.settings.SettingsSwitch
@@ -37,16 +41,18 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 @Composable
 internal fun rememberTranslationLanguageChoices(allowDetection: Boolean): TranslationLanguageChoices {
     val locale = LocalConfiguration.current.locales[0]
+    val provider = rememberTranslationProvider()
     val placeholder =
         when {
             allowDetection -> stringResource(R.string.translation_detect_language)
             else -> stringResource(R.string.translation_choose_language)
         }
-    return remember(locale, placeholder, allowDetection) {
+    return remember(locale, placeholder, allowDetection, provider) {
         val catalog = OfflineTranslatorLanguageCatalog
-        val codes = catalog.sortedByLabel(if (allowDetection) catalog.sources else catalog.targets, locale)
+        val candidates = if (allowDetection) catalog.sources else catalog.targets
+        val codes = catalog.sortedByLabel(candidates.filter(provider::showsLanguage), locale)
         TranslationLanguageChoices(if (allowDetection) listOf("") + codes else codes) { code ->
-            catalog.label(code, locale) ?: placeholder
+            code.takeIf(provider::showsLanguage)?.let { catalog.label(it, locale) } ?: placeholder
         }
     }
 }
@@ -99,18 +105,18 @@ internal fun TranslationLanguagePicker(
 }
 
 /**
- * The device's automatic translation as settings rows: the provider disclosure, then one group with the
- * automatic switch and a target-language link whose value names the current target. The link is the
+ * Device-wide automatic translation, target language and provider in one settings group. The language link is the
  * [TranslationLanguagePicker]'s trigger and opens the language catalog page. Accounts and chats without their own
- * choice follow these. Recovery for an unusable target and the engine action follow the group.
+ * choice follow these. Selecting a translation app requires confirmation before the device changes providers.
  */
 @Composable
 internal fun TranslationGlobalSettingsContent(appState: WhiteNoiseAppState) {
-    val choice = appState.translationSettings(SettingScope.Device).choice
-    val context = LocalContext.current
-    val targetTitle = stringResource(R.string.translation_target_language)
+    val provider = rememberTranslationProvider()
+    val choice = appState.translationSettings(SettingScope.Device, provider).choice
+    val preferences = rememberTranslationPreferences()
+    var choosingProvider by rememberSaveable { mutableStateOf(false) }
+    var pendingProvider by rememberSaveable { mutableStateOf<TranslationProvider?>(null) }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related)) {
-        SettingsExplainer(stringResource(R.string.translation_privacy_warning))
         SettingsGroup {
             row("automatic") { rowContext ->
                 SettingsSwitch(
@@ -122,39 +128,156 @@ internal fun TranslationGlobalSettingsContent(appState: WhiteNoiseAppState) {
                     leading = { SettingsLeadingIcon(R.drawable.ic_translate) },
                 )
             }
-            row("target") { rowContext ->
-                TranslationLanguagePicker(
-                    title = targetTitle,
-                    selected = choice.target.orEmpty(),
-                    onSelected = { appState.updateTranslationTarget(SettingScope.Device, it) },
-                    asPage = true,
-                ) { label, open ->
-                    SettingsLink(
-                        context = rowContext,
-                        title = targetTitle,
-                        value = label,
-                        onClick = open,
-                        modifier = Modifier.testTag("translation.target"),
-                        leading = { SettingsLeadingIcon(R.drawable.ic_language) },
-                    )
-                }
+            translationTargetRow(choice.target.orEmpty()) {
+                appState.updateTranslationTarget(SettingScope.Device, it)
             }
+            translationProviderRow(provider) { choosingProvider = true }
         }
-        if (choice.target == null) {
+        if (choice.target?.takeIf(provider::showsLanguage) == null) {
             TranslationTargetRecovery(Modifier.padding(horizontal = WhiteNoiseSpacing.SettingsSectionInset))
         }
-        Box(Modifier.padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin)) {
-            OfflineTranslatorEngineAction(onOpen = { openOfflineTranslator(context) })
+        SettingsExplainer(stringResource(provider.disclosureResource()))
+    }
+    if (choosingProvider) {
+        TranslationProviderChooser(
+            provider = provider,
+            onDismiss = { choosingProvider = false },
+            onSelect = {
+                choosingProvider = false
+                pendingProvider = it.takeUnless { selected -> selected == provider }
+            },
+        )
+    }
+    pendingProvider?.let { next ->
+        ProviderChangeDialog(
+            next = next,
+            onSelect = {
+                pendingProvider = null
+                preferences.selectProvider(it)
+            },
+            onDismiss = { pendingProvider = null },
+        )
+    }
+}
+
+/** Open the language catalog for the device's default translation target. */
+private fun SettingsGroupScope.translationTargetRow(
+    target: String,
+    onSelected: (String) -> Unit,
+) {
+    row("target") { rowContext ->
+        val title = stringResource(R.string.translation_target_language)
+        TranslationLanguagePicker(
+            title = title,
+            selected = target,
+            onSelected = onSelected,
+            asPage = true,
+        ) { label, open ->
+            SettingsLink(
+                context = rowContext,
+                title = title,
+                value = label,
+                onClick = open,
+                modifier = Modifier.testTag("translation.target"),
+                leading = { SettingsLeadingIcon(R.drawable.ic_language) },
+            )
         }
     }
 }
+
+/** Show the current device provider and open the available translation apps. */
+private fun SettingsGroupScope.translationProviderRow(
+    provider: TranslationProvider,
+    onClick: () -> Unit,
+) {
+    row("provider") { rowContext ->
+        SettingsLink(
+            context = rowContext,
+            title = stringResource(R.string.translation_provider),
+            value = provider.displayName(),
+            onClick = onClick,
+            modifier = Modifier.testTag("translation.provider"),
+            leading = { SettingsLeadingIcon(R.drawable.ic_package_2) },
+        )
+    }
+}
+
+/** Show the current choice, the alternative and setup for the selected app. */
+@Composable
+private fun TranslationProviderChooser(
+    provider: TranslationProvider,
+    onDismiss: () -> Unit,
+    onSelect: (TranslationProvider) -> Unit,
+) {
+    val providers = TranslationProvider.entries
+    val labels = providers.associateWith { it.displayName() }
+    ChoiceDialog(
+        title = stringResource(R.string.translation_provider_question),
+        values = providers,
+        selected = provider,
+        label = labels::getValue,
+        onDismiss = onDismiss,
+        onSelect = onSelect,
+        highlightSelected = false,
+        allowReselect = false,
+        rowModifier = { Modifier.testTag("translation.provider_choice.${it.name.lowercase()}") },
+        trailing = { choice ->
+            if (choice == provider) {
+                { TranslationProviderSetupAction(choice) }
+            } else {
+                null
+            }
+        },
+    )
+}
+
+/** Ask before routing this device's translations to a different app. */
+@Composable
+private fun ProviderChangeDialog(
+    next: TranslationProvider,
+    onSelect: (TranslationProvider) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val message =
+        when (next) {
+            TranslationProvider.PERFECT_OFFLINE_TRANSLATOR -> R.string.translation_perfect_switch_warning
+            TranslationProvider.OFFLINE_TRANSLATOR -> R.string.translation_privacy_warning
+        }
+    ConfirmDialog(
+        title = stringResource(R.string.translation_provider_switch_title, next.displayName()),
+        message = stringResource(message),
+        confirmLabel = stringResource(R.string.translation_provider_switch),
+        onConfirm = { onSelect(next) },
+        onDismiss = onDismiss,
+        confirmTag = "translation.provider_switch",
+        scrollTitleWithBody = true,
+    )
+}
+
+/** Visible app name, independent of the installed package version. */
+@Composable
+private fun TranslationProvider.displayName(): String =
+    stringResource(
+        when (this) {
+            TranslationProvider.OFFLINE_TRANSLATOR -> R.string.translation_provider_offline
+            TranslationProvider.PERFECT_OFFLINE_TRANSLATOR -> R.string.translation_provider_perfect
+        },
+    )
+
+/** Each app retains its own disclosure. */
+internal fun TranslationProvider.disclosureResource(): Int =
+    when (this) {
+        TranslationProvider.OFFLINE_TRANSLATOR -> R.string.translation_privacy_warning
+        TranslationProvider.PERFECT_OFFLINE_TRANSLATOR -> R.string.translation_perfect_privacy_warning
+    }
 
 /** Keeps recovery for unavailable targets and the engine action next to the scoped target choice. */
 @Composable
 internal fun ScopedTranslationSettingsFooter(target: String) {
     val context = LocalContext.current
+    val provider = rememberTranslationProvider()
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related)) {
-        if (usableTarget(target) == null) {
+        if (usableTarget(target)?.takeIf(provider::showsLanguage) == null) {
             TranslationTargetRecovery(Modifier.padding(horizontal = WhiteNoiseSpacing.SettingsSectionInset))
         }
         Box(Modifier.padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin)) {
@@ -170,7 +293,13 @@ internal fun ScopedTranslationSettingsFooter(target: String) {
 @Composable
 private fun TranslationTargetRecovery(modifier: Modifier = Modifier) {
     Text(
-        stringResource(R.string.translation_unsupported_target),
+        stringResource(
+            if (rememberTranslationProvider() == TranslationProvider.PERFECT_OFFLINE_TRANSLATOR) {
+                R.string.translation_perfect_unsupported_language
+            } else {
+                R.string.translation_unsupported_target
+            },
+        ),
         modifier = modifier.testTag("translation.target_recovery"),
         color = MaterialTheme.colorScheme.error,
         style = MaterialTheme.typography.bodyMedium,

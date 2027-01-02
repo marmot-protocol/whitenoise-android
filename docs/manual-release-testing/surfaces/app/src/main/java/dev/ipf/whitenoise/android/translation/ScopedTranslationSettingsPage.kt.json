@@ -105,12 +105,12 @@
         ]
       },
       {
-        "surface": "R.string.translation_privacy_warning",
+        "surface": "Selected provider disclosure",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/ScopedTranslationSettingsPage.kt",
-        "anchor": "R.string.translation_privacy_warning",
+        "anchor": "provider.disclosureResource()",
         "test_ids": [
           "SET-103",
-          "SET-124"
+          "SET-141"
         ]
       },
       {

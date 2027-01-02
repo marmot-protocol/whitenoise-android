@@ -79,11 +79,12 @@ internal fun protectTranslationSpans(
 
 /**
  * Translates [text] so protected spans come back byte for byte and never reach the translation engine. The whole
- * text is translated with placeholders so word order can adapt around them; if the engine does not return every
- * placeholder exactly once, the prose between spans is translated piece by piece instead.
+ * text is translated with placeholders so word order can adapt around them. If placeholders exceed [inputLimit]
+ * or do not all come back exactly once, the prose between spans is translated piece by piece instead.
  */
 internal suspend fun translateKeepingProtectedSpans(
     text: String,
+    inputLimit: Int? = null,
     translate: suspend (String) -> String,
 ): String {
     val ranges = protectedSpanRanges(text)
@@ -91,6 +92,8 @@ internal suspend fun translateKeepingProtectedSpans(
     return when {
         protected.spans.isEmpty() -> translate(text)
         protected.hasNoTranslatableText -> text
+        inputLimit != null && text.length <= inputLimit && protected.masked.length > inputLimit ->
+            translateAroundSpans(text, ranges, translate)
         else -> protected.restore(translate(protected.masked)) ?: translateAroundSpans(text, ranges, translate)
     }
 }

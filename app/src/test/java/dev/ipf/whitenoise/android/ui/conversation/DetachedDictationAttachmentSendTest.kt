@@ -14,6 +14,7 @@ import dev.ipf.whitenoise.android.state.agentMessageTargetPreferences
 import dev.ipf.whitenoise.android.state.nativeBoundary
 import dev.ipf.whitenoise.android.ui.conversation.media.PendingMediaSlot
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.sync.withLock
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -105,6 +106,35 @@ class DetachedDictationAttachmentSendTest {
             assertTrue("the dictation was handed over", sent)
             val upload = "upload " + List(3) { "${PICKED_WIDTH + it}x30" }.joinToString()
             assertEquals(listOf("handover", "pending", upload, "publish spoken"), fixture.events)
+        }
+
+    /** Refused admission claims neither the collection nor the caption. */
+    @Test
+    fun aRefusedTranslatedCollectionKeepsItsPhotosAndDraft() =
+        earlyPhotoConversation { fixture ->
+            fixture.leaveWith(this, photos = 3)
+            fixture.state.setDraft(fixture.account, fixture.group, TextFieldValue("typed"))
+            val saved = fixture.draftRows.map { it.id }
+            val entered = CompletableDeferred<Unit>()
+            val admission = CompletableDeferred<Boolean>()
+            val request =
+                fixture.dictation(typed = "typed").translated("translated").copy(
+                    awaitDispatchAdmission = {
+                        entered.complete(Unit)
+                        admission.await()
+                    },
+                )
+            val send = async { fixture.state.sendDictationTranscriptIfOriginUnchanged(request) }
+            awaitUntil("the collection waits for admission") { entered.isCompleted }
+            assertTrue(fixture.events.isEmpty())
+            assertTrue(fixture.controller.timeline.isEmpty())
+
+            admission.complete(false)
+            assertFalse(send.await())
+            assertEquals(listOf("rejected"), fixture.events)
+            assertEquals(saved, fixture.draftRows.map { it.id })
+            assertEquals("typed", fixture.draftText)
+            assertNull(fixture.operation)
         }
 
     /** A composer that closed over a pick its draft never stored sends nothing and keeps the stored photo. */
