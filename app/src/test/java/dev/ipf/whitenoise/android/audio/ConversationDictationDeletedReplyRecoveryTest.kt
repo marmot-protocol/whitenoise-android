@@ -500,10 +500,27 @@ class ConversationDictationDeletedReplyRecoveryTest : ConversationDictationRecor
         checkDeferredRecoveryMembership(ConversationDictationTargetValidation.Available, LaterRequestEnd.Network)
     }
 
+    @Test
+    fun recoveryOfARunningSplitWaitsForMembershipAfterTimeoutOrRepeatedNetworkErrors() {
+        for (ending in listOf(LaterRequestEnd.Timeout, LaterRequestEnd.Network)) {
+            checkDeferredRecoveryMembership(
+                ConversationDictationTargetValidation.DefinitelyRemoved,
+                ending,
+                duringSplit = true,
+            )
+            checkDeferredRecoveryMembership(
+                ConversationDictationTargetValidation.Available,
+                ending,
+                duringSplit = true,
+            )
+        }
+    }
+
     @OptIn(ExperimentalCoroutinesApi::class)
     private fun checkDeferredRecoveryMembership(
         result: ConversationDictationTargetValidation,
         ending: LaterRequestEnd,
+        duringSplit: Boolean = false,
     ) = runTest {
         val membership = CompletableDeferred<ConversationDictationTargetValidation>()
         var deleted = false
@@ -521,8 +538,8 @@ class ConversationDictationDeletedReplyRecoveryTest : ConversationDictationRecor
                 },
             )
         val opening = dictationWords(35)
-        val closing = dictationWords(35, 70)
-        startLaterReplyRequest(f, ending, opening, closing)
+        val closing = if (duringSplit) null else dictationWords(35, 70)
+        startSplitReplyRequest(f, ending, opening, closing)
 
         deleted = true
         assertFalse(f.controller.recognition.hasDeferredRetry)
@@ -564,12 +581,11 @@ class ConversationDictationDeletedReplyRecoveryTest : ConversationDictationRecor
         }
     }
 
-    /** Completes a split hearing with held audio and starts the next request while the reply exists. */
-    private fun startLaterReplyRequest(
+    private fun startSplitReplyRequest(
         f: Fixture,
         ending: LaterRequestEnd,
         opening: String,
-        closing: String,
+        closing: String?,
     ) {
         val buffer = continuousBuffer()
         f.platform.audioBuffer = buffer
@@ -588,9 +604,13 @@ class ConversationDictationDeletedReplyRecoveryTest : ConversationDictationRecor
         }
         finish(f, ConversationDictationDeliveryMode.SendOnFinish)
         f.platform.listener.onError(ConversationDictationFailure.NoMatch)
-        answerPieces(f, opening, null, null, null, closing)
+        if (closing == null) {
+            answerPieces(f, opening)
+        } else {
+            answerPieces(f, opening, null, null, null, closing)
+        }
         f.scheduler.advanceBy(RESTART_MILLIS)
-        assertFalse(f.controller.recognition.secondHearing.inProgress)
+        assertEquals(closing == null, f.controller.recognition.secondHearing.inProgress)
         assertEquals(0, f.writes)
 
         if (ending == LaterRequestEnd.Network) {

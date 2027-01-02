@@ -212,7 +212,7 @@ private fun ConversationDictationController.awaitDeletedReplyRecovery(
     if (completion.replyDeleted) {
         completion.validation.validationInProgress(sessionId)
     } else {
-        recognition.hasUnresolvedHeldAudio && validateDeletedReplyRecovery(sessionId, target, resumeRecovery)
+        recognition.hasUnresolvedSplitAudio && validateDeletedReplyRecovery(sessionId, target, resumeRecovery)
     }
 
 /** Keeps sealed PCM for Retry after microphone closure. A silenced recorder leaves any recovered words for review. */

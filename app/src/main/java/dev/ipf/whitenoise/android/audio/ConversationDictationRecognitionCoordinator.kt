@@ -57,8 +57,8 @@ internal class ConversationDictationRecognitionCoordinator {
     val recognizedSpans: List<Span> get() = spans
     val hasDeferredRetry: Boolean get() = heldHearings.hasDeferredRetry
 
-    /** A completed hearing has audio to recover, even if a later request still has its turn. */
-    val hasUnresolvedHeldAudio: Boolean get() = heldHearings.awaitsRecovery
+    /** A split still has work, either in the current hearing or in a completed hearing with audio set aside. */
+    val hasUnresolvedSplitAudio: Boolean get() = secondHearing.inProgress || heldHearings.awaitsRecovery
 
     /** Whether this exact chunk must survive another blank answer. */
     fun hasHeldPiece(chunkId: Long): Boolean {
