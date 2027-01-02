@@ -23,7 +23,6 @@ import dev.ipf.whitenoise.android.notifications.NotificationProfilePreferences
 import dev.ipf.whitenoise.android.notifications.OverridableConversationNotificationCategory
 import dev.ipf.whitenoise.android.notifications.conversationShortcutId
 import dev.ipf.whitenoise.android.notifications.overrideSharedPreferences
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.runBlocking
@@ -176,7 +175,21 @@ class ChatUpgradeNotificationRoutingRetryTest {
         verifyRouteAfterSwitch(existingChannel = true)
     }
 
-    private fun verifyRouteAfterSwitch(existingChannel: Boolean) =
+    /** Route verification after a switch cannot bypass the intermediate sender mute. */
+    @Test
+    fun recoveredRouteChecksTheIntermediateSenderMute() =
+        verifyRouteAfterSwitch(existingChannel = false, intermediateMuted = true)
+
+    /** A successor created before the retry still inherits the pending mute veto. */
+    @Test
+    fun existingSuccessorChecksTheIntermediateSenderMute() =
+        verifyRouteAfterSwitch(existingChannel = true, intermediateMuted = true)
+
+    /** A partial transfer can leave a sender mute at the intermediate chat even after route verification. */
+    private fun verifyRouteAfterSwitch(
+        existingChannel: Boolean,
+        intermediateMuted: Boolean = false,
+    ) =
         runBlocking {
             val context = applicationWithChannels()
             val parent = ConversationNotificationChannels.primaryMessageParent(isDm = false).id
@@ -192,10 +205,14 @@ class ChatUpgradeNotificationRoutingRetryTest {
                     canSwitch = true,
                 ) { fixture ->
                     rememberPendingMove(context)
+                    if (intermediateMuted) {
+                        val sender = fixture.update.sender.accountIdHex
+                        fixture.appState.setMemberMutedInGroup(ACCOUNT, INTERMEDIATE, sender, muted = true)
+                    }
                     receiveWhileSwitching(fixture, pausedRead)
                     assertEquals("the signed-in receipt must retry the native route read", 2, reads.get())
                     assertEquals(INTERMEDIATE, ChatUpgradeResources(context).pendingEntries(ACCOUNT)[OLD])
-                    assertFallbackCard(fixture, parent, blocked = false, existing = existing)
+                    assertFallbackCard(fixture, parent, blocked = intermediateMuted, existing = existing)
                 }
             }
         }
@@ -355,23 +372,6 @@ class ChatUpgradeNotificationRoutingRetryTest {
         }
         receipt.await()
         awaitMainLooper { !fixture.appState.notificationCandidateGate.retries.hasPending }
-    }
-
-    private class PausedPredecessorRead(
-        private val fails: Boolean,
-    ) {
-        val armed = AtomicBoolean(false)
-        val started = CompletableDeferred<Unit>()
-        val release = CompletableDeferred<Unit>()
-
-        /** Suspends the first armed lookup at the account change. */
-        fun onRead() {
-            if (armed.compareAndSet(true, false)) {
-                started.complete(Unit)
-                runBlocking { withTimeout(12_000L) { release.await() } }
-            }
-            if (fails) error("predecessor read unavailable")
-        }
     }
 
     private fun verifyFirstRetryWithholdsCard(recordedDestinationResolvesTo: String?) =

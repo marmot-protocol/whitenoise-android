@@ -60,16 +60,15 @@ private class WaitingCandidate(
     var ambiguousRowLookups: Int = 0
     private var upgradeGates = firstPost.pendingUpgradeMoves
 
-    /** Either end of a partially moved journal entry can hold a veto. Neither can authorize delivery. */
+    /** Verifying the original route does not finish a pending transfer from its recorded intermediate chat. */
     private val unresolvedRecordedPredecessors: Set<String>
         get() =
             buildSet {
                 for (gate in upgradeGates) {
-                    if (gate !is NotificationUpgradePostGate.Verification || gate.knownPredecessor) continue
-                    gate.recordedDestination?.let { intermediate ->
-                        add(gate.move.previous)
-                        add(intermediate)
-                    }
+                    if (gate !is NotificationUpgradePostGate.Verification) continue
+                    val intermediate = gate.recordedDestination ?: continue
+                    if (!gate.knownPredecessor) add(gate.move.previous)
+                    if (!intermediate.equals(gate.move.target, ignoreCase = true)) add(intermediate)
                 }
             }
 
