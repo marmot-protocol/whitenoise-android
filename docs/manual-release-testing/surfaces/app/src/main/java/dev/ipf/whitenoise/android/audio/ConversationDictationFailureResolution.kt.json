@@ -18,6 +18,22 @@
         "test_ids": [
           "DIC-035"
         ]
+      },
+      {
+        "surface": "Room noise in a pause at the end is released after Paste or Send",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/ConversationDictationFailureResolution.kt",
+        "anchor": "private fun ConversationDictationRecognitionCoordinator.canGoWithoutWords(",
+        "test_ids": [
+          "DIC-045"
+        ]
+      },
+      {
+        "surface": "Early release of steady noise uses the ended-recording room-noise threshold after Paste or Send",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/ConversationDictationFailureResolution.kt",
+        "anchor": "private fun ConversationDictationRecognitionCoordinator.settleWithoutWords(",
+        "test_ids": [
+          "DIC-045"
+        ]
       }
     ]
   }

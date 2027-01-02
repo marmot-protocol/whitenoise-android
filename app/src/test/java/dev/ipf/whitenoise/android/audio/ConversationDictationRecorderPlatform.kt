@@ -40,6 +40,8 @@ internal class DictationRecorderPlatform(
     /** Ends the recording but keeps its audio. */
     override fun finishCallerAudioCapture(onClosed: () -> Unit) = owner.finish(onClosed)
 
+    override fun whenCallerAudioSealed(onSealed: () -> Unit) = owner.whenSealed(onSealed)
+
     /** Ends the recording and drops its audio. */
     override fun discardCallerAudio(onClosed: () -> Unit) = owner.discard(onClosed)
 

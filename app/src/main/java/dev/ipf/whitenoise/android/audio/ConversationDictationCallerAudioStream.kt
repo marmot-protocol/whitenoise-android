@@ -2,11 +2,11 @@ package dev.ipf.whitenoise.android.audio
 
 import android.os.ParcelFileDescriptor
 import android.system.ErrnoException
-import android.system.Os
 import android.system.OsConstants
 import java.io.FileDescriptor
 import java.io.IOException
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
@@ -20,34 +20,6 @@ private const val PIPE_CAPACITY_BYTES = 128L * 1024
 
 /** A provider may load its speech model before it reads on, so its pipe gets as long as a slow start. */
 private const val PIPE_STALL_TIMEOUT_MILLIS = CALLER_AUDIO_START_TIMEOUT_MILLIS
-
-/** Holds the provider's read descriptor and the caller's nonblocking write descriptor. */
-internal class ConversationDictationAudioPipe private constructor(
-    val providerEnd: ParcelFileDescriptor,
-    val writeEnd: ParcelFileDescriptor,
-) {
-    fun close() {
-        runCatching(writeEnd::close)
-        runCatching(providerEnd::close)
-    }
-
-    companion object {
-        fun open(): ConversationDictationAudioPipe? =
-            runCatching {
-                val (readEnd, writeEnd) = ParcelFileDescriptor.createPipe()
-                val pipe = ConversationDictationAudioPipe(readEnd, writeEnd)
-                runCatching {
-                    // A blocked writer must be able to detect a stalled provider.
-                    val descriptor = writeEnd.fileDescriptor
-                    val flags = Os.fcntlInt(descriptor, OsConstants.F_GETFL, 0)
-                    Os.fcntlInt(descriptor, OsConstants.F_SETFL, flags or OsConstants.O_NONBLOCK)
-                }.onFailure { pipe.close() }.getOrThrow()
-                pipe
-            }.onFailure {
-                conversationDictationDiagnostic("event=caller_audio_pipe_failed type=${it.javaClass.simpleName}")
-            }.getOrNull()
-    }
-}
 
 /** One provider request backed by one exact, retryable caller-audio chunk. */
 @Suppress("TooManyFunctions")
@@ -65,6 +37,7 @@ internal class ConversationDictationCallerAudioStream(
     private val claim: ConversationDictationStreamClaim = ConversationDictationStreamClaim(),
 ) {
     private val writeEnd = pipe.writeEnd
+    private val writtenAudioConsumed = AtomicBoolean(false)
     val providerEnd = pipe.providerEnd
 
     private val feeding = AtomicBoolean(false)
@@ -139,14 +112,30 @@ internal class ConversationDictationCallerAudioStream(
         terminal: ProviderTerminal = ProviderTerminal.Result,
         callback: () -> Unit,
     ) {
-        if (providerTerminal.compareAndSet(null, terminal)) {
-            buffer.wakeFeeders()
-            onFeedClosed(callback)
+        val drained = terminal != ProviderTerminal.Failure && pipeDrainedAtTerminal()
+        if (!providerTerminal.compareAndSet(null, terminal)) return
+        if (drained) writtenAudioConsumed.set(true)
+        buffer.wakeFeeders()
+        onFeedClosed(callback)
+    }
+
+    /** Checks whether the provider finished reading between feeder polls, before its terminal closes the writer. */
+    private fun pipeDrainedAtTerminal(): Boolean {
+        if (!fullyFed.get() || writtenAudioConsumed.get() || !feedOpen()) return false
+        return try {
+            ParcelFileDescriptor.AutoCloseInputStream(writeEnd.dup()).use { it.available() == 0 }
+        } catch (_: IOException) {
+            false
+        } catch (_: IllegalStateException) {
+            false
         }
     }
 
-    /** Releases this generation’s chunk after a final transcript makes its audio expendable. */
-    fun acknowledge(): Boolean = settle(requeue = false)
+    /** Releases the acknowledged chunk, with an atomic capture check when only live audio may be released. */
+    fun acknowledge(whileRecording: Boolean = false): Boolean {
+        if (whileRecording) return capture.acknowledgeWhileRecording(this)
+        return settle(requeue = false)
+    }
 
     /** An accepted result covers the entire feed and settles its transcript-span provenance once. */
     fun acknowledge(transcript: String): ConversationDictationAudioSettlement? {
@@ -169,6 +158,15 @@ internal class ConversationDictationCallerAudioStream(
     /** True only after every byte of this generation's exact chunk was supplied successfully. */
     fun fullyFed(): Boolean = fullyFed.get()
 
+    /** A blank can cover the whole request only after the provider drained the written bytes. */
+    fun consumedAllAudio(): Boolean = writtenAudioConsumed.get()
+
+    /** An early mark on a claimed final piece of digital silence covers no speech or intentional punctuation. */
+    fun hasUnfinishedSilentTail(): Boolean {
+        val chunk = claim.request?.chunk ?: return false
+        return !fullyFed.get() && !chunk.hasSpeech && isFinalChunk() && chunk.pcm.all { it == 0.toByte() }
+    }
+
     /** The pipe itself holds the first bytes, so only more than that proves that somebody reads. */
     fun providerReads(): Boolean = writtenBytes.get() > PIPE_CAPACITY_BYTES
 
@@ -177,6 +175,9 @@ internal class ConversationDictationCallerAudioStream(
 
     /** Checks sealed final ownership without acknowledging or changing retained PCM. */
     fun isFinalChunk(): Boolean = claim.request?.let { buffer.isFinalChunk(it.chunk.chunkId) } == true
+
+    /** Whether a sealed request can still be resolved before offering Retry. */
+    fun hasSealedAudio(): Boolean = buffer.hasSealedAudio
 
     /** Returns this generation’s chunk to the front of the queue without duplicating its byte accounting. */
     fun retry(): Boolean = settle(requeue = true)
@@ -198,6 +199,29 @@ internal class ConversationDictationCallerAudioStream(
             capture.streamSettled(this)
             requeued
         }
+    }
+
+    /** Relinquishes the feed once its complete audio is held for alignment in the capture buffer. */
+    fun deferPiece(): Boolean {
+        val owned = claim.request?.takeIf { fullyFed.get() } ?: return false
+        if (!buffer.deferPiece(owned.chunk.chunkId)) return false
+        if (claim.release() != null) capture.streamSettled(this)
+        return true
+    }
+
+    /** Releases a covered piece or gives its exact audio back for Retry. */
+    fun settleDeferredPiece(
+        chunkId: Long,
+        covered: Boolean,
+    ): Boolean = buffer.settleDeferredPiece(chunkId, covered)
+
+    /** Requeues a fully heard request as smaller ones when it is long enough to split. */
+    fun retryInPieces(): ConversationDictationPauseEvidence? {
+        val owned = claim.request?.takeIf { fullyFed.get() } ?: return null
+        // A refused split changes nothing, so this stream then still owns its request.
+        val evidence = buffer.retryInPieces(owned.chunk.chunkId) ?: return null
+        if (claim.release() != null) capture.streamSettled(this)
+        return evidence
     }
 
     /** Closes the feeder and relinquishes its lease, retaining unacknowledged PCM by default. */
@@ -489,6 +513,7 @@ internal class ConversationDictationCallerAudioStream(
         // A terminal that lands during the final write still wins: its result cannot cover this feed.
         if (totalWritten == expectedBytes && feedOpen()) {
             fullyFed.set(true)
+            verifyPipeDrained()
         } else if (providerTerminal.get() != null && !cancelled.get()) {
             conversationDictationDiagnostic(
                 "event=caller_audio_feed_ended reason=provider_result claimed=true bytes=$totalWritten",
@@ -504,6 +529,30 @@ internal class ConversationDictationCallerAudioStream(
                 // The result cannot cover a partial feed; the bounded pipe-failure retry replays this chunk.
                 settle(requeue = true) { reportBrokenFeed(ConversationDictationCallerAudioFailure.PipeFailed) }
             }
+        }
+    }
+
+    /** Observes unread bytes without reading the provider's audio or closing the writer before EOF. */
+    private fun verifyPipeDrained() {
+        try {
+            // Android's available() returns the unread count on the pipe's write descriptor.
+            ParcelFileDescriptor.AutoCloseInputStream(writeEnd.dup()).use(::waitForPipeDrain)
+        } catch (_: IOException) {
+            // Unavailable evidence leaves the request eligible for Retry on a blank.
+        } catch (_: IllegalStateException) {
+            // Cancellation can close the descriptor while this check opens it.
+        }
+    }
+
+    /** Allows the reader the same stall window as a write, including time to start its decoder. */
+    private fun waitForPipeDrain(pipe: ParcelFileDescriptor.AutoCloseInputStream) {
+        val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(PIPE_STALL_TIMEOUT_MILLIS)
+        while (feedOpen() && System.nanoTime() - deadline < 0L) {
+            if (pipe.available() == 0) {
+                if (feedOpen()) writtenAudioConsumed.set(true)
+                return
+            }
+            Thread.sleep(PIPE_RETRY_MILLIS)
         }
     }
 

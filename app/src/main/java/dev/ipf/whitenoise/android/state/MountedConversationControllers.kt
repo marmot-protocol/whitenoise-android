@@ -47,8 +47,17 @@ internal class MountedConversationControllers {
         }
     }
 
-    fun detach(controller: ConversationController) {
-        synchronized(lock) { controllers.value -= controller }
+    /** Gives the current composer one last chance to record its reply and edit before removal. */
+    fun detach(
+        controller: ConversationController,
+        beforeDetachingCurrent: (ConversationController) -> Unit,
+    ) {
+        synchronized(lock) {
+            if (newestMatching(controller.boundAccountRef, controller.group.groupIdHex) === controller) {
+                beforeDetachingCurrent(controller)
+            }
+            controllers.value -= controller
+        }
     }
 
     /** Returns the current mounts in insertion order, observable by roster waiters. */

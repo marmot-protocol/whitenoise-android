@@ -75,11 +75,17 @@ internal interface ConversationDictationRecognitionSession {
      */
     fun takeReportedFailure(onFailure: (ConversationDictationFailure) -> Unit): Boolean = false
 
+    /** The provider's text while caller-audio settlement can still report a preceding pipe failure. */
+    fun resultAwaitingAudioSettlement(): String? = null
+
     /** Whether the reported failure names a missing language or service, which another request cannot change. */
     fun needsSetup(): Boolean = false
 
     /** Releases the exact caller-audio chunk only after this generation's final was accepted. */
     fun acknowledgeCallerAudio(): Boolean = false
+
+    /** Releases the caller-audio chunk if capture has not begun sealing. */
+    fun acknowledgeCallerAudioWhileRecording(): Boolean = false
 
     /** Production caller-audio requests carry exact replay and newly covered PCM provenance. */
     fun callerAudioRequest(): ConversationDictationAudioRequest? = null
@@ -99,11 +105,17 @@ internal interface ConversationDictationRecognitionSession {
     /** Pipe closure alone is not proof that the provider received the entire owned chunk. */
     fun callerAudioFullyFed(): Boolean = false
 
+    /** Whether the provider consumed all written bytes before returning an empty answer. */
+    fun callerAudioConsumedAll(): Boolean = callerAudioFullyFed()
+
     /** Whether the provider reads its audio, which it may do before it reports readiness. */
     fun callerAudioIsRead(): Boolean = false
 
     /** True only when this generation owns the sealed capture's last remaining chunk. */
     fun callerAudioIsFinalChunk(): Boolean = false
+
+    /** Whether a sealed request can still be resolved before recovering a held piece. */
+    fun hasSealedCallerAudio(): Boolean = false
 
     /** Requeues the exact caller-audio chunk when this generation failed before a usable final. */
     fun retryCallerAudio(): Boolean = false
@@ -115,6 +127,18 @@ internal interface ConversationDictationRecognitionSession {
 
     /** Elapsed time when the native recorder first reported recording, independent of provider setup or retries. */
     val recorderStartedAtMillis: Long? get() = null
+
+    /** Holds a fully fed piece whose transcript coverage depends on the later results. */
+    fun deferCallerAudioPiece(): Boolean = false
+
+    /** Discards a covered piece or puts its exact PCM back at the head of the queue. */
+    fun settleDeferredCallerAudioPiece(
+        chunkId: Long,
+        covered: Boolean,
+    ): Boolean = false
+
+    /** Requeues the exact caller-audio chunk as smaller requests and returns the evidence for its cuts. */
+    fun retryCallerAudioInPieces(): ConversationDictationPauseEvidence? = null
 
     /** Whether this generation successfully started White Noise-owned microphone capture. */
     fun usesCallerAudioCapture(): Boolean = false
@@ -220,9 +244,9 @@ internal interface ConversationDictationPlatform {
     fun parkCallerAudio(): ConversationDictationParkedAudio? = null
 
     /**
-     * Accepts an existing capture failure without hiding later faults or proving closure. True when there was one.
+     * Accepts an existing capture failure without hiding later faults or proving closure.
      */
-    fun acknowledgeRetainedCallerAudioFailure(): Boolean = false
+    fun acknowledgeRetainedCallerAudioFailure(): ConversationDictationCallerAudioFailure? = null
 
     /** Capture-side quiet time, or null when the provider owns microphone capture. */
     fun callerAudioSilenceMillis(): Long? = null
@@ -235,6 +259,9 @@ internal interface ConversationDictationPlatform {
 
     /** Seals the current caller-audio tail when no provider generation currently owns it. */
     fun finishCallerAudioCapture(onClosed: () -> Unit): Boolean = false
+
+    /** Observes the sealed caller-audio tail and its terminal report, independently of native release. */
+    fun whenCallerAudioSealed(onSealed: () -> Unit): Boolean = finishCallerAudioCapture(onSealed)
 
     /** Interrupts a stalled recorder without discarding its already captured PCM. */
     fun forceCallerAudioCaptureClosure(onClosed: () -> Unit): Boolean = false

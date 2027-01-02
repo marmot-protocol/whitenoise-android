@@ -155,9 +155,11 @@ internal fun ConversationDictationController.fail(
     attemptRecovery: Boolean = true,
 ) {
     if (state.sessionId != sessionId) return
-    val failure = completedTranscriptFailure(reason, retainedTranscript)
+    val wasExplicitSend = explicitSendRequested
+    val reachable = if (retainedTranscript.isNullOrBlank()) target else reachableTarget(sessionId, target)
+    val retryReason = reason.forRecoveryTarget(changed = reachable != target)
+    val failure = completedTranscriptFailure(retryReason, retainedTranscript)
     conversationDictationDiagnostic("event=session_failed failure=${failure.name}")
-    val reachable = if (retainedTranscript.isNullOrBlank()) target else reachableTarget(target)
     val recovery =
         if (attemptRecovery) {
             recoverRecognizedDraftResult(sessionId, reachable, retainedTranscript)
@@ -165,7 +167,7 @@ internal fun ConversationDictationController.fail(
             ConversationDictationDraftRecovery.Result.Unavailable
         }
     if (state.sessionId != sessionId) return
-    val blockedSendNoticePublished = publishBlockedSendNotice(sessionId, retainedTranscript, reason)
+    val blockedSendNoticePublished = publishBlockedSendNotice(sessionId, retainedTranscript, reason, wasExplicitSend)
     val recoverable = failure != ConversationDictationFailure.DeliveryUnknown && !retainedTranscript.isNullOrBlank()
     clearRecognitionSession(
         cancel = captureEnd != DictationFailureCapture.Complete,
@@ -226,10 +228,11 @@ internal fun ConversationDictationController.publishBlockedSendNotice(
     sessionId: Long,
     transcript: String?,
     reason: ConversationDictationFailure,
+    wasExplicitSend: Boolean = explicitSendRequested,
 ): Boolean {
     val publish = onSendBlocked ?: return false
     if (reason == ConversationDictationFailure.DeliveryUnknown ||
-        !explicitSendRequested ||
+        !wasExplicitSend ||
         transcript.isNullOrBlank()
     ) {
         return false

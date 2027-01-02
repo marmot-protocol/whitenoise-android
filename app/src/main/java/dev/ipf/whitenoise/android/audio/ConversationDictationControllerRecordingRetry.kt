@@ -49,7 +49,7 @@ internal fun ConversationDictationController.recoverRecordingOrFail(
 }
 
 /** Setup problems need the user. A bare server error may pass, and each retry checks the installed service again. */
-private fun ConversationDictationController.canRetryWhileRecording(failure: ConversationDictationFailure): Boolean =
+internal fun ConversationDictationController.canRetryWhileRecording(failure: ConversationDictationFailure): Boolean =
     when (failure) {
         ConversationDictationFailure.Network,
         ConversationDictationFailure.ProviderDisconnected,

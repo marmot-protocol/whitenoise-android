@@ -3,7 +3,6 @@ package dev.ipf.whitenoise.android.audio
 import dev.ipf.whitenoise.android.audio.ConversationDictationController.Companion.GENERATION_RESTART_DELAY_MILLIS
 import dev.ipf.whitenoise.android.audio.ConversationDictationController.Companion.MAX_RETAINED_CALLER_AUDIO_RETRIES
 import dev.ipf.whitenoise.android.audio.ConversationDictationController.Companion.MAX_SESSION_MILLIS
-import dev.ipf.whitenoise.android.audio.ConversationDictationController.Companion.SUCCESS_RESULT_RESTART_DELAY_MILLIS
 
 // One generation's start is a single ownership-checked sequence.
 
@@ -18,11 +17,14 @@ internal fun ConversationDictationController.startRecognition(
         failOrRetainTranscript(sessionId, target, ConversationDictationFailure.TimedOut)
         return
     }
+    // The target can go away during any wait before the next request of a finished recording.
+    if (finishRequested && !canContinueInto(target)) return endWithoutTarget(sessionId, target)
     clearRecognitionGeneration(cancel = false)
-    // A finished recording only drains, so the end of its recorder is no failure of the request that starts here.
-    if (finishRequested) takeEndedRecorder(sessionId)
+    if (finishRequested && stopForSilencedCapture(sessionId, target, takeCaptureEnd(sessionId))) return
     if (!ensureDurableSession(sessionId, target)) return
     if (deferRecognitionUntilTeardownSettles(sessionId, target)) return
+    if (abortUnavailableFreshReplyRetry(sessionId, target)) return
+    restart.freshReplyRetryFailure = null
     if (!finishRequested && microphone.heldByOtherSession(sessionId)) {
         // A replaced session's asynchronous recorder close has not returned yet.
         // Never reuse its microphone or focus lease for a different target. A drain generation
@@ -67,7 +69,7 @@ internal fun ConversationDictationController.startRecognition(
     val generationStartedAtElapsedMillis = elapsedRealtime()
     restart.shortSettle.noteGenerationStart(generationStartedAtElapsedMillis, restart.lastTeardownAtElapsedMillis)
     conversationDictationDiagnostic("event=recognizer_generation_start generation=$generationId")
-    finishTiming.generationStarted()
+    finishTiming.generationStarted(generationStartedAtElapsedMillis, recognition.secondHearing.inProgress)
     state = ConversationDictationState.Starting(sessionId, target)
     armStartupTimeout(sessionId, target, generationId, generationStartedAtElapsedMillis)
     val listener =
@@ -138,14 +140,13 @@ internal fun ConversationDictationController.startRecognition(
                     return
                 }
                 val recognized = transcript?.trim().orEmpty()
-                if (recognized.isNotBlank()) unresolvedRecognitionFailure = null
-                if (recognized.isBlank()) {
-                    onError(ConversationDictationFailure.NoSpeech)
-                    return
-                }
+                if (hasNoWords(recognized)) return onError(ConversationDictationFailure.NoSpeech)
+                unresolvedRecognitionFailure = null
+                if (retainUnheardReplay(sessionId, target, recognized)) return
+                if (hearAgainWhenThin(sessionId, target, recognized)) return
                 val currentSession = generation.session
                 val request = currentSession?.callerAudioRequest()
-                if (request != null && !recognition.canAccept(request)) {
+                if (request != null && !recognition.canAccept(request.replacedSpanId)) {
                     failWithRetainedCallerAudio(sessionId, target, ConversationDictationFailure.Unknown)
                     return
                 }
@@ -154,19 +155,15 @@ internal fun ConversationDictationController.startRecognition(
                 if (currentSession?.usesCallerAudioCapture() == true &&
                     if (request != null) settlement == null else currentSession.acknowledgeCallerAudio() != true
                 ) {
-                    failWithRetainedCallerAudio(
-                        sessionId,
-                        target,
-                        ConversationDictationFailure.Unknown,
-                        recognition.provisionalTranscript(request, recognized),
-                    )
+                    failAfterUnsettledResult(sessionId, target, request, recognized)
                     return
                 }
                 generation.markProviderEnded()
                 clearRecognitionGeneration(cancel = false)
+                val wasHearingAgain = recognition.secondHearing.inProgress
                 if (settlement != null) {
-                    if (!recognition.accept(settlement)) {
-                        failWithRetainedCallerAudio(sessionId, target, ConversationDictationFailure.Unknown)
+                    if (!recognition.accept(settlement, currentSession)) {
+                        retainUnacceptedSettlement(sessionId, target, wasHearingAgain)
                         return
                     }
                     resetAcceptedRecognitionState()
@@ -174,15 +171,8 @@ internal fun ConversationDictationController.startRecognition(
                     commitSegment(recognized)
                 }
                 finishTiming.result(elapsedRealtime(), request?.chunk?.lastSampleExclusive)
-                if (!canContinueInto(target)) {
-                    endWithoutTarget(sessionId, target)
-                    return
-                }
-                if (finishRequested) {
-                    continueOrFinalizeCallerAudioDrain(sessionId, target)
-                } else {
-                    scheduleRestart(sessionId, target, SUCCESS_RESULT_RESTART_DELAY_MILLIS, "result")
-                }
+                val endedSecondHearing = wasHearingAgain && !recognition.secondHearing.inProgress
+                goOnAfterResult(sessionId, target, "result", endedSecondHearing)
             }
 
             /** A dead recorder requires explicit sealed-audio recovery, without acquiring another microphone. */
@@ -217,25 +207,22 @@ internal fun ConversationDictationController.startRecognition(
                 val shortSettleDisconnect = providerEnded && restart.shortSettle.takeShortSettleDisconnect(error)
                 unresolvedRecognitionFailure = failure
                 val currentSession = generation.session
-                if (error.isEmptyRecognition && dropSilentFinalTail(sessionId, target, currentSession, failure)) {
+                if (error.isEmptyRecognition && settleEmptyResult(sessionId, target, currentSession, failure)) {
                     return
                 }
                 val callerAudioPending =
-                    currentSession?.usesCallerAudioCapture() == true ||
-                        runCatching(platform::callerAudioHasPending).getOrDefault(false)
+                    currentSession?.usesCallerAudioCapture() == true || callerAudioHasPendingOr(false)
                 val resolution =
                     recognition.resolveFailure(
                         ConversationDictationRecognitionCoordinator.FailureInput(
                             session = currentSession,
                             empty = error.isEmptyRecognition,
-                            recordingOpen = !finishRequested,
+                            recordingOpen = !finishRequested && !platform.callerAudioCaptureEnded(),
                             callerAudioPending = callerAudioPending,
-                            countInputRetry =
-                                (finishRequested || error.isEmptyRecognition) &&
-                                    failure.canRetryRetainedCallerAudio &&
-                                    !shortSettleDisconnect,
+                            countInputRetry = countsAudioRetry(error, failure, shortSettleDisconnect, currentSession),
                             capacityFailure = failure.hasProviderCapacityBackoff,
                             maxRetries = MAX_RETAINED_CALLER_AUDIO_RETRIES,
+                            allowsSecondHearing = finishTiming.allowsSecondHearing,
                         ),
                     )
                 if (resolution ==
@@ -245,17 +232,16 @@ internal fun ConversationDictationController.startRecognition(
                     return
                 }
                 if (resolution == ConversationDictationRecognitionCoordinator.FailureResolution.Exhausted) {
-                    conversationDictationDiagnostic(
-                        "event=caller_audio_retry_exhausted failure=${failure.name} " +
-                            "attempts=${recognition.failureAttempts} action=retain",
-                    )
-                    failWithRetainedCallerAudio(sessionId, target, failure)
+                    reportExhaustedAudioRetry(sessionId, target, failure)
                     return
                 }
-                val retainedCallerAudio =
-                    (resolution as ConversationDictationRecognitionCoordinator.FailureResolution.Retained).requeued
+                val retained = resolution as ConversationDictationRecognitionCoordinator.FailureResolution.Retained
+                if (retained.inPieces) {
+                    restart.recordingRetries.reset()
+                    renewCallerAudioDrainTimeout(sessionId, target)
+                }
                 val stillPending =
-                    retainedCallerAudio || runCatching(platform::callerAudioHasPending).getOrDefault(false)
+                    retained.requeued || runCatching(platform::callerAudioHasPending).getOrDefault(false)
                 if (finishRequested) {
                     if (stillPending && failure.canRetryRetainedCallerAudio) {
                         clearRecognitionGeneration(cancel = false)
@@ -272,7 +258,7 @@ internal fun ConversationDictationController.startRecognition(
                     clearRecognitionGeneration(cancel = false)
                 }
                 when {
-                    error.isEmptyRecognition -> restartAfterNoSpeech(sessionId, target, readyAt)
+                    error.isEmptyRecognition -> restartAfterNoSpeech(sessionId, target, readyAt, retained.requeued)
                     error == ConversationDictationFailure.PermissionDenied ->
                         recoverPermissionFailure(sessionId, target)
                     shortSettleDisconnect ->
@@ -296,6 +282,93 @@ internal fun ConversationDictationController.startRecognition(
     }.onFailure { error -> recoverStartOrFail(sessionId, target, error) }
 }
 
+/** Reports an interruption already sealed by the recorder before retiring the failed recognition generation. */
+private fun ConversationDictationController.reportExhaustedAudioRetry(
+    sessionId: Long,
+    target: ConversationDictationTarget,
+    failure: ConversationDictationFailure,
+) {
+    conversationDictationDiagnostic(
+        "event=caller_audio_retry_exhausted failure=${failure.name} " +
+            "attempts=${recognition.failureAttempts} action=retain",
+    )
+    if (!stopForSilencedCapture(sessionId, target, takeCaptureEnd(sessionId))) {
+        failWithRetainedCallerAudio(sessionId, target, failure)
+    }
+}
+
+/** Live second hearings share one piece budget across settled blanks and retryable provider errors. */
+private fun ConversationDictationController.countsAudioRetry(
+    error: ConversationDictationFailure,
+    resolved: ConversationDictationFailure,
+    shortSettleDisconnect: Boolean,
+    session: ConversationDictationRecognitionSession?,
+): Boolean {
+    val secondHearing = recognition.secondHearing
+    // Closing a partial feed requeues its request before the terminal callback, but keeps its chunk ID.
+    val splitPieceClaimed =
+        session?.callerAudioRequest()?.chunk?.let(secondHearing::isPiece)
+            ?: (secondHearing.inProgress && session?.callerAudioChunkId() != null)
+    val waitForUnbind = shortSettleDisconnect && !splitPieceClaimed
+    return when {
+        waitForUnbind -> false
+        !finishRequested && recognition.secondHearing.inProgress ->
+            error.isEmptyRecognition || canRetryWhileRecording(resolved)
+        else -> (finishRequested || error.isEmptyRecognition) && resolved.canRetryRetainedCallerAudio
+    }
+}
+
+/** An unsettled result can still supply copyable words if the reply's chat has been removed. */
+private fun ConversationDictationController.failAfterUnsettledResult(
+    sessionId: Long,
+    target: ConversationDictationTarget,
+    request: ConversationDictationAudioRequest?,
+    text: String,
+) {
+    if (validateWithUnsettledSplitWords(sessionId, target, request, text, ConversationDictationFailure.Unknown)) return
+    failWithRetainedCallerAudio(
+        sessionId,
+        target,
+        ConversationDictationFailure.Unknown,
+        recognition.provisionalTranscript(request, text),
+    )
+}
+
+/** Preserves a result only for removal while the reachable chat retains its original words and PCM for Retry. */
+private fun ConversationDictationController.validateWithUnsettledSplitWords(
+    sessionId: Long,
+    target: ConversationDictationTarget,
+    request: ConversationDictationAudioRequest?,
+    text: String,
+    failure: ConversationDictationFailure,
+): Boolean {
+    if (!finishRequested || !recognition.secondHearing.inProgress) return false
+    val copyable = recognition.provisionalTranscript(request, text, includeUnsettledSplitWords = true)
+    return validateDeletedReplyRecovery(sessionId, target, copyable) {
+        failWithRetainedCallerAudio(sessionId, target, failure, recognition.provisionalTranscript(request, text))
+    }
+}
+
+/** Reads an Android result that reached the completion barrier before its pipe failed. */
+private fun ConversationDictationController.recoverEarlySplitResultAfterReplyDeletion(
+    sessionId: Long,
+    target: ConversationDictationTarget,
+    failure: ConversationDictationCallerAudioFailure,
+): Boolean {
+    if (!failure.pipeOnly || !finishRequested || !recognition.secondHearing.inProgress) return false
+    val session = generation.session ?: return false
+    val text =
+        session.resultAwaitingAudioSettlement()?.trim()?.takeIf { conversationDictationLetterCount(it) > 0f }
+            ?: return false
+    return validateWithUnsettledSplitWords(
+        sessionId,
+        target,
+        session.callerAudioRequest(),
+        text,
+        failure.recognitionFailure,
+    )
+}
+
 /**
  * Settles a failure of White Noise's own audio path. When the pipe broke and the provider has named a cause meanwhile,
  * that cause is reported instead, because only it tells whether another request can help. A provider that stops reading
@@ -307,8 +380,10 @@ private fun ConversationDictationController.reportCallerAudioFailure(
     failure: ConversationDictationCallerAudioFailure,
     report: (error: ConversationDictationFailure, providerEnded: Boolean) -> Unit,
 ) {
+    if (recoverEarlySplitResultAfterReplyDeletion(sessionId, target, failure)) return
+    if (stopForSilencedCapture(sessionId, target, failure)) return
     if (!failure.pipeOnly && goOnWithoutRecorder(sessionId)) return
-    if (failure == ConversationDictationCallerAudioFailure.CaptureFailed) {
+    if (failure.endsRecording) {
         failOrRetainTranscript(sessionId, target, failure.recognitionFailure)
         return
     }
@@ -387,7 +462,7 @@ internal fun ConversationDictationController.advancePastConfirmedSilentCallerAud
 /**
  * Releases a capture-side silent final chunk after Send or Paste when recognized text already exists.
  *
- * Silence is decided from the captured PCM, so this does not wait for the provider to be fully fed.
+ * Digital-zero PCM can settle locally. A nonzero quiet chunk needs evidence of delivery to the reader.
  * A final chunk that may hold speech keeps the bounded retry and retained-audio recovery path.
  * Returns true when the chunk was released and the transcript continues to delivery.
  */
@@ -401,7 +476,15 @@ internal fun ConversationDictationController.dropSilentFinalTail(
     if (!finishRequested || accumulatedTranscript.isBlank() || session == null) return false
     if (!runCatching(session::callerAudioIsFinalChunk).getOrDefault(false)) return false
     if (runCatching(session::callerAudioContainsSpeech).getOrNull() != false) return false
+    val chunk = session.callerAudioRequest()?.chunk
+    if (chunk != null && recognition.hasHeldPiece(chunk.chunkId)) return false
+    // Capture-side quietness alone cannot excuse any nonzero audio the provider may have missed.
+    if (chunk != null && !session.callerAudioConsumedAll() && chunk.pcm.any { it != 0.toByte() }) return false
     if (!runCatching(session::acknowledgeCallerAudio).getOrDefault(false)) return false
+    if (chunk != null && !recognition.settledThrough(chunk.lastSampleExclusive, session)) {
+        failWithRetainedCallerAudio(sessionId, target, ConversationDictationFailure.NoSpeech)
+        return true
+    }
     conversationDictationDiagnostic("event=caller_audio_tail_dropped failure=${failure.name} reason=silence")
     unresolvedRecognitionFailure = null
     advancePastConfirmedSilentCallerAudio(sessionId, target)

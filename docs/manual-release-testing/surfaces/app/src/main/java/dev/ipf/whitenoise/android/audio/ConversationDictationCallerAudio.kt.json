@@ -36,6 +36,14 @@
         "test_ids": [
           "DIC-035"
         ]
+      },
+      {
+        "surface": "A microphone that Android silenced ends the recording and keeps its audio",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/ConversationDictationCallerAudio.kt",
+        "anchor": "progress.stopReason = SILENCED",
+        "test_ids": [
+          "DIC-044"
+        ]
       }
     ]
   },

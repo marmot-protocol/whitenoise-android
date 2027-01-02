@@ -9,7 +9,7 @@ import dev.ipf.whitenoise.android.audio.ConversationDictationController.Companio
  * A provider may idle out a request whose pipe has not received audio yet while White Noise is
  * still sealing the chunk. No captured audio belonged to that request, so the recycle consumes no
  * chunk retry budget and no no-speech accounting. An empty end faster than ordinary silence keeps
- * the bounded failure route, so a provider that rejects every request cannot loop unbounded.
+ * the bounded failure route. A pending split piece also uses that route even before the provider claims it.
  * Returns true when the generation was recycled.
  */
 @Suppress("ReturnCount")
@@ -20,6 +20,7 @@ internal fun ConversationDictationController.recycleIdleCallerAudioGeneration(
     generationElapsedMillis: Long,
 ): Boolean {
     if (!error.isEmptyRecognition || generationElapsedMillis < ORDINARY_SILENCE_MILLIS) return false
+    if (recognition.secondHearing.inProgress || recognition.hasDeferredRetry) return false
     val session = generation.session ?: return false
     if (!runCatching(session::usesCallerAudioCapture).getOrDefault(false)) return false
     if (runCatching(session::callerAudioChunkId).getOrElse { return false } != null) return false

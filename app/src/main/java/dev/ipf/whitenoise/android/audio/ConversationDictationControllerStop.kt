@@ -46,12 +46,9 @@ internal fun ConversationDictationController.stopWithDeliveryMode(
     val current = state
     val action = deliveryMode?.name ?: "Done"
     val source = if (automatic) "automatic" else "explicit"
-    val previousMode = requestedDeliveryMode ?: ConversationDictationDeliveryMode.PasteIntoDraft
-    val nextMode = deliveryMode ?: ConversationDictationDeliveryMode.PasteIntoDraft
-    val replacingValidation =
-        previousMode != nextMode &&
-            current.sessionId?.let(completion.validation::validationInProgress) == true
-    if (!inActiveRecognitionState ||
+    val replacingValidation = replacesCompletedTranscriptValidation(current.sessionId, deliveryMode)
+    if (
+        !inActiveRecognitionState ||
         !completion.intent.choose(deliveryMode, automatic)
     ) {
         conversationDictationDiagnostic(
@@ -65,7 +62,7 @@ internal fun ConversationDictationController.stopWithDeliveryMode(
     finishTiming.tap(elapsedRealtime())
     // Capture is already sealed by the silence endpoint; only the delivery choice changes.
     if (finishRequested) {
-        if (replacingValidation && completion.transcript.isNotBlank()) {
+        if (replacingValidation) {
             // Re-evaluate the latest policy against the same completed transcript.
             // Paste remains local; a replacement Send gets a fresh validation token.
             validateAndDeliverTranscript(
@@ -125,6 +122,18 @@ internal fun ConversationDictationController.stopWithDeliveryMode(
     }
     enterGenerationProcessing(sessionId, target, generationId)
     stopActiveGenerationCapture(sessionId, target, generationId, captureGeneration)
+}
+
+/** Whether the new choice replaces an in-flight check for a completed transcript. */
+private fun ConversationDictationController.replacesCompletedTranscriptValidation(
+    sessionId: Long?,
+    mode: ConversationDictationDeliveryMode?,
+): Boolean {
+    val previousMode = requestedDeliveryMode ?: ConversationDictationDeliveryMode.PasteIntoDraft
+    val nextMode = mode ?: ConversationDictationDeliveryMode.PasteIntoDraft
+    return previousMode != nextMode &&
+        completion.transcript.isNotBlank() &&
+        sessionId?.let(completion.validation::validationInProgress) == true
 }
 
 /**

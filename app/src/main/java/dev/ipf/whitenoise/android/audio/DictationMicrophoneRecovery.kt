@@ -16,6 +16,16 @@ internal class DictationMicrophoneRecovery(
     var returned = false
     var unregister: (() -> Unit)? = null
     var timeout: ConversationDictationTimeoutHandle? = null
+
+    /** A native prompt can survive an access refusal only before a real pause. */
+    val canWaitForUnmute: Boolean
+        get() = native && !paused
+
+    /** Automatic recovery belongs to the reply that armed it. */
+    fun replyWasLeft(isAvailable: (ConversationDictationTarget) -> Boolean): Boolean {
+        val target = failure.target
+        return target.replyToMessageIdHex != null && !isAvailable(target)
+    }
 }
 
 internal fun ConversationDictationController.clearMicrophoneRecovery() {
@@ -79,7 +89,11 @@ internal fun ConversationDictationController.resumeMicrophoneSettingsRecovery():
                     false
                 }
                 state !== pending.failure || !restored -> {
-                    if (!pending.native || pending.paused) clearMicrophoneRecovery()
+                    if (!pending.canWaitForUnmute) clearMicrophoneRecovery()
+                    false
+                }
+                pending.replyWasLeft { targetAvailable(it) } -> {
+                    clearMicrophoneRecovery()
                     false
                 }
                 !microphoneRecoveryAllowed() || !microphoneHostReady() -> true
@@ -87,8 +101,7 @@ internal fun ConversationDictationController.resumeMicrophoneSettingsRecovery():
                     clearMicrophoneRecovery()
                     val newestBefore = nextSessionId
                     retry()
-                    // The retry gets a new session id, and a tap made while the microphone was blocked still waits
-                    // to be felt when its dictation listens, so the new session is recorded as resuming the request.
+                    // The tap that armed recovery is felt when the new session starts listening.
                     if (nextSessionId > newestBefore) microphone.resumed(pending.failure.sessionId, nextSessionId)
                     true
                 }
@@ -108,6 +121,7 @@ internal fun ConversationDictationController.requestNativeMicrophoneUnblock(
         } else {
             ConversationDictationFailure.MicrophoneMuted
         }
+    if (abortUnavailableFreshReplyRetry(sessionId, target)) return
     fail(sessionId, target, failure)
     if (!microphoneRecoveryAllowed()) return
     armMicrophoneSettingsRecovery(native = true)
@@ -192,7 +206,9 @@ internal fun ConversationDictationController.onMicrophoneHostResumed() {
 }
 
 internal fun ConversationDictationController.resumeAfterMicrophonePermission(pending: PermissionRequired) {
-    when (platform.microphoneAccess()) {
+    val access = platform.microphoneAccess()
+    if (abortUnavailableFreshReplyRetry(pending.sessionId, pending.target)) return
+    when (access) {
         ConversationDictationMicrophoneAccess.Granted -> startWhenProviderAvailable(pending.sessionId, pending.target)
         ConversationDictationMicrophoneAccess.RuntimePermissionRequired ->
             fail(pending.sessionId, pending.target, ConversationDictationFailure.PermissionDenied)

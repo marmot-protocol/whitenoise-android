@@ -12,7 +12,7 @@ internal fun ConversationDictationController.syncTranslationBinding(binding: Con
     if (activeTranslation && mismatched) originTranslationInvalidatedSessionId = state.sessionId
 }
 
-/** Latches a mounted reply/edit mismatch before the composer unmounts so detached Send still fails closed. */
+/** Keeps a reply deletion or reply/edit mismatch known when the composer unmounts. */
 internal fun ConversationDictationController.noteMountedOriginDetaching(
     accountRef: String?,
     groupIdHex: String,
@@ -27,11 +27,13 @@ internal fun ConversationDictationController.noteMountedOriginDetaching(
     }
     if (target == null || sessionId == null || accountRef == null) return
     val activeOrigin =
-        inActiveRecognitionState &&
+        (inActiveRecognitionState || restart.freshReplyRetryFailure != null) &&
             !sendHoldsDraft &&
             target.matchesConversation(accountRef, groupIdHex)
-    val mismatched = !target.isShownBy(replyToMessageIdHex, editingMessageId)
-    if (activeOrigin && mismatched) originReplyInvalidatedSessionId = sessionId
+    if (activeOrigin) {
+        if (!target.isShownBy(replyToMessageIdHex, editingMessageId)) originReplyInvalidatedSessionId = sessionId
+        if (replyMessageGone(target)) completion.detachedReplyDeleted = true
+    }
 }
 
 /**
@@ -62,7 +64,7 @@ private fun ConversationDictationController.noteQueuedReplyShown(
 }
 
 /** The target of words whose reply was left, which only the draft can still take. */
-private fun ConversationDictationTarget.withoutReply() = copy(replyToMessageIdHex = null, replyChangedSince = true)
+internal fun ConversationDictationTarget.withoutReply() = copy(replyToMessageIdHex = null, replyChangedSince = true)
 
 /** Latches an explicit user translation toggle-off or target switch so a later detach cannot send stale output. */
 internal fun ConversationDictationController.noteOriginTranslationChoiceInvalidated(
@@ -134,10 +136,9 @@ internal fun ConversationDictationController.targetAvailable(
  * its reply only needs its chat, whatever reply is open there now.
  */
 internal fun ConversationDictationController.recognitionTargetAvailable(target: ConversationDictationTarget): Boolean =
-    if (target.replyChangedSince) {
-        targetAvailable(target.accountRef, target.groupIdHex)
-    } else {
-        targetAvailable(target, allowDetachedReply = true)
+    when {
+        target.replyChangedSince -> targetAvailable(target.accountRef, target.groupIdHex)
+        else -> targetAvailable(target, allowDetachedReply = true)
     }
 
 /** Safe drain-time availability check that allows an unmounted reply target to finish streaming/sending. */

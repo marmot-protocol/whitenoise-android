@@ -5,58 +5,6 @@ import java.util.ArrayDeque
 private const val DEFAULT_DICTATION_CHUNK_BYTES = 480_000
 private const val DEFAULT_DICTATION_REQUEST_BYTES = 960_000
 
-/** A feeder asks about every 50 ms, so memory gets at least a second to come back before its request fails. */
-internal const val MAX_REFUSED_FINAL_SEALS = 20
-
-/** One immutable, non-overlapping caller-audio segment owned by a logical dictation session. */
-internal data class ConversationDictationAudioChunk(
-    val sessionId: Long,
-    val chunkId: Long,
-    val firstSample: Long,
-    val lastSampleExclusive: Long,
-    val hasSpeech: Boolean,
-    val pcm: ByteArray,
-)
-
-/** A provider request distinguishes newly owned samples from previously recognized context. */
-internal data class ConversationDictationAudioRequest(
-    val chunk: ConversationDictationAudioChunk,
-    val replayParts: List<ConversationDictationAudioChunk> = emptyList(),
-    val replacedSpanId: Long? = null,
-) {
-    val pcmParts: List<ConversationDictationAudioChunk> get() = replayParts + chunk
-    val version: String get() = "${chunk.chunkId}:${chunk.pcm.size}:${replacedSpanId ?: 0L}"
-}
-
-/** The only transcript edit permitted by an acknowledged, fully supplied request. */
-internal data class ConversationDictationAudioSettlement(
-    val spanId: Long,
-    val replacedSpanId: Long?,
-    val transcript: String,
-)
-
-/** Active handle for streaming unsealed PCM directly from the capture buffer. */
-internal data class ConversationDictationLiveFeedHandle(
-    val chunkId: Long,
-    val feedToken: Long,
-    val firstSample: Long,
-)
-
-/** Next incremental read from an active live-streamed capture segment. */
-internal sealed interface ConversationDictationLiveFeedSlice {
-    data class Available(
-        val pcm: ByteArray,
-        val nextOffset: Int,
-    ) : ConversationDictationLiveFeedSlice
-
-    data class Sealed(
-        val request: ConversationDictationAudioRequest,
-        val remainingPcm: ByteArray,
-    ) : ConversationDictationLiveFeedSlice
-
-    data object Cancelled : ConversationDictationLiveFeedSlice
-}
-
 /**
  * Thread-safe bounded storage between continuous microphone capture and serial provider requests.
  *
@@ -78,6 +26,7 @@ internal class ConversationDictationAudioChunkBuffer(
     private val queued = ArrayDeque<ConversationDictationAudioChunk>(MAX_DICTATION_BUFFER_SECONDS)
     internal val inFlight = mutableMapOf<Long, ConversationDictationAudioChunk>()
     private val current = ByteArray(chunkBytes)
+    private val heldPieces = ArrayList<ConversationDictationAudioChunk>(3)
 
     // With no replay anchor a live stream must protect short tails before closing the pipe.
     private val rotationLookaheadBytes = if (retainAnchor) 0 else minimumTailBytes
@@ -107,8 +56,8 @@ internal class ConversationDictationAudioChunkBuffer(
             field = value
         }
 
-    val hasPending: Boolean
-        @Synchronized get() = currentSize > 0 || queued.isNotEmpty() || inFlight.isNotEmpty()
+    val hasSealedAudio: Boolean @Synchronized get() = queued.isNotEmpty() || inFlight.isNotEmpty()
+    val hasPending: Boolean @Synchronized get() = currentSize > 0 || hasSealedAudio || heldPieces.isNotEmpty()
 
     init {
         require(chunkBytes > 0 && chunkBytes % 2 == 0)
@@ -383,6 +332,38 @@ internal class ConversationDictationAudioChunkBuffer(
             inFlight.size == 1 &&
             inFlight.containsKey(chunkId)
 
+    /** Lets later pieces run without releasing the PCM of a voiced piece awaiting transcript alignment. */
+    @Synchronized
+    fun deferPiece(chunkId: Long): Boolean {
+        val chunk = inFlight[chunkId] ?: return false
+        heldPieces.add(chunk)
+        inFlight.remove(chunkId)
+        clearSealedLiveOwnership(chunkId)
+        requests.cancelContext(chunkId)
+        notifyBuffer()
+        return true
+    }
+
+    /** Releases a covered piece, or returns the original chunk to Retry when coverage is uncertain. */
+    @Synchronized
+    fun settleDeferredPiece(
+        chunkId: Long,
+        covered: Boolean,
+    ): Boolean {
+        val index = heldPieces.indexOfFirst { it.chunkId == chunkId }
+        if (index < 0) return false
+        val chunk = heldPieces[index]
+        if (covered) {
+            bufferedBytes -= chunk.pcm.size
+            chunk.pcm.fill(0)
+        } else {
+            queued.addFirst(chunk)
+        }
+        heldPieces.removeAt(index)
+        notifyBuffer()
+        return true
+    }
+
     /** Returns a failed in-flight chunk to the front without changing byte accounting or identity. */
     @Synchronized
     fun retry(chunkId: Long): Boolean {
@@ -406,7 +387,7 @@ internal class ConversationDictationAudioChunkBuffer(
     fun retryWithFollowingAudio(chunkId: Long): Boolean {
         val original = inFlight.remove(chunkId) ?: return false
         clearSealedLiveOwnership(chunkId)
-        requests.cancelContext(chunkId)
+        requests.cancelContext(chunkId, rejectReplay = true)
         // Keep recording into a live successor. Forcing it closed here can strand the
         // next microphone read in a separate request just as the user presses Send.
         var merged = original
@@ -453,6 +434,23 @@ internal class ConversationDictationAudioChunkBuffer(
         return merged
     }
 
+    /**
+     * Returns an in-flight chunk to the front as smaller chunks over the same samples, or changes nothing. A replay
+     * anchor rules this out, because a split would separate an earlier span from its audio.
+     */
+    @Synchronized
+    fun retryInPieces(chunkId: Long): ConversationDictationPauseEvidence? {
+        val chunk = inFlight[chunkId]?.takeUnless { retainAnchor } ?: return null
+        val split = chunk.splitIntoPieces(memory) { ++nextChunkId } ?: return null
+        inFlight.remove(chunkId)
+        clearSealedLiveOwnership(chunkId)
+        requests.cancelContext(chunkId)
+        split.pieces.asReversed().forEach(queued::addFirst)
+        chunk.pcm.fill(0)
+        notifyBuffer()
+        return split.pauseEvidence
+    }
+
     /** Borrow only contiguous, unclaimed PCM and keep a decodable successor even if Send follows immediately. */
     private fun extendFromLiveAudio(chunk: ConversationDictationAudioChunk): ConversationDictationAudioChunk {
         val available = currentSize - rotationLookaheadBytes
@@ -491,6 +489,8 @@ internal class ConversationDictationAudioChunkBuffer(
         requests.forgetRecognized()
         queued.forEach { it.pcm.fill(0) }
         inFlight.values.forEach { it.pcm.fill(0) }
+        heldPieces.forEach { it.pcm.fill(0) }
+        heldPieces.clear()
         current.fill(0)
         queued.clear()
         inFlight.clear()

@@ -3,8 +3,10 @@ package dev.ipf.whitenoise.android.audio
 import android.os.Looper
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -659,6 +661,33 @@ class ConversationDictationControllerTargetProbeTest : ConversationDictationCont
         assertEquals(2, platform.sessions.size)
     }
 
+    @Test
+    fun punctuationBeforeAnyAudioWasFedCannotBecomeADraft() {
+        val platform =
+            FakePlatform().apply {
+                pendingCallerAudio = true
+                unclaimedCallerAudio = true
+            }
+        val f = fixture(draft = TextFieldValue("Draft", TextRange(5)), platform = platform)
+        f.controller.requestStart(ACCOUNT, GROUP, f.drafts.getValue(key()))
+        platform.listener.onReady()
+        f.controller.paste()
+        val terminal = platform.session
+        terminal.callerAudioFeedComplete = false
+        terminal.callerAudioAcknowledgmentAvailable = false
+        platform.unclaimedCallerAudio = false
+        f.scheduler.sleepWithoutDispatch(10_000L)
+
+        platform.listener.onResult("?")
+        f.scheduler.runDelay(500L)
+        assertEquals(2, platform.sessions.size)
+        platform.pendingCallerAudio = false
+        platform.listener.onResult("accepted")
+
+        assertEquals("Draft accepted", f.drafts.getValue(key()).text)
+        assertEquals(1, f.writes)
+    }
+
     /** A claimed audible chunk ending empty after a long generation still exhausts at its bound and keeps its PCM. */
     @Test
     fun claimedChunkLongEmptyEndsStillExhaustAndRetainAudio() {
@@ -1102,6 +1131,84 @@ class ConversationDictationControllerTargetProbeTest : ConversationDictationCont
             f.controller.onAppForegrounded()
             advanceUntilIdle()
             assertEquals("Draft", f.drafts.getValue(key()).text)
+        }
+
+    /** A deleted reply still waits for the chat's membership check before recovering a refused Send. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun aDeletedReplyCannotRecoverIntoAnAuthoritativelyRemovedChat() =
+        runTest {
+            val membership = CompletableDeferred<ConversationDictationTargetValidation>()
+            var replyDeleted = false
+            val f =
+                fixture(
+                    draft = TextFieldValue("Draft", TextRange(5)),
+                    targetAvailable = { true },
+                    targetReplyAvailable = { it == null || !replyDeleted },
+                    targetReplyDeleted = { it != null && replyDeleted },
+                    targetValidator = { _, _ -> membership.await() },
+                    targetValidationScope = this,
+                )
+            f.controller.requestStart(ACCOUNT, GROUP, f.drafts.getValue(key()), REPLY_MESSAGE_ID)
+            f.controller.send()
+            replyDeleted = true
+            f.platform.listener.onResult("recognized")
+            assertEquals(0, f.writes)
+            assertTrue(f.controller.state is ConversationDictationState.Processing)
+
+            membership.complete(ConversationDictationTargetValidation.DefinitelyRemoved)
+            advanceUntilIdle()
+
+            val failed = f.controller.state as ConversationDictationState.Failed
+            assertEquals("recognized", failed.retainedTranscript)
+            assertFalse(failed.draftRecovered)
+            assertEquals(0, f.writes)
+            assertEquals("Draft", f.drafts.getValue(key()).text)
+        }
+
+    /** A detached Retry cannot resurrect a deleted reply if App Lock refused its recovery write. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun retryAfterDetachedRecoveryRefusalKeepsTheDeletedReplyOutOfSend() =
+        runTest {
+            val membership = CompletableDeferred<ConversationDictationTargetValidation>()
+            var mounted = true
+            var replyDeleted = false
+            var locked = false
+            var sends = 0
+            val f =
+                fixture(
+                    draft = TextFieldValue("Draft", TextRange(5)),
+                    targetReplyAvailable = { if (mounted) it == null || !replyDeleted else null },
+                    targetReplyDeleted = { mounted && it != null && replyDeleted },
+                    targetValidator = { _, _ -> membership.await() },
+                    targetValidationScope = this,
+                    appLocked = { locked },
+                    sendTranscriptIfOriginUnchanged = {
+                        sends++
+                        true
+                    },
+                )
+            f.controller.requestStart(ACCOUNT, GROUP, f.drafts.getValue(key()), REPLY_MESSAGE_ID)
+            f.controller.send()
+            replyDeleted = true
+            f.platform.listener.onResult("recognized")
+            assertTrue(f.controller.state is ConversationDictationState.Processing)
+            mounted = false
+            locked = true
+            membership.complete(ConversationDictationTargetValidation.Available)
+            runCurrent()
+
+            val failed = f.controller.state as ConversationDictationState.Failed
+            assertNull(failed.target.replyToMessageIdHex)
+            assertEquals("recognized", failed.retainedTranscript)
+            assertEquals(0, f.writes)
+
+            locked = false
+            f.controller.retry()
+            runCurrent()
+            assertEquals("Draft recognized", f.drafts.getValue(key()).text)
+            assertEquals(0, sends)
         }
 
     /** Confirmed origin loss cannot create a draft while an indeterminate membership read can preserve it. */

@@ -112,8 +112,8 @@ chunk can be retried with its immediately preceding recognized span when the
 whole request fits the 30-second provider limit. The provider's positive full
 result replaces that span, including corrections or punctuation changes; a
 blank result or NoMatch does not resolve any of the rejected samples. An exactly
-unchanged positive replay retains the earlier context and releases the newly
-covered quiet chunk, with its noncontiguous sample provenance kept explicit.
+unchanged positive replay that settles its new audio retains the earlier context,
+with its noncontiguous sample provenance kept explicit.
 Recognized context counts toward the 10-minute volatile PCM limit, but is not unresolved audio. If context does not fit, is unavailable, or cannot be decoded,
 Retry retains every unresolved sample and does not open a new microphone. A
 foreground return after Android destroyed the service
@@ -216,17 +216,27 @@ A voice note that records keeps its own card and its microphone type in the shar
 foreground service. A dictation recording that waits underneath gets its card back
 when the voice note ends.
 
-Silence does not end a manual dictation. A provider that hears only room noise answers with
-no words, again and again. Retrying or keeping that audio would use up the retry budget or
-fill the 10-minute buffer, and either would end the recording. While the microphone is open,
-a chunk that never reached the level the app counts as speech is therefore released once the
-provider has finished it without a word. When the words before it are still at hand, it is
-first heard once more together with them. When the buffer is full, White Noise leaves out
-only digital silence (samples that are all zero). Any other sound, even a quiet one, may be
-speech, so dictation ends visibly at that point and keeps its captured audio. White Noise
-never releases audible speech without a result. After Paste, Send or automatic completion
-nothing is released this way, because the last part may be a quiet word. The 65-minute limit
-of one dictation still applies.
+A split passage with ambiguous changes, such as a faint television during a pause, can
+stop capture after three fully read blank replies. The recognized words and audio stay
+available for Retry. Later speech requires recording again.
+
+While the microphone is open, a chunk that never reached the level the app counts as
+speech can be released once the provider has finished it without a word. When that chunk
+may contain speech, the rules for a second hearing below apply. When the words before
+it are still at hand, it is first heard once more together with them. When the
+buffer is full, White Noise leaves out only digital silence (samples that are all
+zero). Any other sound, even a quiet one, may be speech, so dictation ends visibly at
+that point and keeps its captured audio. Recorded audio that reaches the level White
+Noise counts as speech is kept until it has a result. There is only one exception:
+when a request is heard once more in pieces, White Noise can delete a single piece
+that gave no words, under the rules described further below. After Paste, Send or
+automatic completion, the rule is stricter because the last part may be a quiet word.
+A chunk is then released only if it is also at least ten times quieter than the voice
+in the same recording. The comparison uses the chunk's loudest sample and the voice
+reference established by earlier audio from the same recording. This covers the
+pause before tapping the button and a long pause between two waiting chunks. If no
+audio in the recording with voice in it has produced words yet, nothing is released.
+The 65-minute limit of one dictation still applies.
 
 While recording with White Noise's own microphone, capture continues when the speech
 service falls behind or hits a retryable failure (network, disconnect, busy, no answer
@@ -236,7 +246,10 @@ after 390 seconds and counts as a timeout. A speech service that stops reading i
 for 30 seconds during a recording also counts as a timeout, even if the service then
 closes its end of the audio pipe. After a timeout, the request is repeated at most
 twice. Any accepted answer resets the count, and after those seven attempts or the third
-timeout, the recording ends visibly with all audio kept for Retry.
+timeout, the recording ends visibly with all audio kept for Retry. A retryable provider
+error counts toward a split piece's three-attempt limit while the microphone remains open
+as well as after finish. Retry over sealed audio can proceed after a microphone mute
+reported while an already failed recording was closing.
 
 White Noise retries a server error even before the first text, because a cold or
 restarting speech service may report one. A problem that only the user can solve ends
@@ -277,17 +290,31 @@ known unless that service can record for itself. A speech service can record for
 if it is the one selected in Android settings or is preinstalled. Such a service uses
 its own microphone unless it is known to read app audio.
 
-If the reply or edit target disappears while audio is still pending, dictation stops
-visibly and keeps the text and the remaining audio. It does not continue on its own.
-Retry then recognizes that audio and writes the text into the chat draft. Retry in the
+During a second hearing after capture, if White Noise learns that the reply or edit
+target was deleted, it stops further requests and keeps recognized words and the
+remaining audio. Retry recognizes that audio and writes into the chat draft. Retry in the
 composer works for the current recording and for one that was set aside. When a queued
 recording's reply target is gone, White Noise recognizes it into the chat draft. If the
 user chose Send for it, White Noise sends nothing, and the words wait in the chat draft
 with a notice. The same happens when the chat's composer shows another reply by the time
 the recording gets its turn, even if it is still running then. It also happens when the
-composer shows another reply at the moment the chat closes. If the chat itself was
-removed, White Noise discards the audio with it as before; only words that are not in
-any draft stay readable.
+composer shows another reply at the moment the chat closes. When White Noise learns you
+are no longer in the chat, it discards the audio and preserves unsaved words as text
+you can read, copy or discard. After the recording ends, White Noise checks
+chat membership for a deleted reply before saving recovered words to the draft if a
+split request fails or a completed split still holds audio for Retry. This includes a
+timeout or exhausted retries during a split request, and a later request that ends with
+words or silence, times out, or runs out of retries before White Noise lines up the held
+piece again. The same check runs before saving provisional words from an unfinished
+split piece, offering Retry when the split holds audio without accepted words, or
+recovering a fully processed final split piece after leaving the chat. If the check or
+a chat update confirms removal, unsaved words from an early provider response also stay
+available as recovery text. For the current recovery session, White Noise remembers a
+reply deletion it already knew about when the chat closed.
+
+Fresh Retry of an empty failure checks the mounted reply selection through provider
+startup even after the deleted reply was cleared. Selecting another reply during pending
+provider readiness keeps Retry available and prevents launch for a stale target.
 
 If another person deletes the replied-to message while that chat is open and a dictation
 runs, the recording and Paste continue. White Noise refuses Send because the reply would
@@ -312,6 +339,9 @@ automatically.
 
 The edited message can also be deleted or expire while its edit is still open in the
 chat. That edit can no longer be saved, so White Noise does not write into it anymore.
+Capture continues if the editor stays open. If timeline deletion closes the editor,
+capture stops, the app keeps the dictated words and remaining audio for Retry, and
+typed edit text is copied to the draft when the editor can preserve it there.
 When the dictation finishes, its words go into the chat draft. When it fails, the words
 recognized so far go into the chat draft at once, before Retry. If a recording has
 already been set aside, its recognized words go into the chat draft when the edit closes
@@ -325,17 +355,238 @@ edit.
 When the recorder for a queued recording stops on its own, at the limit or because it
 loses the microphone, that recording finishes at once: the controls stop showing it as
 recording, and another chat can start a recording. When the stopped recording gets its
-turn, its audio is recognized without a Retry. The same applies when the recorder stops
+turn, its audio is recognized without a Retry unless Android silenced the microphone.
+A queued recording that Android silences shows the microphone-in-use message when it gets
+its turn and keeps the audio for Retry, even if Paste or Send was already chosen.
+For other recorder endings, the same automatic recognition applies when the recorder stops
 on its own after the recording gets its turn, including while Android is still starting
 the foreground service. Recognition then begins as soon as that service is ready. For a
 recording that never waited in the queue, if its recorder stops on its own while the
 user is still speaking into it, dictation stops visibly and keeps the audio for Retry.
-Once the user has chosen Paste or Send, or the chosen silence has ended the recording,
-the remaining audio is recognized without a Retry, even if the recorder stopped on its
-own before that. When the recorder stops on its own in any of these cases, the end of
+After Paste, Send, or automatic finish, the remaining audio from these other recorder endings
+is recognized without a Retry. When the recorder stops on its own in any of these cases, the end of
 the message may be missing, so Send does not send it, even after a Retry: the words wait
 in the chat draft. A recording that is set aside keeps only captured audio without a
 result. White Noise wipes recognized audio that served as context for the next request.
+
+When the phone's speech recognition app receives live audio, dictation sends it
+recorded audio in requests of up to 60 seconds and deletes that audio after an
+accepted result. Before accepting a result, White Noise compares the number of letters
+with the seconds of voice in the audio. Voice is measured against the room noise of
+the same recording. The text counts as too short when the audio has at least 8 seconds
+of voice and produces fewer than 9 letters per second of voice. Chinese, Japanese and
+Korean characters count for more.
+
+In long live-audio mode, White Noise can give a request of at least 12 seconds a
+second hearing in pieces of about 20 seconds when the first result is short or blank.
+Each cut needs a window of about three tenths of a second close to the
+request-wide background estimate. When no window fits that estimate, audio of
+that length close to a nearby background estimate counts as a possible pause
+only when local speech reaches the required ratio above it. If any cut lacks a
+qualifying window, White Noise keeps the first transcript when it has words.
+A request with at least 8 seconds of measured voice and a blank result retries
+the same audio boundaries when it cannot be split or when the five-minute cap
+has elapsed. After three fully read blanks, a whole request below the speech-peak
+threshold can be released while the microphone is open if the levels stay steady on
+both sides of one background-level change. That change can go up or down and can
+fall inside an audio measurement frame. An ambiguous whole request stays available
+for Retry. A speech app's own report that a result is incomplete does not start a
+second hearing. Steady noise at one level does not cause a second hearing. Whether it
+is let go then follows the ordinary rules for silence described above. The same audio
+is split at most once. Loud, varying background sound during a pause can count as
+voice and trigger a second hearing even if the first transcript captured all the
+words. If the second hearing cannot resolve that sound, the recognized text stays in
+the draft, the audio stays for Retry, and the chat receives no message.
+
+When a cut relies on the nearby background estimate, the final draft keeps words
+from both hearings to guard against cutting through soft speech and deleting real repetitions.
+Filling a gap also keeps unique words from the other pieces. It takes at least two
+matching words to join the readings at a gap, so a word can still end one sentence
+and start the next. The readings can contain
+different written forms of the same words, such as "11" and "eleven".
+Without reliable timing both can appear. For other cuts, the transcript with more letters
+stays, either the first one or the one from the pieces. The request-wide background
+estimate can include quiet speech. A cut using that estimate can lose a first-pass word
+if the longer replacement omits it.
+A blank result covers the request only after the app writes all its PCM and has proof that
+the pipe drained, either from the feeder's earlier drain observation or from a zero unread
+count at the callback. That proof is sufficient before EOF. The feeder still gives
+EOF-driven providers the existing 30-second stall window to consume the remaining bytes
+before closing for EOF. Without that evidence,
+quiet or varying audio stays available for Retry. A final chunk containing only zero samples
+can still settle locally. Once the recorder seals capture, a racing blank uses the ended
+room-level rules even before the interruption callback reaches the controller.
+
+A piece with no recognized words can be released early as steady noise if it passes both an RMS
+check and a separate individual peak check. The RMS of the full 100 ms windows and the
+25 ms windows, including the final short window, must stay below 1.5 times the room
+level, defined as the 20th-percentile RMS of full 100 ms frames. The peak check includes
+every sample and requires every sample peak to stay below twice the median peak of quiet
+full 100 ms frames (those with RMS at or below the room level). A brief peak reaching
+that limit can keep the piece for retry. Because a longer piece has more opportunities
+for an intermittent noise sample, the peak limit has more margin. Comparing RMS with RMS
+and peaks with peaks lets ordinary steady fan noise settle right away while recording is open.
+After Paste, Send, Retry, or automatic finish, an unfilled split piece whose fully read blank
+attempts are exhausted needs steady noise at one level or a detected steady background-level
+change before it can be released. Its peak must also be below 2% of full scale and at least ten
+times below the recognized voice. A nonfinal steady
+piece failing this room-noise check after three fully read blank attempts keeps its exact audio
+while the app recognizes the request's remaining pieces. Once the last piece settles, earlier
+steady pieces use the recognized voice for the same check. The app holds unresolved audio while
+processing later captured requests, returning it for explicit Retry after attempting ready
+audio. Retry inserts recovered words in their original positions, including words retained only
+from initial recognition. A final steady piece that still fails the room-noise check after
+three fully read blank attempts keeps its audio for Retry, even when first-pass words align to
+that piece. Existing words stay in the draft. Sending still requires a new tap.
+Any other piece that gives no words is tried up to three times within its own limits,
+so the pieces are never joined back into the
+long request. A piece with even one short word counts as spoken. A result with only
+punctuation counts as no words for a piece and for a request with at least 8 seconds of
+voice. For that 8-second check, each replay part derives a voice threshold from its own room
+level, measured in 100 ms RMS frames. If another part is quieter, the check can lower that
+threshold to 2% of full scale, measured in RMS. Quieter frames use their own part's threshold.
+Sustained ambient sound above the threshold can keep audio for Retry. Sound below the measured
+threshold can still settle with punctuation alone. Punctuation alone also counts as no words when
+it would replace words already recognized from the same audio (the replay of a pause together
+with the words before it). When the
+recognizer replays older words along with new audio, a repeat with identical normalized
+words keeps the established voice reference even if capitalization or punctuation
+changes. A replay judged to be a correction also keeps that reference, even if the new
+audio includes a loud sound. Pure changes in word spacing ("bookshop" becoming "book shop") count as
+corrections. The comparison recognizes added words after a word join, including when
+the word count stays the same. A change that expands words and changes spelling can
+look like added speech, for example "I'll" becoming "I will." A fresh result with words
+or a replay the comparison judges to add words updates the voice reference.
+For one through six above-threshold 100 ms frames, dictation checks which 25 ms windows
+also pass the RMS threshold. Each stretch of four consecutive qualifying windows uses
+their lowest PCM peak, so the voice reference and the later room-noise check both use
+peaks. Dictation takes the highest such value within a run and the lowest across separate
+runs. This keeps a sustained isolated knock from masking distinct quieter speech and
+keeps a brief click from setting the reference. A short recognized word can establish
+or lower a reference. For seven or more qualifying frames, dictation uses the lower
+median of per-frame PCM peaks after excluding the two loudest. An absent estimate has
+a level of zero.
+
+After capture ends, a replay judged to repeat or revise earlier words without adding new
+ones keeps the new recording and earlier text for Retry when 100 ms of consecutive 25 ms
+windows stay above the room-noise limit derived from earlier recognized voice in the
+same recording. A brief click can still let the replay settle. A correction can appear
+in the final text when the replay settles.
+
+When a fully fed replay leaves audio unheard, Retry sends the unresolved chunk on its
+own and can include contiguous following audio within the normal request limit.
+A subsequent no-word outcome cannot reattach the same rejected full-word replay to that
+chunk. Where the provider uses leading acoustic context, the previous span still
+supplies it. Earlier words stay in the draft. When the first hearing lacks words from a
+recovered piece, the recovered words stay at the original audio position, preserving a
+repeated phrase across a boundary. A Retry on its own that returns no words after three
+attempts, including blanks with unread PCM, keeps the audio available for the next Retry.
+Discard drops that audio and leaves the recognized words in the draft. After a failed
+Send, sending the recovered draft requires a new Send tap. A short, fully fed
+punctuation-only answer can be inserted and can gain a symbol from the next replay.
+Result text and punctuation-only replies can settle a fully fed request without proof
+that every byte was read. Quiet release and blank-based transcript coverage require
+the provider to read the whole request. Punctuation alone cannot set or replace
+the voice level used for room-noise decisions. A split piece's blank reply consumes one
+attempt even if the provider has unread PCM: three unread blanks can stop live capture
+with recognized words and PCM retained, and after Send they leave the draft and PCM for
+Retry. If three mixed provider errors and blanks leave the piece unresolved, its audio
+waits for Retry. Startup timeouts while the microphone remains open count toward the
+pending piece's three attempts, including timeouts before the service claims its audio.
+If a fully read blank splits the original request, the first piece starts a fresh
+recording retry allowance for provider errors. The per-piece attempt and time limits
+still apply.
+
+A voiced piece can be let go in two cases after three fully read blanks. In the
+first case, the piece's place in the first transcript appears known, meaning that transcript has at
+least one word left for the piece, matching stays within one million word pairs, and the piece
+anchors at the opening or directly after the same words in both transcripts. The second of two
+pieces in a row without words never anchors. Letters and digits count as words here, and emoji and
+punctuation can stay with recognized text.
+
+When a nonfinal voiced piece has a place that appears known and no other piece is held, White Noise
+holds its audio provisionally as it hears the remaining pieces. Once the last piece is heard,
+matching must leave at least one word for every gap before White Noise releases the held audio. When
+the first transcript leaves no word for the held piece, White Noise keeps the words from both
+readings in order and offers Retry with the original audio. It also keeps the audio for Retry when
+the first transcript contains just one word that an already transcribed piece also heard. When a
+held earlier gap cannot be aligned, already queued or currently owned sealed requests can drain
+before White Noise offers Retry. Capture stops and seals unsealed new microphone samples for Retry
+along with the gap so those samples do not block recovery.
+A final voiced piece without words whose place appears known can still be filled when no other
+piece is held. Any further voiced piece without words when one piece is held also waits for
+Retry, whether or not its own place appears known, to avoid using the first transcript to assume
+both gaps are covered.
+
+When White Noise fills a gap, it uses the first transcript's words from that place, and piece text
+stays everywhere else unless the first transcript has more words there. When a later piece makes an
+earlier missed piece's place uncertain, or the filled text is shorter than the first transcript, the
+words from both readings stay in order. Words heard or spelled differently after a filled place can
+appear twice. Both copies of a single shared word next to the gap, and shared words under uncertain
+alignment, also stay because removing a copy without reliable word timing could drop a dictated
+repeat. If the first transcript also skipped a blank piece's words and matching still leaves
+following words for the gap, White Noise can take them for the missing ones, losing the skipped
+words after four attempts on that audio (one as part of the whole request and three as a piece).
+
+In the second case, the piece meets the quiet-audio rules described above for that moment. A live
+split piece with three fully read blank responses whose words cannot be filled or held for
+confirmation from the first hearing can settle only when its peak is below the speech-peak
+threshold and the measured level is steady on both sides of one background-level change.
+Otherwise, it stays available for Retry even if its peak is quiet. Steady single-level silence can
+already release on the first attempt while the microphone is open. After Paste or Send, or whenever
+capture ends, the stricter rules for an ended recording apply, including when the second hearing
+began before. A piece that meets these rules can settle even when one voiced piece is held. All
+other pieces keep their audio for Retry. A kept piece stops recording visibly, retaining the
+already heard text and remaining audio. If a piece fails, Retry keeps the unfinished audio, and
+recovery preserves the words from the first transcript and the pieces that already gave words,
+restoring words at a held piece's position. After a failed Send, the recovered words go to the draft
+for review.
+
+After Paste or Send, every resolved piece renews the answer limit described above,
+just as any other request does. If capture reports a final piece of all-zero audio,
+the split settles at the end of that piece once the capture buffer releases it. A result with
+only punctuation before an all-zero final piece has been fed remains eligible for the same
+silence check as an empty result. This lets a longer, corrected transcript replace the shorter first transcript before
+delivery. No audio is split a second time, so each waiting
+request (at most 14 in a full 10-minute buffer) starts at most one second hearing.
+
+After Paste, Send, or the automatic finish after silence, White Noise starts no new
+second hearing once second hearings have taken five minutes since that moment. A
+second hearing already running may finish within the ordinary answer limits, and White
+Noise accepts the first text of each remaining request after those five minutes. Only
+time spent in second hearings counts; first hearings of waiting requests do not count,
+so a slow first pass does not use up the time, and no cap applies while the person
+still records. After the five minutes, a long request with at least 8 seconds of voice
+and no words has no first text and is never let go as quiet audio. It is tried again
+like any other request without words, and its audio then stays for Retry. The next
+recording and a Retry by the person start with a fresh five minutes.
+
+A speech app that hangs still ends in Retry. The pieces replace the request in the
+buffer, so a second hearing holds no more audio than before. If there is not enough
+memory to measure the voice, or to plan or cut the pieces, the first text is accepted.
+When the open chat knows a reply or edit target was removed, active dictation and
+ordinary recognition can continue. During a second hearing of finished audio, White
+Noise stops before the next request, even after an answer without words. The known
+transcript stays with the chat. Retry recognizes the remaining audio and writes the
+full transcript to its draft even if the deleted editor is still open and the first
+recovery write was refused. Send still checks the original reply target.
+If the chat itself was removed,
+White Noise discards the recording, and only words that are not in any draft stay
+readable. The second hearing applies only to speech apps that receive live audio in
+requests of up to 60 seconds, and only to requests of at least 12 seconds; apps that
+receive 15-second requests keep their existing replay with context.
+
+When Android silences the microphone because another app took it, the recorder
+returns only zeros. After 2 seconds of zeros, White Noise checks with Android and
+stops the recording. It shows the "microphone in use" message and keeps the audio
+for Retry. When capture finishes normally, White Noise checks for a microphone mute
+once more before releasing the recorder. This can catch an interruption shorter than
+two seconds. When a queued recording silenced by Android starts its turn, it shows the
+same message and keeps its audio for Retry. Paste or Send during the wait for
+another recognition attempt still reports a silenced microphone. When Android silences
+the microphone after Send and the first draft write is refused, White Noise shows the
+microphone-in-use message and offers Retry for the retained audio. The recovered text
+stays in the draft for review. Other queued capture endings still drain normally.
 
 Android hides notifications of silent channels on the lock screen by default. The
 card's channel therefore has default importance, so that Cancel stays in reach while

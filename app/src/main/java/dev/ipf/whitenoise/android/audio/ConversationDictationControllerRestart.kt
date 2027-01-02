@@ -14,7 +14,7 @@ private fun ConversationDictationController.verifyRestartPreconditions(
 ): Boolean {
     val targetStillAvailable =
         try {
-            recognitionTargetAvailable(target)
+            recordingTargetAvailable(target)
         } catch (_: RuntimeException) {
             if (state.sessionId == sessionId) {
                 failOrRetainTranscript(sessionId, target, ConversationDictationFailure.Unknown)
@@ -46,12 +46,17 @@ private fun ConversationDictationController.verifyRestartPreconditions(
     return true
 }
 
-/** Keeps manual dictation alive through silence while bounding broken automatic sessions. */
+/** Keeps dictation alive through silence and gives requeued split audio its own retry limit. */
 internal fun ConversationDictationController.restartAfterNoSpeech(
     sessionId: Long,
     target: ConversationDictationTarget,
     readyAtElapsedMillis: Long?,
+    requeued: Boolean,
 ) {
+    if (requeued && recognition.secondHearing.inProgress) {
+        scheduleRestart(sessionId, target, GENERATION_RESTART_DELAY_MILLIS, "second_hearing")
+        return
+    }
     val readyDurationMillis = readyAtElapsedMillis?.let { elapsedRealtime() - it }
     val manualNoSpeech =
         target.finishAfterSilenceMillis == null &&

@@ -7,7 +7,6 @@ import android.media.MediaRecorder
 import android.os.SystemClock
 import android.system.Os
 import java.io.FileDescriptor
-import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
@@ -46,16 +45,25 @@ internal enum class ConversationDictationCallerAudioFailure {
 
     /** The service is still there but has stopped reading its audio. */
     PipeStalled,
+
+    /** Android gave the microphone to another app, so the recorder returns silence instead of speech. */
+    Silenced,
     ;
 
     /** Whether one request lost its pipe while the recording itself is unharmed. */
     val pipeOnly: Boolean get() = this == PipeFailed || this == PipeStalled
+
+    /** Whether no more audio can come, unlike after a full buffer that a running request empties. */
+    val endsRecording: Boolean get() = this == CaptureFailed || this == Silenced
 }
 
 /** Narrow capture-device boundary that keeps lifecycle behavior directly testable off-device. */
 internal interface ConversationDictationAudioCaptureDevice {
     val initialized: Boolean
     val recording: Boolean
+
+    /** Whether Android currently replaces this recorder's audio with silence. */
+    val silenced: Boolean get() = false
 
     /** Begins microphone acquisition; the capture owner prevents duplicate starts. */
     fun start()
@@ -94,6 +102,8 @@ private class AndroidConversationDictationAudioCaptureDevice(
 ) : ConversationDictationAudioCaptureDevice {
     override val initialized: Boolean get() = recorder.state == AudioRecord.STATE_INITIALIZED
     override val recording: Boolean get() = recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING
+    override val silenced: Boolean
+        get() = runCatching { recorder.activeRecordingConfiguration?.isClientSilenced }.getOrNull() == true
 
     /** Begins native microphone recording after the owner has checked device initialization. */
     override fun start() = recorder.startRecording()
@@ -148,13 +158,12 @@ internal class ConversationDictationCallerAudio internal constructor(
     private val finishing = AtomicBoolean(false)
     private val postActionReadsRemaining = AtomicInteger(0)
     private val postActionDrainDeadline = AtomicLong(Long.MAX_VALUE)
-    private val captureClosed = AtomicBoolean(false)
+    private val captureClosed = ConversationDictationCaptureSignal()
     private val recorderReleasing = AtomicBoolean(false)
     private val recorderReleased = AtomicBoolean(false)
-    private val captureSealed = AtomicBoolean(false)
+    private val captureSealed = ConversationDictationCaptureSignal()
     private val captureThreadStarted = AtomicBoolean(false)
     private val discarded = AtomicBoolean(false)
-    private val captureClosedCallbacks = ConcurrentLinkedQueue<() -> Unit>()
     private val activeStream = AtomicReference<ConversationDictationCallerAudioStream?>(null)
 
     // Guarded by this capture's monitor together with stream attachment and settlement.
@@ -167,7 +176,7 @@ internal class ConversationDictationCallerAudio internal constructor(
     @Suppress("ReturnCount")
     fun start(): Boolean {
         if (discarded.get()) return false
-        if (captureClosed.get() || finishing.get()) return buffer.hasPending
+        if (captureClosed.published || finishing.get()) return buffer.hasPending
         if (recording.get()) return true
         if (!recording.compareAndSet(false, true)) return recording.get()
         val started =
@@ -243,10 +252,12 @@ internal class ConversationDictationCallerAudio internal constructor(
     /** Interrupts a recorder that exceeded its tail deadline, preserving all completed reads. */
     fun forceFinish(onClosed: () -> Unit) {
         onCaptureClosed(onClosed)
-        finishing.set(true)
-        postActionReadsRemaining.set(0)
-        postActionDrainDeadline.set(0L)
-        recording.set(false)
+        synchronized(this) {
+            finishing.set(true)
+            postActionReadsRemaining.set(0)
+            postActionDrainDeadline.set(0L)
+            recording.set(false)
+        }
         thread(name = "dictation-caller-audio-close", isDaemon = true) {
             runCatching(device::stop)
             val noProducer = !captureThreadStarted.get()
@@ -258,10 +269,10 @@ internal class ConversationDictationCallerAudio internal constructor(
 
     /** Native release proves microphone closure even if a broken driver never returns its read. */
     private fun sealReleasedRecorderAfterGrace() {
-        if (captureSealed.get() || !recorderReleased.get()) return
+        if (captureSealed.published || !recorderReleased.get()) return
         if (runCatching { Thread.sleep(FORCED_CAPTURE_SEAL_GRACE_MILLIS) }.isFailure) return
         synchronized(this) {
-            if (!captureSealed.get() && recorderReleased.get()) {
+            if (!captureSealed.published && recorderReleased.get()) {
                 // Preserve every read completed during the grace period. Later driver completions
                 // are outside the bounded tail and cannot mutate the sealed recovery buffer.
                 if (!discarded.get()) buffer.finish()
@@ -293,7 +304,7 @@ internal class ConversationDictationCallerAudio internal constructor(
     fun pendingMillis(): Long = synchronized(buffer) { buffer.bufferedBytes } * MILLIS_PER_SECOND / PCM_BYTES_PER_SECOND
 
     /** Parking requires both sealed samples and acknowledged native recorder release. */
-    val closed: Boolean get() = captureClosed.get()
+    val closed: Boolean get() = captureClosed.published
 
     /** Measures quiet capture time only after actual PCM speech, independently of provider callbacks. */
     fun silenceMillis(): Long? =
@@ -301,6 +312,11 @@ internal class ConversationDictationCallerAudio internal constructor(
             .get()
             .takeUnless { it == NO_SPEECH_AT }
             ?.let { (elapsedRealtime() - it).coerceAtLeast(0L) }
+
+    /** Releases live-only quiet audio under the same lock that starts capture sealing. */
+    @Synchronized
+    internal fun acknowledgeWhileRecording(stream: ConversationDictationCallerAudioStream): Boolean =
+        !finishing.get() && !discarded.get() && stream.acknowledge()
 
     /** Releases the generation lease without clearing a capture failure waiting for its successor. */
     @Synchronized
@@ -323,13 +339,12 @@ internal class ConversationDictationCallerAudio internal constructor(
 
     /**
      * Accepts the existing failure of an ended recorder, not a future one, so that its audio can be recognized.
-     * Returns true when there was one, which means that the recording ended before the user finished it.
+     * Returns the cause so a live recording can report why its microphone stopped.
      */
     @Synchronized
-    internal fun acknowledgeRetainedFailure(): Boolean {
-        val retained = pendingFailure != null && finishing.get() && !recording.get()
-        if (retained) pendingFailure = null
-        return retained
+    internal fun acknowledgeRetainedFailure(): ConversationDictationCallerAudioFailure? {
+        if (!finishing.get() || recording.get()) return null
+        return pendingFailure.also { pendingFailure = null }
     }
 
     /** The feeder shares the capture's monotonic clock, including deterministic stall tests. */
@@ -348,7 +363,7 @@ internal class ConversationDictationCallerAudio internal constructor(
         val samples = ShortArray(FRAMES_PER_READ)
         val encoded = ByteArray(FRAMES_PER_READ * BYTES_PER_FRAME)
         val progress = CallerAudioProgress(elapsedRealtime)
-        var currentChunkHasSpeech = false
+        var chunkHasSpeech = false
         var failure: ConversationDictationCallerAudioFailure? = null
         try {
             while (recording.get() && progress.stopReason == null) {
@@ -359,21 +374,16 @@ internal class ConversationDictationCallerAudio internal constructor(
                     progress.stopReason = "read=$read"
                     if (read < 0 || blocking) failure = unexpectedCaptureFailure()
                 } else {
+                    val peak = conversationDictationPeak(samples, read)
+                    conversationDictationEncodePcm16(samples, read, encoded)
+                    progress.listen(read, peak)
+                    val silenced = progress.silentTooLong && !finishing.get() && device.silenced
                     synchronized(this) {
-                        if (captureSealed.get()) return@synchronized
-                        // A native read already in progress can return samples after stop().
-                        // Preserve completed reads until normal sealing or the forced-close grace expires.
-                        currentChunkHasSpeech =
-                            appendCapturedAudio(samples, read, encoded, progress, currentChunkHasSpeech)
-                        if (
-                            finishing.get() &&
-                            (
-                                postActionReadsRemaining.decrementAndGet() <= 0 ||
-                                    elapsedRealtime() >= postActionDrainDeadline.get()
-                            )
-                        ) {
-                            recording.set(false)
-                        }
+                        if (captureSealed.published) return@synchronized
+                        if (silenced && !finishing.get()) progress.stopReason = SILENCED
+                        // Keep completed reads until sealing, including reads that return after stop().
+                        chunkHasSpeech = appendCapturedAudio(encoded, read, peak, progress, chunkHasSpeech)
+                        if (postActionDrainComplete()) recording.set(false)
                     }
                 }
             }
@@ -390,23 +400,38 @@ internal class ConversationDictationCallerAudio internal constructor(
         }
     }
 
+    /** Counts native tail reads only after Paste or Send has ended capture. */
+    private fun postActionDrainComplete(): Boolean =
+        finishing.get() &&
+            (postActionReadsRemaining.decrementAndGet() <= 0 || elapsedRealtime() >= postActionDrainDeadline.get())
+
+    private val canObserveFinalMute: Boolean
+        get() = finishing.get() && !discarded.get() && !recorderReleasing.get()
+
     /** Seals retained PCM and reports a failure before potentially blocking native cleanup. */
     private fun finishCaptureThread(
         progress: CallerAudioProgress,
         failure: ConversationDictationCallerAudioFailure?,
     ) {
+        val bufferFull = progress.stopReason == "buffer_full"
+        val checkSilence = !bufferFull && progress.stopReason != SILENCED && failure == null
+        val silenced = checkSilence && canObserveFinalMute && device.silenced
         synchronized(this) {
+            val terminalFailure =
+                when {
+                    bufferFull -> ConversationDictationCallerAudioFailure.BufferFull
+                    progress.stopReason == SILENCED -> ConversationDictationCallerAudioFailure.Silenced
+                    failure != null -> failure
+                    // Android may silence the last read before the live two-second check can see it.
+                    silenced && canObserveFinalMute -> ConversationDictationCallerAudioFailure.Silenced
+                    else -> null
+                }
             // A terminated recorder can replay PCM while native release is still pending.
             finishing.set(true)
             recording.set(false)
             if (!discarded.get()) buffer.finish()
-            val terminalFailure =
-                if (progress.stopReason == "buffer_full") {
-                    ConversationDictationCallerAudioFailure.BufferFull
-                } else {
-                    failure
-                }
-            terminalFailure?.let(::reportCaptureFailure)
+            if (!captureSealed.published) terminalFailure?.let(::reportCaptureFailure)
+            captureSealed.publish()
         }
         runCatching(device::stop)
         releaseRecorder()
@@ -417,7 +442,7 @@ internal class ConversationDictationCallerAudio internal constructor(
     @Synchronized
     private fun unexpectedCaptureFailure(): ConversationDictationCallerAudioFailure? =
         ConversationDictationCallerAudioFailure.CaptureFailed.takeIf {
-            recording.get() && !discarded.get() && !captureSealed.get()
+            recording.get() && !discarded.get() && !captureSealed.published
         }
 
     /** Quiet words may hide in anything but digital silence, so only that may be left out without a visible stop. */
@@ -437,15 +462,13 @@ internal class ConversationDictationCallerAudio internal constructor(
 
     /** Appends one recorder read and seals a speech-bearing chunk at a natural sentence boundary. */
     private fun appendCapturedAudio(
-        samples: ShortArray,
-        read: Int,
         encoded: ByteArray,
+        read: Int,
+        peak: Float,
         progress: CallerAudioProgress,
         currentChunkHasSpeech: Boolean,
     ): Boolean {
-        conversationDictationEncodePcm16(samples, read, encoded)
         val bytes = read * BYTES_PER_FRAME
-        val peak = conversationDictationPeak(samples, read)
         val readHasSpeech = peak >= CALLER_AUDIO_SPEECH_PEAK
         val readHasSpeechEvidence = peak >= MIN_SPEECH_EVIDENCE_PEAK
         if (!buffer.append(encoded, bytes, hasSpeech = readHasSpeechEvidence)) {
@@ -469,18 +492,14 @@ internal class ConversationDictationCallerAudio internal constructor(
     }
 
     /** Runs a closure observer once, including registration racing with recorder release. */
-    internal fun onCaptureClosed(callback: () -> Unit) {
-        if (captureClosed.get()) {
-            callback()
-            return
-        }
-        captureClosedCallbacks.add(callback)
-        if (captureClosed.get() && captureClosedCallbacks.remove(callback)) callback()
-    }
+    internal fun onCaptureClosed(callback: () -> Unit) = captureClosed.observe(callback)
+
+    /** An explicit Retry can read the complete buffer while native cleanup is still running. */
+    internal fun onCaptureSealed(callback: () -> Unit) = captureSealed.observe(callback)
 
     /** Releases the device and delivers closure observers once across stop and cancellation races. */
     private fun releaseRecorder(sealed: Boolean = true) {
-        if (sealed) captureSealed.set(true)
+        if (sealed) captureSealed.publish()
         if (recorderReleasing.compareAndSet(false, true)) {
             val released = runCatching(device::release).isSuccess
             if (!released) {
@@ -492,8 +511,7 @@ internal class ConversationDictationCallerAudio internal constructor(
         }
         // The last read must be sealed, and native release must have returned, before
         // completion can drop microphone ownership or deliver the final transcript.
-        if (!captureSealed.get() || !recorderReleased.get() || !captureClosed.compareAndSet(false, true)) return
-        while (captureClosedCallbacks.isNotEmpty()) captureClosedCallbacks.poll()?.invoke()
+        if (captureSealed.published && recorderReleased.get()) captureClosed.publish()
     }
 
     companion object {
@@ -505,29 +523,38 @@ internal class ConversationDictationCallerAudio internal constructor(
             continuousStreaming: Boolean = false,
         ): ConversationDictationCallerAudio? =
             openRecorder()?.let { recorder ->
-                val buffer =
-                    if (continuousStreaming) {
-                        ConversationDictationAudioChunkBuffer(
-                            sessionId = sessionId,
-                            chunkBytes = CONTINUOUS_SEGMENT_CHUNK_BYTES,
-                            requestBytes = CONTINUOUS_SEGMENT_CHUNK_BYTES,
-                            minimumTailBytes = CALLER_AUDIO_MINIMUM_TAIL_BYTES,
-                            retainAnchor = false,
-                        )
-                    } else {
-                        ConversationDictationAudioChunkBuffer(
-                            sessionId = sessionId,
-                            minimumTailBytes = CALLER_AUDIO_MINIMUM_TAIL_BYTES,
-                        )
-                    }
-                ConversationDictationCallerAudio(
-                    device = productionCaptureDevice(recorder),
-                    buffer = buffer,
-                    minSentenceChunkBytes =
-                        if (continuousStreaming) CONTINUOUS_PAUSE_SEAL_BYTES else MIN_SENTENCE_CHUNK_BYTES,
-                    continuousStreaming = continuousStreaming,
-                )
+                forDevice(productionCaptureDevice(recorder), sessionId, continuousStreaming)
             }
+
+        /** Builds the buffer and segment sizes of one capture mode around any PCM source. */
+        fun forDevice(
+            device: ConversationDictationAudioCaptureDevice,
+            sessionId: Long,
+            continuousStreaming: Boolean,
+        ): ConversationDictationCallerAudio {
+            val buffer =
+                if (continuousStreaming) {
+                    ConversationDictationAudioChunkBuffer(
+                        sessionId = sessionId,
+                        chunkBytes = CONTINUOUS_SEGMENT_CHUNK_BYTES,
+                        requestBytes = CONTINUOUS_SEGMENT_CHUNK_BYTES,
+                        minimumTailBytes = CALLER_AUDIO_MINIMUM_TAIL_BYTES,
+                        retainAnchor = false,
+                    )
+                } else {
+                    ConversationDictationAudioChunkBuffer(
+                        sessionId = sessionId,
+                        minimumTailBytes = CALLER_AUDIO_MINIMUM_TAIL_BYTES,
+                    )
+                }
+            return ConversationDictationCallerAudio(
+                device = device,
+                buffer = buffer,
+                minSentenceChunkBytes =
+                    if (continuousStreaming) CONTINUOUS_PAUSE_SEAL_BYTES else MIN_SENTENCE_CHUNK_BYTES,
+                continuousStreaming = continuousStreaming,
+            )
+        }
 
         /** Returns only an initialized microphone recorder and releases failed allocations. */
         private fun openRecorder(): AudioRecord? {
@@ -561,6 +588,7 @@ internal class ConversationDictationCallerAudio internal constructor(
     }
 }
 
+private const val SILENCED = "silenced"
 private const val DEFAULT_REQUEST_SECONDS = 30
 private const val MIN_SENTENCE_CHUNK_SECONDS = 10
 private const val MIN_SENTENCE_CHUNK_BYTES =

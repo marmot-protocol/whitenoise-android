@@ -173,6 +173,38 @@ class ConversationDictationControllerCompletionModeTest : ConversationDictationC
         assertEquals(0, sends)
     }
 
+    @Test
+    fun lockedPasteToADeletedReplyKeepsItsDraftRevision() {
+        for (editedDuringLock in listOf(false, true)) {
+            var locked = false
+            var deleted = false
+            val f =
+                fixture(
+                    draft = TextFieldValue("Draft", TextRange(5)),
+                    appLocked = { locked },
+                    targetReplyDeleted = { it == REPLY_MESSAGE_ID && deleted },
+                )
+            val draft = f.drafts.getValue(key())
+            f.controller.requestStart(ACCOUNT, GROUP, draft, replyToMessageIdHex = REPLY_MESSAGE_ID)
+            f.controller.paste()
+            locked = true
+            deleted = true
+            f.platform.listener.onResult("accepted")
+            val failed = f.controller.state as ConversationDictationState.Failed
+            assertEquals(ConversationDictationFailure.DraftWriteDeferred, failed.reason)
+            assertEquals(null, failed.target.replyToMessageIdHex)
+            if (editedDuringLock) f.edit(key(), TextFieldValue("New draft"))
+            assertEquals(0, f.writes)
+
+            locked = false
+            f.controller.onAppForegrounded()
+            f.controller.onAppForegrounded()
+
+            assertEquals(if (editedDuringLock) "New draft" else "Draft accepted", f.drafts.getValue(key()).text)
+            assertEquals(if (editedDuringLock) 0 else 1, f.writes)
+        }
+    }
+
     /** A throwing deferred retry retains the transcript without a second write or Send. */
     @Test
     fun lockedPasteRetryThrowRetainsTextWithoutFallback() {

@@ -150,6 +150,15 @@ class DictationDiagnosticStoreTest {
         }
     }
 
+    @Test
+    fun secondHearingRestartReasonSurvivesTheClosedSchema() {
+        val parsed =
+            requireNotNull(DictationDiagnosticSchema.parse("event=recognizer_restart_scheduled reason=second_hearing"))
+
+        assertEquals("second_hearing", parsed.fields["reason"])
+        assertEquals(0L, parsed.filteredFields)
+    }
+
     /** Readiness, failure causes and taken-back sends stay readable in an export, without any names or text. */
     @Test
     fun speechModelAndHandoverDecisionsSurviveTheClosedSchema() {
@@ -223,6 +232,7 @@ class DictationDiagnosticStoreTest {
     fun recordingRecoverySurvivesTheClosedSchema() {
         listOf(
             "event=caller_audio_seal_failed bytes=1920000 action=retain",
+            "event=session_abort reason=service_destroyed action=waiting_for_membership",
             "event=caller_audio_feed_failed type=OutOfMemoryError",
             "event=recognizer_start_exception type=IllegalStateException",
             "event=recognizer_start_timeout generation=3 elapsed_ms=10000",

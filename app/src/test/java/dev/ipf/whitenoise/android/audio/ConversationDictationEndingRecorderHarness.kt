@@ -26,6 +26,7 @@ internal abstract class ConversationDictationEndingRecorderHarness {
     protected val drafts = mutableMapOf<String, TextFieldValue>()
     protected val sent = mutableListOf<String>()
     protected var lostMicrophone = false
+    protected var silencedMicrophone = false
 
     /** How often the recorder delivers [RECORDED] before it waits. Each time is one request to the service. */
     protected var phrases = 1
@@ -37,6 +38,8 @@ internal abstract class ConversationDictationEndingRecorderHarness {
 
     /** The recorder delivers its words at once and then waits for this before it goes on. */
     protected var recorderGoesOn = CountDownLatch(0)
+    protected val releaseStarted = CountDownLatch(1)
+    protected var releaseAllowed = CountDownLatch(0)
 
     /** The answer the first chat's send waits for: whether it is handed over. */
     protected val firstSend = CompletableDeferred<Boolean>()
@@ -99,6 +102,7 @@ internal abstract class ConversationDictationEndingRecorderHarness {
     @After
     fun tearDown() {
         recorderGoesOn.countDown()
+        releaseAllowed.countDown()
         captures.forEach { it.discard {} }
     }
 
@@ -174,7 +178,15 @@ internal abstract class ConversationDictationEndingRecorderHarness {
     /** Records [RECORDED] [phrases] times into a buffer that has no room for more. */
     private fun newCapture() =
         ConversationDictationCallerAudio(
-            device = EndingRecorder(phrases, lostMicrophone, recorderGoesOn),
+            device =
+                EndingRecorder(
+                    phrases,
+                    lostMicrophone,
+                    silencedMicrophone,
+                    recorderGoesOn,
+                    releaseStarted,
+                    releaseAllowed,
+                ),
             buffer =
                 ConversationDictationAudioChunkBuffer(
                     sessionId = 2L,
@@ -194,7 +206,10 @@ internal abstract class ConversationDictationEndingRecorderHarness {
     private class EndingRecorder(
         private val phrases: Int,
         private val fails: Boolean,
+        override val silenced: Boolean,
         private val goesOn: CountDownLatch,
+        private val releaseStarted: CountDownLatch,
+        private val releaseAllowed: CountDownLatch,
     ) : ConversationDictationAudioCaptureDevice {
         private var delivered = 0
         override val initialized = true
@@ -208,7 +223,7 @@ internal abstract class ConversationDictationEndingRecorderHarness {
         ): Int {
             // The first read always delivers, so a Send right after the start still has something to recognize.
             if (!waitForSamples && delivered > 0) return 0
-            if (delivered == phrases && goesOn.count > 0L) {
+            if (delivered == phrases && (goesOn.count > 0L || silenced)) {
                 goesOn.await()
                 target.fill(0)
                 return target.size
@@ -221,7 +236,10 @@ internal abstract class ConversationDictationEndingRecorderHarness {
 
         override fun stop() = Unit
 
-        override fun release() = Unit
+        override fun release() {
+            releaseStarted.countDown()
+            releaseAllowed.await()
+        }
     }
 
     protected companion object {

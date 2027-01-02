@@ -43,6 +43,16 @@ queued, and White Noise repeats the request after 0.5, 1, 2, 4, 8, 15, and 30 se
 timeout (including a started request that does not answer within 390 seconds), White Noise
 repeats the request at most twice. After those seven attempts or the third timeout, the
 recording ends visibly with all audio kept for Retry. Any accepted answer resets the count.
+During a second hearing while the microphone remains open, each piece has three attempts.
+A blank reply (even if the provider has unread PCM), temporary provider error, or watchdog
+expiry uses one attempt. Exhausting that budget normally ends the recording visibly and keeps
+recognized words and unresolved audio for Retry, including after three unread blanks. After
+Send, three unread blanks leave the draft and unresolved audio for Retry. When a live piece
+exhausts that budget with fully read blanks (the provider read the whole request), recording
+can continue if White Noise fills the piece from the first hearing, releases it as quiet, or
+defers to that first hearing. See [dictation-lifecycle.md](dictation-lifecycle.md) for
+details.
+The short reconnect wait for the previous recognizer to finish still applies.
 
 The drain deadline survives ready callbacks and replacement recognizers, and resets each time a
 chunk is recognized. Repeating the same drain request leaves its deadline unchanged, so a

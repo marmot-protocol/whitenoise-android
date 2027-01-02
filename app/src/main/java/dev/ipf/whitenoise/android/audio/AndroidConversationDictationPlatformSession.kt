@@ -35,6 +35,7 @@ internal class AndroidConversationDictationPlatformSession(
 
     /** The error that ended the request, kept while its cause is looked up or caller audio closes. */
     private var reportedFailure: OfflineSpeechExplanation? = null
+    private var resultAwaitingSettlement: String? = null
     private val mainHandler = Handler(Looper.getMainLooper())
 
     /** One exactly-once fence for this recognition generation; createSession owns the next one. */
@@ -99,11 +100,17 @@ internal class AndroidConversationDictationPlatformSession(
                 override fun onResults(results: Bundle?) {
                     if (!acceptTerminal()) return
                     val transcript = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
-                    val empty = transcript.isNullOrBlank()
+                    val markOnSilentTail =
+                        !transcript.isNullOrBlank() &&
+                            conversationDictationLetterCount(transcript) == 0f &&
+                            callerAudio?.hasUnfinishedSilentTail() == true
+                    val text = transcript.takeUnless { markOnSilentTail }
+                    resultAwaitingSettlement = text
                     deliverAfterCallerAudioCloses(
-                        if (empty) ProviderTerminal.EmptyRecognition else ProviderTerminal.Result,
+                        if (text.isNullOrBlank()) ProviderTerminal.EmptyRecognition else ProviderTerminal.Result,
                     ) {
-                        listener.onResult(transcript)
+                        resultAwaitingSettlement = null
+                        listener.onResult(text)
                     }
                 }
 
@@ -206,6 +213,9 @@ internal class AndroidConversationDictationPlatformSession(
         )
     }
 
+    /** Exposes a result while the caller audio terminal callback is still being delivered. */
+    override fun resultAwaitingAudioSettlement(): String? = resultAwaitingSettlement
+
     /** Retires the ordinary delivery first, so a caller whose time is up hears the failure once and alone. */
     override fun takeReportedFailure(onFailure: (ConversationDictationFailure) -> Unit): Boolean {
         val failure = reportedFailure ?: return false
@@ -272,6 +282,9 @@ internal class AndroidConversationDictationPlatformSession(
     /** Acknowledges only this recognizer generation’s caller-audio chunk after its final result. */
     override fun acknowledgeCallerAudio(): Boolean = callerAudio?.acknowledge() == true
 
+    /** Lets the recorder decide whether this chunk can still settle under the live-only quiet-audio rules. */
+    override fun acknowledgeCallerAudioWhileRecording() = callerAudio?.acknowledge(whileRecording = true) == true
+
     /** Set by a language error or a changed provider app, and never cleared: each request has its own session. */
     override fun needsSetup(): Boolean = needsSetup
 
@@ -293,11 +306,17 @@ internal class AndroidConversationDictationPlatformSession(
     /** Distinguishes a successful exact-chunk write from cancellation, stalls and broken pipes. */
     override fun callerAudioFullyFed(): Boolean = callerAudio?.fullyFed() == true
 
+    /** Reports delivery to the reader for a blank provider result. */
+    override fun callerAudioConsumedAll(): Boolean = callerAudio?.consumedAllAudio() == true
+
     /** False without caller audio: a provider with its own microphone gives no such sign before it is ready. */
     override fun callerAudioIsRead(): Boolean = callerAudio?.providerReads() == true
 
     /** Reports exact final-chunk ownership while the sealed PCM still belongs to this generation. */
     override fun callerAudioIsFinalChunk(): Boolean = callerAudio?.isFinalChunk() == true
+
+    /** Reports pending capture audio that a new feed can claim without recovering held pieces. */
+    override fun hasSealedCallerAudio(): Boolean = callerAudio?.hasSealedAudio() == true
 
     /** Returns this recognizer generation’s unacknowledged caller audio for a replacement request. */
     override fun retryCallerAudio(): Boolean = callerAudio?.retry() == true
@@ -306,6 +325,18 @@ internal class AndroidConversationDictationPlatformSession(
     override fun retryCallerAudioWithFollowingAudio(): Boolean = callerAudio?.retryWithFollowingAudio() == true
 
     override fun retryCallerAudioWithContext(): Boolean = callerAudio?.retryWithContext() == true
+
+    /** Gives the fully fed piece back to the capture buffer for later coverage checks. */
+    override fun deferCallerAudioPiece(): Boolean = callerAudio?.deferPiece() == true
+
+    /** Releases a covered piece or requeues its original audio. */
+    override fun settleDeferredCallerAudioPiece(
+        chunkId: Long,
+        covered: Boolean,
+    ): Boolean = callerAudio?.settleDeferredPiece(chunkId, covered) == true
+
+    /** Splits the current request, when this session feeds the audio itself. */
+    override fun retryCallerAudioInPieces(): ConversationDictationPauseEvidence? = callerAudio?.retryInPieces()
 
     /** Whether White Noise records for this session, known once it has started. */
     override fun usesCallerAudioCapture(): Boolean = callerAudioCapturing

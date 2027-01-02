@@ -27,17 +27,12 @@ internal fun ConversationDictationController.prepareAndStartTarget(
         if (settled || !stillCurrent) return
         settled = true
         if (asyncPending) {
+            if (abortUnavailableFreshReplyRetry(sessionId, target)) return
             recognitionDeadlines.clearSession()
             readinessHandle?.cancel()
             readinessHandle = null
         }
-        val pendingDisclosure =
-            if (prepared) pendingDisclosureForCurrentProvider(sessionId, target, disclosureAccepted) else null
-        when {
-            !prepared -> state = ConversationDictationState.ProviderSelectionRequired(sessionId, target)
-            pendingDisclosure != null -> state = pendingDisclosure
-            else -> startTarget(sessionId, target)
-        }
+        routePreparedProvider(sessionId, target, prepared, disclosureAccepted)
     }
 
     val handle =
@@ -63,6 +58,25 @@ internal fun ConversationDictationController.prepareAndStartTarget(
     }
 }
 
+/** Routes one completed provider lookup into selection, disclosure, or capture. */
+private fun ConversationDictationController.routePreparedProvider(
+    sessionId: Long,
+    target: ConversationDictationTarget,
+    prepared: Boolean,
+    disclosureAccepted: (DictationDisclosureIdentity?) -> Boolean,
+) {
+    if (!prepared) {
+        state = ConversationDictationState.ProviderSelectionRequired(sessionId, target)
+        return
+    }
+    val pendingDisclosure = pendingDisclosureForCurrentProvider(sessionId, target, disclosureAccepted)
+    if (pendingDisclosure != null) {
+        state = pendingDisclosure
+    } else {
+        startTarget(sessionId, target)
+    }
+}
+
 /** Enters CheckingProvider and fails with TimedOut if off-main provider discovery does not settle in time. */
 private fun ConversationDictationController.armProviderSelectionTimeout(
     sessionId: Long,
@@ -74,6 +88,7 @@ private fun ConversationDictationController.armProviderSelectionTimeout(
     armSessionTimeout(sessionId, PROVIDER_READINESS_TIMEOUT_MILLIS, "provider_selection") {
         val checking = state as? ConversationDictationState.CheckingProvider
         if (checking?.sessionId == sessionId && claimTimeout()) {
+            if (abortUnavailableFreshReplyRetry(sessionId, target)) return@armSessionTimeout
             emitReadiness(ConversationDictationReadinessPhase.TimedOut)
             fail(sessionId, target, ConversationDictationFailure.TimedOut)
         }
@@ -216,7 +231,9 @@ internal fun ConversationDictationController.prepareProviderActivity(
 ) {
     conversationDictationDiagnostic("event=provider_activity_check_start")
     beginProviderCheck(sessionId, target)
+    if (abortUnavailableFreshReplyRetry(sessionId, target)) return
     armSessionTimeout(sessionId, PROVIDER_READINESS_TIMEOUT_MILLIS, "provider_readiness") {
+        if (abortUnavailableFreshReplyRetry(sessionId, target)) return@armSessionTimeout
         emitReadiness(ConversationDictationReadinessPhase.TimedOut)
         fail(sessionId, target, ConversationDictationFailure.TimedOut)
     }
@@ -225,6 +242,7 @@ internal fun ConversationDictationController.prepareProviderActivity(
             conversationDictationDiagnostic("event=provider_activity_check_result available=$available")
             val checking = state as? ConversationDictationState.CheckingProvider
             if (checking?.sessionId != sessionId) return@checkRecognitionActivity
+            if (abortUnavailableFreshReplyRetry(sessionId, target)) return@checkRecognitionActivity
             recognitionDeadlines.clearSession()
             readinessHandle = null
             if (!available) {
@@ -248,6 +266,7 @@ internal fun ConversationDictationController.startOrRequestPermission(
     val configured = platform.pinnedRecognitionConfigured()
     conversationDictationDiagnostic("event=recognition_configured configured=$configured")
     val microphoneAccess = platform.microphoneAccess()
+    if (abortUnavailableFreshReplyRetry(sessionId, target)) return
     conversationDictationDiagnostic("event=microphone_preflight access=${microphoneAccess.name}")
     // Routing has already chosen this gesture's capture surface. A failed in-app session
     // stays here with recovery; it never opens a second recording UI mid-gesture.
@@ -284,6 +303,7 @@ internal fun ConversationDictationController.startWhenProviderAvailable(
 ) {
     state = ConversationDictationState.Starting(sessionId, target)
     val available = platform.recognitionAvailable()
+    if (abortUnavailableFreshReplyRetry(sessionId, target)) return
     conversationDictationDiagnostic("event=recognition_available available=$available")
     if (available) {
         startWhenModelReady(sessionId, target)
@@ -334,4 +354,23 @@ internal fun ConversationDictationController.failDurableSessionStart(
     } else {
         fail(sessionId, target, failure)
     }
+}
+
+/** Claims the ready provider Activity and releases the startup failure before launch. */
+internal fun ConversationDictationController.claimProviderActivityLaunch(requestId: Long): Boolean {
+    if (requestId != providerActivityRequestId) {
+        conversationDictationDiagnostic("event=provider_activity_launch_claimed claimed=false reason=stale_request")
+        return false
+    }
+    val pending = state as? ConversationDictationState.ProviderActivityRequired
+    if (pending == null) {
+        conversationDictationDiagnostic("event=provider_activity_launch_claimed claimed=false reason=state")
+        return false
+    }
+    if (abortUnavailableFreshReplyRetry(pending.sessionId, pending.target)) return false
+    restart.freshReplyRetryFailure = null
+    emitReadiness(ConversationDictationReadinessPhase.LaunchingProvider)
+    state = ConversationDictationState.ProviderActivityActive(pending.sessionId, pending.target)
+    conversationDictationDiagnostic("event=provider_activity_launch_claimed claimed=true")
+    return true
 }

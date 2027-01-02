@@ -7,6 +7,9 @@ internal class ConversationDictationRestartOwner {
     private var timeout: ConversationDictationTimeoutHandle? = null
     var lastTeardownAtElapsedMillis: Long? = null
         private set
+
+    /** The failure to keep if a fresh reply capture loses its target before the first generation. */
+    var freshReplyRetryFailure: ConversationDictationFailure? = null
     private var consecutiveNoSpeech = 0
     private var disconnectRetries = 0
     private var permissionRetryUsed = false
@@ -77,6 +80,7 @@ internal class ConversationDictationRestartOwner {
     /** Restores every retry budget. A pending restart is not cancelled here. */
     fun resetPolicy() {
         recordingRetries.reset()
+        freshReplyRetryFailure = null
         consecutiveNoSpeech = 0
         disconnectRetries = 0
         permissionRetryUsed = false

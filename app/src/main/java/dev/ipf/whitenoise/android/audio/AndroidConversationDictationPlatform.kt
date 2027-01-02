@@ -50,6 +50,7 @@ internal val ConversationDictationCallerAudioFailure.recognitionFailure: Convers
             ConversationDictationCallerAudioFailure.PipeFailed,
             ConversationDictationCallerAudioFailure.PipeStalled,
             -> ConversationDictationFailure.ProviderDisconnected
+            ConversationDictationCallerAudioFailure.Silenced -> ConversationDictationFailure.MicrophoneInUse
         }
 
 @Suppress("MaxLineLength")
@@ -468,7 +469,7 @@ internal class AndroidConversationDictationPlatform(
     }
 
     /** Accepts the failure of a recorder that ended by itself, so that its audio can be recognized. */
-    override fun acknowledgeRetainedCallerAudioFailure(): Boolean = callerAudio.acknowledgeRetainedFailure()
+    override fun acknowledgeRetainedCallerAudioFailure() = callerAudio.acknowledgeRetainedFailure()
 
     /** Counts only the current recording. Parked and follow-up recordings wait for a turn of their own. */
     override fun callerAudioPendingMillis(): Long = callerAudio.pendingMillis()
@@ -479,8 +480,9 @@ internal class AndroidConversationDictationPlatform(
     /** Uses capture activity rather than recognizer callbacks delayed by chunk buffering. */
     override fun callerAudioSilenceMillis(): Long? = callerAudio.silenceMillis()
 
-    /** Returns recorder closure on the main thread before creating another recognizer. */
     override fun finishCallerAudioCapture(onClosed: () -> Unit): Boolean = callerAudio.finish(onClosed)
+
+    override fun whenCallerAudioSealed(onSealed: () -> Unit) = callerAudio.whenSealed(onSealed)
 
     override fun forceCallerAudioCaptureClosure(onClosed: () -> Unit): Boolean = callerAudio.forceClose(onClosed)
 

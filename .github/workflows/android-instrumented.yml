@@ -170,9 +170,14 @@ on:
       # The translation owner reset test mounts this route across an authoritative group change.
       - 'app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationRoute.kt'
       - 'app/src/androidTest/AndroidManifest.xml'
+      # The dictation drain test exercises the real pipe, its stream, and the capture that owns them.
+      - 'app/src/main/java/dev/ipf/whitenoise/android/audio/ConversationDictationAudioPipe.kt'
+      - 'app/src/main/java/dev/ipf/whitenoise/android/audio/ConversationDictationCallerAudio.kt'
+      - 'app/src/main/java/dev/ipf/whitenoise/android/audio/ConversationDictationCallerAudioStream.kt'
       # Every @PullRequestDeviceSmoke test starts this run when it changes (scripts/test_select_instrumented_lanes.py).
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/amber/SignerCertificatePinDeviceTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/audio/AttachmentPcmDecoderDeviceTest.kt'
+      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/audio/DictationPipeDrainDeviceTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/core/MdkReferenceDecoderFfiIntegrationTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/core/NetworkPolicyFfiIntegrationTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/core/ProfileImageDialSafetyIntegrationTest.kt'

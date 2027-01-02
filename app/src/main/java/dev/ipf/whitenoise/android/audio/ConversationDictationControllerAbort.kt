@@ -1,5 +1,16 @@
 package dev.ipf.whitenoise.android.audio
 
+/** Stops a fresh Retry if its reply selection changes before the recognizer starts. */
+internal fun ConversationDictationController.abortUnavailableFreshReplyRetry(
+    sessionId: Long,
+    target: ConversationDictationTarget,
+): Boolean {
+    if (restart.freshReplyRetryFailure == null || state.sessionId != sessionId) return false
+    if (targetAvailableForDrain(target)) return false
+    abortSessionPreservingTranscript("target_unavailable")
+    return true
+}
+
 internal fun ConversationDictationController.cancelSession() {
     clearMicrophoneRecovery()
     recoveryHandedToComposer = false
@@ -23,7 +34,9 @@ internal fun ConversationDictationController.cancelSession() {
 internal fun ConversationDictationController.interruptDictation(reason: String) {
     sealFollowUp()
     if (!inActiveRecognitionState || deliveryLaunched) return
-    if (finishRequested && completion.intent.explicit) {
+    val checkingRecoveryChat =
+        completion.replyDeleted && state.sessionId?.let(completion.validation::validationInProgress) == true
+    if (finishRequested && (completion.intent.explicit || checkingRecoveryChat)) {
         // Nothing outside can change the sealed speech, so finish the user's chosen action.
         conversationDictationDiagnostic("event=${reason}_after_finish action=continued")
         return
@@ -38,6 +51,10 @@ internal fun ConversationDictationController.interruptDictation(reason: String) 
 
 /** Handles involuntary teardown without routing already recognized text through cancellation. */
 internal fun ConversationDictationController.abortSessionPreservingTranscript(reason: String) {
+    if (awaitingRecoveryMembership()) {
+        conversationDictationDiagnostic("event=session_abort reason=$reason action=waiting_for_membership")
+        return
+    }
     conversationDictationDiagnostic(
         "event=session_abort reason=$reason accepted=${!sendHoldsDraft} " +
             "has_text=${accumulatedTranscript.isNotBlank() || completion.transcript.isNotBlank()}",
@@ -46,10 +63,16 @@ internal fun ConversationDictationController.abortSessionPreservingTranscript(re
         conversationDictationDiagnostic("event=session_abort accepted=false reason=delivery_in_progress")
         return
     }
+    abortKeepingRecognizedWords(reason)
+}
+
+/** Keeps recognized words or pending caller audio when teardown is safe to proceed. */
+private fun ConversationDictationController.abortKeepingRecognizedWords(reason: String) {
     val current = state
     val sessionId = current.sessionId
     val target = current.target
     val transcript = accumulatedTranscript.trim().ifBlank { completion.transcript.trim() }
+    val emptyFailure = emptyAbortFailure(reason, target)
     if (sessionId != null &&
         target != null &&
         runCatching(platform::callerAudioHasPending).getOrDefault(true)
@@ -71,20 +94,33 @@ internal fun ConversationDictationController.abortSessionPreservingTranscript(re
                 failureCause = interruptedTranscriptFailure(),
             )
         }
-    } else if (sessionId != null &&
-        target != null &&
-        unresolvedRecognitionFailure == ConversationDictationFailure.Interrupted
-    ) {
+    } else if (sessionId != null && target != null && emptyFailure != null) {
         fail(
             sessionId,
             target,
-            ConversationDictationFailure.Interrupted,
+            emptyFailure,
             captureEnd = DictationFailureCapture.CancelIncomplete,
         )
     } else {
         cancelSession()
     }
 }
+
+/** Keeps recovery in its session until the deleted reply's membership check can settle it. */
+private fun ConversationDictationController.awaitingRecoveryMembership(): Boolean =
+    finishRequested &&
+        completion.replyDeleted &&
+        completion.transcript.isBlank() &&
+        state.sessionId?.let(completion.validation::validationInProgress) == true
+
+private fun ConversationDictationController.emptyAbortFailure(
+    reason: String,
+    target: ConversationDictationTarget?,
+): ConversationDictationFailure? =
+    unresolvedRecognitionFailure?.takeIf { it == ConversationDictationFailure.Interrupted }
+        ?: restart.freshReplyRetryFailure?.takeIf {
+            reason == "target_unavailable" && target != null && recoveryTargetAvailable(target)
+        }
 
 internal fun ConversationDictationController.interruptedTranscriptFailure(): ConversationDictationFailure? {
     val incomplete =

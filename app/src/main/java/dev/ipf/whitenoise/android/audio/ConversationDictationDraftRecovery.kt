@@ -51,6 +51,21 @@ internal class ConversationDictationDraftRecovery(
         target: ConversationDictationTarget,
     ): Boolean = receipt?.let { it.session == session && it.target == target } == true
 
+    /** Keeps ownership of the same draft when the message that was being replied to disappears. */
+    fun withoutReply(
+        session: Long,
+        target: ConversationDictationTarget,
+    ): ConversationDictationTarget {
+        val draft = target.withoutReply()
+        receipt?.takeIf { it.session == session && it.target == target }?.let {
+            receipt = it.copy(target = draft, sendEligible = false)
+        }
+        deferredRestoration?.takeIf { it.session == session && it.target == target }?.let {
+            deferredRestoration = it.copy(target = draft)
+        }
+        return draft
+    }
+
     /** Recovery requires a verified save; Retry may inspect historical ownership before checking again. */
     fun hasSavedTranscript(
         session: Long,
@@ -237,7 +252,41 @@ internal class ConversationDictationDraftRecovery(
         val insertion: Insertion,
         val value: TextFieldValue,
         val revision: Long,
-    )
+    ) {
+        fun receipt(
+            session: Long,
+            target: ConversationDictationTarget,
+            text: String,
+            options: Options,
+        ): Receipt {
+            val originalUnchanged =
+                sameDictationRecoveryDraft(
+                    ConversationDictationDraftSnapshot(target.capturedDraft, target.capturedDraftRevision),
+                    current,
+                )
+            val ownsEmpty =
+                (previous?.emptiedRevision ?: options.ownedEmptyRevision) == current.revision &&
+                    current.value.text.isEmpty()
+            val sendEligible =
+                if (previous == null) {
+                    originalUnchanged || ownsEmpty
+                } else {
+                    (sameDictationRecoveryDraft(previous.draft, current) || ownsEmpty) && previous.sendEligible
+                }
+            return Receipt(
+                session,
+                target,
+                text,
+                ConversationDictationDraftSnapshot(value, revision),
+                sendEligible,
+                insertion.base,
+                insertion.baseTranscript,
+                insertion.appendOnly,
+                insertion.appendPayload,
+                submitted = previous?.submitted == true,
+            )
+        }
+    }
 
     /** Plans one recovery write, or none when the text is already there or its target cannot be read. */
     private fun recoverAttempt(
@@ -264,52 +313,10 @@ internal class ConversationDictationDraftRecovery(
                 runCatching { write(target, current.revision, value) }.getOrNull()
                     ?: return@run RecoveryAttempt.Retry
             receipt =
-                recoveryReceipt(
-                    session,
-                    target,
-                    text,
-                    options,
-                    RecoveryWrite(previous, current, insertion, value, revision),
-                )
+                RecoveryWrite(previous, current, insertion, value, revision)
+                    .receipt(session, target, text, options)
             RecoveryAttempt.Written
         }
-
-    private fun recoveryReceipt(
-        session: Long,
-        target: ConversationDictationTarget,
-        text: String,
-        options: Options,
-        written: RecoveryWrite,
-    ): Receipt {
-        val previous = written.previous
-        val current = written.current
-        val originalUnchanged =
-            sameDictationRecoveryDraft(
-                ConversationDictationDraftSnapshot(target.capturedDraft, target.capturedDraftRevision),
-                current,
-            )
-        val ownsEmpty =
-            (previous?.emptiedRevision ?: options.ownedEmptyRevision) == current.revision &&
-                current.value.text.isEmpty()
-        val sendEligible =
-            if (previous == null) {
-                originalUnchanged || ownsEmpty
-            } else {
-                (sameDictationRecoveryDraft(previous.draft, current) || ownsEmpty) && previous.sendEligible
-            }
-        return Receipt(
-            session,
-            target,
-            text,
-            ConversationDictationDraftSnapshot(written.value, written.revision),
-            sendEligible,
-            written.insertion.base,
-            written.insertion.baseTranscript,
-            written.insertion.appendOnly,
-            written.insertion.appendPayload,
-            submitted = previous?.submitted == true,
-        )
-    }
 
     private fun planInsertion(
         previous: Receipt?,

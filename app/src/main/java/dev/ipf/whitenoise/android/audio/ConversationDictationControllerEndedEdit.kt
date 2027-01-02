@@ -88,24 +88,55 @@ internal fun ConversationDictationController.keepEndedEditSpeech(
     }
 }
 
+/** A take that already opened its microphone can keep going when the timeline clears its deleted reply. */
+internal fun ConversationDictationController.recordingTargetAvailable(target: ConversationDictationTarget): Boolean =
+    recognitionTargetAvailable(target) ||
+        (
+            state.target == target &&
+                captureDeadlineElapsedMillis != null &&
+                !draftTargetRemoved &&
+                replyMessageGone(target) &&
+                targetAvailable(target.accountRef, target.groupIdHex) &&
+                targetReplyAvailable(target.accountRef, target.groupIdHex, null) == true
+        )
+
+/** A mounted chat can tell us that a message is gone even while its reply or edit remains selected. */
+internal fun ConversationDictationController.messageGone(target: ConversationDictationTarget): Boolean =
+    editedMessageDeleted(target) || replyMessageGone(target)
+
+/** Whether the mounted chat has confirmed deletion of this take's original reply. */
+internal fun ConversationDictationController.replyMessageGone(target: ConversationDictationTarget): Boolean =
+    target.replyToMessageIdHex != null &&
+        runCatching { targetReplyDeleted(target.accountRef, target.groupIdHex, target.replyToMessageIdHex) }
+            .getOrDefault(false)
+
 /**
- * Where a failing dictation keeps its words, which is [target] unless its message is gone. The edit of a deleted
- * message takes no more text, so they go to the chat's draft at once and not only on Retry, and the rest of the
- * recording follows them there.
+ * Where a failing dictation keeps its words. When its message is gone, both recovery and the next Retry go to
+ * the chat's draft, even if the first write is refused.
  */
-internal fun ConversationDictationController.reachableTarget(target: ConversationDictationTarget) =
-    if (editedMessageDeleted(target)) {
-        completion.intent.reset()
-        completion.intent.choose(ConversationDictationDeliveryMode.PasteIntoDraft)
-        draftOf(target)
+internal fun ConversationDictationController.reachableTarget(
+    sessionId: Long,
+    target: ConversationDictationTarget,
+) = if (messageGone(target) || completion.replyDeleted) {
+    completion.intent.reset()
+    completion.intent.choose(ConversationDictationDeliveryMode.PasteIntoDraft)
+    if (target.editingMessageId == null) {
+        completion.draftRecovery.withoutReply(sessionId, target)
     } else {
-        target
+        draftOf(target)
     }
+} else {
+    target
+}
+
+/** A deleted destination can recover to a draft, so a failed Send must lose permission to send again. */
+internal fun ConversationDictationFailure.forRecoveryTarget(changed: Boolean): ConversationDictationFailure =
+    if (changed && this == ConversationDictationFailure.SendBlocked) ConversationDictationFailure.Unknown else this
 
 /** The unsent draft of the chat in which the message of [edit] was being edited. */
 private fun ConversationDictationController.draftOf(edit: ConversationDictationTarget): ConversationDictationTarget {
     val draft = runCatching { readDraft(edit.accountRef, edit.groupIdHex) }.getOrNull()
-    return edit.copy(
+    return edit.withoutReply().copy(
         capturedDraft = draft?.value?.copy(composition = null) ?: TextFieldValue(),
         capturedDraftRevision = draft?.revision ?: 0L,
         editingMessageId = null,

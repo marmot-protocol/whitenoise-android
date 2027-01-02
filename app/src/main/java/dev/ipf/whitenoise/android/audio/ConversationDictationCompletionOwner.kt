@@ -29,19 +29,27 @@ internal class ConversationDictationCompletionOwner(
 
     private var deferredWrite: DeferredWrite? = null
 
-    /** Retries the exact refused host operation; later editor revisions are never rebased or appended. */
+    /** Retries the exact refused draft revision, even if a deleted reply left it attached to the chat alone. */
     fun retryDeferred(
         sessionId: Long,
         target: ConversationDictationTarget,
+        validateWithoutReply: (() -> ConversationDictationTargetValidation)? = null,
     ): PasteResult =
         try {
             val pending = deferredWrite
+            val original = pending?.operation
             when {
-                pending == null -> PasteResult.Retained
-                pending.operation.sessionId != sessionId ||
-                    pending.operation.target != target ||
-                    pending.operation.currentSessionId() != sessionId -> PasteResult.Abandoned
-                else -> retryCapturedDraft(pending)
+                pending == null || original == null -> PasteResult.Retained
+                original.sessionId != sessionId || original.currentSessionId() != sessionId -> PasteResult.Abandoned
+                original.target == target -> retryCapturedDraft(pending)
+                validateWithoutReply != null &&
+                    original.target.editingMessageId == null &&
+                    original.target.replyToMessageIdHex != null &&
+                    original.target.withoutReply() == target -> {
+                    val operation = original.copy(target = target, validate = validateWithoutReply)
+                    retryCapturedDraft(pending.copy(operation = operation))
+                }
+                else -> PasteResult.Abandoned
             }
         } catch (_: Throwable) {
             // Keep the captured text without rebasing or making a second recovery write.
@@ -69,6 +77,8 @@ internal class ConversationDictationCompletionOwner(
     var draftRecovery = ConversationDictationDraftRecovery(readDraft, writeDraft)
         private set
     val intent = ConversationDictationCompletionIntent()
+    var detachedReplyDeleted = false
+    var replyDeleted = false
     var transcript = ""
         private set
     val validation = ConversationDictationCompletionValidationOwner()
@@ -90,6 +100,8 @@ internal class ConversationDictationCompletionOwner(
         deferredWrite = null
         validation.reset()
         dispatch.reset()
+        detachedReplyDeleted = false
+        replyDeleted = false
         transcript = ""
         intent.reset()
     }

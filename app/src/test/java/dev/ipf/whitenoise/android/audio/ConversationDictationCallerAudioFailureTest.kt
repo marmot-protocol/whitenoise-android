@@ -12,6 +12,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
@@ -304,6 +305,140 @@ class ConversationDictationCallerAudioFailureTest {
             last.closeProviderEnd()
         } finally {
             old.closeProviderEnd()
+            capture.discard {}
+        }
+    }
+
+    /** Android silences the recorder when another app takes the microphone; the dictation must not go on unheard. */
+    @Test
+    fun aSilencedMicrophoneStopsTheRecordingAndKeepsItsAudio() {
+        silencedMicrophoneStops(ConversationDictationAudioChunkBuffer(sessionId = 1L))
+    }
+
+    /** Zeros without room in a full buffer still show that another app has the microphone. */
+    @Test
+    fun aSilencedMicrophoneStopsTheRecordingWhenTheBufferIsFull() =
+        silencedMicrophoneStops(
+            ConversationDictationAudioChunkBuffer(
+                sessionId = 1L,
+                chunkBytes = CALLER_AUDIO_SAMPLE_RATE_HZ * 2,
+                maxBufferedBytes = CALLER_AUDIO_SAMPLE_RATE_HZ * 2,
+            ),
+        )
+
+    @Test
+    fun aMicrophoneSilencedJustBeforeFinishingReportsTheInterruption() {
+        val buffer = ConversationDictationAudioChunkBuffer(sessionId = 1L)
+        val silenced = AtomicBoolean(false)
+        val queriedWhileLocked = AtomicBoolean(false)
+        lateinit var capture: ConversationDictationCallerAudio
+        val reads = AtomicInteger(0)
+        val secondRead = CountDownLatch(1)
+        val finishRead = CountDownLatch(1)
+        val closed = CountDownLatch(1)
+        val device =
+            object : ConversationDictationAudioCaptureDevice {
+                override val initialized = true
+                override val recording = true
+                override val silenced: Boolean
+                    get() {
+                        if (Thread.holdsLock(capture)) queriedWhileLocked.set(true)
+                        return silenced.get()
+                    }
+
+                override fun start() = Unit
+
+                override fun stop() = Unit
+
+                override fun release() = Unit
+
+                override fun read(
+                    target: ShortArray,
+                    waitForSamples: Boolean,
+                ): Int =
+                    when (reads.incrementAndGet()) {
+                        1 -> target.size.also { target.fill(3_000) }
+                        2 -> {
+                            secondRead.countDown()
+                            finishRead.awaitSignal()
+                            target.size.also { target.fill(0) }
+                        }
+                        else -> 0
+                    }
+            }
+        capture = ConversationDictationCallerAudio(device, buffer)
+        try {
+            assertTrue(capture.start())
+            secondRead.awaitSignal()
+            silenced.set(true)
+            capture.finish(closed::countDown)
+            finishRead.countDown()
+            closed.awaitSignal()
+
+            assertEquals(ConversationDictationCallerAudioFailure.Silenced, capture.acknowledgeRetainedFailure())
+            assertTrue(buffer.hasPending)
+            assertFalse(queriedWhileLocked.get())
+        } finally {
+            finishRead.countDown()
+            capture.discard {}
+        }
+    }
+
+    /** Records a second of speech and then the zeros of a silenced microphone into [buffer]. */
+    private fun silencedMicrophoneStops(buffer: ConversationDictationAudioChunkBuffer) {
+        val silenced = AtomicBoolean(false)
+        val queriedWhileLocked = AtomicBoolean(false)
+        lateinit var capture: ConversationDictationCallerAudio
+        val reads = AtomicInteger(0)
+        val released = CountDownLatch(1)
+        val device =
+            object : ConversationDictationAudioCaptureDevice {
+                override val initialized = true
+                override val recording = true
+                override val silenced: Boolean
+                    get() {
+                        if (Thread.holdsLock(capture)) queriedWhileLocked.set(true)
+                        return silenced.get()
+                    }
+
+                override fun start() = Unit
+
+                override fun stop() = Unit
+
+                override fun release() = released.countDown()
+
+                /** One second of speech, then zeros; Android reports the cause only after three seconds of them. */
+                override fun read(
+                    target: ShortArray,
+                    waitForSamples: Boolean,
+                ): Int {
+                    val read = reads.incrementAndGet()
+                    silenced.set(read > 40)
+                    target.fill(if (read <= 10) 3_000 else 0)
+                    return target.size
+                }
+            }
+        capture = ConversationDictationCallerAudio(device, buffer)
+        val failures = CopyOnWriteArrayList<ConversationDictationFailure>()
+        val stream =
+            checkNotNull(
+                capture.openProviderStream(
+                    mainThreadDictationCallerAudioFailure(failureListener(failures), capture::acknowledgeFailure),
+                    contextEdges = null,
+                ),
+            )
+        try {
+            assertTrue(capture.start())
+            released.awaitSignal()
+            shadowOf(Looper.getMainLooper()).idle()
+
+            assertEquals(listOf(ConversationDictationFailure.MicrophoneInUse), failures)
+            assertEquals(41, reads.get())
+            assertTrue(buffer.hasPending)
+            assertFalse(queriedWhileLocked.get())
+        } finally {
+            stream.cancel()
+            stream.closeProviderEnd()
             capture.discard {}
         }
     }

@@ -57,6 +57,7 @@ open class ConversationDictationControllerHarness {
         onDraftWritten: (TextFieldValue) -> Unit = {},
         targetAvailable: () -> Boolean = { true },
         targetReplyAvailable: (String?) -> Boolean? = { true },
+        targetReplyDeleted: (String?) -> Boolean = { false },
         targetValidator: (suspend (String, String) -> ConversationDictationTargetValidation)? = null,
         targetValidationScope: CoroutineScope? = null,
         onBeforeRecognition: (ConversationDictationTarget) -> Unit = {},
@@ -123,6 +124,7 @@ open class ConversationDictationControllerHarness {
                 mountedEdits = { _, _ -> mountedEdits() },
                 targetAvailable = { _, _ -> targetAvailable() },
                 targetReplyAvailable = { _, _, replyToMessageIdHex -> targetReplyAvailable(replyToMessageIdHex) },
+                targetReplyDeleted = { _, _, replyToMessageIdHex -> targetReplyDeleted(replyToMessageIdHex) },
                 targetValidator = targetValidator,
                 targetValidationScope = targetValidationScope,
                 onBeforeRecognition = onBeforeRecognition,
@@ -242,6 +244,16 @@ open class ConversationDictationControllerHarness {
             }
         }
 
+        var callerAudioRecorderEnded = false
+
+        var onRecorderStateRead: () -> Unit = {}
+
+        override fun callerAudioCaptureEnded(): Boolean {
+            val ended = callerAudioRecorderEnded
+            onRecorderStateRead()
+            return ended
+        }
+
         lateinit var listener: ConversationDictationRecognitionListener
         var session = FakeSession()
         val listeners = mutableListOf<ConversationDictationRecognitionListener>()
@@ -266,6 +278,7 @@ open class ConversationDictationControllerHarness {
         var pendingCallerAudio = false
         var audioBuffer: ConversationDictationAudioChunkBuffer? = null
         var useRealAudioSettlements = false
+        var useRealFollowingAudioRetry = false
         val claimedChunks = mutableListOf<ConversationDictationAudioChunk>()
         var sessionCallerAudioOwnedOverride: Boolean? = null
         var currentCallerAudioChunkId = 1L
@@ -412,10 +425,12 @@ open class ConversationDictationControllerHarness {
             }
         }
 
-        /** The fake recorder never ends by itself, so there is no failure to accept. */
-        override fun acknowledgeRetainedCallerAudioFailure(): Boolean {
+        var pendingRecorderFailure: ConversationDictationCallerAudioFailure? = null
+
+        /** Allows a test to seal the recorder before its queued failure callback is delivered. */
+        override fun acknowledgeRetainedCallerAudioFailure(): ConversationDictationCallerAudioFailure? {
             onRetainedCallerAudioRetry()
-            return false
+            return pendingRecorderFailure.also { pendingRecorderFailure = null }
         }
 
         /** Supplies capture activity independently of provider callbacks. */
@@ -468,7 +483,8 @@ open class ConversationDictationControllerHarness {
             createFailure?.let { throw it }
             this.listener = listener
             listeners += listener
-            val request = if (useRealAudioSettlements) audioBuffer?.requests?.pollRequest() else null
+            val request =
+                audioBuffer?.takeIf { useRealAudioSettlements && !unclaimedCallerAudio }?.requests?.pollRequest()
             val chunk =
                 (request?.chunk ?: if (useRealAudioSettlements) null else audioBuffer?.poll())
                     ?.also { claimedChunks += it }
@@ -488,10 +504,34 @@ open class ConversationDictationControllerHarness {
                     settleAudio = { text -> request?.let { audioBuffer?.requests?.acknowledge(it, text) } },
                     retryAudioWithContext = { request?.let { audioBuffer?.requests?.retryWithContext(it) } == true },
                 )
+            session.isCallerAudioRecording = { !callerAudioRecorderEnded }
             session.onAudioRetry = { chunk?.let { audioBuffer?.retry(it.chunkId) } }
+            session.onRetryWithFollowingAudio = followingAudioRetry(session, chunk)
+            wireDeferredPiece(session, chunk)
+            session.onRetryInPieces = { chunk?.let { audioBuffer?.retryInPieces(it.chunkId) } }
             sessions += session
             return session
         }
+
+        private fun wireDeferredPiece(
+            session: FakeSession,
+            chunk: ConversationDictationAudioChunk?,
+        ) {
+            session.onHasSealedAudio = { audioBuffer?.hasSealedAudio == true }
+            session.onDeferPiece = { chunk?.let { audioBuffer?.deferPiece(it.chunkId) } == true }
+            session.onSettleDeferredPiece = { id, covered -> audioBuffer?.settleDeferredPiece(id, covered) == true }
+        }
+
+        /** Sends a following-audio retry through the real buffer when the test needs its changed sample range. */
+        private fun followingAudioRetry(
+            session: FakeSession,
+            chunk: ConversationDictationAudioChunk?,
+        ): () -> Boolean =
+            if (useRealFollowingAudioRetry) {
+                { chunk?.let { audioBuffer?.retryWithFollowingAudio(it.chunkId) } == true }
+            } else {
+                session::retryCallerAudio
+            }
     }
 
     internal class FakeSession(
@@ -501,12 +541,14 @@ open class ConversationDictationControllerHarness {
         private val callerAudioOwned: Boolean = false,
         private val callerAudioChunkId: Long? = null,
         private val onCallerAudioAcknowledged: () -> Unit = {},
-        private val audioRequest: ConversationDictationAudioRequest? = null,
+        var audioRequest: ConversationDictationAudioRequest? = null,
         private val settleAudio: (String) -> ConversationDictationAudioSettlement? = { null },
         private val retryAudioWithContext: () -> Boolean = { false },
     ) : ConversationDictationRecognitionSession {
-        /** ProviderUnavailable from this fake means that the service is gone, which no retry can solve. */
-        override fun needsSetup(): Boolean = true
+        /** Most tests use ProviderUnavailable for a missing service. A temporary server error can be retried. */
+        var providerNeedsSetup = true
+
+        override fun needsSetup(): Boolean = providerNeedsSetup
 
         var started = false
         var startCalls = 0
@@ -521,9 +563,16 @@ open class ConversationDictationControllerHarness {
         var retriedCallerAudioWithFollowingAudio = 0
         var callerAudioHasSpeech = true
         var callerAudioFeedComplete = true
+        var callerAudioPipeDrained = true
         var callerAudioFinalChunk = false
         var callerAudioRetryAvailable = callerAudioOwned
+        var isCallerAudioRecording: () -> Boolean = { true }
         var onAudioRetry: () -> Unit = {}
+        var onHasSealedAudio: () -> Boolean = { false }
+        var onDeferPiece: () -> Boolean = { false }
+        var onSettleDeferredPiece: (Long, Boolean) -> Boolean = { _, _ -> false }
+        var onRetryInPieces: () -> ConversationDictationPauseEvidence? = { null }
+        var onRetryWithFollowingAudio: () -> Boolean = ::retryCallerAudio
         private val captureFinished = mutableListOf<() -> Unit>()
         private var captureClosed = false
         private var deferredProviderError: ConversationDictationFailure? = null
@@ -606,6 +655,9 @@ open class ConversationDictationControllerHarness {
             return true
         }
 
+        /** Lets a test seal the recording after the blank handler has read its earlier state. */
+        override fun acknowledgeCallerAudioWhileRecording() = isCallerAudioRecording() && acknowledgeCallerAudio()
+
         override fun callerAudioChunkId(): Long? = callerAudioChunkId.takeIf { callerAudioOwned }
 
         override fun callerAudioRequest(): ConversationDictationAudioRequest? = audioRequest
@@ -617,6 +669,8 @@ open class ConversationDictationControllerHarness {
         override fun callerAudioContainsSpeech(): Boolean? = callerAudioHasSpeech.takeIf { callerAudioOwned }
 
         override fun callerAudioFullyFed(): Boolean = callerAudioOwned && callerAudioFeedComplete
+
+        override fun callerAudioConsumedAll(): Boolean = callerAudioFullyFed() && callerAudioPipeDrained
 
         override fun callerAudioIsFinalChunk(): Boolean = callerAudioOwned && callerAudioFinalChunk
 
@@ -631,10 +685,22 @@ open class ConversationDictationControllerHarness {
         /** Tracks coalescing separately from an exact-chunk retry. */
         override fun retryCallerAudioWithFollowingAudio(): Boolean {
             retriedCallerAudioWithFollowingAudio += 1
-            return retryCallerAudio()
+            return onRetryWithFollowingAudio()
         }
 
         override fun retryCallerAudioWithContext(): Boolean = retryAudioWithContext()
+
+        override fun hasSealedCallerAudio(): Boolean = onHasSealedAudio()
+
+        override fun deferCallerAudioPiece(): Boolean = onDeferPiece()
+
+        override fun settleDeferredCallerAudioPiece(
+            chunkId: Long,
+            covered: Boolean,
+        ): Boolean = onSettleDeferredPiece(chunkId, covered)
+
+        /** Splits the audio in the real buffer, or refuses as a session without one does. */
+        override fun retryCallerAudioInPieces(): ConversationDictationPauseEvidence? = onRetryInPieces()
 
         /** Mirrors whether this fake generation successfully owns White Noise-captured audio. */
         override fun usesCallerAudioCapture(): Boolean = callerAudioOwned

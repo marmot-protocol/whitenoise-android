@@ -146,6 +146,9 @@ internal class AppConversationDictation(
                 targetReplyAvailable = { account, group, reply ->
                     host.replyTargetResolution(account, group, reply).available
                 },
+                targetReplyDeleted = { account, group, reply ->
+                    host.newestMatchingController(account, group)?.lostReplyTarget(reply) == true
+                },
                 targetValidator = { account, group ->
                     val cached = host.newestMatchingController(account, group)
                     when {

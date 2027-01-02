@@ -2097,10 +2097,8 @@ class WhiteNoiseAppState private constructor(
 
     fun attachConversationController(controller: ConversationController) = conversationControllers.attach(controller)
 
-    fun detachConversationController(controller: ConversationController) {
-        dictation.noteConversationControllerDetaching(controller)
-        conversationControllers.detach(controller)
-    }
+    fun detachConversationController(controller: ConversationController) =
+        conversationControllers.detach(controller, dictation::noteConversationControllerDetaching)
 
     /**
      * Forwards an authoritative chat-list row to every mounted copy of its

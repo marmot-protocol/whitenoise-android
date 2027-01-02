@@ -1,5 +1,25 @@
 package dev.ipf.whitenoise.android.audio
 
+/** A provider request distinguishes newly owned samples from previously recognized context. */
+internal data class ConversationDictationAudioRequest(
+    val chunk: ConversationDictationAudioChunk,
+    val replayParts: List<ConversationDictationAudioChunk> = emptyList(),
+    val replacedSpanId: Long? = null,
+    val allowsSplitting: Boolean = false,
+) {
+    val pcmParts: List<ConversationDictationAudioChunk> get() = replayParts + chunk
+    val version: String get() = "${chunk.chunkId}:${chunk.pcm.size}:${replacedSpanId ?: 0L}"
+}
+
+/** The only transcript edit permitted by an acknowledged, fully supplied request. */
+internal data class ConversationDictationAudioSettlement(
+    val spanId: Long,
+    val replacedSpanId: Long?,
+    val transcript: String,
+    /** End of the newly covered audio, which tells whether this was the last piece of a split request. */
+    val lastSampleExclusive: Long = 0L,
+)
+
 /** Releases an acknowledged chunk without retaining a recognized span. */
 internal fun ConversationDictationAudioChunkBuffer.acknowledge(chunkId: Long): Boolean =
     synchronized(this) {
@@ -33,13 +53,14 @@ internal class ConversationDictationAudioRequestLedger(
 
     private var anchor: Anchor? = null
     private var contextChunkId: Long? = null
+    private var rejectedReplayChunkId: Long? = null
     private var activeRequest: ConversationDictationAudioRequest? = null
     private var pendingLeading: ByteArray? = null
 
     /** Registers a live-streamed segment once capture seals it into inFlight. */
     fun attachLiveChunk(chunk: ConversationDictationAudioChunk): ConversationDictationAudioRequest =
         synchronized(buffer) {
-            ConversationDictationAudioRequest(chunk).also {
+            ConversationDictationAudioRequest(chunk, allowsSplitting = !buffer.retainAnchor).also {
                 contextChunkId = null
                 activeRequest = it
             }
@@ -54,7 +75,12 @@ internal class ConversationDictationAudioRequestLedger(
                     contextChunkId == chunk.chunkId && (followingBytes == 0 || it.continuesAt(chunk.firstSample))
                 }
             if (previous == null) contextChunkId = null
-            ConversationDictationAudioRequest(chunk, previous?.parts.orEmpty(), previous?.spanId).also {
+            ConversationDictationAudioRequest(
+                chunk,
+                replayParts = previous?.parts.orEmpty(),
+                replacedSpanId = previous?.spanId,
+                allowsSplitting = !buffer.retainAnchor,
+            ).also {
                 buffer.claimNext(chunk)
                 activeRequest = it
             }
@@ -107,7 +133,7 @@ internal class ConversationDictationAudioRequestLedger(
                     request.replacedSpanId == null &&
                     (!requireContiguous || previous.continuesAt(request.chunk.firstSample)) &&
                     previous.bytes + request.chunk.pcm.size <= buffer.requestBytes
-            fits && request === activeRequest
+            fits && request === activeRequest && rejectedReplayChunkId != request.chunk.chunkId
         }
 
     /** Only a whole recognized span can be replayed inside the provider request ceiling. */
@@ -153,6 +179,7 @@ internal class ConversationDictationAudioRequestLedger(
             activeRequest = null
             anchor = latest
             contextChunkId = null
+            rejectedReplayChunkId = null
             buffer.bufferedBytes -=
                 if (unchanged) {
                     chunk.pcm.size
@@ -161,7 +188,12 @@ internal class ConversationDictationAudioRequestLedger(
                 } else {
                     0
                 }
-            ConversationDictationAudioSettlement(latest.spanId, request.replacedSpanId, normalized)
+            ConversationDictationAudioSettlement(
+                latest.spanId,
+                request.replacedSpanId,
+                normalized,
+                chunk.lastSampleExclusive,
+            )
         }
 
     /** Releases retained PCM up to the end of an unanchored request when it matches the live replay cursor. */
@@ -173,16 +205,26 @@ internal class ConversationDictationAudioRequestLedger(
         forgetRecognized()
         chunk.pcm.fill(0)
         buffer.bufferedBytes -= chunk.pcm.size
-        return ConversationDictationAudioSettlement(chunk.chunkId, replacedSpanId, normalized)
+        return ConversationDictationAudioSettlement(
+            chunk.chunkId,
+            replacedSpanId,
+            normalized,
+            chunk.lastSampleExclusive,
+        )
     }
 
-    /** A retired attempt drops its leading audio. An exact retry can keep its replay claim. */
+    /**
+     * A retired attempt drops its leading audio. An exact retry can keep its replay claim.
+     * Coalescing unheard audio gives up the rejected replay for this chunk while keeping the recognized anchor.
+     */
     fun cancelContext(
         chunkId: Long,
         preserveReplay: Boolean = false,
+        rejectReplay: Boolean = false,
     ) = synchronized(buffer) {
         if (!preserveReplay && contextChunkId == chunkId) contextChunkId = null
         if (activeRequest?.chunk?.chunkId == chunkId) {
+            if (rejectReplay && activeRequest?.replacedSpanId != null) rejectedReplayChunkId = chunkId
             pendingLeading?.fill(0)
             pendingLeading = null
             activeRequest = null
@@ -204,6 +246,7 @@ internal class ConversationDictationAudioRequestLedger(
             activeRequest = null
             anchor = null
             contextChunkId = null
+            rejectedReplayChunkId = null
         }
 
     /** Returns true when [request] is the exact head request currently replaying from the ledger. */
