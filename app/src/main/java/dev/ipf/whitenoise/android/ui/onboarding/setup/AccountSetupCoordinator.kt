@@ -47,6 +47,7 @@ internal class AccountSetupCoordinator(
 ) {
     var controller by mutableStateOf<AccountSetupController?>(null)
         private set
+
     /** A terminal bootstrap error owns Retry. A timeout only ends a wait and never sets this fence. */
     @Volatile
     internal var blockedUntilRetry = false

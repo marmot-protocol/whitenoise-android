@@ -323,8 +323,8 @@ internal class AppProfileSignUp(
         summary: AccountSummaryFfi,
         owner: SignUpOwner,
         draft: SignUpProfileDraft,
-    ): Boolean {
-        return if (ownsAcceptedIdentity(summary, owner, creatingRuntimes[summary]?.acceptedSelection)) {
+    ): Boolean =
+        if (ownsAcceptedIdentity(summary, owner, creatingRuntimes[summary]?.acceptedSelection)) {
             markReady()
             appState.presentTransient(R.string.toast_identity_created)
             launchIdentityPostCreateWarmup(summary)
@@ -334,7 +334,6 @@ internal class AppProfileSignUp(
         } else {
             false
         }
-    }
 
     /** Discards unsubmitted or stale presentation without pretending native accepted work was undone. */
     fun dismiss(): Boolean {
