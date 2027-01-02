@@ -81,14 +81,14 @@ private fun WhiteNoiseAppState.resolveUpgradeFallbackDelivery(
             existing(group, vibration.pattern(owner, group), allowDefault = true)?.importance ==
                 NotificationManager.IMPORTANCE_NONE
         }
-    val incoming =
-        if (predecessors.hasUnconfirmedRelationship) {
-            existing(update.groupIdHex, vibration.pattern(owner, update.groupIdHex), allowDefault = true)
-        } else {
-            null
-        }
-    val incomingBlocked = incoming?.importance == NotificationManager.IMPORTANCE_NONE
     if (predecessors.confirmed.isEmpty() || usesSharedScope) {
+        val incoming =
+            if (predecessors.hasUnconfirmedRelationship && !usesSharedScope) {
+                existing(update.groupIdHex, vibration.pattern(owner, update.groupIdHex), allowDefault = true)
+            } else {
+                null
+            }
+        val incomingBlocked = incoming?.importance == NotificationManager.IMPORTANCE_NONE
         return NotificationUpgradeFallback(predecessors, incoming?.id, blocked = unresolvedBlock || incomingBlocked)
     }
     val originalPatterns = predecessors.confirmed.associateWith { vibration.pattern(owner, it) }
@@ -101,9 +101,14 @@ private fun WhiteNoiseAppState.resolveUpgradeFallbackDelivery(
         if (successor != null) {
             successor.importance == NotificationManager.IMPORTANCE_NONE
         } else {
-            originalPatterns.any { (group, pattern) ->
-                existing(group, pattern, allowDefault = true)?.importance == NotificationManager.IMPORTANCE_NONE
-            }
+            // A missing vibration child cannot bypass a block on this chat via the shared category.
+            // Its default child may veto delivery, but cannot make an unselected channel audible.
+            val default = ConversationVibrationPattern.SYSTEM_DEFAULT
+            val fallback = if (selectedPattern == default) null else existing(update.groupIdHex, default, false)
+            fallback?.importance == NotificationManager.IMPORTANCE_NONE ||
+                originalPatterns.any { (group, pattern) ->
+                    existing(group, pattern, allowDefault = true)?.importance == NotificationManager.IMPORTANCE_NONE
+                }
         }
-    return NotificationUpgradeFallback(predecessors, successor?.id, blocked || unresolvedBlock || incomingBlocked)
+    return NotificationUpgradeFallback(predecessors, successor?.id, blocked || unresolvedBlock)
 }
