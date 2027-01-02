@@ -6,7 +6,12 @@ import android.os.Bundle
 import android.speech.SpeechRecognizer
 import android.system.ErrnoException
 import android.system.OsConstants
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -27,7 +32,7 @@ import java.util.concurrent.atomic.AtomicReference
 /** A provider terminal callback ends an unfinished feed at once instead of waiting for the pipe stall. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
-class ConversationDictationCallerAudioProviderTerminalTest {
+class ConversationDictationCallerAudioProviderTerminalTest : ConversationDictationRecordedAudioHarness() {
     /** An idle provider end before any chunk is claimed closes the feed and leaves later audio queued. */
     @Test
     fun terminalBeforeClaimClosesTheFeedAtOnce() {
@@ -212,6 +217,151 @@ class ConversationDictationCallerAudioProviderTerminalTest {
             expectedClaim = ClaimDisposition.Requeued,
             result = "words",
         )
+    }
+
+    /** The pipe-failure callback precedes the result, but membership recovery still gets its words. */
+    @Test
+    fun earlySplitResultRemainsCopyableWhenTheDeletedReplyChatIsGone() = verifyEarlySplitReplyRemoval()
+
+    /** A thin first reading and words received before the pipe fails are both copyable. */
+    @Test
+    fun earlySplitResultKeepsTheThinFirstReadingAfterChatRemoval() {
+        verifyEarlySplitReplyRemoval(firstReading = "opening phrase remains")
+    }
+
+    /** Words from a settled piece remain copyable along with the next piece's early result. */
+    @Test
+    fun earlySplitResultKeepsThePreviousPieceAfterChatRemoval() {
+        verifyEarlySplitReplyRemoval(firstPiece = "opening words remain")
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun verifyEarlySplitReplyRemoval(
+        firstReading: String? = null,
+        firstPiece: String? = null,
+    ) = runTest {
+        val membership = CompletableDeferred<ConversationDictationTargetValidation>()
+        val inWrite = CountDownLatch(1)
+        val releaseWrite = CountDownLatch(1)
+        val platform = PartialSplitPlatform(inWrite, releaseWrite)
+        var deleted = false
+        val f =
+            fixture(
+                draft = TextFieldValue(""),
+                targetReplyAvailable = { it == null || !deleted },
+                targetReplyDeleted = { it != null && deleted },
+                targetValidator = { _, _ -> membership.await() },
+                targetValidationScope = this,
+                platform = platform,
+            )
+        val buffer = continuousBuffer()
+        platform.audioBuffer = buffer
+        platform.useRealAudioSettlements = true
+        platform.pendingCallerAudio = true
+        val speech = dictationSpeech(20, voice = 8_000, room = 1_600)
+        capture(f, speech + dictationPcm(List(200) { 1_500 }) + speech)
+        buffer.sealCurrentIfAtLeast(2)
+        assertTrue(f.controller.requestStart(ACCOUNT, GROUP, TextFieldValue(""), REPLY_MESSAGE_ID))
+        platform.listener.onReady()
+        finish(f, ConversationDictationDeliveryMode.SendOnFinish)
+        when (firstReading) {
+            null -> platform.listener.onError(ConversationDictationFailure.NoMatch)
+            else -> platform.listener.onResult(firstReading)
+        }
+        if (firstPiece != null) {
+            f.scheduler.advanceBy(RESTART_MILLIS)
+            platform.listener.onResult(firstPiece)
+            val accepted = f.controller.recognition.transcript
+            assertTrue(accepted, accepted.contains(firstPiece))
+        }
+        platform.useAndroidSession = true
+        f.scheduler.advanceBy(RESTART_MILLIS)
+        val looper = shadowOf(ApplicationProvider.getApplicationContext<Context>().mainLooper)
+        try {
+            assertTrue(f.controller.recognition.secondHearing.inProgress)
+            looper.idle()
+            inWrite.awaitSignal()
+            deleted = true
+            val words = "keep these words"
+            deliverPlatformTerminal(null, words)
+            closeFeed(platform.stream, releaseWrite)
+            looper.idle()
+            assertTrue(buffer.hasPending)
+
+            membership.complete(ConversationDictationTargetValidation.DefinitelyRemoved)
+            advanceUntilIdle()
+
+            assertCopyableSplitReply(f.controller.state, words, firstReading, firstPiece)
+            assertEquals(0, f.writes)
+            assertFalse(buffer.hasPending)
+        } finally {
+            releaseWrite.countDown()
+            f.controller.onTargetRemoved(ACCOUNT, GROUP)
+            looper.idle()
+        }
+    }
+
+    /** A removed chat exposes unsaved words for copying and drops the stale reply target. */
+    private fun assertCopyableSplitReply(
+        state: ConversationDictationState,
+        words: String,
+        firstReading: String?,
+        firstPiece: String?,
+    ) {
+        val failed = state as? ConversationDictationState.Failed
+        val retained = failed?.retainedTranscript.orEmpty()
+        if (firstReading == null) {
+            assertEquals(listOfNotNull(firstPiece, words).joinToString(" "), retained)
+        } else {
+            assertTrue(retained, retained.contains(words))
+            assertTrue(retained, retained.contains(firstReading))
+        }
+        assertFalse(failed?.draftRecovered ?: true)
+        assertNull(failed?.target?.replyToMessageIdHex)
+    }
+
+    /** Uses a real Android session for a split piece while keeping the controller fixture's buffer. */
+    private inner class PartialSplitPlatform(
+        private val inWrite: CountDownLatch,
+        private val releaseWrite: CountDownLatch,
+    ) : FakePlatform() {
+        var useAndroidSession = false
+        lateinit var stream: ConversationDictationCallerAudioStream
+            private set
+
+        /** Uses the Android provider session for the split piece that receives an early result. */
+        @Suppress("ktlint:standard:function-signature") // Detekt counts the nested indentation.
+        override fun createSession(
+            listener: ConversationDictationRecognitionListener,
+        ): ConversationDictationRecognitionSession {
+            if (!useAndroidSession) return super.createSession(listener)
+            useAndroidSession = false
+            tracksCallerAudioDisposal = true
+            val capture =
+                sealedCapture(
+                    checkNotNull(audioBuffer),
+                    ConversationDictationAudioPipeWriter { _, _, offset, _ ->
+                        if (offset == 0) {
+                            2
+                        } else {
+                            inWrite.countDown()
+                            releaseWrite.awaitSignal()
+                            0
+                        }
+                    },
+                )
+            val onAudioFailure = mainThreadDictationCallerAudioFailure(listener, capture::acknowledgeFailure)
+            stream = checkNotNull(capture.openProviderStream(onAudioFailure))
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val component = ComponentName(context.packageName, "TestRecognitionService")
+            return AndroidConversationDictationPlatformSession(
+                SpeechRecognizer.createSpeechRecognizer(context, component),
+                stream,
+                listener,
+                offline = null,
+                providerIsCurrent = { true },
+            )
+        }
     }
 
     /** Unwritten audio is queued again whether the pipe or the provider failed first. */

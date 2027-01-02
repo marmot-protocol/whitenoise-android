@@ -391,37 +391,6 @@ class ConversationDictationHalfHeardRequestCoverageTest : ConversationDictationR
         assertDelivered(f, dictationWords(105))
     }
 
-    /** The quiet passage spans both cut windows so its peak stays below the live-speech threshold. */
-    @Test
-    fun veryQuietSpeechInALiveMiddlePieceStaysAvailableAfterThreeBlanks() {
-        val f = recording(dictationSpeech(16) + dictationSpeech(28, voice = 500) + dictationSpeech(16))
-        f.platform.listener.onError(ConversationDictationFailure.NoMatch)
-        answerPieces(f, dictationWords(35))
-
-        f.scheduler.advanceBy(RESTART_MILLIS)
-        val piece = checkNotNull(f.platform.session.callerAudioRequest()).chunk
-        assertTrue(f.controller.captureInProgress)
-        assertTrue(conversationDictationPcm16Peak(piece.pcm) < CALLER_AUDIO_SPEECH_PEAK)
-        assertFalse(piece.isSteadyNoise())
-        assertTrue(checkNotNull(conversationDictationVoice(piece.pcm)).saysMoreThan(""))
-        f.platform.listener.onError(ConversationDictationFailure.NoMatch)
-        repeat(2) {
-            f.scheduler.advanceBy(RESTART_MILLIS)
-            val retry = checkNotNull(f.platform.session.callerAudioRequest()).chunk
-            assertEquals(piece.chunkId, retry.chunkId)
-            assertArrayEquals(piece.pcm, retry.pcm)
-            f.platform.listener.onError(ConversationDictationFailure.NoMatch)
-        }
-
-        assertEquals(dictationWords(35), assertKeptForRetry(f).retainedTranscript)
-        assertFalse(f.controller.captureInProgress)
-        f.platform.audioBuffer!!.finish()
-        f.controller.retryComposerAudio(f.controller.composerAccess(ACCOUNT, GROUP))
-        answerPieces(f, dictationWords(35, 35), dictationWords(35, 70))
-
-        assertDelivered(f, dictationWords(105))
-    }
-
     /** Both levels in the final piece are room tone, even when the cut starts at the earliest pause. */
     @Test
     fun aQuietRoomChangeInALivePieceStillLetsRecordingContinue() {

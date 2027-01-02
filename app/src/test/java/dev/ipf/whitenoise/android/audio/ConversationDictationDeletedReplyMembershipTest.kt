@@ -81,6 +81,55 @@ class ConversationDictationDeletedReplyMembershipTest : ConversationDictationRec
         checkFirstSplitRecoveryMembership(FirstSplitFailure.EarlyWords)
     }
 
+    /** An unsettled later result becomes copyable only when the reply's chat has been removed. */
+    @Test
+    fun earlyLaterSplitWordsAreCopyableAfterRemovalAndStayRetryableWhileAvailable() {
+        checkEarlyLaterSplitWords(ConversationDictationTargetValidation.DefinitelyRemoved)
+        checkEarlyLaterSplitWords(ConversationDictationTargetValidation.Available)
+    }
+
+    /** Drives a later split result through failed PCM settlement with and without a reachable chat. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun checkEarlyLaterSplitWords(decision: ConversationDictationTargetValidation) =
+        runTest {
+            val membership = CompletableDeferred<ConversationDictationTargetValidation>()
+            var deleted = false
+            val f =
+                fixture(
+                    draft = TextFieldValue(""),
+                    targetReplyAvailable = { it == null || !deleted },
+                    targetReplyDeleted = { it != null && deleted },
+                    targetValidator = { _, _ -> membership.await() },
+                    targetValidationScope = this,
+                )
+            val opening = dictationWords(35)
+            val earlyWords = "early spoken words"
+            startSplitReplyRequest(f, LaterRequestEnd.Words, opening, closing = null, appendTail = false)
+            f.platform.tracksCallerAudioDisposal = true
+            val buffer = requireNotNull(f.platform.audioBuffer)
+            assertEquals(opening, f.controller.recognition.transcript)
+            deleted = true
+            f.platform.session.callerAudioFeedComplete = false
+            f.platform.listener.onResult(earlyWords)
+            assertTrue(f.controller.state is ConversationDictationState.Processing)
+            assertEquals(0, f.writes)
+            assertTrue(buffer.hasPending)
+
+            membership.complete(decision)
+            advanceUntilIdle()
+
+            val available = decision == ConversationDictationTargetValidation.Available
+            assertEquals(available, buffer.hasPending)
+            assertEquals(available, f.controller.canRetryRetainedAudio)
+            if (available) {
+                assertEquals(opening, f.drafts.getValue(key()).text)
+                assertEquals(1, f.writes)
+            } else {
+                assertReadOnlyRecovery(f, "$opening $earlyWords")
+                assertEquals(0, f.writes)
+            }
+        }
+
     @Test
     fun chatRemovalWhileMembershipIsPendingKeepsEarlyWordsForCopying() {
         checkFirstSplitRecoveryMembership(FirstSplitFailure.EarlyWordsWhileRemoving)

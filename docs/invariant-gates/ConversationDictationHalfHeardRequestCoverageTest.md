@@ -26,6 +26,14 @@ quiet. A kept piece stops recording visibly, retaining the already heard text an
 remaining audio. A silent or steady single-level noise piece can already release its
 audio after its first attempt while the recording continues.
 
+After capture ends, an unfilled split piece whose fully fed blank attempts are
+exhausted needs steady noise at one level or a detected steady background-level change
+before the room-noise bound can release it. Its peak must be below 2% and at least ten
+times below recognized voice. Ambiguous audio stays available for Retry. Immediate
+silence and transcript alignment paths still apply.
+
+[Quiet split-piece coverage](../../app/src/test/java/dev/ipf/whitenoise/android/audio/ConversationDictationQuietSplitPieceTest.kt)
+
 ## Owning primitive or boundary
 
 `ConversationDictationControllerHearAgain.kt`, `ConversationDictationSpeechCoverage.kt`, `ConversationDictationAudioPieces.kt`, `ConversationDictationFailureResolution.kt`

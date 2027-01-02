@@ -91,13 +91,14 @@ internal class ConversationDictationRecognitionCoordinator {
 
     /**
      * Useful provisional text on a failed PCM settlement never changes recognized ownership. During a second hearing
-     * any text already kept takes precedence over a result whose audio still waits for Retry.
+     * any text already kept takes precedence while the audio can still be retried. A removed chat has no audio Retry.
      */
     fun provisionalTranscript(
         request: ConversationDictationAudioRequest?,
         text: String,
+        includeUnsettledSplitWords: Boolean = false,
     ): String {
-        if (secondHearing.inProgress) {
+        if (secondHearing.inProgress && !includeUnsettledSplitWords) {
             val recognized = transcript
             if (recognized.isNotBlank()) return recognized
         }

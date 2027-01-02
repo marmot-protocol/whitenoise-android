@@ -71,13 +71,20 @@ private fun ConversationDictationRecognitionCoordinator.settleLastAttempt(
     piece: ConversationDictationAudioChunk,
 ): FailureResolution {
     val filled = secondHearing.takeIf { it.deferredPieces.isEmpty() }?.missedPiece(recognizedSpans)
+    val covered =
+        filled != null ||
+            (
+                canGoWithoutWords(input, unheardVoice = input.recordingOpen, exhausted = true) &&
+                    (
+                        input.recordingOpen ||
+                            piece.isSteadyNoise() ||
+                            conversationDictationIsSteadyNoiseChange(piece.pcm)
+                    )
+            )
     val settled =
         if (filled != null && !secondHearing.endsAt(piece.lastSampleExclusive)) {
             filled.takeIf { session.deferCallerAudioPiece() }?.deferPiece(piece.chunkId, recognizedSpans.size)
-        } else if (
-            (filled != null || canGoWithoutWords(input, unheardVoice = input.recordingOpen, exhausted = true)) &&
-            session.acknowledgeCallerAudio()
-        ) {
+        } else if (covered && session.acknowledgeCallerAudio()) {
             filled ?: secondHearing.skippedSilence(recognizedSpans.size)
         } else {
             null

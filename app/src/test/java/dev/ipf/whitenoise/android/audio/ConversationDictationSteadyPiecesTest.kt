@@ -173,6 +173,23 @@ class ConversationDictationSteadyPiecesTest : ConversationDictationRecordedAudio
         }
     }
 
+    /** A later occurrence of the opening words does not replace the first occurrence. */
+    @Test
+    fun retryOfTheMiddlePieceKeepsBothOccurrencesOfTheOpeningWords() {
+        val f = recording(speechAroundFan())
+        val repeated = dictationWords(5)
+        val ending = dictationWords(35, 70)
+        finish(f)
+        f.platform.listener.onResult(repeated)
+        answerPieces(f, null, null, null, null, null, null, ending)
+        assertEquals("$repeated $ending", assertKeptForRetry(f).retainedTranscript)
+
+        f.controller.retry()
+        answerPieces(f, repeated)
+
+        assertDelivered(f, "$repeated $repeated $ending")
+    }
+
     /** The last piece has steady PCM above the finished-recording peak limit. */
     private fun audioWithLoudFinalPiece(): ByteArray {
         val speech = dictationSpeech(16, voice = 6_000, room = FAN)

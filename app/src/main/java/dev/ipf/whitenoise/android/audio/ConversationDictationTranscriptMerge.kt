@@ -51,36 +51,96 @@ internal fun fillConversationDictationGaps(
     endNeedsWords: Boolean = false,
     preserveBothReadings: Boolean = false,
     keepAudioForSharedSingleWord: Boolean = false,
-): String? {
-    val firstWords = transcriptWords(first)
-    val pieceWords = mutableListOf<TranscriptWord?>()
-    for (index in 0..pieces.size) {
-        if (index in gaps) pieceWords.add(null)
-        pieces.getOrNull(index)?.let { pieceWords += transcriptWords(it) }
-    }
-    val singleWord = firstWords.singleOrNull()
-    val ambiguousGap =
-        keepAudioForSharedSingleWord &&
-            singleWord != null &&
-            pieceWords.any { it?.key == singleWord.key }
-    return if (ambiguousGap || firstWords.size.toLong() * pieceWords.size > MAX_RECOVERY_ALIGNMENT_PAIRS) {
-        null
-    } else {
-        val merged = mutableListOf<TranscriptWord>()
-        var firstEnd = 0
-        var pieceEnd = 0
-        for (run in SharedRuns(firstWords, pieceWords).find() + SharedRun(firstWords.size, pieceWords.size, 0)) {
-            val stretch = pieceWords.subList(pieceEnd, run.second)
-            val inFirst = firstWords.subList(firstEnd, run.first)
-            val gap = stretch.lastIndexOf(null)
-            val gapNeedsWords = gap == 0 || (endNeedsWords && run.second == pieceWords.size)
-            if (gap > 0 || (gapNeedsWords && inFirst.isEmpty())) return null
-            merged += mergeStretch(inFirst, stretch, preserveBothReadings)
-            firstEnd = run.first + run.length
-            pieceEnd = run.second + run.length
-            merged += pieceWords.subList(run.second, pieceEnd).filterNotNull()
+): String? =
+    ConversationDictationGapAlignment
+        .find(
+            first,
+            pieces,
+            gaps,
+            endNeedsWords,
+            preserveBothReadings,
+            keepAudioForSharedSingleWord,
+        )?.text
+
+/** The aligned text and the range that belongs to a missing piece when there is exactly one gap. */
+internal data class ConversationDictationGapAlignment(
+    val text: String,
+    val firstTranscriptRange: IntRange?,
+) {
+    companion object {
+        /** Finds the first-hearing words that cover the gaps between recognized pieces. */
+        fun find(
+            first: String,
+            pieces: List<String>,
+            gaps: Set<Int>,
+            endNeedsWords: Boolean = false,
+            preserveBothReadings: Boolean = false,
+            keepAudioForSharedSingleWord: Boolean = false,
+        ): ConversationDictationGapAlignment? {
+            val firstWords = transcriptWords(first)
+            val pieceWords = mutableListOf<TranscriptWord?>()
+            for (index in 0..pieces.size) {
+                if (index in gaps) pieceWords.add(null)
+                pieces.getOrNull(index)?.let { pieceWords += transcriptWords(it) }
+            }
+            val singleWord = firstWords.singleOrNull()
+            val ambiguousGap =
+                keepAudioForSharedSingleWord &&
+                    singleWord != null &&
+                    pieceWords.any { it?.key == singleWord.key }
+            return if (ambiguousGap || firstWords.size.toLong() * pieceWords.size > MAX_RECOVERY_ALIGNMENT_PAIRS) {
+                null
+            } else {
+                mergeGaps(firstWords, pieceWords, gaps.size == 1, endNeedsWords, preserveBothReadings)
+            }
         }
-        joinWords(merged)
+
+        /** Keeps the original word range if one gap was filled. */
+        private fun mergeGaps(
+            firstWords: List<TranscriptWord>,
+            pieceWords: List<TranscriptWord?>,
+            singleGap: Boolean,
+            endNeedsWords: Boolean,
+            preserveBothReadings: Boolean,
+        ): ConversationDictationGapAlignment? {
+            val merged = mutableListOf<TranscriptWord>()
+            var firstEnd = 0
+            var pieceEnd = 0
+            var firstTranscriptRange: IntRange? = null
+            for (run in SharedRuns(firstWords, pieceWords).find() + SharedRun(firstWords.size, pieceWords.size, 0)) {
+                val stretch = pieceWords.subList(pieceEnd, run.second)
+                val inFirst = firstWords.subList(firstEnd, run.first)
+                val gap = stretch.lastIndexOf(null)
+                val gapNeedsWords = gap == 0 || (endNeedsWords && run.second == pieceWords.size)
+                if (gap > 0 || (gapNeedsWords && inFirst.isEmpty())) return null
+                if (gap == 0 && singleGap) {
+                    firstTranscriptRange = inFirst.first().start until inFirst.last().end
+                }
+                merged += mergeStretch(inFirst, stretch, preserveBothReadings)
+                firstEnd = run.first + run.length
+                pieceEnd = run.second + run.length
+                merged += pieceWords.subList(run.second, pieceEnd).filterNotNull()
+            }
+            return ConversationDictationGapAlignment(joinWords(merged), firstTranscriptRange)
+        }
+
+        /** Joins an already placed gap and its neighbors without re-aligning phrases across the gap. */
+        fun joinReleasedGap(
+            before: String,
+            gap: String,
+            after: String,
+        ): String =
+            listOf(before, gap, after)
+                .filter(String::isNotBlank)
+                .reduce { left, right ->
+                    val leftWords = transcriptWords(left)
+                    val rightWords = transcriptWords(right)
+                    if (leftWords.isEmpty() || rightWords.isEmpty()) {
+                        appendConversationDictationSegment(left, right)
+                    } else {
+                        joinWords(leftWords + rightWords)
+                    }
+                }
     }
 }
 

@@ -155,12 +155,7 @@ internal fun ConversationDictationController.startRecognition(
                 if (currentSession?.usesCallerAudioCapture() == true &&
                     if (request != null) settlement == null else currentSession.acknowledgeCallerAudio() != true
                 ) {
-                    failWithRetainedCallerAudio(
-                        sessionId,
-                        target,
-                        ConversationDictationFailure.Unknown,
-                        recognition.provisionalTranscript(request, recognized),
-                    )
+                    failAfterUnsettledResult(sessionId, target, request, recognized)
                     return
                 }
                 generation.markProviderEnded()
@@ -304,6 +299,57 @@ private fun ConversationDictationController.countsCallerAudioFailure(
         else -> (finishRequested || error.isEmptyRecognition) && resolved.canRetryRetainedCallerAudio
     }
 
+/** An unsettled result can still supply copyable words if the reply's chat has been removed. */
+private fun ConversationDictationController.failAfterUnsettledResult(
+    sessionId: Long,
+    target: ConversationDictationTarget,
+    request: ConversationDictationAudioRequest?,
+    text: String,
+) {
+    if (validateWithUnsettledSplitWords(sessionId, target, request, text, ConversationDictationFailure.Unknown)) return
+    failWithRetainedCallerAudio(
+        sessionId,
+        target,
+        ConversationDictationFailure.Unknown,
+        recognition.provisionalTranscript(request, text),
+    )
+}
+
+/** Preserves a result only for removal while the reachable chat retains its original words and PCM for Retry. */
+private fun ConversationDictationController.validateWithUnsettledSplitWords(
+    sessionId: Long,
+    target: ConversationDictationTarget,
+    request: ConversationDictationAudioRequest?,
+    text: String,
+    failure: ConversationDictationFailure,
+): Boolean {
+    if (!finishRequested || !recognition.secondHearing.inProgress) return false
+    val copyable = recognition.provisionalTranscript(request, text, includeUnsettledSplitWords = true)
+    return validateDeletedReplyRecovery(sessionId, target, copyable) {
+        failWithRetainedCallerAudio(sessionId, target, failure, recognition.provisionalTranscript(request, text))
+    }
+}
+
+/** Reads an Android result that reached the completion barrier before its pipe failed. */
+private fun ConversationDictationController.recoverEarlySplitResultAfterReplyDeletion(
+    sessionId: Long,
+    target: ConversationDictationTarget,
+    failure: ConversationDictationCallerAudioFailure,
+): Boolean {
+    if (!failure.pipeOnly || !finishRequested || !recognition.secondHearing.inProgress) return false
+    val session = generation.session ?: return false
+    val text =
+        session.resultAwaitingAudioSettlement()?.trim()?.takeIf { conversationDictationLetterCount(it) > 0f }
+            ?: return false
+    return validateWithUnsettledSplitWords(
+        sessionId,
+        target,
+        session.callerAudioRequest(),
+        text,
+        failure.recognitionFailure,
+    )
+}
+
 /**
  * Settles a failure of White Noise's own audio path. When the pipe broke and the provider has named a cause meanwhile,
  * that cause is reported instead, because only it tells whether another request can help. A provider that stops reading
@@ -315,6 +361,7 @@ private fun ConversationDictationController.reportCallerAudioFailure(
     failure: ConversationDictationCallerAudioFailure,
     report: (error: ConversationDictationFailure, providerEnded: Boolean) -> Unit,
 ) {
+    if (recoverEarlySplitResultAfterReplyDeletion(sessionId, target, failure)) return
     if (stopForSilencedCapture(sessionId, target, failure)) return
     if (!failure.pipeOnly && goOnWithoutRecorder(sessionId)) return
     if (failure.endsRecording) {

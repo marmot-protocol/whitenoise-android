@@ -75,6 +75,9 @@ internal interface ConversationDictationRecognitionSession {
      */
     fun takeReportedFailure(onFailure: (ConversationDictationFailure) -> Unit): Boolean = false
 
+    /** The provider's text while caller-audio settlement can still report a preceding pipe failure. */
+    fun resultAwaitingAudioSettlement(): String? = null
+
     /** Whether the reported failure names a missing language or service, which another request cannot change. */
     fun needsSetup(): Boolean = false
 

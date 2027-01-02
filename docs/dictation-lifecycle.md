@@ -216,13 +216,9 @@ A voice note that records keeps its own card and its microphone type in the shar
 foreground service. A dictation recording that waits underneath gets its card back
 when the voice note ends.
 
-A faint sound during a pause can be ambiguous if the app hears a long request again in smaller
-pieces. After three fully supplied blank replies for an unfilled piece, the app may stop
-recording visibly and preserve the words and audio for Retry.
-
-Steady quiet room tone does not stop manual dictation. Because a provider often returns no
-words for room tone, keeping all steady room tone would use up the retry budget or fill the
-10-minute buffer, either of which would end recording.
+A split passage with ambiguous changes, such as a faint television during a pause, can
+stop capture after three fully fed blank replies. The recognized words and audio stay
+available for Retry. Later speech requires recording again.
 
 While the microphone is open, a chunk that never reached the level the app counts as
 speech can be released once the provider has finished it without a word. When that chunk
@@ -421,8 +417,10 @@ full 100 ms frames (those with RMS at or below the room level). A brief peak rea
 that limit can keep the piece for retry. Because a longer piece has more opportunities
 for an intermittent noise sample, the peak limit has more margin. Comparing RMS with RMS
 and peaks with peaks lets ordinary steady fan noise settle right away while recording is open.
-After Paste, Send, or automatic finish, early release for fully fed blanks requires peaks below
-2% of full scale and at least ten times quieter than the recognized voice. A nonfinal steady
+After Paste, Send, Retry, or automatic finish, an unfilled split piece whose fully fed blank
+attempts are exhausted needs steady noise at one level or a detected steady background-level
+change before it can be released. Its peak must also be below 2% of full scale and at least ten
+times below the recognized voice. A nonfinal steady
 piece failing this room-noise check after three fully fed blank attempts keeps its exact audio
 while the app recognizes the request's remaining pieces. Once the last piece settles, earlier
 steady pieces use the recognized voice for the same check. The app holds unresolved audio while

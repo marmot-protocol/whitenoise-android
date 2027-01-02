@@ -35,6 +35,7 @@ internal class AndroidConversationDictationPlatformSession(
 
     /** The error that ended the request, kept while its cause is looked up or caller audio closes. */
     private var reportedFailure: OfflineSpeechExplanation? = null
+    private var resultAwaitingSettlement: String? = null
     private val mainHandler = Handler(Looper.getMainLooper())
 
     /** One exactly-once fence for this recognition generation; createSession owns the next one. */
@@ -104,9 +105,11 @@ internal class AndroidConversationDictationPlatformSession(
                             conversationDictationLetterCount(transcript) == 0f &&
                             callerAudio?.hasUnfinishedSilentTail() == true
                     val text = transcript.takeUnless { markOnSilentTail }
+                    resultAwaitingSettlement = text
                     deliverAfterCallerAudioCloses(
                         if (text.isNullOrBlank()) ProviderTerminal.EmptyRecognition else ProviderTerminal.Result,
                     ) {
+                        resultAwaitingSettlement = null
                         listener.onResult(text)
                     }
                 }
@@ -209,6 +212,9 @@ internal class AndroidConversationDictationPlatformSession(
             delivery,
         )
     }
+
+    /** Exposes a result while the caller audio terminal callback is still being delivered. */
+    override fun resultAwaitingAudioSettlement(): String? = resultAwaitingSettlement
 
     /** Retires the ordinary delivery first, so a caller whose time is up hears the failure once and alone. */
     override fun takeReportedFailure(onFailure: (ConversationDictationFailure) -> Unit): Boolean {

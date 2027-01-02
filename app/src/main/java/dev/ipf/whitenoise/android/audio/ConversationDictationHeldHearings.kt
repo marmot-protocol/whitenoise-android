@@ -88,10 +88,10 @@ internal fun ConversationDictationSecondHearing.releaseCoveredPieces(
     voiceLevel: Float,
 ): ConversationDictationSecondHearing =
     deferredPieces.fold(this) { hearing, piece ->
-        if (coversDeferredPiece(piece, spans, voiceLevel) &&
-            session?.settleDeferredCallerAudioPiece(piece.chunkId, covered = true) == true
-        ) {
-            hearing.settledDeferredPiece(piece, covered = true)
+        val gap = if (piece.steadyPeak == null) hearing.releasedGap(piece, spans) else null
+        val covered = piece.steadyPeak?.let { conversationDictationIsRoomNoise(it, voiceLevel) } ?: (gap != null)
+        if (covered && session?.settleDeferredCallerAudioPiece(piece.chunkId, covered = true) == true) {
+            hearing.settledDeferredPiece(piece, covered = true, releasedGap = gap)
         } else {
             hearing
         }
