@@ -56,9 +56,9 @@ class AgentOverviewModelTest {
         val items = pageItems(events = 6)
         val others = AgentSessionRights(prompt = members(VIEWER_ID), approve = members(OTHER_ID))
 
-        assertEquals(AgentStatus.Waiting, agentStatus(items, others, VIEWER_ID))
-        assertEquals(AgentStatus.WaitingForYou, agentStatus(items, others, OTHER_ID))
-        assertEquals(AgentStatus.Waiting, agentStatus(items, others, viewerPubkeyHex = null))
+        assertEquals(AgentStatus.Waiting, agentStatus(items, works = true, others, VIEWER_ID))
+        assertEquals(AgentStatus.WaitingForYou, agentStatus(items, works = true, others, OTHER_ID))
+        assertEquals(AgentStatus.Waiting, agentStatus(items, works = true, others, viewerPubkeyHex = null))
     }
 
     /** A question waits for the viewer when the viewer may prompt, whatever the approve right says. */
@@ -67,17 +67,20 @@ class AgentOverviewModelTest {
         val question = item(AgentItemBody.Question(false, emptyList(), null), AgentItemState.Waiting)
         val rights = AgentSessionRights(prompt = AgentRightHolders.Everyone, approve = members(OTHER_ID))
 
-        assertEquals(AgentStatus.WaitingForYou, agentStatus(listOf(question), rights, VIEWER_ID))
-        assertEquals(AgentStatus.Waiting, agentStatus(listOf(question), rights.copy(prompt = members()), VIEWER_ID))
+        fun status(rights: AgentSessionRights) = agentStatus(listOf(question), works = true, rights, VIEWER_ID)
+
+        assertEquals(AgentStatus.WaitingForYou, status(rights))
+        assertEquals(AgentStatus.Waiting, status(rights.copy(prompt = members())))
     }
 
-    /** Items from an earlier session no longer count towards the status. */
+    /** A question from an earlier session no longer counts towards the status. */
     @Test
     fun earlierSessionsDoNotCount() {
         val session = sessionItem(events = Int.MAX_VALUE)
-        val staleTurn = item(AgentItemBody.Turn(null), AgentItemState.Running).copy(session = "earlier")
+        val question = AgentItemBody.Question(false, emptyList(), null)
+        val stale = item(question, AgentItemState.Waiting).copy(session = "earlier")
 
-        assertEquals(AgentStatus.Idle, agentOverviews(listOf(session), listOf(staleTurn), VIEWER_ID).single().status)
+        assertEquals(AgentStatus.Idle, agentOverviews(listOf(session), listOf(stale), VIEWER_ID).single().status)
     }
 
     /** A refusal shows until the agent posts anything after it. */
@@ -152,38 +155,22 @@ class AgentOverviewModelTest {
         assertNull(session("null").rights)
     }
 
-    /** An open turn read outside the page still makes the agent Working; a session alone lists the agent. */
+    /** A running turn makes the agent Working in whichever session it is; a session alone lists the agent. */
     @Test
-    fun offPageOpenTurnReadsAsWorking() {
+    fun aRunningTurnOfAnySessionReadsAsWorking() {
         val session = sessionItem(events = Int.MAX_VALUE)
-        val turn = item(AgentItemBody.Turn(null), AgentItemState.Running)
+        val turn = item(AgentItemBody.Turn(null), AgentItemState.Running).copy(session = "other")
 
         assertEquals(AgentStatus.Idle, agentOverviews(listOf(session), emptyList(), VIEWER_ID).single().status)
         val working = agentOverviews(listOf(session), emptyList(), VIEWER_ID, listOf(turn)).single()
         assertEquals(AgentStatus.Working, working.status)
     }
 
-    /** The page's newer version of the turn row wins over the read one; an older version loses. */
-    @Test
-    fun newerPageVersionOfTheTurnWins() {
-        val session = sessionItem(events = Int.MAX_VALUE)
-        val open = item(AgentItemBody.Turn(null), AgentItemState.Running)
-        val closed = open.copy(version = open.version + 1, state = AgentItemState.Done)
-
-        val closedOnPage = agentOverviews(listOf(session), listOf(closed), VIEWER_ID, listOf(open)).single()
-        assertEquals(AgentStatus.Idle, closedOnPage.status)
-        val older = closed.copy(version = open.version - 1)
-        val stale = agentOverviews(listOf(session), listOf(open), VIEWER_ID, listOf(older)).single()
-        assertEquals(AgentStatus.Working, stale.status)
-        assertEquals(listOf(closed), listOf(open).withLatestTurn(closed))
+    private fun overview(events: Int): AgentOverview {
+        val items = pageItems(events)
+        val running = mergeAgentTurns(items.filter { it.body is AgentItemBody.Turn }, emptyMap())
+        return agentOverviews(listOf(sessionItem(events)), items, VIEWER_ID, running).single()
     }
-
-    private fun overview(events: Int): AgentOverview =
-        agentOverviews(
-            listOf(sessionItem(events)),
-            pageItems(events),
-            VIEWER_ID,
-        ).single()
 
     private fun pageItems(events: Int): List<AgentItem> {
         val rows = AgentRecordingFixtures.load("codex_approval_allowed", events = events, prompt = "Run greet.py")

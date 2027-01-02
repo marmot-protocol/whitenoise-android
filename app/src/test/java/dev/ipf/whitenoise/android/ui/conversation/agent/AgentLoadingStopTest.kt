@@ -182,7 +182,7 @@ class AgentLoadingStopTest {
         composeRule.setContent {
             ShotsTheme(darkTheme = true, amoled = true, fontScale = fontScale, rtl = rtl) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
-                    AgentOverviewsLoading(load, state, controller, readOnly = false)
+                    AgentOverviewsLoading(load, state, controller, readOnly = false, onOpenActivity = {})
                 }
             }
         }

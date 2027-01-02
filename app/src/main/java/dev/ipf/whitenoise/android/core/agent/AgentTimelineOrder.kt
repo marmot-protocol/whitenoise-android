@@ -16,13 +16,20 @@ internal val agentTimelineOrder: Comparator<AgentItem> =
         .thenBy { it.rowId }
 
 /**
+ * Orders copies of one row. Of those in one version, one that has the row's first event is newer, then one that knows
+ * its deadline, which can become known later.
+ */
+internal val newestAgentCopy: Comparator<AgentItem> =
+    compareBy({ it.version }, { !it.firstEventMissing }, { it.expiresAt != null })
+
+/**
  * These rows with those of [other], each list oldest first in MDK's order and both keeping it. A row in both ties the
- * lists together and counts once, in its newest version. Only rows of different lists between such ties are compared
- * by [agentTimelineOrder].
+ * lists together and counts once, as its [newest copy][newestAgentCopy]. Only rows of different lists between such ties
+ * are compared by [agentTimelineOrder].
  */
 internal fun List<AgentItem>.withRowsOf(other: List<AgentItem>): List<AgentItem> {
     if (other.isEmpty()) return this
-    val newest = (this + other).groupBy { it.rowId }.mapValues { (_, copies) -> copies.maxBy { it.version } }
+    val newest = (this + other).groupBy { it.rowId }.mapValues { (_, copies) -> copies.maxWith(newestAgentCopy) }
     val here = mapTo(HashSet()) { it.rowId }
     val there = other.mapTo(HashSet()) { it.rowId }
     val left = ArrayDeque(this)
@@ -43,12 +50,6 @@ internal fun List<AgentItem>.withRowsOf(other: List<AgentItem>): List<AgentItem>
     return merged.map { newest.getValue(it.rowId) }
 }
 
-/** The last of these rows after [row]'s place that [counts], or null. [row] is one of them. */
-internal fun List<AgentItem>.lastAfter(
-    row: AgentItem,
-    counts: (AgentItem) -> Boolean,
-): AgentItem? = subList(indexOfFirst { it.rowId == row.rowId } + 1, size).lastOrNull(counts)
-
 private val AgentItem.orderClass: Int
     get() =
         when {
@@ -56,3 +57,18 @@ private val AgentItem.orderClass: Int
             fromGroupMessage -> 0
             else -> 2
         }
+
+/** The [epoch] and second [at] of a row, which can tell its place without a list that MDK ordered. */
+internal data class AgentRowMoment(
+    val epoch: ULong?,
+    val at: ULong,
+) {
+    /**
+     * Whether this row is from a later second in the same epoch. MDK must order different epochs because a chat
+     * upgrade can restart the epoch sequence and the agent's clock can move backward.
+     */
+    fun isAfter(other: AgentRowMoment): Boolean {
+        if (epoch == null || other.epoch == null) return false
+        return epoch == other.epoch && at > other.at
+    }
+}

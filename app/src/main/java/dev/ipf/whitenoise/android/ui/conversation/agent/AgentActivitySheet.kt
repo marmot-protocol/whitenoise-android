@@ -256,8 +256,8 @@ internal class ConversationAgentActivity(
         readOnly: Boolean,
     ) = ProvideConversationAgentSessions(this) {
         // Also while the sheet is closed, for the agent menu's Stop.
-        val known = rememberWorkingAgentTurns(controller, appState)
-        ObserveAgentTurnSettlements(controller, requestProgress, known)
+        val turns = rememberWorkingAgentTurns(controller, appState)
+        ObserveAgentTurnSettlements(controller, requestProgress, turns)
         if (open.value && controller.ownsRetainedForegroundPresentation) {
             val taskId = threadPath.value.lastOrNull()
             // A turn tapped on an older activity page can be of an agent nothing else has shown yet.
@@ -265,7 +265,6 @@ internal class ConversationAgentActivity(
             val load = rememberAgentOverviews(appState, controller, listed)
             val overviews = load.overviews
             val sheetReadOnly = readOnly || controller.group.pendingConfirmation
-            val turns = known.takeUnless { sheetReadOnly }.orEmpty()
             val working = workingWithoutOverview(turns, overviews.orEmpty())
             val selection = overviews?.let { controller.agentOverviewSelection(it, selectedAgent.value, working) }
             // Without an agent to show the sheet is the log, and stays the log when one starts working meanwhile.
@@ -277,7 +276,7 @@ internal class ConversationAgentActivity(
                     ?: controller.allowedAgents(listed)
             val canSend = controller.canSendAgentControl && !sheetReadOnly
             val lineTurn = rememberAgentLineTurn(selectedTurn.value, controller, canSend, load.page)
-            ObserveAgentTurnSettlements(controller, requestProgress, turns + listOfNotNull(lineTurn?.item), known)
+            ObserveAgentTurnSettlements(controller, requestProgress, listOfNotNull(lineTurn?.item), turns)
             val switched = remember(controller) { booleanArrayOf(false) }
             AgentActivitySheet(
                 title = sheetTitle(taskId, showLog, shownAgents, controller),
@@ -351,7 +350,8 @@ private fun AgentSheetBody(
     val overviews = load.overviews
     when {
         showLog -> AgentActivityHistory(appState, controller, readOnly, taskId)
-        overviews == null -> AgentOverviewsLoading(load, appState, controller, readOnly, turns, selectedAgentHex)
+        overviews == null ->
+            AgentOverviewsLoading(load, appState, controller, readOnly, onOpenLog, turns, selectedAgentHex)
         else ->
             AgentOverviews(
                 overviews = overviews,

@@ -2,6 +2,7 @@
 
 package dev.ipf.whitenoise.android.ui.conversation.agent
 
+import android.text.format.DateUtils
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -26,14 +27,13 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import dev.ipf.marmotkit.ConversationOpenModeFfi
-import dev.ipf.marmotkit.MarmotEventFfi
-import dev.ipf.marmotkit.TimelineMessageChangeFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.TimelineProjector
 import dev.ipf.whitenoise.android.core.agent.AgentItemReader
 import dev.ipf.whitenoise.android.core.agent.isAgentThreadRow
+import dev.ipf.whitenoise.android.state.AGENT_TURN_ITEM
 import dev.ipf.whitenoise.android.state.CONVERSATION_WINDOW_MAX_ROWS
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationTimelineSubscriptionHandle
@@ -43,14 +43,16 @@ import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.TimelinePageOutcome
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.isRetentionExpiredForSearch
+import dev.ipf.whitenoise.android.state.isUsableAgentItem
 import dev.ipf.whitenoise.android.state.isUsableAgentSession
 import dev.ipf.whitenoise.android.state.openTimelineWithFallback
+import dev.ipf.whitenoise.android.state.retentionDeadlineForSearch
 import dev.ipf.whitenoise.android.state.retryConversationWindowJump
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.ui.common.StateAction
 import dev.ipf.whitenoise.android.ui.common.StateContent
+import dev.ipf.whitenoise.android.ui.conversation.rememberForwardEligibilityNowSeconds
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
@@ -58,7 +60,6 @@ import kotlinx.coroutines.channels.SendChannel
 import kotlinx.coroutines.channels.consumeEach
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -77,23 +78,27 @@ internal fun AgentActivityHistory(
     val reveal = remember(history, threadTaskId) { OlderPageReveal() }
     val scope = rememberCoroutineScope()
     history.CollectWhileStarted { openLatestAgentActivity(appState, controller, account) }
+    val agentSessions = rememberConversationAgentSessions(controller)
+    LaunchedEffect(history, agentSessions) { history.followTurns(agentSessions) }
 
     val page = history.page
     val subagentTask = rememberSubagentThreadTask(controller, page, threadTaskId)
     ObserveAgentSettlements(controller, LocalAgentRequestProgress.current, history.settlementRows, subagentTask)
     val threadParents = rememberAgentThreadParents(controller, page, threadTaskId)
     val deleted = controller.deletedMessageIds
-    val rows by remember(history, deleted, threadTaskId, threadParents) {
+    val expiries = remember(page) { page?.messages.orEmpty().mapNotNull(::retentionDeadlineForSearch) }
+    val nowMillis = rememberForwardEligibilityNowSeconds(expiries).toLong() * DateUtils.SECOND_IN_MILLIS
+    val rows by remember(history, deleted, nowMillis, threadTaskId, threadParents) {
         derivedStateOf(structuralEqualityPolicy()) {
             history.page
-                ?.let { activityHistoryRows(it, deleted, threadTaskId = threadTaskId, threadParents = threadParents) }
+                ?.let { activityHistoryRows(it, deleted, nowMillis, threadTaskId, threadParents) }
                 .orEmpty()
         }
     }
     subagentTask?.let { AgentSubagentThreadHeader(it, appState, controller, readOnly) }
     if (rows.isNotEmpty()) {
         val sessions =
-            if (threadTaskId == null) activeAgentSessions(history, controller) else emptyMap()
+            if (threadTaskId == null) activeAgentSessions(history, agentSessions) else emptyMap()
         key(threadTaskId) {
             AgentActivityList(
                 rows,
@@ -135,7 +140,7 @@ internal fun ActivityHistoryWindow.CollectWhileStarted(open: suspend () -> Conve
 @Composable
 private fun activeAgentSessions(
     history: ActivityHistoryWindow,
-    controller: ConversationController,
+    sessions: ConversationAgentSessions,
 ): Map<String, String> {
     val visible =
         history.page
@@ -144,86 +149,8 @@ private fun activeAgentSessions(
             .sessionRows()
     if (visible.isEmpty()) return emptyMap()
     val senders = remember(visible) { visible.map { it.first }.distinct() }
-    val sessions = rememberConversationAgentSessions(controller)
     sessions.See(senders)
     return senders.mapNotNull { sender -> sessions.read(sender)?.session?.let { sender to it.rowId } }.toMap()
-}
-
-/**
- * Asks for a read on [changes] when the stream opens and whenever the runtime reports a change that could alter an
- * agent's latest session or turn in this chat, since the bounded loaded window can omit a newer one and its deletion.
- * While the stream is open the chat keeps its agent row lookups, which hear of each change here. [opened] completes
- * once the first attempt to open the stream has ended.
- */
-internal suspend fun observeAgentSessionChanges(
-    controller: ConversationController,
-    account: String,
-    group: String,
-    changes: Channel<Unit>,
-    opened: CompletableDeferred<Unit>,
-) = withContext(Dispatchers.IO) {
-    val history = controller.appState.retainedConversationStates.agentHistory(account, group)
-    while (true) {
-        val stream =
-            withContext(NonCancellable) {
-                runCatchingCancellable { controller.runtimeEventStreamOpener() }.getOrNull()
-            }
-        if (stream != null) history.streamOpened()
-        opened.complete(Unit)
-        try {
-            currentCoroutineContext().ensureActive()
-            if (stream != null) {
-                changes.trySend(Unit)
-                runCatchingCancellable {
-                    while (true) {
-                        val event = stream.next() ?: break
-                        if (event.affectsAgentSessions(account, group)) {
-                            history.changed(event)
-                            changes.trySend(Unit)
-                        }
-                    }
-                }
-            }
-        } finally {
-            if (stream != null) {
-                history.streamClosed()
-                withContext(NonCancellable) { runCatching { stream.destroy() } }
-            }
-        }
-        delay(AGENT_SESSION_STREAM_RETRY_MS)
-    }
-}
-
-/**
- * True when the event is a projection update for this account and group that adds, removes or upserts a row which could
- * be a session or turn item, so callers should re-read sessions and turns.
- */
-internal fun MarmotEventFfi.affectsAgentSessions(
-    account: String,
-    group: String,
-): Boolean {
-    val projection =
-        (this as? MarmotEventFfi.ProjectionUpdated)
-            ?.update
-            ?.takeIf { it.accountLabel == account && it.update.groupIdHex == group }
-            ?: return false
-    val update = projection.update
-    return update.messages.any(TimelineMessageRecordFfi::mayChangeAgentSession) ||
-        update.changes.any { change ->
-            when (change) {
-                is TimelineMessageChangeFfi.Remove -> true
-                is TimelineMessageChangeFfi.Upsert -> change.message.mayChangeAgentSession()
-            }
-        }
-}
-
-/**
- * True for agent item rows whose type is `session`, `turn` or not yet decoded, the only rows that can change an agent's
- * latest session or turn.
- */
-private fun TimelineMessageRecordFfi.mayChangeAgentSession(): Boolean {
-    val type = agentItem?.itemType
-    return kind == AgentItemReader.ITEM_KIND && (type == null || type == "session" || type == "turn")
 }
 
 /**
@@ -254,8 +181,6 @@ internal fun AgentActivityHistoryState(
         empty -> AgentActivityEmpty()
     }
 }
-
-private const val AGENT_SESSION_STREAM_RETRY_MS = 5_000L
 
 /** Lists each usable session row on the page as a (sender, message id) pair, in page order. */
 private fun List<TimelineMessageRecordFfi>.sessionRows(): List<Pair<String, String>> =
@@ -322,11 +247,18 @@ internal class ActivityHistoryWindow(
     /** Rechecks retention on page or deletion changes and emits only when what the overview takes from them changes. */
     fun observeOverviewInputs(deleted: () -> Set<String>) =
         snapshotFlow {
-            val inputs = overviewInputs()
-            val usable = inputs.orEmpty().mapTo(HashSet()) { it.rowId }
-            val turns = page?.messages.orEmpty().filter(TimelineMessageRecordFfi::isAgentTurn)
-            val unusable = turns.map { it.messageIdHex }.filterNot { it in usable }
-            AgentOverviewPage(inputs, deleted(), removals.gone(nowMillis()) + unusable)
+            val now = nowMillis()
+            val rows = page?.messages
+            val inputs = rows?.let { agentOverviewInputs(it, now) }
+            val turns = rows.orEmpty().filter(TimelineMessageRecordFfi::isAgentTurn)
+            val (usable, unusable) = turns.partition { it.isUsableAgentItem(AGENT_TURN_ITEM) }
+            AgentOverviewPage(
+                inputs = inputs,
+                deleted = deleted(),
+                gone = removals.gone(emptySet(), now) + unusable.map { it.messageIdHex },
+                deadlines = removals.deadlines,
+                orderedTurns = usable.mapNotNull(AgentItemReader::input),
+            )
         }
 
     /** Request confirmation also needs the ordinary rows that carry settlement tags. */

@@ -85,7 +85,7 @@ internal class AgentHistory {
  * Where a row sits, with what a search matches it on. MDK orders rows by epoch first, and one built from an edit moves,
  * often within the same second, once the item's first event arrives.
  */
-private data class AgentRowPlace(
+internal data class AgentRowPlace(
     val messageIdHex: String,
     val timelineAt: ULong,
     val epoch: ULong?,
@@ -93,7 +93,11 @@ private data class AgentRowPlace(
     val itemType: String?,
     val session: String?,
     val turn: String?,
-)
+    val version: Long,
+) {
+    fun samePlace(other: AgentRowPlace?): Boolean =
+        other != null && messageIdHex == other.messageIdHex && (this == other || this == other.copy(version = version))
+}
 
 /** Where this row sits now. */
 private fun TimelineMessageRecordFfi.place(): AgentRowPlace {
@@ -106,6 +110,7 @@ private fun TimelineMessageRecordFfi.place(): AgentRowPlace {
         item?.itemType,
         item?.session,
         item?.turn,
+        item?.version?.toLong() ?: 0L,
     )
 }
 
@@ -137,13 +142,13 @@ internal class AgentRowLookup(
     private var oldest: AgentRowPlace? = null
     private var reachedStart = false
 
-    /** Where the change stream last put each row it named since the last lookup. */
-    private val changed = HashMap<String, AgentRowPlace>()
+    /** Each row the change stream named since the last lookup, as it last was. */
+    private val changed = HashMap<String, TimelineMessageRecordFfi>()
 
     /** Rows a new search did not meet where they are, so they are older than [oldest] and not the newest. */
     private val olderRows = HashMap<String, AgentRowPlace>()
 
-    /** Rows that looks for open ones read as closed, until the change stream names them or a page holds them again. */
+    /** Session and turn rows that were closed when they were last read or named by the change stream. */
     private val closedRows = HashSet<String>()
 
     /** How many pages were read back by looks for an open session or turn nearby. */
@@ -154,7 +159,7 @@ internal class AgentRowLookup(
 
     /** Notes a usable session or turn [row] that was added or changed. */
     fun changed(row: TimelineMessageRecordFfi) {
-        synchronized(changed) { changed[row.messageIdHex] = row.place() }
+        synchronized(changed) { changed[row.messageIdHex] = row }
     }
 
     /** Runs [block] over one consistent look at the history through [read], which blocks on native reads. */
@@ -173,8 +178,11 @@ internal class AgentRowLookup(
         nearbyPages = 0
     }
 
-    /** Notes since when [messages] show the agent at work on each session and turn. */
-    private fun note(messages: List<TimelineMessageRecordFfi>) {
+    /** Notes since when [messages] show the agent at work on each session and turn, and which of those are closed. */
+    private fun note(messages: Collection<TimelineMessageRecordFfi>) {
+        for (row in messages.filter { it.isUsableAgentWork() }) {
+            if (row.isOpenWork()) closedRows -= row.messageIdHex else closedRows += row.messageIdHex
+        }
         for (place in messages.map { it.place() }) {
             place.work().forEach { work -> firstMessages.merge(work, place.timelineAt) { a, b -> minOf(a, b) } }
         }
@@ -197,10 +205,25 @@ internal class AgentRowLookup(
         return latest.firstOrNull { it.messageIdHex !in closedRows }
     }
 
+    /** Updates the remembered version without changing the order of the kept rows. */
+    private fun updateKeptVersion(
+        place: AgentRowPlace,
+        row: TimelineMessageRecordFfi,
+    ) {
+        val current = row.place()
+        if (current.version != place.version) places[places.indexOf(place)] = current
+    }
+
+    /** The usable session and turn rows met so far, oldest first as MDK orders them. */
+    val met: List<AgentRowPlace> get() = places.toList()
+
+    /** Whether [row] was closed when it was last read or named by the change stream. */
+    fun isClosed(row: AgentRowPlace): Boolean = row.messageIdHex in closedRows
+
     /** The usable session and turn rows among [messages] that this lookup has not met, nor knows to be older. */
     private fun unmet(messages: List<TimelineMessageRecordFfi>): List<AgentRowPlace> {
         val stored = messages.filter { it.isUsableAgentWork() }.map { it.place() }
-        return stored.filter { it !in places && it != olderRows[it.messageIdHex] }
+        return stored.filter { !it.samePlace(olderRows[it.messageIdHex]) && places.none(it::samePlace) }
     }
 
     /**
@@ -274,21 +297,25 @@ internal class AgentRowLookup(
         private val read: (TimelineMessageQueryFfi) -> TimelinePageFfi,
     ) {
         private val rows = HashMap<String, TimelineMessageRecordFfi>()
-        private var caughtUp = false
+
+        /** Whether this look has read the messages after the newest one seen before. */
+        var caughtUp = false
+            private set
 
         /** Whether this look goes on from kept places, rather than from rows it has read itself. */
-        private var resumed = newest != null
+        var resumed = newest != null
+            private set
         private var oldestChecked = !resumed
+
+        val history: AgentRowLookup get() = this@AgentRowLookup
 
         /** Whether the agent's messages have been read back to the first one. */
         val complete: Boolean get() = reachedStart
 
         /**
-         * The newest usable row of [itemType], in [session] when given, or null when the agent has none. [openOnly]
-         * passes session rows that are closed or name no session, and turns that have ended or were replaced in their
-         * session. A search that finds no row reads back to the agent's first message, once for as long as the lookup
-         * is kept. With [nearby] it stops after [AGENT_CHECK_PAGES] older pages. The rows of [passed] sessions do not
-         * count.
+         * The newest usable row of [itemType], in [session] when given. [openOnly] skips closed or unnamed sessions
+         * and ended or replaced turns. [nearby] stops after [AGENT_CHECK_PAGES] older pages. Without it, an empty
+         * search reads back to the first message once per kept lookup. Sessions in [passed] do not count.
          */
         fun newest(
             itemType: String,
@@ -302,20 +329,10 @@ internal class AgentRowLookup(
             }
 
         /**
-         * Checks that the newest kept rows of [itemTypes], in [session] when given, are still the newest, for a caller
-         * about to act on them. MDK can hold a session or turn that replaced them before the change stream names it,
-         * and then the look searches from the newest message again. Without a [session], the session row it checks is
-         * the [currentSession], and a turn row checked with it is the newest of that session while it is open.
-         *
-         * When the newest messages belong to work without a kept row, the check reads at most [AGENT_CHECK_PAGES] pages
-         * back for each of [itemTypes], and fails when they do not settle it. That refuses the action until the agent's
-         * next row or message does. Finding the [currentSession] for it has no such limit. Unless an earlier look found
-         * that session, this can read back to the agent's first message.
-         *
-         * An action can also be refused just once. This happens when only a nearby look came before, the running
-         * session's row is further back than that look read, and the newest messages belong to it. The check then finds
-         * the row, but only after counting the session as missing, and fails when the row is more than
-         * [AGENT_CHECK_PAGES] pages behind the messages read before. The next check knows the row and passes.
+         * Checks for replacements MDK stored before the stream named them. Without [session] it checks [currentSession]
+         * and its newest turn while open. For missing rows it looks back [AGENT_CHECK_PAGES] pages per type and
+         * refuses unsettled actions. Finding the current session can reach the agent's first message. After a nearby
+         * look the first check may find that session beyond the limit and refuse. The next check can use it.
          */
         fun confirm(
             vararg itemTypes: String,
@@ -337,10 +354,26 @@ internal class AgentRowLookup(
             }
         }
 
+        /** Reports failed probes for retry, keeping successful results and treating a missing row as settled. */
+        fun returnedWork(
+            withdrawn: Set<String>,
+            onFailure: () -> Unit = {},
+        ): List<AgentRowPlace> {
+            if (withdrawn.isEmpty()) return emptyList()
+            return history.met.mapNotNull { place ->
+                val id = place.messageIdHex
+                if (id !in withdrawn) return@mapNotNull null
+                val result = runCatchingCancellable { rows[id] ?: readAgain(place) }
+                val row = result.onFailure { onFailure() }.getOrNull() ?: return@mapNotNull null
+                row.takeIf { it.isUsableAgentWork() }?.place()?.takeIf(place::samePlace)?.also {
+                    updateKeptVersion(place, row)
+                }
+            }
+        }
+
         /**
-         * Runs [block] once the messages after the newest one seen are read. MDK reports a cursor row that has left the
-         * history as a plain runtime error, so a look that resumed from kept places then starts over once. A search in
-         * several steps wraps all of them, because a restart also forgets what the earlier steps read.
+         * Runs [block] after catching up. MDK reports a missing cursor as a runtime error, so a resumed look starts
+         * over once. Keep all steps of one search together since a restart forgets what earlier steps read.
          */
         fun <T> resuming(block: () -> T): T {
             while (true) {
@@ -355,20 +388,11 @@ internal class AgentRowLookup(
         }
 
         /**
-         * The newest usable row of [itemType], in [session] when given, among the messages read so far, without paging
-         * further back. After a session lookup this finds every turn that is newer than the session's row.
-         */
-        fun newestSoFar(
-            itemType: String,
-            session: String? = null,
-        ): TimelineMessageRecordFfi? = search(itemType, session, pageBack = false)
-
-        /**
          * Returns the newest matching place's current row, reading older pages for it only when [pageBack] is set. With
          * [openOnly] it passes closed rows, which are not read again until the change stream names them. With [nearby]
          * it reads back a bounded number of pages.
          */
-        private fun search(
+        fun search(
             itemType: String,
             session: String?,
             pageBack: Boolean = true,
@@ -384,9 +408,12 @@ internal class AgentRowLookup(
                     place == null -> if (!pageBack || !readOlder(nearby)) break
                     row?.isUsableAgentItem(itemType) == false -> places -= place
                     // The row was removed, or MDK moved it, so nothing known about the order holds.
-                    row?.place() != place -> startOver()
+                    row == null || !place.samePlace(row.place()) -> startOver()
                     openOnly && !row.isOpenWork() -> closedRows += place.messageIdHex
-                    else -> found = row
+                    else -> {
+                        found = row
+                        updateKeptVersion(place, row)
+                    }
                 }
             }
             return found
@@ -395,19 +422,21 @@ internal class AgentRowLookup(
         /** Reads the messages after the newest one seen, and starts over for a changed row that is not where it was. */
         private fun catchUp() {
             val named = synchronized(changed) { changed.toMap() }
-            closedRows -= named.keys
+            note(named.values)
             if (newest == null) startOver() else readNewer()
-            val missed = named.filterValues { it != olderRows[it.messageIdHex] && it !in places }
+            val moved = named.mapValues { (_, row) -> row.place() }
+            val missed =
+                moved.filterValues { !it.samePlace(olderRows[it.messageIdHex]) && places.none(it::samePlace) }
             if (missed.isNotEmpty()) {
                 startOver()
                 olderRows += missed
             }
-            synchronized(changed) { named.forEach { (id, place) -> changed.remove(id, place) } }
+            synchronized(changed) { named.forEach { (id, row) -> changed.remove(id, row) } }
             caughtUp = true
         }
 
         /** Forgets every place and row, so the search reads from the newest message. */
-        private fun startOver() {
+        fun startOver() {
             forget()
             rows.clear()
             resumed = false
@@ -432,7 +461,7 @@ internal class AgentRowLookup(
             if (reachedStart || (nearby && nearbyPages >= AGENT_CHECK_PAGES)) return false
             // Paging on from a row that has moved since an earlier look would skip the rows it moved over.
             val check = oldest?.takeUnless { oldestChecked }
-            if (check != null && readAgain(check)?.place() != check) startOver()
+            if (check != null && !check.samePlace(readAgain(check)?.place())) startOver()
             oldestChecked = true
             val page = read(query(before = oldest))
             places.addAll(0, keep(page))
@@ -454,7 +483,10 @@ internal class AgentRowLookup(
                 row = page.messages.firstOrNull { it.messageIdHex == place.messageIdHex }
                 before = page.messages.firstOrNull()?.place()
             } while (row == null && before != null && page.hasMoreBefore)
-            return row?.also { rows[place.messageIdHex] = it }
+            return row?.also {
+                note(listOf(it))
+                rows[place.messageIdHex] = it
+            }
         }
 
         /** Keeps the page's usable session and turn rows for this look and returns their places. */
@@ -464,12 +496,17 @@ internal class AgentRowLookup(
             val ids = usable.mapTo(HashSet()) { it.messageIdHex }
             usable.associateByTo(rows) { it.messageIdHex }
             olderRows -= ids
-            closedRows -= ids
             places.removeAll { it.messageIdHex in ids }
             return usable.map { it.place() }
         }
     }
 }
+
+/** The newest matching row among the places already read, without paging further back. */
+internal fun AgentRowLookup.Look.newestSoFar(
+    itemType: String,
+    session: String? = null,
+): TimelineMessageRecordFfi? = search(itemType, session, pageBack = false)
 
 /**
  * The session the agent works in: its newest open session row that names a session. A finished row, or the unnamed one
@@ -514,19 +551,25 @@ private fun TimelineMessageRecordFfi.isOpenWork(): Boolean {
 
 /**
  * The newest [runningTurn] of any session, for an agent whose [shown] turn is over while it may still work in another
- * session. An open turn of a closed session is over too, so the search goes on behind it. Null when [shown] is running
+ * session. An open turn of a closed session is over too, as is one that has [disappeared] while its row is still
+ * stored, and one that is [over] by a row that is gone, so the search goes on behind it. Null when [shown] is running
  * or missing, or when the [AGENT_CHECK_PAGES] pages before the messages read so far hold no such turn. Only the row of
  * a found turn's session is looked for further back.
  */
-internal fun AgentRowLookup.Look.openTurnBehind(shown: TimelineMessageRecordFfi?): TimelineMessageRecordFfi? =
+internal fun AgentRowLookup.Look.openTurnBehind(
+    shown: TimelineMessageRecordFfi?,
+    disappeared: (TimelineMessageRecordFfi) -> Boolean = { false },
+    over: (TimelineMessageRecordFfi) -> Boolean = { false },
+): TimelineMessageRecordFfi? =
     resuming {
+        val works = { turn: TimelineMessageRecordFfi -> !disappeared(turn) && isRunning(turn) && !over(turn) }
         val passed = HashSet<String?>()
         val candidates =
             generateSequence {
                 newest(AGENT_TURN_ITEM, openOnly = true, nearby = true, passed = passed)
                     ?.also { passed += it.agentItem?.session }
             }
-        if (shown == null || isRunning(shown)) null else candidates.firstOrNull(::isRunning)
+        if (shown == null || works(shown)) null else candidates.firstOrNull(works)
     }
 
 /** Whether [turn] is the [runningTurn] of its session. */

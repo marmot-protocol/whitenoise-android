@@ -10,9 +10,9 @@ import dev.ipf.whitenoise.android.core.agent.AgentRightHolders
 import dev.ipf.whitenoise.android.core.agent.AgentSessionRights
 import dev.ipf.whitenoise.android.core.agent.AgentSessionSetting
 
-/** What an agent is doing, read from the items already loaded for its current session. */
+/** What an agent is doing, read from its current session's loaded items and its running turn. */
 internal enum class AgentStatus {
-    /** A turn is open. */
+    /** A turn is running. */
     Working,
 
     /** An approval or question is open and the viewer may answer it. */
@@ -73,49 +73,40 @@ internal val AgentItem.sessionCanSend: Boolean get() = state.isOpen && !session.
 
 /**
  * Builds an overview for each agent in [sessions], in their order, skipping items that are not sessions. [items] are
- * the agents' loaded items in timeline order; only those of the agent's current session count towards its status.
- * [latestTurns] hold each agent's running or newest turn, which can sit outside the loaded items; see
- * [withLatestTurn].
+ * the agents' loaded items in timeline order; only the approvals and questions of the agent's current session count
+ * towards its status. An agent works while it has one of the [running] turns, from [rememberWorkingAgentTurns], in any
+ * session.
  */
 internal fun agentOverviews(
     sessions: List<AgentItem>,
     items: List<AgentItem>,
     viewerPubkeyHex: String?,
-    latestTurns: List<AgentItem> = emptyList(),
+    running: List<AgentItem> = emptyList(),
 ): List<AgentOverview> =
     sessions.mapNotNull { session ->
         val body = session.body as? AgentItemBody.Session ?: return@mapNotNull null
         val own = items.filter { it.agentPubkeyHex.equals(session.agentPubkeyHex, ignoreCase = true) }
-        val turn = latestTurns.lastOrNull { it.agentPubkeyHex.equals(session.agentPubkeyHex, ignoreCase = true) }
-        val current = own.withLatestTurn(turn).filter { it.belongsTo(session.session) }
+        val current = own.filter { it.belongsTo(session.session) }
+        val works = running.hasOneOf(session.agentPubkeyHex)
         AgentOverview(
             session = session,
             body = body,
-            status = agentStatus(current, body.rights, viewerPubkeyHex),
+            status = agentStatus(current, works, body.rights, viewerPubkeyHex),
             refusal = own.lastOrNull()?.takeIf { it.isRefusal() },
         )
     }
 
-/**
- * Adds the agent's latest [turn] to its loaded items. The same row already loaded stays unless [turn] is a newer
- * version of it.
- */
-internal fun List<AgentItem>.withLatestTurn(turn: AgentItem?): List<AgentItem> {
-    val loaded = turn?.let { latest -> firstOrNull { it.rowId == latest.rowId } }
-    return when {
-        turn == null -> this
-        loaded == null -> this + turn
-        turn.version > loaded.version -> map { if (it.rowId == turn.rowId) turn else it }
-        else -> this
-    }
-}
+/** Whether one of these turns is of the agent [hex]. */
+internal fun List<AgentItem>.hasOneOf(hex: String): Boolean = any { it.agentPubkeyHex.equals(hex, ignoreCase = true) }
 
 /**
- * Waiting comes first, since an open approval or question also leaves its turn open. The rights decide only whether
- * the wait reads as the viewer's; the agent alone decides who may answer.
+ * Waiting on one of [items] comes first, since an open approval or question also leaves its turn open. After it comes
+ * whether the agent [works] on a turn. The rights decide only whether the wait reads as the viewer's; the agent alone
+ * decides who may answer.
  */
 internal fun agentStatus(
     items: List<AgentItem>,
+    works: Boolean,
     rights: AgentSessionRights?,
     viewerPubkeyHex: String?,
 ): AgentStatus {
@@ -126,7 +117,7 @@ internal fun agentStatus(
         approvals && rights.allowsApprove(viewerPubkeyHex) -> AgentStatus.WaitingForYou
         questions && rights.allowsPrompt(viewerPubkeyHex) -> AgentStatus.WaitingForYou
         approvals || questions -> AgentStatus.Waiting
-        items.any { it.body is AgentItemBody.Turn && it.state.isOpen } -> AgentStatus.Working
+        works -> AgentStatus.Working
         else -> AgentStatus.Idle
     }
 }

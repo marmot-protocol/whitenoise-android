@@ -75,17 +75,23 @@ internal fun AgentOverviewLayout(
         item(key = "page") {
             Column(verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Section)) {
                 sections()
-                SettingsGroup {
-                    row("activity") { context ->
-                        SettingsLink(
-                            context = context,
-                            title = stringResource(R.string.agent_overview_activity),
-                            onClick = onOpenActivity,
-                            leading = { SettingsLeadingIcon(R.drawable.ic_history) },
-                        )
-                    }
-                }
+                AgentActivityLink(onOpenActivity)
             }
+        }
+    }
+}
+
+/** The row that opens the activity log. */
+@Composable
+internal fun AgentActivityLink(onOpenActivity: () -> Unit) {
+    SettingsGroup {
+        row("activity") { context ->
+            SettingsLink(
+                context = context,
+                title = stringResource(R.string.agent_overview_activity),
+                onClick = onOpenActivity,
+                leading = { SettingsLeadingIcon(R.drawable.ic_history) },
+            )
         }
     }
 }
@@ -107,7 +113,7 @@ internal fun AgentOverviews(
     selectedAgentHex: String? = null,
     onSelectAgent: (String) -> Unit = {},
     onRetry: () -> Unit = {},
-    turns: List<AgentItem> = rememberWorkingAgentTurns(controller, appState).takeUnless { readOnly }.orEmpty(),
+    turns: List<AgentItem> = rememberWorkingAgentTurns(controller, appState),
     switched: BooleanArray = remember(controller) { booleanArrayOf(false) },
 ) {
     val account = controller.conversationAccountRef
@@ -135,7 +141,7 @@ internal fun AgentOverviews(
     }
     AgentOverviewLayout(onOpenActivity, switcher.takeIf { hasSwitcher }) {
         val selectedAvatar = selection?.agentPubkeyHex?.let(storedPictures::get)
-        val stop = selection?.agentPubkeyHex?.let { hex -> rememberAgentStop(turns, hex, controller, appState) }
+        val stop = selection?.agentPubkeyHex?.let { rememberAgentStop(turns, it, controller, appState, readOnly) }
         when (selection) {
             is AgentOverviewSelection.Overview -> {
                 val overview = selection.overview
@@ -151,7 +157,8 @@ internal fun AgentOverviews(
                 val picture = pictureOf(hex)
                 val allowFetch = allowFetchOf(hex)
                 val name = nameOf(hex)
-                AgentOverviewUnavailableSection(hex, name, picture, allowFetch, selectedAvatar, stop, onRetry)
+                val works = turns.hasOneOf(hex)
+                AgentOverviewUnavailableSection(hex, name, picture, allowFetch, selectedAvatar, works, stop, onRetry)
             }
             null -> Unit
         }
@@ -160,7 +167,7 @@ internal fun AgentOverviews(
 
 /**
  * Shown when Agent details opened for an agent of the chat that has no active session item, or whose session cannot be
- * read. A turn it still works on keeps its [stop].
+ * read. One that still [works] on a turn says so and keeps its [stop].
  * [onRetry] reads the chat's agents again; the switcher above and the sheet's Close are the other ways out.
  */
 @Composable
@@ -170,6 +177,7 @@ internal fun AgentOverviewUnavailableSection(
     agentPictureUrl: String?,
     allowRemoteAvatarFetch: Boolean = true,
     agentPicture: ImageBitmap? = null,
+    works: Boolean = false,
     stop: AgentItemActions? = null,
     onRetry: (() -> Unit)? = null,
 ) {
@@ -184,7 +192,7 @@ internal fun AgentOverviewUnavailableSection(
             agentPictureUrl,
             allowRemoteAvatarFetch,
             agentPicture,
-            status = if (stop == null) R.string.agent_overview_no_session_status else AgentStatus.Working.label,
+            status = if (works) AgentStatus.Working.label else R.string.agent_overview_no_session_status,
             stop = stop,
         )
         Text(

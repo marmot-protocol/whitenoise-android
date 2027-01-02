@@ -206,10 +206,19 @@ abstract class AgentStopRoutesCase {
     }
 
     /** Makes [rows] the chat's loaded messages alone. The others stay in its history and on the activity page. */
-    internal fun load(rows: List<TimelineMessageRecordFfi>) {
+    internal fun load(
+        rows: List<TimelineMessageRecordFfi>,
+        authoritative: Boolean = false,
+    ) {
         controller.timeline =
-            rows.map {
-                TimelineMessage(it.messageIdHex, TimelineProjector.toAppMessageRecord(it), MessageStatus.Received, it)
+            rows.mapIndexed { index, row ->
+                TimelineMessage(
+                    row.messageIdHex,
+                    TimelineProjector.toAppMessageRecord(row),
+                    MessageStatus.Received,
+                    row,
+                    authoritativeOrder = index.toULong().takeIf { authoritative },
+                )
             }
     }
 
@@ -232,6 +241,16 @@ abstract class AgentStopRoutesCase {
         pinned: Boolean = true,
         loaded: List<TimelineMessageRecordFfi> = native.records,
     ) {
+        prepareConversation(loaded, pinned)
+        composeRule.setContent { ShotsTheme(darkTheme = true, amoled = true) { Chat() } }
+        composeRule.waitForIdle()
+    }
+
+    /** Sets up the real controller without starting the composer's background reads. */
+    internal fun prepareConversation(
+        loaded: List<TimelineMessageRecordFfi>,
+        pinned: Boolean = true,
+    ) {
         state = harness.appState("Claude", marmot(), moreNames = mapOf(codex.sender to "Codex"))
         if (!pinned) {
             val withoutAgent = ComposerToolbarSettings(listOf(ComposerShortcut.More, ComposerShortcut.Camera))
@@ -240,8 +259,6 @@ abstract class AgentStopRoutesCase {
         controller =
             harness.controller(state, group = true, moreAgents = listOf(codex.sender), events = native::openEvents)
         load(loaded)
-        composeRule.setContent { ShotsTheme(darkTheme = true, amoled = true) { Chat() } }
-        composeRule.waitForIdle()
     }
 
     @Composable

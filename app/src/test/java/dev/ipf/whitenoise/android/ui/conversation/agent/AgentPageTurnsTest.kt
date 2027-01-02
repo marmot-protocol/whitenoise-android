@@ -311,11 +311,71 @@ class AgentPageTurnsTest : AgentStopRoutesCase() {
         assertStopped(codexTurn)
     }
 
+    /**
+     * The page learns of a turn's deadline, in the same version, only once it has passed, and leaves the row out. The
+     * details opened from the turn's line, the menu and the button take the turn it had shown before for expired too.
+     */
+    @Test
+    fun aTurnWhoseDeadlineArrivesOnceItHasPassedLosesItsStop() {
+        native.failingSenders += claude.sender
+        open()
+        composeRule.onNodeWithTag(claudeTurn.messageIdHex).performClick()
+        await { stops(claude) == 1 }
+        composeRule.runOnIdle { load(native.records - claudeTurn) }
+        settle()
+        assertEquals(1, stops(claude))
+
+        val passed = System.currentTimeMillis() / 1_000 - 1
+        composeRule.runOnIdle { putOnPage(claudeTurn.copy(retentionExpiresAt = passed.toULong())) }
+        await { stops(claude) == 0 }
+        composeRule.onNodeWithText("Ended", substring = true).assertExists()
+        assertEquals(listOf(codexTurn.messageIdHex), working.map { it.rowId })
+    }
+
     private fun closeDetailsAndOpenMenu() {
         composeRule.onNodeWithContentDescription("Close").performClick()
         await { stops(claude) == 0 }
         composeRule.onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG).performClick()
         await { stops(claude) == 1 }
+    }
+
+    /**
+     * Claude's turn, whose details are open, expires while its reads fail. The page tells its deadline only once that
+     * has passed, and never showed the turn itself.
+     */
+    @Test
+    fun aTurnWhoseDeadlineThePageTellsTooLateLosesItsStop() {
+        native.failingSenders += claude.sender
+        native.offPage = setOf(claudeTurn.messageIdHex)
+        open()
+        composeRule.onNodeWithTag(claudeTurn.messageIdHex).performClick()
+        await { stops(claude) == 1 }
+        settle()
+
+        composeRule.runOnIdle {
+            load(native.records - claudeTurn)
+            native.records = native.records.map { if (it == claudeTurn) it.copy(retentionExpiresAt = 5uL) else it }
+            showWholePage()
+        }
+        await { stops(claude) == 0 }
+        settle()
+        assertEquals(0, stops(claude))
+    }
+
+    @Test
+    fun anExpiredTurnDisappearsFromAnUnchangedActivityPage() {
+        val expiry = System.currentTimeMillis() / 1_000 + 8
+        val replacement = claude.turn("c2", "c", 5).finished().copy(retentionExpiresAt = expiry.toULong())
+        native.records += replacement
+        open(loaded = native.records - replacement)
+        composeRule.runOnIdle { activity.show(claude.sender) }
+        composeRule.onNodeWithText("Activity").performClick()
+        val finished = composeRule.onAllNodesWithText("Finished", substring = true)
+        await { finished.fetchSemanticsNodes().isNotEmpty() }
+
+        waitPast(expiry)
+        await { finished.fetchSemanticsNodes().isEmpty() }
+        assertTrue(replacement in native.records)
     }
 
     /** Opens a chat where Claude has an older second session, and gives a later turn of that one, not yet sent. */

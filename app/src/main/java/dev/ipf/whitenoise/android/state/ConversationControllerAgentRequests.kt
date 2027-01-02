@@ -14,7 +14,10 @@ import dev.ipf.whitenoise.android.core.agent.AgentRequest
 import dev.ipf.whitenoise.android.core.agent.AgentRequestEncoder
 import dev.ipf.whitenoise.android.core.agent.AgentRequestEvent
 import dev.ipf.whitenoise.android.ui.conversation.agent.allowsSecretAnswerTo
+import dev.ipf.whitenoise.android.ui.conversation.agent.isOver
+import dev.ipf.whitenoise.android.ui.conversation.agent.noting
 import dev.ipf.whitenoise.android.ui.conversation.agent.secretAnswersAllowed
+import dev.ipf.whitenoise.android.ui.conversation.agent.unixSecondsNow
 
 /**
  * Whether this conversation may show and submit non-secret agent controls immediately, including on a freshly opened
@@ -77,6 +80,7 @@ internal suspend fun ConversationController.sendAgentRequest(
             appState.withGroupCommitLock(account, groupId) {
                 check(canSendAgentControl && boundAccountRef == account && group.groupIdHex == groupId)
                 if (request.isSecretAnswer && !allowsSecretAnswerTo(target.agent)) throw SecretAnswerRefused()
+                val knownTurns = knownInterruptTurns(item, request)
                 appState.marmotIo {
                     check(appState.isCurrentAgentSession(this, account, groupId, target, request))
                     // The cached roster can trail a commit MDK already applied, so read MDK's own roster here.
@@ -96,10 +100,14 @@ internal suspend fun ConversationController.sendAgentRequest(
                     }
                     outstanding ?: run {
                         if (request is AgentRequest.Interrupt && item.body is AgentItemBody.Turn) {
+                            val native = this
                             val turn =
-                                appState.lookUpAgent(this, account, groupId, target.agent) { currentTurn(item) }
-                            // The turn's deadline can pass while the history is read, so it is checked last.
-                            check(turn != null && !hasDisappeared(turn))
+                                appState.lookUpAgent(native, account, groupId, target.agent) {
+                                    noting(this@sendAgentRequest, native, knownTurns) { currentTurn(item) }
+                                }
+                            // A failed read refuses this Stop, but the turn still offers it. The deadline comes
+                            // last, since it can pass during either read.
+                            check(turn != null && !isOver(this, turn) && !hasDisappeared(turn))
                         }
                         admitAgentRequest(account, groupId, target, event, token)
                     }
@@ -118,6 +126,17 @@ internal suspend fun ConversationController.sendAgentRequest(
         null
     }
 }
+
+/** Includes previously seen successors when admitting a Stop for a turn. */
+private fun ConversationController.knownInterruptTurns(
+    item: AgentItem,
+    request: AgentRequest,
+): List<AgentItem> =
+    if (request is AgentRequest.Interrupt && item.body is AgentItemBody.Turn) {
+        agentTimeline.sessionReads.turnsToCheck(item.agentPubkeyHex, listOf(item))
+    } else {
+        emptyList()
+    }
 
 private val AgentRequest.isSecretAnswer: Boolean get() = this is AgentRequest.Questions && secret
 
@@ -190,8 +209,10 @@ private suspend fun WhiteNoiseAppState.isCurrentAgentSession(
 }
 
 /** Whether [row] has expired. A loaded row counts until the transcript hides it, which can wait for the reader. */
-private fun ConversationController.hasDisappeared(row: TimelineMessageRecordFfi): Boolean {
-    val expired = isRetentionExpiredForSearch(row, nowMillis = System.currentTimeMillis())
+internal fun ConversationController.hasDisappeared(row: TimelineMessageRecordFfi): Boolean {
+    // A cached sender copy can still lack the deadline Activity learned for this same row.
+    val deadline = retentionDeadlineForSearch(row) ?: agentTimeline.sessionReads.deadlines[row.messageIdHex]
+    val expired = deadline != null && deadline <= unixSecondsNow()
     return expired && agentTimeline.rows.none { it.source.usable && it.source.messageId == row.messageIdHex }
 }
 

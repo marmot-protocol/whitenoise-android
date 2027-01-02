@@ -4,6 +4,7 @@ import androidx.compose.runtime.snapshotFlow
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.KnownAgentAccounts
 import dev.ipf.whitenoise.android.state.knownAgentAccountsStore
+import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.ui.conversation.isVisibleConversationRow
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -123,6 +124,23 @@ private suspend fun ConversationController.watchOpeningAgents(scope: CoroutineSc
         }
     }
     opened.await()
+}
+
+/** Runs [read] to its end, and [release] once it has ended, was cancelled or has taken [budgetMillis]. */
+internal suspend fun runReleasing(
+    budgetMillis: Long,
+    release: () -> Unit,
+    read: suspend () -> Unit,
+) {
+    try {
+        coroutineScope {
+            val reading = launch(start = CoroutineStart.UNDISPATCHED) { runCatchingCancellable { read() } }
+            if (reading.isActive) withTimeoutOrNull(budgetMillis) { reading.join() }
+            release()
+        }
+    } finally {
+        release()
+    }
 }
 
 /** How long a chat's composer, or an agent's entry in it, waits for the first reads. */

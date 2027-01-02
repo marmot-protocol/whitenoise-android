@@ -21,6 +21,7 @@ import dev.ipf.whitenoise.android.ui.conversation.agent.FakeAgentTimeline
 import dev.ipf.whitenoise.android.ui.conversation.agent.agentOverviews
 import dev.ipf.whitenoise.android.ui.conversation.agent.agentProjectionEvent
 import dev.ipf.whitenoise.android.ui.conversation.agent.finished
+import dev.ipf.whitenoise.android.ui.conversation.agent.mergeAgentTurns
 import dev.ipf.whitenoise.android.ui.conversation.agent.readAgentSession
 import dev.ipf.whitenoise.android.ui.conversation.agent.readAgentSessionAndTurn
 import kotlinx.coroutines.coroutineScope
@@ -118,18 +119,35 @@ class AgentStopTargetCoverageTest {
             assertNull("a replaced turn", stop("replaced"))
             assertEquals("no search so far", older, timeline.olderPages())
             timeline.records = timeline.records.dropLast(1)
-            val closed = session.copy(agentItem = session.agentItem?.copy(state = AgentItemStateFfi.DONE))
-            timeline.put(closed)
-            history.changed(
-                agentProjectionEvent(
-                    controller.group.groupIdHex,
-                    TimelineMessageChangeFfi.Upsert(TimelineUpdateTriggerFfi.AGENT_ITEM, closed),
-                ),
-            )
+            update(session.finished())
             assertNull("a closed session", stop("closed"))
             assertNull("a closed session's own action", ownAction("closed-own"))
             assertEquals("a closed current session's settings", "accepted", setModel("closed-model"))
             assertEquals("one search after the replacement left", 2 * older, timeline.olderPages())
+        }
+
+    /** Nor for a turn whose replacement was seen and then pruned, though reads then find it the session's newest. */
+    @Test
+    fun stopIsRefusedOnceTheReplacementWasPruned() =
+        withOpenChat {
+            val first = requireNotNull(controller.readAgentSession(agent.sender))
+            controller.agentTimeline.sessionReads.learn(listOf(requireNotNull(controller.agentTimeline.itemFor(turn))))
+            timeline.records += agent.turn("t2", "s", 30_000)
+            assertEquals("s" to AgentStatus.Working, statusAfter(first))
+            timeline.records = timeline.records.dropLast(1)
+            assertEquals("s" to AgentStatus.Idle, statusAfter(first))
+            assertNull("the turn left open", stop("replaced"))
+            assertEquals("nothing was sent", emptyList<Any>(), published)
+        }
+
+    /** Nor once its closed session was pruned, though only a read of MDK ever found the two. */
+    @Test
+    fun stopIsRefusedOnceItsClosedSessionWasPruned() =
+        withOpenChat {
+            timeline.records = listOf(session.finished()) + timeline.records.drop(1)
+            assertEquals(AgentStatus.Idle, statusAfter(checkNotNull(controller.readAgentSession(agent.sender))).second)
+            timeline.records = timeline.records.drop(1)
+            assertNull("the turn left open", stop("closed"))
         }
 
     /** MDK can hold a turn for a while after it expired. Its Stop is refused, though its row still reads as open. */
@@ -167,14 +185,7 @@ class AgentStopTargetCoverageTest {
             val done = item.copy(state = AgentItemStateFfi.DONE)
             val closed = listOf(done, item.copy(state = AgentItemStateFfi.CANCELLED), done.copy(session = null))
             for ((index, agentItem) in closed.withIndex()) {
-                val row = session.copy(agentItem = agentItem)
-                timeline.put(row)
-                history.changed(
-                    agentProjectionEvent(
-                        controller.group.groupIdHex,
-                        TimelineMessageChangeFfi.Upsert(TimelineUpdateTriggerFfi.AGENT_ITEM, row),
-                    ),
-                )
+                update(session.copy(agentItem = agentItem))
                 assertEquals("accepted", newSession("closed-$index"))
                 assertEquals("accepted", setModel("closed-model-$index"))
                 assertNull("a closed session's own action", ownAction("closed-own-$index"))
@@ -452,10 +463,11 @@ class AgentStopTargetCoverageTest {
     private fun withOpenChat(block: suspend OpenChat.() -> Unit) =
         runTest {
             val timeline = FakeAgentTimeline()
-            val native = stopNative(timeline::read, mutableListOf())
+            val published = mutableListOf<List<List<String>>>()
+            val native = stopNative(timeline::read, published)
             val app = scriptedMediaSendAppState(StandardTestDispatcher(testScheduler), native)
             val controller = fileBackedController(app) { _, _ -> error("unused") }
-            val chat = OpenChat(timeline, controller)
+            val chat = OpenChat(timeline, controller, published)
             timeline.records = listOf(chat.session, chat.turn) + chat.agent.messages(10_000, from = 3)
             try {
                 controller.retryMembers()
@@ -471,6 +483,7 @@ class AgentStopTargetCoverageTest {
     private class OpenChat(
         val timeline: FakeAgentTimeline,
         val controller: ConversationController,
+        val published: List<List<List<String>>> = emptyList(),
     ) {
         val agent = AgentHistoryRows()
         val session = agent.session("s", 1)
@@ -478,6 +491,13 @@ class AgentStopTargetCoverageTest {
         val history =
             controller.appState.retainedConversationStates
                 .agentHistory(controller.boundAccountRef, controller.group.groupIdHex)
+
+        /** Has MDK store [row] and tell of it. */
+        fun update(row: TimelineMessageRecordFfi) {
+            timeline.put(row)
+            val change = TimelineMessageChangeFfi.Upsert(TimelineUpdateTriggerFfi.AGENT_ITEM, row)
+            history.changed(agentProjectionEvent(controller.group.groupIdHex, change))
+        }
 
         /** Presses the Stop of [target], the chat's turn by default, and returns the request, or null when refused. */
         suspend fun stop(
@@ -506,7 +526,7 @@ class AgentStopTargetCoverageTest {
         /** The session and status the agent settings show once the read after [first] lands, with no loaded items. */
         suspend fun statusAfter(first: AgentSelectorRead): Pair<String?, AgentStatus> {
             val read = requireNotNull(controller.readAgentSessionAndTurn(agent.sender, first, serial = 1L))
-            val turns = listOfNotNull(read.turn)
+            val turns = mergeAgentTurns(emptyList(), mapOf(agent.sender to read))
             val overview = agentOverviews(listOfNotNull(read.session), emptyList(), null, turns).single()
             return overview.session.session to overview.status
         }

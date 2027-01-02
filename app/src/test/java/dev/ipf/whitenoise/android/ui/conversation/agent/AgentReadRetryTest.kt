@@ -12,17 +12,17 @@ import org.robolectric.annotation.Config
 @Config(sdk = [36], qualifiers = "en-rUS-w360dp-h1200dp-mdpi")
 class AgentReadRetryTest : AgentStopRoutesCase() {
     /**
-     * A read finds a running turn, but never the row of its session further back. A turn of that session that loads
-     * later ended in the same moment and is taken for the later one, so it replaces the running one after each read.
-     * The retries still wait longer each time, and the replaced turn is kept once.
+     * A read finds a running turn, but never the row of its session further back. The loaded window learns a newer
+     * ended turn that the failed reads never see. It replaces the running turn in each returned snapshot. Retries
+     * still wait longer each time, and the replaced turn is kept once.
      */
     @Test
     fun aTurnReplacedAfterEveryFailedReadDoesNotSpeedUpTheRetries() {
-        val ended = claude.turn("z1", "far", 1_001).finished()
+        val ended = claude.turn("z1", "far", 1_002).finished()
         val running = claude.turn("a1", "far", 1_001)
         val near = claude.session("near", 1_000)
         native.failingOlderPages = true
-        native.records = listOf(claude.session("far", 0)) + claude.messages(300, from = 10) + near + ended + running
+        native.records = listOf(claude.session("far", 0)) + claude.messages(300, from = 10) + near + running
         open(loaded = listOf(near))
         val reads = controller.agentTimeline.sessionReads
         await { native.failures > 0 && working.any { it.rowId == running.messageIdHex } }

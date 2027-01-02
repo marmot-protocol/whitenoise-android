@@ -123,6 +123,15 @@ internal fun rememberAgentRequestProgress(controller: ConversationController): A
     return remember(controller, account, group) { controller.retainedAgentRequestProgress() }
 }
 
+/**
+ * Whether a running session may lie further back than the finished or unnamed [session] item, because no read that
+ * looks everywhere has succeeded yet. If one does, the send check refuses New session for that item.
+ */
+internal fun AgentSessionReads.mayHideRunningSession(session: AgentItem): Boolean =
+    session.body is AgentItemBody.Session &&
+        !session.sessionCanSend &&
+        latest[session.agentPubkeyHex.lowercase()]?.serial == 0L
+
 /** Sends the row's requests to the agent that wrote it. Item versions share the same guard. */
 @Composable
 internal fun rememberAgentRequestSender(

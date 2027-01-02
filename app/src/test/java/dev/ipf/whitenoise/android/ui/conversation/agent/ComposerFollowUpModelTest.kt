@@ -5,8 +5,14 @@ import dev.ipf.whitenoise.android.state.AgentModelChange
 import dev.ipf.whitenoise.android.state.AgentModelChangeStatus
 import dev.ipf.whitenoise.android.state.AgentRequestProgress
 import dev.ipf.whitenoise.android.state.AgentRequestTarget
+import dev.ipf.whitenoise.android.state.admitAgentModelPrompt
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -30,11 +36,7 @@ class ComposerFollowUpModelTest : AgentStopRoutesCase() {
     @Test
     fun aFollowUpEndsWithItsTurnWhileAnotherSessionCannotBeRead() {
         native.records = listOf(claude.session("old", 0), other, foldingSession(), shown)
-        alongside = {
-            progress = rememberAgentRequestProgress(controller)
-            sessions = rememberComposerModelSessions(controller)
-        }
-        open()
+        openWithModels()
         await {
             activity.sessions
                 ?.read(claude.sender)
@@ -57,6 +59,53 @@ class ComposerFollowUpModelTest : AgentStopRoutesCase() {
         assertTrue("the next prompt may go out", allowsPrompt())
     }
 
+    /**
+     * MDK no longer has the later turn that ended, and takes the one before it for running again. The next prompt would
+     * go into that turn, so sending refuses it, and the composer holds it back and offers to follow up instead.
+     */
+    @Test
+    fun theComposerAndSendingAgreeOnceALaterTurnIsPruned() {
+        val later = claude.turn("n2", "new", 9).finished()
+        native.records = listOf(claude.session("old", 0), foldingSession(), shown, later)
+        openWithModels()
+        await {
+            activity.sessions
+                ?.read(claude.sender)
+                ?.turn
+                ?.rowId == later.messageIdHex
+        }
+        composeRule.runOnIdle { chooseReportedModel() }
+        settle()
+        assertTrue("no turn runs", allowsPrompt(followUp = false))
+        assertTrue("sending agrees", admitsPrompt())
+
+        composeRule.runOnIdle { takeFromChat(later) }
+        await { !allowsPrompt(followUp = false) }
+        assertFalse("sending agrees", admitsPrompt())
+        assertEquals(shown.messageIdHex, sessions[claude.sender.lowercase()]?.modelSession()?.activeTurnRowId)
+    }
+
+    /** Opens the chat with the composer's own view of the chosen models. */
+    private fun openWithModels() {
+        alongside = {
+            progress = rememberAgentRequestProgress(controller)
+            sessions = rememberComposerModelSessions(controller)
+        }
+        open()
+    }
+
+    /** Whether sending lets the next prompt go out with this choice. */
+    private fun admitsPrompt(): Boolean {
+        val account = checkNotNull(controller.boundAccountRef)
+        val group = controller.group.groupIdHex
+        val admitted =
+            CoroutineScope(Dispatchers.Main).async {
+                state.admitAgentModelPrompt(progress, account, group, listOf(choice()), allowFollowUp = false) != null
+            }
+        await { admitted.isCompleted }
+        return runBlocking { admitted.await() }
+    }
+
     /** Accepts the model the agent reports, as the composer's "Use" does for a choice the agent left unconfirmed. */
     private fun chooseReportedModel() {
         val target = AgentRequestTarget(foldingSession().messageIdHex, claude.sender, isSession = true)
@@ -71,9 +120,9 @@ class ComposerFollowUpModelTest : AgentStopRoutesCase() {
     private fun choice(): AgentModelChange = requireNotNull(progress.modelChange(claude.sender))
 
     /** The composer's own condition for Send with this choice. */
-    private fun allowsPrompt(): Boolean {
+    private fun allowsPrompt(followUp: Boolean = true): Boolean {
         val current = sessions[claude.sender.lowercase()]?.modelSession()
-        return choice().allowsPrompt(current, allowFollowUp = true)
+        return choice().allowsPrompt(current, allowFollowUp = followUp)
     }
 
     /** The row of the shown session, which takes prompts into the turn it works on. */

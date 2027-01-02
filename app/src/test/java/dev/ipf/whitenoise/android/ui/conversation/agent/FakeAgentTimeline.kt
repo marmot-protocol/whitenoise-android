@@ -24,6 +24,7 @@ import kotlinx.coroutines.channels.Channel
 import org.json.JSONArray
 import org.json.JSONObject
 import java.lang.reflect.Proxy
+import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
@@ -121,10 +122,13 @@ internal class FakeAgentTimeline(
         report(row, TimelineMessageChangeFfi.Upsert(TimelineUpdateTriggerFfi.AGENT_ITEM, row))
     }
 
-    /** Takes [row] out of the history. */
-    fun remove(row: TimelineMessageRecordFfi) {
+    /** Takes [row] out of history and reports why it left. */
+    fun remove(
+        row: TimelineMessageRecordFfi,
+        reason: TimelineRemoveReasonFfi = TimelineRemoveReasonFfi.PRUNED,
+    ) {
         records = records.filterNot { it.messageIdHex == row.messageIdHex }
-        report(row, TimelineMessageChangeFfi.Remove(row.messageIdHex, TimelineRemoveReasonFfi.entries.first()))
+        report(row, TimelineMessageChangeFfi.Remove(row.messageIdHex, reason))
     }
 
     /** Sends one change to [row]'s chat to every open stream. */
@@ -276,8 +280,16 @@ internal class AgentHistoryRows(
     private val session = recorded.first { it.agentItem?.itemType == "session" }.copy(sender = sender)
     private val turn = recorded.first { it.agentItem?.itemType == "turn" }.copy(sender = sender)
 
-    /** Makes ids of this sender's rows that no other sender's share. */
-    private fun id(name: Any) = "$name-${sender.take(8)}"
+    /**
+     * Makes ids of this sender's rows that no other sender's share, in MDK's form however long [name] and the sender
+     * are, and sorted by the start of [name].
+     */
+    private fun id(name: Any): String {
+        val start = "$name-${sender.take(8)}".encodeToByteArray()
+        val whole = MessageDigest.getInstance("SHA-256").digest("$name-$sender".encodeToByteArray())
+        val (sorting, unique) = listOf(start, whole).map { bytes -> bytes.joinToString("") { "%02x".format(it) } }
+        return sorting.take(48).padEnd(48, '0') + unique.take(16)
+    }
 
     /**
      * The usable row of session [name], which landed at [at], reporting [model] when given. Each of [choices] is a
@@ -334,7 +346,7 @@ internal class AgentHistoryRows(
     /** The usable row of turn [name] in session [session], which landed at [at]. */
     fun turn(
         name: String,
-        session: String,
+        session: String?,
         at: Int,
         version: Int = 1,
     ): TimelineMessageRecordFfi =

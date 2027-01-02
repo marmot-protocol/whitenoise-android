@@ -35,6 +35,7 @@ internal class AgentTimelinePresentation(
                     deleted = projected.deleted,
                     invalidated = projected.invalidationStatus != null,
                     input = AgentItemReader.input(row.record, projected),
+                    authoritativeOrder = row.authoritativeOrder,
                 )
             }
         }
@@ -127,6 +128,7 @@ internal data class AgentTimelineSource(
     val deleted: Boolean,
     val invalidated: Boolean,
     val input: AgentItemReader.Input?,
+    val authoritativeOrder: ULong?,
 ) {
     val usable: Boolean get() = !deleted && !invalidated
 

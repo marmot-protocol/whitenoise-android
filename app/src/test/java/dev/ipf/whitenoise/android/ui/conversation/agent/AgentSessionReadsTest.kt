@@ -43,12 +43,73 @@ class AgentSessionReadsTest {
 
         val next = turn("b", AgentItemState.Running)
         val whileLeaving = AgentSelectorRead(null, next, 0uL, serial = reads.begin())
+        reads.projectionRemovals.note(removed = setOf(next.rowId), usable = emptySet(), nextRead = reads.nextSerial)
         reads.learn(emptyList(), left = setOf(next.rowId))
         reads.finish(AGENT, whileLeaving)
         assertEquals(emptyList<AgentItem>(), open())
+        assertTrue(next.rowId in reads.projectionRemovals)
 
         finish(next)
         assertEquals("a later read found the row again", listOf(next), open())
+        assertFalse(next.rowId in reads.projectionRemovals)
+    }
+
+    /** A page departure can be disproved by a read. A subsequent deletion must withdraw the run again. */
+    @Test
+    fun anExplicitRemovalAfterAPageDepartureRejectsAnInFlightRead() {
+        finish(running)
+        val removed = setOf(running.rowId)
+        reads.learn(emptyList(), left = removed)
+        finish(running)
+        assertEquals(listOf(running), open())
+        val stale = AgentSelectorRead(null, running, 0uL, serial = reads.begin())
+        reads.learn(emptyList(), invalidated = removed)
+        assertEquals(emptyList<AgentItem>(), open())
+        reads.finish(AGENT, stale)
+        assertEquals(emptyList<AgentItem>(), open())
+        assertEquals(reads.nextSerial, reads.windowRemovals[running.rowId])
+    }
+
+    /** Both sources must predate the read that restores a turn. */
+    @Test
+    fun aNewerWindowRemovalWinsOverAnOlderProjectionRemoval() {
+        val id = running.rowId
+        reads.projectionRemovals.note(removed = setOf(id), usable = emptySet(), nextRead = reads.nextSerial)
+        val reading = AgentSelectorRead(null, running, 0uL, serial = reads.begin())
+        reads.learn(emptyList(), left = setOf(id))
+        reads.finish(AGENT, reading)
+
+        assertTrue(id in reads.absentRows)
+        assertTrue(id in reads.projectionRemovals)
+        assertEquals(emptyList<AgentItem>(), open())
+        finish(running)
+        assertFalse(id in reads.absentRows)
+        assertFalse(id in reads.projectionRemovals)
+    }
+
+    /** Restoring a row keeps the same read's evidence that its session no longer has a running turn. */
+    @Test
+    fun aRestoringReadKeepsEvidenceThatTheSessionClosed() {
+        finish(running)
+        val id = running.rowId
+        reads.projectionRemovals.note(removed = setOf(id), usable = emptySet(), nextRead = reads.nextSerial)
+        reads.learn(emptyList(), left = setOf(id))
+        assertTrue(id in reads.projectionRemovals)
+        assertEquals(emptyList<AgentItem>(), open())
+
+        val restored =
+            AgentSelectorRead(
+                session = null,
+                turn = running,
+                activity = 0uL,
+                turns = emptyList(),
+                checked = mapOf(id to running.version),
+                serial = reads.begin(),
+            )
+        reads.finish(AGENT, restored)
+        assertFalse(id in reads.projectionRemovals)
+        assertEquals(emptyList<AgentItem>(), mergeAgentTurns(emptyList(), reads.latest, reads.met, over = reads.over))
+        assertTrue(reads.latest.getValue(AGENT).hasChecked(running))
     }
 
     /**
@@ -71,6 +132,51 @@ class AgentSessionReadsTest {
         reads.learn(listOf(third))
         assertTrue(reads.finish(AGENT, during))
         assertEquals(running, reads.turnsToCheck(AGENT, emptyList()).first())
+    }
+
+    @Test
+    fun aTurnProvedEndedWhileReadingRequestsAnotherSearch() {
+        val found = running.copy(timelineAt = 3uL, sourceEpoch = 1uL)
+        val later = turn("b", AgentItemState.Done).copy(timelineAt = 5uL, sourceEpoch = 1uL)
+        val justBeforeHistoryLearnedEnding =
+            AgentSelectorRead(null, found, 0uL, serial = reads.begin())
+        reads.over.learn(listOf(found, later))
+
+        assertTrue(reads.finish(AGENT, justBeforeHistoryLearnedEnding))
+        val other = running.copy(rowId = "c", session = "other")
+        val next = AgentSelectorRead(null, other, 0uL, serial = reads.begin())
+        assertFalse(reads.finish(AGENT, next))
+        assertEquals(listOf(other), open())
+    }
+
+    /** A session-only fallback keeps the cached turn but leaves retry timing to the failure backoff. */
+    @Test
+    fun aSessionOnlyFallbackDoesNotRepeatTheEndingSearch() {
+        val found = running.copy(timelineAt = 3uL, sourceEpoch = 1uL)
+        val later = turn("b", AgentItemState.Done).copy(timelineAt = 5uL, sourceEpoch = 1uL)
+        val cached = finish(found)
+        reads.over.learn(listOf(found, later))
+        assertTrue(found in reads.over)
+
+        for (activity in 5uL..7uL) {
+            reads.begin()
+            val fallback = cached.withSessionOf(AgentSelectorRead(null, null, activity))
+            assertFalse("a failed turn lookup must keep the retry backoff", reads.finish(AGENT, fallback))
+            assertEquals(activity, reads.latest.getValue(AGENT).activity)
+        }
+    }
+
+    /** A turn known only from history stays ended when its replacement vanishes during failed reads. */
+    @Test
+    fun aReplacedTurnKnownOnlyFromHistoryKeepsItsEnding() {
+        val unseenRunning = running.copy(timelineAt = 3uL, sourceEpoch = 1uL)
+        val replacement = turn("b", AgentItemState.Done).copy(timelineAt = 5uL, sourceEpoch = 1uL)
+        finish(unseenRunning)
+        reads.finish(AGENT, null)
+        reads.learn(listOf(replacement))
+        assertEquals(listOf(unseenRunning), reads.lost[AGENT])
+        assertTrue(unseenRunning in reads.over)
+        assertTrue(reads.over.isOver(unseenRunning.rowId, unseenRunning.namedSession) { _, _ -> false })
     }
 
     /** A read that could not look into one session tells about the others, and leaves that one as it was. */
@@ -171,6 +277,34 @@ class AgentSessionReadsTest {
         assertTrue(reads.learn(listOf(elsewhere.copy(version = 4))))
     }
 
+    /** A deadline that a page told without the turn counts for its copy from a read and for one met later. */
+    @Test
+    fun aDeadlineCountsWhereverItsTurnIsMet() {
+        fun working() = mergeAgentTurns(emptyList(), reads.latest, reads.met, nowSeconds = 5uL)
+        finish(running)
+        assertEquals(listOf(running), working())
+        reads.learn(emptyList(), expiring = mapOf(running.rowId to 5uL))
+        assertEquals("read", emptyList<AgentItem>(), working())
+
+        val next = turn("b", AgentItemState.Running)
+        reads.learn(emptyList(), expiring = mapOf(next.rowId to 5uL))
+        reads.learn(listOf(next))
+        assertEquals("met later", emptyList<AgentItem>(), working())
+        val later = turn("c", AgentItemState.Running)
+        reads.learn(listOf(later))
+        assertEquals("without a deadline", listOf(later), working())
+    }
+
+    /** So does one that the page told while the read that found the turn was still under way. */
+    @Test
+    fun aDeadlineToldDuringAReadCounts() {
+        val read = AgentSelectorRead(null, running, 0uL, serial = reads.begin())
+        reads.learn(emptyList(), expiring = mapOf(running.rowId to 5uL))
+        reads.finish(AGENT, read)
+        assertEquals(emptyList<AgentItem>(), mergeAgentTurns(emptyList(), reads.latest, nowSeconds = 5uL))
+        assertEquals(listOf(5uL), reads.latest.getValue(AGENT).deadlines)
+    }
+
     /** Rows missing from the middle of a page have left the chat, those missing at an end only when it ends there. */
     @Test
     fun onlyRowsThatCannotHaveBeenPushedOffAreRemoved() {
@@ -194,22 +328,23 @@ class AgentSessionReadsTest {
         assertEquals("a message is no turn", emptySet<String>(), before.turnsRemovedSince(withMessage))
     }
 
-    /** A disappearing turn that newer messages pushed off the page is gone once it expires, as is one still on it. */
+    /** A turn that left the chat or no longer counts is gone, but an expired one still came after others. */
     @Test
-    fun aTurnPushedOffThePageIsGoneOnceItExpires() {
+    fun anExpiredTurnIsNotGone() {
         val rows = AgentHistoryRows()
         val lasting = rows.turn("t1", "s", 1)
         val expiry = lasting.timelineAt + 60uL
         val expiring = rows.turn("t2", "s", 2).copy(retentionExpiresAt = expiry)
         val first = page(listOf(lasting, expiring))
         val shown = AgentTurnRemovals().next(null, first)
-        val pushedOff = shown.next(first, page(rows.messages(2, from = 9), more = true))
+        val left = shown.next(first, page(listOf(lasting)))
 
         val due = expiry.toLong() * 1_000L
-        listOf(shown, pushedOff).forEach { removals ->
-            assertEquals(emptySet<String>(), removals.gone(due - 1L))
-            assertEquals(setOf(expiring.messageIdHex), removals.gone(due))
-        }
+        val row = setOf(expiring.messageIdHex)
+        assertEquals("shown", emptySet<String>(), shown.gone(emptySet(), due - 1L))
+        assertEquals("unusable", row, shown.gone(row, due - 1L))
+        assertEquals("left", row, left.gone(emptySet(), due - 1L))
+        assertEquals("expired", emptySet<String>(), left.gone(row, due))
     }
 
     /** Publishes a new read of [turn] alone and returns it. */

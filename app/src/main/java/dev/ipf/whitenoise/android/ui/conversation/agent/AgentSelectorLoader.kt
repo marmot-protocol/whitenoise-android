@@ -68,15 +68,11 @@ internal fun rememberAgentSelectorAgents(
     sessions.See(agents)
     val allowedKeys = agents.mapTo(HashSet()) { it.lowercase() }
     val reads = sessions.reads.filterKeys { it in allowedKeys }
+    val running = rememberWorkingAgentTurns(controller, appState)
     val read =
-        remember(reads, allowedItems, viewer) {
-            val loaded = reads.values
-            agentOverviews(
-                loaded.mapNotNull { it.session },
-                allowedItems.orEmpty(),
-                viewer,
-                loaded.mapNotNull { it.turn },
-            ).map { AgentSelectorAgent(it, reads[it.agentPubkeyHex.lowercase()]?.activity ?: 0u) }
+        remember(reads, allowedItems, viewer, running) {
+            agentOverviews(reads.values.mapNotNull { it.session }, allowedItems.orEmpty(), viewer, running)
+                .map { AgentSelectorAgent(it, reads[it.agentPubkeyHex.lowercase()]?.activity ?: 0u) }
         }
     val slots = remember(agents, read, reads) { agentSelectorSlots(agents, read, reads.keys) }
     return slots.filter { !it.loading || controller.agentTimeline.sessionReads.lists(it.pubkeyHex) }

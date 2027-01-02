@@ -8,6 +8,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
+import dev.ipf.marmotkit.TimelineRemoveReasonFfi
 import dev.ipf.whitenoise.android.core.IdentityFormatter
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -295,6 +296,76 @@ class AgentLineTurnTest : AgentStopRoutesCase() {
         composeRule.onNodeWithText(status("Ended", older)).assertExists()
     }
 
+    /**
+     * Nor once the later one expires while no read of the agent has succeeded, also when the page updates after that or
+     * MDK takes the row out of the chat. A read that succeeds after that finds the tapped turn the newest of its
+     * session, and does not bring it back either.
+     */
+    @Test
+    fun aReplacedTurnKeepsNoStopOnceItsSuccessorExpires() {
+        native.failingSenders += claude.sender
+        open()
+        composeRule.onNodeWithTag(older.messageIdHex).performClick()
+        await { stops(claude) == 1 }
+        val expiry = System.currentTimeMillis() / 1_000 + EXPIRY_SECONDS
+        val next = claude.turn("c2", "c", at = 7_300).copy(retentionExpiresAt = expiry.toULong())
+        composeRule.runOnIdle { putOnPage(next) }
+        await { stops(claude) == 0 }
+        waitPast(expiry)
+        val updates = listOf({ putOnPage(codex.turn("x2", "x", at = 7_400)) }, { takeFromChat(next) })
+        updates.forEach { update ->
+            composeRule.runOnIdle { update() }
+            settle()
+            assertEquals(0, stops(claude))
+            composeRule.onNodeWithText(status("Ended", older)).assertExists()
+        }
+        closeDetails()
+        await { working.filter { it.agentPubkeyHex == claude.sender }.map { it.rowId } == listOf(newer.messageIdHex) }
+        composeRule.runOnIdle { native.put(claude.turn("d1", "d", at = 7_200, version = 2).finished()) }
+        recoverReads(claude)
+        assertEquals(emptyList<String>(), working.filter { it.agentPubkeyHex == claude.sender }.map { it.rowId })
+        composeRule.onNodeWithTag(older.messageIdHex).performClick()
+        settle()
+        assertEquals(0, stops(claude))
+        composeRule.onNodeWithText(status("Ended", older)).assertExists()
+    }
+
+    /**
+     * Nor when both began while the reads failed and the later one was among the loaded messages alone, once the chat
+     * shows other messages.
+     */
+    @Test
+    fun aReplacedTurnKeepsNoStopOnceItsSuccessorIsNoLongerLoaded() {
+        native.records -= older
+        open()
+        await { activity.sessions?.read(claude.sender) != null }
+        settle()
+        native.failingSenders += claude.sender
+        composeRule.runOnIdle { load(native.records + older) }
+        tap(older)
+        composeRule.runOnIdle { load(native.records + older + claude.turn("c2", "c", at = 7_300)) }
+        await { stops(claude) == 0 }
+        composeRule.runOnIdle { load(native.records) }
+        settle()
+        assertEquals(0, stops(claude))
+        composeRule.onNodeWithText(status("Ended", older)).assertExists()
+    }
+
+    /** A later turn that was deleted, which MDK still holds, replaced nothing: the tapped one gets its Stop back. */
+    @Test
+    fun aTurnWhoseSuccessorWasDeletedIsStoppedAgain() {
+        val next = claude.turn("c2", "c", at = 7_300)
+        open()
+        tap(older)
+        composeRule.runOnIdle { putOnPage(next) }
+        await { stops(claude) == 0 }
+        settle()
+        composeRule.runOnIdle { putOnPage(next.copy(deleted = true)) }
+        await { stops(claude) == 1 }
+        detailsStop(claude).performClick()
+        assertStopped(older)
+    }
+
     /** A tapped turn whose row leaves the chat before it ends has ended too. */
     @Test
     fun aRemovedTurnLosesItsStop() {
@@ -323,6 +394,24 @@ class AgentLineTurnTest : AgentStopRoutesCase() {
         composeRule.onNodeWithText(status("Ended", older)).assertExists()
     }
 
+    /** So has one whose deadline became known, in the same version, only on the page after its details were opened. */
+    @Test
+    fun aTurnThatGetsItsDeadlineOnThePageAloneLosesItsStop() {
+        native.failingSenders += claude.sender
+        open()
+        composeRule.onNodeWithTag(older.messageIdHex).performClick()
+        await { stops(claude) == 1 }
+        composeRule.runOnIdle { load(native.records - older) }
+        val expiry = System.currentTimeMillis() / 1_000 + EXPIRY_SECONDS
+        composeRule.runOnIdle { putOnPage(older.copy(retentionExpiresAt = expiry.toULong())) }
+        settle()
+        assertEquals(1, stops(claude))
+
+        waitPast(expiry)
+        await { stops(claude) == 0 }
+        composeRule.onNodeWithText(status("Ended", older)).assertExists()
+    }
+
     /** A turn the chat saw invalidated stays ended once its row is not loaded, though the page still lists it. */
     @Test
     fun anInvalidatedTurnGetsNoStopBackFromThePage() {
@@ -334,6 +423,43 @@ class AgentLineTurnTest : AgentStopRoutesCase() {
         settle()
         assertEquals(0, stops(claude))
         composeRule.onNodeWithText(status("Ended", older)).assertExists()
+    }
+
+    @Test
+    fun invalidationOutsideBothWindowsEndsTheOpenDetailsWhileReadsFail() {
+        open()
+        tap(older)
+        native.failingSenders += claude.sender
+        composeRule.runOnIdle {
+            pushOffPage(older)
+            load(native.records - older)
+        }
+        settle()
+        assertEquals(1, stops(claude))
+
+        composeRule.runOnIdle { native.remove(older, TimelineRemoveReasonFfi.INVALIDATED) }
+        await { stops(claude) == 0 }
+        composeRule.onNodeWithText(status("Ended", older)).assertExists()
+    }
+
+    @Test
+    fun openDetailsCanStopTheSelectedTurnAfterItsSessionChanges() {
+        open()
+        tap(older)
+        val moved = claude.turn("c1", "moved", at = 60, version = 2).copy(messageIdHex = older.messageIdHex)
+        composeRule.runOnIdle { show(native.records.map { if (it == older) moved else it }) }
+        await {
+            val turns =
+                activity.sessions
+                    ?.read(claude.sender)
+                    ?.turns
+                    .orEmpty()
+            turns.any { it.rowId == moved.messageIdHex && it.namedSession == "moved" }
+        }
+        settle()
+        composeRule.onNodeWithText(status("Working", moved)).assertExists()
+        detailsStop(claude).performClick()
+        assertStopped(moved)
     }
 
     /** The details say how the turn ended, also when the next one of its session began before they could read it. */
@@ -429,6 +555,25 @@ class AgentLineTurnTest : AgentStopRoutesCase() {
         composeRule.onNodeWithText(status("Finished", older)).assertExists()
         assertEquals(0, stops(codex))
         assertEquals(0, stops(claude))
+    }
+
+    /** Once the tapped turn's agent leaves, the details that keep loading offer the other agent's Stop and the log. */
+    @Test
+    fun aDepartedAgentsTurnLeavesTheOtherAgentsStopWhileTheyLoad() {
+        native.records += codexTurn
+        native.failingSenders += codex.sender
+        open()
+        await { working.any { it.agentPubkeyHex == codex.sender } }
+        tap(older)
+        assertEquals(0, stops(codex))
+
+        leave(claude)
+        assertEquals(0, stops(claude))
+        composeRule.onNodeWithTag(AGENT_OVERVIEWS_LOADING_TAG).assertExists()
+        composeRule.onNodeWithText("Activity").assertExists()
+        native.failingSenders -= codex.sender
+        detailsStop(codex).performClick()
+        assertStopped(codexTurn)
     }
 
     /** While a turn's first event is missing the time it started is unknown, so none is shown. */

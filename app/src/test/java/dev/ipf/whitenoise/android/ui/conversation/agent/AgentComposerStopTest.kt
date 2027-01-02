@@ -91,27 +91,13 @@ class AgentComposerStopTest {
         assertEquals(1, sent)
     }
 
-    /** Only the open states offer Stop, and only while the viewer may send controls. */
+    /** An agent works on a turn in the open states alone. */
     @Test
-    fun onlyAnOpenTurnTheViewerMayControlOffersStop() {
+    fun onlyAnOpenTurnIsRunning() {
         AgentItemState.entries.forEach { state ->
             val turns = listOf(turn("t1", CODEX, state))
-            assertEquals(state.name, state.isOpen, composerStopTurns(turns, canSendControls = true).isNotEmpty())
-            assertTrue(state.name, composerStopTurns(turns, canSendControls = false).isEmpty())
+            assertEquals(state.name, state.isOpen, mergeAgentTurns(turns, emptyMap()).isNotEmpty())
         }
-    }
-
-    /** Open turns from several agents are listed most recent first. */
-    @Test
-    fun severalOpenTurnsListTheMostRecentFirst() {
-        val items =
-            listOf(
-                turn("t1", CODEX, AgentItemState.Running),
-                tool("x1", CODEX),
-                turn("t2", CLAUDE, AgentItemState.Running),
-                tool("x2", CLAUDE),
-            )
-        assertEquals(listOf("t2", "t1"), composerStopTurns(items, canSendControls = true).map { it.rowId })
     }
 
     /** An agent's newer closed turn hides its older open one, matching the agent case-insensitively. */
@@ -123,14 +109,8 @@ class AgentComposerStopTest {
                 turn("t2", CODEX, AgentItemState.Running),
                 turn("t3", CODEX.uppercase(), AgentItemState.Done),
             )
-        assertEquals(listOf("t1"), composerStopTurns(items, canSendControls = true).map { it.rowId })
-        assertTrue(composerStopTurns(items.drop(1), canSendControls = true).isEmpty())
-    }
-
-    /** A running tool call is not a turn and offers no Stop. */
-    @Test
-    fun openToolCallsAreNotTurns() {
-        assertTrue(composerStopTurns(listOf(tool("x1", CODEX)), canSendControls = true).isEmpty())
+        assertEquals(listOf("t1"), mergeAgentTurns(items, emptyMap()).map { it.rowId })
+        assertEquals(emptyList<AgentItem>(), mergeAgentTurns(items.drop(1), emptyMap()))
     }
 
     /** Merging keeps the higher version of a row and ignores a stale one. */
@@ -189,6 +169,42 @@ class AgentComposerStopTest {
         val window = listOf(turn("old", CODEX, AgentItemState.Done).copy(timelineAt = 9uL))
         assertEquals(emptyList<AgentItem>(), mergeAgentTurns(window, read(latest)))
         assertEquals(listOf(latest), mergeAgentTurns(window, read(latest, checked = window)))
+    }
+
+    /** Selecting among out-of-order candidates visits a long retained chain only a bounded number of times. */
+    @Test
+    fun findingANativeSuccessorDoesNotWalkTheChainForEveryCandidate() {
+        val chain = List(2_000) { turn("row-$it", CODEX, AgentItemState.Running) }
+        val otherSessions =
+            List(3) { session ->
+                List(2) { row ->
+                    turn("other-$session-$row", CODEX, AgentItemState.Running).copy(session = "other-$session")
+                }
+            }
+        var visits = 0
+        val edges =
+            (chain.zipWithNext() + otherSessions.flatMap { it.zipWithNext() }).associate { (earlier, later) ->
+                val link = setOf(earlier.rowId)
+                later.rowId to
+                    object : Set<String> by link {
+                        override fun iterator(): Iterator<String> {
+                            visits++
+                            return link.iterator()
+                        }
+                    }
+            }
+        val read = chain[1_900]
+        val newest = chain.last()
+        val candidates = chain.subList(1_750, 1_850) + newest + read
+        val order = AgentTurnOrder(edges)
+        assertEquals(newest, order.newest(candidates, read))
+        assertTrue("Visited $visits links for ${chain.size} known rows", visits <= edges.size * 2 + 2)
+
+        visits = 0
+        for ((previous, current) in otherSessions) {
+            assertEquals(current, order.newest(listOf(current, previous), previous))
+        }
+        assertTrue("Visited $visits links across the three other sessions", visits <= otherSessions.size * 2)
     }
 
     /**
@@ -307,7 +323,7 @@ class AgentComposerStopTest {
         val removed = seen.next(listOf(c), nowGone = setOf("a"))
         assertEquals(AgentPageTurns(listOf(b, c), gone = setOf("a")), removed)
         assertEquals("a removed row stays away", removed, removed.next(listOf(c), nowGone = emptySet()))
-        assertEquals("unless it is back", listOf(b, a, c), removed.next(listOf(a, c), nowGone = emptySet()).turns)
+        assertEquals("unless it is back", listOf(a, b, c), removed.next(listOf(a, c), nowGone = emptySet()).turns)
         val ended = a.copy(version = 2, state = AgentItemState.Done)
         assertEquals(listOf(ended, b), AgentPageTurns(listOf(a)).next(listOf(ended, b), nowGone = emptySet()).turns)
     }
@@ -372,13 +388,23 @@ class AgentComposerStopTest {
         }
     }
 
-    /** Agents known from their reads alone are listed most recent first too. */
+    /** Of two copies in one version the one with a deadline counts, whichever list it is in. */
     @Test
-    fun theMostRecentOpenTurnAcrossAgentsComesFirst() {
+    fun aDeadlineLearnedLaterCountsInEveryList() {
+        val before = turn("a", CLAUDE, AgentItemState.Running)
+        val after = before.copy(expiresAt = 5uL)
+        for ((one, other) in listOf(before to after, after to before)) {
+            assertEquals(emptyList<AgentItem>(), mergeAgentTurns(emptyList(), read(one), met(listOf(other)), 5uL))
+        }
+    }
+
+    /** Agents known from their reads alone are in the same order as the others, oldest turn first. */
+    @Test
+    fun theMostRecentOpenTurnAcrossAgentsComesLast() {
         val older = turn("a", CLAUDE, AgentItemState.Running)
         val newer = turn("b", CODEX, AgentItemState.Running)
         val merged = mergeAgentTurns(emptyList(), read(newer) + read(older))
-        assertEquals(listOf(newer, older), composerStopTurns(merged, true))
+        assertEquals(listOf(older, newer), merged)
     }
 
     /**

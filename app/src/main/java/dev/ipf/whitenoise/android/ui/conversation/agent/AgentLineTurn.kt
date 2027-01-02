@@ -16,8 +16,6 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.core.agent.AgentItem
 import dev.ipf.whitenoise.android.core.agent.AgentItemState
-import dev.ipf.whitenoise.android.core.agent.lastAfter
-import dev.ipf.whitenoise.android.core.agent.withRowsOf
 import dev.ipf.whitenoise.android.state.AGENT_TURN_ITEM
 import dev.ipf.whitenoise.android.state.AgentTimelineRow
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -50,10 +48,10 @@ internal fun currentAgentLineTurn(agentPubkeyHex: String): AgentLineTurn? =
 /**
  * Follows the [tapped] turn, or gives null without one. The row can be outside the loaded timeline, and an agent's
  * latest read names only one of its turns, so this turn is read from MDK whenever the agent's turns change. Until that
- * read, or when it fails, the turn counts as running if its latest known copy does, no later turn of its session is
- * known and the agent's latest read did not find it over; sending checks it once more. A turn seen to end stays ended,
- * wherever its row goes. The newest copy of this turn, like the agent's other turns, can be on the activity [page]
- * alone or in the agent's latest read.
+ * read, or when it fails, the turn counts as running if its latest known copy does, nothing is known to have ended it
+ * and the agent's latest read did not find it over; sending checks it once more. A turn seen to end or to be replaced
+ * stays ended, wherever the rows go. The newest copy of this turn, like the agent's other turns, can be on the
+ * activity [page] alone, in the agent's latest read or among the turns met anywhere in the chat.
  */
 @Composable
 internal fun rememberAgentLineTurn(
@@ -64,7 +62,8 @@ internal fun rememberAgentLineTurn(
 ): AgentLineTurn? {
     tapped ?: return null
     val agent = tapped.agentPubkeyHex
-    val latest = rememberConversationAgentSessions(controller).read(agent)
+    val sessions = rememberConversationAgentSessions(controller)
+    val latest = sessions.read(agent)
     val rows by remember(controller, agent) {
         derivedStateOf {
             controller.agentTimeline.rows.filter {
@@ -74,31 +73,44 @@ internal fun rememberAgentLineTurn(
     }
     val row = rows.firstOrNull { it.source.messageId == tapped.rowId }
     val left = rememberLeftChat(tapped.rowId, row, page)
-    val read by key(tapped.rowId) {
-        produceState(AgentTurnRead(tapped, running = true), latest, row?.source, left) {
-            controller.readTurn(tapped, left)?.let { value = it }
+    val reads = controller.agentTimeline.sessionReads
+    val invalidated = tapped.rowId in reads.projectionRemovals
+    val pageCopy = page.turns.firstOrNull { it.rowId == tapped.rowId }
+    val known = latest.allTurns() + sessions.metTurns[agent.lowercase()].orEmpty()
+    val knownCopies = known.filter { it.rowId == tapped.rowId }
+    val seen = remember(tapped.rowId) { mutableStateOf(tapped) }
+    val overTurns = sessions.overTurns
+    // Of equal copies the first counts, and those on the screen are the ones that change.
+    val copies = listOfNotNull(row?.item, pageCopy) + knownCopies
+    val shown = overTurns.newestLineCopy(copies + seen.value, tapped)
+    val canRead = !invalidated && overTurns.accepts(shown)
+    val read by key(shown.rowId, shown.session, shown.turn, reads.reopened[shown.rowId]) {
+        produceState(AgentTurnRead(shown, running = true), latest, shown, row?.source, left, canRead) {
+            if (canRead) controller.readTurn(shown, left)?.let { value = it }
         }
     }
-    val pageCopy = page.turns.firstOrNull { it.rowId == tapped.rowId }
-    val readTurns = latest.allTurns()
-    val readCopies = readTurns.filter { it.rowId == tapped.rowId }
-    val seen = remember(tapped.rowId) { mutableStateOf(tapped) }
-    val item = (readCopies + listOfNotNull(read.item, row?.item, pageCopy, seen.value)).maxWith(newestCopy)
-    if (newestCopy.compare(item, seen.value) > 0) SideEffect { seen.value = item }
-    val loaded = rows.mapNotNull { row -> row.item.takeIf { row.source.usable } }
-    val onPage = page.turns.filter { it.agentPubkeyHex.equals(agent, ignoreCase = true) }
-    val known = (readTurns + item).fold(loaded.withRowsOf(onPage)) { all, turn -> all.withRowsOf(listOf(turn)) }
-    val replaced = known.replaces(item, latest)
-    val now = rememberForwardEligibilityNowSeconds(remember(item.expiresAt) { listOfNotNull(item.expiresAt) })
-    // A row can also have moved to where the page does not reach. Its place in the chat or a later read tells.
-    val gone = if (row != null) left else item.isExpired(now) || (left && !read.afterLeaving)
-    val over = replaced || gone || latest?.hasChecked(item) == true
+    val item = overTurns.newestLineCopy(copies + listOfNotNull(read.item, seen.value), tapped)
+    if (item != seen.value) SideEffect { seen.value = item }
+    val gone = rememberLineTurnGone(item, row != null, left, read)
+    val over = overTurns.hasEndedLineTurn(item, latest) || gone || invalidated
     val running = read.running && item.state.isOpen && !over
     return AgentLineTurn(
         item = item,
         running = running,
         canStop = canSend && running && controller.allowedAgents(listOf(agent)).isNotEmpty(),
     )
+}
+
+/** Whether the loaded row or a later read shows the turn left the chat. An older page can omit live rows. */
+@Composable
+private fun rememberLineTurnGone(
+    item: AgentItem,
+    rowLoaded: Boolean,
+    left: Boolean,
+    read: AgentTurnRead,
+): Boolean {
+    val now = rememberForwardEligibilityNowSeconds(remember(item.expiresAt) { listOfNotNull(item.expiresAt) })
+    return if (rowLoaded) left else item.isExpired(now) || (left && !read.afterLeaving)
 }
 
 /** Every turn this read of the agent found, the shown one last. */
@@ -118,21 +130,6 @@ private fun rememberLeftChat(
     if (row != null && unusable.value == row.source.usable) SideEffect { unusable.value = !row.source.usable }
     return if (row != null) !row.source.usable else unusable.value || rowId in page.gone
 }
-
-/**
- * Whether one of these turns replaced [item] in its session. When the agent's latest [read] found [item] to be the
- * session's last turn, the turns it looked at did not, wherever they sort: MDK alone knows the order of one moment.
- */
-private fun List<AgentItem>.replaces(
-    item: AgentItem,
-    read: AgentSelectorRead?,
-): Boolean {
-    val last = read?.turns.orEmpty().any { it.rowId == item.rowId }
-    return lastAfter(item) { it.session == item.session && !(last && read?.hasChecked(it) == true) } != null
-}
-
-/** Orders copies of one turn. Of those in one version, one that has the turn's first event is newer. */
-private val newestCopy = compareBy<AgentItem>({ it.version }, { !it.firstEventMissing })
 
 /**
  * What Agent details says about the turn it was opened for, such as "Working · 14:05". One that was replaced or
@@ -181,8 +178,8 @@ private suspend fun ConversationController.readTurn(
     shown: AgentItem,
     afterLeaving: Boolean,
 ): AgentTurnRead? =
-    lookUpAgentRows(shown.agentPubkeyHex) {
-        currentTurn(shown) to newest(AGENT_TURN_ITEM, shown.session?.takeIf(String::isNotBlank))
+    lookUpAgentRows(shown.agentPubkeyHex, listOf(shown)) {
+        currentTurn(shown) to newest(AGENT_TURN_ITEM, shown.namedSession)
     }?.let { (running, last) ->
         runCatchingCancellable {
             // The turn can have ended before a newer one of its session began, which tells how it ended. Its first
