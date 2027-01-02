@@ -6,7 +6,7 @@
       {
         "surface": "Keep the picker viewport when the top contact moves",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/PickerScrollAnchor.kt",
-        "anchor": "fun LazyListState.keepPickerNeighborVisible(",
+        "anchor": "fun PickerViewport.keepPickerNeighborVisible(",
         "test_ids": [
           "NCH-002",
           "NCH-014",
