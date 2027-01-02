@@ -52,6 +52,16 @@ internal suspend fun <T> AttachmentCollectionRegistry.admitChunk(
     }
 }
 
+/** Release only the probed token, before a retired album can remove its pending row. */
+internal fun AttachmentCollectionRegistry.confirmAdmissionMiss(
+    account: String,
+    group: String,
+    token: String,
+) {
+    val owner = collectionOwningToken(account, group, token) ?: return
+    update(owner.id) { it.withUnresolvedAdmission(token, false) }
+}
+
 private fun AttachmentCollectionRegistry.collectionOwningToken(
     account: String,
     group: String,

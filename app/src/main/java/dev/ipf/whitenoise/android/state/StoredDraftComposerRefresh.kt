@@ -112,9 +112,15 @@ private suspend fun ConversationController.admitMediaWithDraftRecovery(
                 val ownsCaption = { ownsDraftCaption(retained) }
                 val consuming = retained.draftUploadRevision.takeIf { ownsCaption() }
                 val admission =
-                    DraftFilesAdmission(consuming, token, ownsCaption) { send ->
-                        admitCollectionChunk(account, token, retained, send)
-                    }
+                    DraftFilesAdmission(
+                        consuming,
+                        token,
+                        ownsCaption,
+                        onCollectionMiss = {
+                            appState.attachmentCollections.confirmAdmissionMiss(account, group.groupIdHex, token)
+                        },
+                        admitCollection = { send -> admitCollectionChunk(account, token, retained, send) },
+                    )
                 // Collection chunks cross this boundary in admitCollectionChunk after the cancellation check.
                 if (retained.draftHandling != RetainedDraftHandling.COLLECTION_CHUNK) {
                     retained.admissionDispatched = true

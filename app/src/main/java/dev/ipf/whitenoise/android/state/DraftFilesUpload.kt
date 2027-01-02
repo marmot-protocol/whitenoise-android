@@ -177,7 +177,7 @@ internal suspend fun MarmotInterface.publishRetainedMedia(
             sendComposerDraftFiles(account, group, references, upload, admission, retained)
         }
         retained.admitsPreparedMedia ->
-            admitPreparedSelection(account, group, retained, admission.token) { original ->
+            admitPreparedSelection(account, group, retained, admission.token, admission.onCollectionMiss) { original ->
                 val consuming =
                     if (retained.draftHandling == RetainedDraftHandling.COMPOSER_SELECTION && admission.ownsCaption()) {
                         exactInlineDraftRevision(account, group, retained).takeIf { admission.ownsCaption() }
@@ -263,6 +263,8 @@ internal data class DraftFilesAdmission(
     val consuming: MessageDraftRevisionFfi?,
     val token: String,
     val ownsCaption: () -> Boolean = { false },
+    /** Called only when the status probe following a refused collection submission found no native owner. */
+    val onCollectionMiss: () -> Unit = {},
     val admitCollection: suspend (suspend () -> LocalSendAcceptanceFfi) -> LocalSendAcceptanceFfi = { it() },
 )
 
