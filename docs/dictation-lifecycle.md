@@ -216,11 +216,16 @@ A voice note that records keeps its own card and its microphone type in the shar
 foreground service. A dictation recording that waits underneath gets its card back
 when the voice note ends.
 
-Silence does not end a manual dictation. A provider that hears only room noise answers
-with no words, again and again. Retrying or keeping that audio would use up the retry
-budget or fill the 10-minute buffer, and either would end the recording. While the
-microphone is open, a chunk that never reached the level the app counts as speech is
-therefore released once the provider has finished it without a word. When that chunk
+A faint sound during a pause can be ambiguous if the app hears a long request again in smaller
+pieces. After three fully supplied blank replies for an unfilled piece, the app may stop
+recording visibly and preserve the words and audio for Retry.
+
+Steady quiet room tone does not stop manual dictation. Because a provider often returns no
+words for room tone, keeping all steady room tone would use up the retry budget or fill the
+10-minute buffer, either of which would end recording.
+
+While the microphone is open, a chunk that never reached the level the app counts as
+speech can be released once the provider has finished it without a word. When that chunk
 may contain speech, the rules for a second hearing below apply. When the words before
 it are still at hand, it is first heard once more together with them. When the
 buffer is full, White Noise leaves out only digital silence (samples that are all
@@ -388,9 +393,9 @@ the same audio boundaries when it cannot be split or when the five-minute cap
 has elapsed. After three fully fed blanks, a whole request below the speech-peak
 threshold can be released while the microphone is open if the levels stay steady on
 both sides of one background-level change. That change can go up or down and can
-fall inside an audio measurement frame. Ambiguous audio stays available for Retry.
-A speech app's own report that a result is incomplete does not
-start a second hearing. Steady noise does not cause a second hearing. Whether it
+fall inside an audio measurement frame. An ambiguous whole request stays available
+for Retry. A speech app's own report that a result is incomplete does not start a
+second hearing. Steady noise at one level does not cause a second hearing. Whether it
 is let go then follows the ordinary rules for silence described above. The same audio
 is split at most once. Loud, varying background sound during a pause can count as
 voice and trigger a second hearing even if the first transcript captured all the
@@ -500,11 +505,16 @@ repeat. If the first transcript also skipped a blank piece's words and matching 
 following words for the gap, White Noise can take them for the missing ones, losing the skipped
 words after four attempts on that audio (one as part of the whole request and three as a piece).
 
-In the second case, the piece is as quiet as the quiet-audio rules described above allow at that
-moment, and a quiet piece can settle when one voiced piece is held. After Paste or Send, or whenever
+In the second case, the piece meets the quiet-audio rules described above for that moment. A live
+split piece with three fully fed blank responses whose words cannot be filled or held for
+confirmation from the first hearing can settle only when its peak is below the speech-peak
+threshold and the measured level is steady on both sides of one background-level change.
+Otherwise, it stays available for Retry even if its peak is quiet. Steady single-level silence can
+already release on the first attempt while the microphone is open. After Paste or Send, or whenever
 capture ends, the stricter rules for an ended recording apply, including when the second hearing
-began before. This second case keeps a quiet television in the room from stopping dictation. All
-other pieces keep their audio for Retry. If a piece fails, Retry keeps the unfinished audio, and
+began before. A piece that meets these rules can settle even when one voiced piece is held. All
+other pieces keep their audio for Retry. A kept piece stops recording visibly, retaining the
+already heard text and remaining audio. If a piece fails, Retry keeps the unfinished audio, and
 recovery preserves the words from the first transcript and the pieces that already gave words,
 restoring words at a held piece's position. After a failed Send, the recovered words go to the draft
 for review.

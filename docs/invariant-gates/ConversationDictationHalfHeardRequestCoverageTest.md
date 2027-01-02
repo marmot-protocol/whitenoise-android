@@ -16,9 +16,16 @@ frame. Ambiguous audio stays available for Retry.
 
 A cut using the nearby background estimate keeps words from both hearings. Other cuts
 can use the more complete reading. If a piece still needs words after its attempts,
-the first text and unfinished audio remain available for Retry. A silent or steady-noise
-piece can release its audio after its first attempt while the recording continues.
+the first text and unfinished audio remain available for Retry. While the microphone
+is open, a live split piece with three fully fed blank responses whose words cannot
+be filled or held for confirmation from the first hearing follows the whole-request
+silence invariant above. It may be released only when its peak is below the
+speech-peak threshold and the measured level is steady on both sides of one
+background-level change. Otherwise, it stays available for Retry even if its peak is
+quiet. A kept piece stops recording visibly, retaining the already heard text and
+remaining audio. A silent or steady single-level noise piece can already release its
+audio after its first attempt while the recording continues.
 
 ## Owning primitive or boundary
 
-`ConversationDictationControllerHearAgain.kt`, `ConversationDictationSpeechCoverage.kt`, `ConversationDictationAudioPieces.kt`
+`ConversationDictationControllerHearAgain.kt`, `ConversationDictationSpeechCoverage.kt`, `ConversationDictationAudioPieces.kt`, `ConversationDictationFailureResolution.kt`

@@ -94,6 +94,53 @@ class ConversationDictationSilenceKeepsRecordingCoverageTest : ConversationDicta
         assertRoomChangeKeepsRecording(pcm)
     }
 
+    @Test
+    fun aBriefPeakBesideTheRoomChangeIsKept() {
+        assertRoomChangeKeepsTransient(offsetMillis = 1, durationMillis = 1, amplitude = 560)
+    }
+
+    @Test
+    fun aShortBurstOverTheFanIsKept() {
+        assertRoomChangeKeepsTransient(offsetMillis = 800, durationMillis = 60, amplitude = 375)
+    }
+
+    @Test
+    fun aSustainedSmallLevelIncreaseOverTheFanIsKept() {
+        assertRoomChangeKeepsTransient(offsetMillis = 800, durationMillis = 1_000, amplitude = 300)
+    }
+
+    private fun assertRoomChangeKeepsTransient(
+        offsetMillis: Int,
+        durationMillis: Int,
+        amplitude: Int,
+    ) {
+        val samplesPerMillis = CALLER_AUDIO_SAMPLE_RATE_HZ / 1_000
+        val samplesPerLevelFrame = DICTATION_LEVEL_FRAME_BYTES / 2
+        val edge = 2_053 * samplesPerMillis
+        val samples =
+            ShortArray(5 * CALLER_AUDIO_SAMPLE_RATE_HZ) { sample ->
+                val sinceEdge = sample - edge
+                when {
+                    sinceEdge < 0 -> 60
+                    sinceEdge % samplesPerLevelFrame == 0 && sinceEdge / samplesPerLevelFrame % 3 != 2 -> 275
+                    else -> 250
+                }.toShort()
+            }
+
+        fun checkBothDirections(steady: Boolean) {
+            repeat(2) {
+                val pcm = ByteArray(samples.size * 2)
+                conversationDictationEncodePcm16(samples, samples.size, pcm)
+                assertEquals(steady, conversationDictationIsSteadyNoiseChange(pcm))
+                samples.reverse()
+            }
+        }
+        checkBothDirections(steady = true)
+        val first = edge + offsetMillis * samplesPerMillis
+        samples.fill(amplitude.toShort(), first, first + durationMillis * samplesPerMillis)
+        checkBothDirections(steady = false)
+    }
+
     /** A steady filtered noise source changes gain 53 ms into a 100 ms frame. */
     private fun changingFan(turnsOn: Boolean): ShortArray {
         val random = Random(6_614L)

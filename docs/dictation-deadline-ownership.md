@@ -45,7 +45,10 @@ repeats the request at most twice. After those seven attempts or the third timeo
 recording ends visibly with all audio kept for Retry. Any accepted answer resets the count.
 During a second hearing while the microphone remains open, each piece has three attempts.
 A fully fed blank, temporary provider error, or watchdog expiry uses one attempt.
-Exhausting that budget ends the recording visibly and keeps unresolved audio for Retry.
+Exhausting that budget normally ends the recording visibly and keeps unresolved audio for Retry.
+When a live piece exhausts that budget with fully fed blanks, recording can continue if White Noise
+fills the piece from the first hearing, releases it as quiet, or defers to that first hearing. See
+[dictation-lifecycle.md](dictation-lifecycle.md) for details.
 The short reconnect wait for the previous recognizer to finish still applies.
 
 The drain deadline survives ready callbacks and replacement recognizers, and resets each time a

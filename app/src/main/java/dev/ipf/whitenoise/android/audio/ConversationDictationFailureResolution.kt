@@ -64,7 +64,7 @@ private fun ConversationDictationRecognitionCoordinator.giveUp(
     }
 }
 
-/** Tries the first transcript and the ended-room limit before leaving this piece for Retry. */
+/** Fills a piece from the first hearing or releases proven quiet audio before leaving the piece for Retry. */
 private fun ConversationDictationRecognitionCoordinator.settleLastAttempt(
     input: FailureInput,
     session: ConversationDictationRecognitionSession,
@@ -74,7 +74,10 @@ private fun ConversationDictationRecognitionCoordinator.settleLastAttempt(
     val settled =
         if (filled != null && !secondHearing.endsAt(piece.lastSampleExclusive)) {
             filled.takeIf { session.deferCallerAudioPiece() }?.deferPiece(piece.chunkId, recognizedSpans.size)
-        } else if ((filled != null || canGoWithoutWords(input)) && session.acknowledgeCallerAudio()) {
+        } else if (
+            (filled != null || canGoWithoutWords(input, unheardVoice = input.recordingOpen, exhausted = true)) &&
+            session.acknowledgeCallerAudio()
+        ) {
             filled ?: secondHearing.skippedSilence(recognizedSpans.size)
         } else {
             null
@@ -174,7 +177,7 @@ private fun FailureInput.heardInFull(): Boolean = empty && session?.callerAudioF
 /**
  * The chunk stays below the level the app counts as speech from start to end, and the provider heard no word in it.
  * Once the recording has ended it must also be far quieter than the voice before it, because nothing follows that
- * could still show a quiet speaker. Possible speech in a whole live request needs both the full blank budget
+ * could still show a quiet speaker. Possible speech in live audio needs both the full blank budget
  * and a steady room-level change before it can be released.
  */
 private fun ConversationDictationRecognitionCoordinator.canGoWithoutWords(
