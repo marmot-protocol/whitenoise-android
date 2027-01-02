@@ -168,8 +168,7 @@ internal abstract class ContactDetailsResidueFixture {
     }
 
     /** A same-key login may follow the removal of the only stored account. */
-    private fun inventory() =
-        listOfNotNull(account(leaving).takeUnless { wiped }, account(staying).takeUnless { onlyAccount })
+    private fun inventory() = listOfNotNull(account(leaving).takeUnless { wiped }, account(staying).takeUnless { onlyAccount })
 
     /** The engine calls a wipe of [leaving] and a later activation make; [wiped] drops it from the account list. */
     private val marmot =

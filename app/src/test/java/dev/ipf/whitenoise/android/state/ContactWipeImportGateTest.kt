@@ -50,13 +50,11 @@ internal class ContactWipeImportGateTest : ContactDetailsResidueFixture() {
 
     /** A same-key login cannot turn an empty-device cleanup obligation into an ordinary account switch. */
     @Test
-    fun restoringTheLastAccountClearsDiagnosticsAndFinishesTheJournalBeforeLogin() =
-        runMainLooperTest { verifyLastAccountImport(confirmed = false) }
+    fun restoringTheLastAccountClearsDiagnosticsAndFinishesTheJournalBeforeLogin() = runMainLooperTest { verifyLastAccountImport(confirmed = false) }
 
     /** Retry must still clear diagnostics if a process stopped after recording the removal. */
     @Test
-    fun alreadyConfirmedLastAccountWipeAlsoFinishesBeforeLogin() =
-        runMainLooperTest { verifyLastAccountImport(confirmed = true) }
+    fun alreadyConfirmedLastAccountWipeAlsoFinishesBeforeLogin() = runMainLooperTest { verifyLastAccountImport(confirmed = true) }
 
     /** Observe the files and journal at the login boundary, before the native account can reappear. */
     private suspend fun verifyLastAccountImport(confirmed: Boolean) {
