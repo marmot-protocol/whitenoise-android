@@ -34,14 +34,14 @@ internal fun rememberFolderRecoveryBack(
     val latestDraft by rememberUpdatedState(acceptedDraft)
     val latestSaveResult by rememberUpdatedState(onSaveResult)
 
-    /** Only release a still-current draft after the exact requested store revision reaches disk. */
-    fun commitAndLeave(leave: () -> Unit) {
+    /** Report the durable result only while this exact draft and revision still own the request. */
+    fun commitForExit(afterWrite: (Boolean) -> Unit) {
         if (inProgress) return
         val requestedDraft = acceptedDraft() ?: return
         if (!store.hasPendingFolderDraft(account, folderId)) {
             latestSaveResult(true)
             retryRequired = false
-            leave()
+            afterWrite(true)
             return
         }
         val requestedSnapshot = store.state.value[account] ?: return
@@ -56,7 +56,7 @@ internal fun rememberFolderRecoveryBack(
                     val saved = acknowledgment.saved
                     retryRequired = !saved
                     latestSaveResult(saved)
-                    if (saved) leave()
+                    afterWrite(saved)
                 }
             } finally {
                 inProgress = false
@@ -65,11 +65,12 @@ internal fun rememberFolderRecoveryBack(
     }
 
     ShellRouteLeaveGuard(onlyFor = ShellLeaveDestination.AccountRelays) { confirmation ->
-        commitAndLeave { confirmation.proceed(clearPageState) }
+        commitForExit { saved -> if (saved) confirmation.proceed(clearPageState) }
     }
     return {
         if (!inProgress) {
-            if (retryRequired) commitAndLeave(onBack) else onBack()
+            // The editor handles a failed Back once and permits leaving on a second Back.
+            if (retryRequired) commitForExit { onBack() } else onBack()
         }
     }
 }

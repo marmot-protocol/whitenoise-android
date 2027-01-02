@@ -600,8 +600,14 @@ internal class ChatFolderRelayRecoveryTest : ChatFolderStoreFixture() {
     /** Back must retry the failed disk acknowledgment even when local text matches the optimistic store. */
     @Test fun backCommitsReopenedFolderAfterRelayExitFails() = reopenedEditorRetry(useBack = true)
 
-    /** Fail both automatic and explicit writes across recreation, then restore storage for the final exit. */
-    private fun reopenedEditorRetry(useBack: Boolean) {
+    /** An indefinitely failing disk cannot trap the user in the editor after the failed Relays shortcut. */
+    @Test fun secondBackEscapesARepeatedFolderWriteFailure() = reopenedEditorRetry(useBack = true, recover = false)
+
+    /** Fail both automatic and explicit writes across recreation and exercise each exit through the same editor. */
+    private fun reopenedEditorRetry(
+        useBack: Boolean,
+        recover: Boolean = true,
+    ) {
         val state = appState()
         val preferences = failingFolderPreferences(state, asyncOnMain = true)
         val visible = mutableStateOf(true)
@@ -644,6 +650,17 @@ internal class ChatFolderRelayRecoveryTest : ChatFolderStoreFixture() {
             composeRule.waitUntil(5_000) { preferences.commitAttempts.get() == initialCommitAttempts + it + 1 }
             composeRule.waitUntil(5_000) { composeRule.onAllNodes(hasText(error)).fetchSemanticsNodes().isNotEmpty() }
             composeRule.onNodeWithText("Folder rename to keep").assertExists()
+        }
+        if (!recover) {
+            val back = composeRule.onNodeWithTag(WHITE_NOISE_TOP_BAR_BACK_TAG)
+            back.performClick()
+            composeRule.waitUntil(5_000) { preferences.commitAttempts.get() == initialCommitAttempts + 3 }
+            composeRule.onNodeWithText(error).assertExists()
+            composeRule.runOnIdle { assertEquals(0, exits) }
+            back.performClick()
+            composeRule.waitUntil(5_000) { exits == 1 }
+            assertEquals(initialCommitAttempts + 4, preferences.commitAttempts.get())
+            return
         }
         preferences.failCommit = false
         if (useBack) {
