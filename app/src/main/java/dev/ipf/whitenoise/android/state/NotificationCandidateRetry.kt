@@ -65,8 +65,8 @@ private class WaitingCandidate(
         get() =
             buildSet {
                 for (gate in upgradeGates) {
-                    if (gate !is NotificationUpgradePostGate.Verification) continue
-                    val intermediate = gate.recordedDestination ?: continue
+                    if (gate !is NotificationUpgradePostGate.Verification || gate.recordedDestination == null) continue
+                    val intermediate = gate.recordedDestination
                     if (!gate.knownPredecessor) add(gate.move.previous)
                     if (!intermediate.equals(gate.move.target, ignoreCase = true)) add(intermediate)
                 }
