@@ -42,8 +42,13 @@ internal fun WhiteNoiseAppState.translationChoiceForChat(
 ): TranslationChoice {
     val scope = translationScope(accountRef, groupIdHex) ?: return TranslationChoice(enabled = false, target = null)
     val choice = translationSettings(scope, provider).choice
-    // Keep the stored target for settings and for when the user returns to a provider that can use it.
-    return choice.copy(target = choice.target?.takeIf(provider::showsLanguage))
+    val target = choice.target ?: return choice
+    // Suspend automatic translation but keep the target so a manual request can report why it is unavailable.
+    return if (provider.showsLanguage(target)) {
+        choice
+    } else {
+        choice.copy(target = null, unavailableProviderTarget = target)
+    }
 }
 
 /**

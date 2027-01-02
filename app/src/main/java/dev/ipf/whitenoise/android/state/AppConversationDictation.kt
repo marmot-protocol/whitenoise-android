@@ -253,11 +253,8 @@ internal class AppConversationDictation(
         accountRef: String,
         groupIdHex: String,
     ): ConversationDictationDraftSnapshot {
-        // A repository/attachment mutation can advance the generation from a
-        // worker while this main-thread lifecycle cache is read. Take a second
-        // generation sample and retry once so the pair normally describes one
-        // stable observation; the conditional write still fails closed if a
-        // later mutation wins the race.
+        // A worker can advance the generation while the main thread reads the cached draft. Sample the generation
+        // before and after the read and retry once. The conditional write still rejects a later mutation.
         repeat(2) {
             val before = host.draftWriter.generation(accountRef, groupIdHex)
             val value = host.draftStore.getDraft(accountRef, groupIdHex)?.textFieldValue ?: TextFieldValue("")
@@ -280,13 +277,14 @@ internal class AppConversationDictation(
         return ConversationDictationDraftSnapshot(value, revision, translation.waitsWith(value.text))
     }
 
-    private fun writeCompletedDictationDraft(
+    /** A committed Paste still belongs to the original draft while the app is in the background. */
+    internal fun writeCompletedDictationDraft(
         accountRef: String,
         groupIdHex: String,
         expectedRevision: Long,
         value: TextFieldValue,
     ): ConversationDictationDraftWrite =
-        if (!host.dictationAppLock.dictationWorkAllowed) {
+        if (host.appLockScreenVisible || host.appLockEvaluationPending) {
             ConversationDictationDraftWrite.DeferredByHost
         } else {
             host.composerDraftExpansionBridge
@@ -302,7 +300,7 @@ internal class AppConversationDictation(
         expectedRevision: Long,
         value: TextFieldValue,
     ): Long? =
-        writeConversationDictationDraftWhenUnlocked(host.dictationAppLock.dictationWorkAllowed) {
+        writeConversationDictationDraftWhenUnlocked(host.appLockScreenVisible, host.appLockEvaluationPending) {
             val current = host.draftStore.getDraft(accountRef, groupIdHex)?.textFieldValue
             if (value.text.isEmpty() && current?.text.isNullOrEmpty()) {
                 val expected = MessageDraftGeneration(expectedRevision)

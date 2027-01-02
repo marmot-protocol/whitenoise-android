@@ -108,13 +108,14 @@ class TranslationScopedSettingsTest {
 
         state.save(SettingScope.Account(ownerA), target = "ms")
         val choice = state.translationChoiceForChat("account-a", GROUP)
-        assertEquals(TranslationChoice(true, null), choice)
+        assertEquals(TranslationChoice(true, null, unavailableProviderTarget = "ms"), choice)
         assertEquals(ResolvedSetting("ms", SettingSource.Account, null), state.chat(ownerA).target)
-        val source = TranslationSource("message", "Hallo", choice.target.orEmpty())
-        assertEquals("en", source.manualRequestSource(OfflineTranslatorLanguageCatalog.systemTarget(perfect)).target)
 
         state.save(SettingScope.Chat(ownerA, OTHER_GROUP), target = "be")
-        assertEquals(TranslationChoice(true, null), state.translationChoiceForChat("account-a", OTHER_GROUP))
+        assertEquals(
+            TranslationChoice(true, null, unavailableProviderTarget = "be"),
+            state.translationChoiceForChat("account-a", OTHER_GROUP),
+        )
         preferences.selectProvider(TranslationProvider.OFFLINE_TRANSLATOR)
         assertEquals(TranslationChoice(true, "ms"), state.translationChoiceForChat("account-a", GROUP))
         assertEquals(TranslationChoice(true, "be"), state.translationChoiceForChat("account-a", OTHER_GROUP))

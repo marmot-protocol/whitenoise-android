@@ -16,6 +16,7 @@ internal const val TRANSLATION_CHAT_KEY_PREFIX = "chat:"
 internal data class TranslationChoice(
     val enabled: Boolean,
     val target: String?,
+    val unavailableProviderTarget: String? = null,
 )
 
 /**

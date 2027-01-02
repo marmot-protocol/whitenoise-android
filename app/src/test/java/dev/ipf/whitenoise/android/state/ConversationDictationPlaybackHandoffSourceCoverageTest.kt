@@ -19,7 +19,7 @@ class ConversationDictationPlaybackHandoffSourceCoverageTest {
         assertTrue(appState.contains("conversationDictation.interruptForAudioFocusLoss()"))
         assertTrue(
             dictation.contains(
-                "writeConversationDictationDraftWhenUnlocked(host.dictationAppLock.dictationWorkAllowed)",
+                "writeConversationDictationDraftWhenUnlocked(host.appLockScreenVisible, host.appLockEvaluationPending)",
             ),
         )
         val dictationHost = appState.propertyInitializerCall("dictation")

@@ -30,7 +30,7 @@ internal data class TranslationSource(
     val incomingRecordedAt: ULong? = null,
     val recording: String? = null,
 ) {
-    /** Use the manual action's configured target or the device language when none is supported. */
+    /** Use the manual action's configured catalog target or the device language when none is set. */
     fun manualRequestSource(fallback: String = OfflineTranslatorLanguageCatalog.systemTarget()): TranslationSource =
         if (OfflineTranslatorLanguageCatalog.supportsTarget(target)) {
             this
@@ -178,6 +178,9 @@ internal class ConversationTranslationSession(
     ) {
         slots.withPermit {
             if (!current()) return@withPermit
+            if (source.target == incoming.unavailableProviderTarget) {
+                throw TranslationException(TranslationFailure.UNSUPPORTED_LANGUAGE)
+            }
             val translated = translateSource(source, from, current)
             if (!current()) return@withPermit
             val language = source.incomingRecordedAt?.let { identifyIncoming(source.text, detectIncoming) }

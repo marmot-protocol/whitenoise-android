@@ -7,6 +7,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.MessageDraftAttachmentFfi
+import dev.ipf.whitenoise.android.audio.ConversationDictationDraftWrite
 import dev.ipf.whitenoise.android.audio.ConversationDictationSendRequest
 import dev.ipf.whitenoise.android.media.editor.EditorSessionStore
 import dev.ipf.whitenoise.android.media.editor.InMemoryMessageDraftGateway
@@ -403,9 +404,9 @@ internal class ConversationSendRetryInviteDraftIntegrationTest : ConversationSen
     @Test
     fun rejectedTranslatedDictationWaitsAfterBackgroundGraceExpires() = checkRecoveryAfterUnlock(expireGrace = true)
 
-    /** A pre-transport draft write obeys the same admission even before App Lock is visible. */
+    /** An already visible App Lock still defers a Paste and refuses to reserve a Send. */
     @Test
-    fun dictationDraftWriteWaitsAfterBackgroundGraceExpires() =
+    fun dictatedPasteAndSendWaitWhileLockScreenIsVisible() =
         runMainFixtureTest {
             val gateway = InMemoryMessageDraftGateway()
             val appState = appStateWithNativeDrafts(gateway, StandardTestDispatcher(testScheduler))
@@ -417,20 +418,23 @@ internal class ConversationSendRetryInviteDraftIntegrationTest : ConversationSen
             withContext(Dispatchers.Default) {
                 withTimeout(5_000L) { while (!appState.appLock.screenVisible) delay(10L) }
             }
-            expireBackgroundAppLockGrace(appState)
-            assertFalse(appState.appLock.dictationWorkAllowed)
             val bridge = appState.composerDraftExpansionBridge
             val revision = bridge.generation(ACCOUNT_REF, GROUP_ID)
             val original = TextFieldValue("original words")
             assertNull(
                 appState.dictation.setConversationDictationDraftIfCurrent(ACCOUNT_REF, GROUP_ID, revision, original),
             )
+            assertEquals(
+                ConversationDictationDraftWrite.DeferredByHost,
+                appState.dictation.writeCompletedDictationDraft(ACCOUNT_REF, GROUP_ID, revision, original),
+            )
             bridge.flushText(ACCOUNT_REF, GROUP_ID)
             assertNull(gateway.current)
 
             appState.setAppInForeground(true)
             appState.appLock.markUnlockSucceeded(dismissRetainedVisibleConversation = false)
-            appState.dictation.setConversationDictationDraftIfCurrent(ACCOUNT_REF, GROUP_ID, revision, original)
+            val result = appState.dictation.writeCompletedDictationDraft(ACCOUNT_REF, GROUP_ID, revision, original)
+            assertTrue(result is ConversationDictationDraftWrite.Written)
             bridge.flushText(ACCOUNT_REF, GROUP_ID)
             assertEquals(original.text, gateway.current?.content)
         }

@@ -1,8 +1,11 @@
 package dev.ipf.whitenoise.android.state
 
+import android.content.Context
+import android.hardware.biometrics.BiometricManager
 import android.os.Looper
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.BlockListSnapshotFfi
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.whitenoise.android.audio.ConversationDictationController
@@ -13,8 +16,13 @@ import dev.ipf.whitenoise.android.audio.ConversationDictationFailure
 import dev.ipf.whitenoise.android.audio.ConversationDictationState
 import dev.ipf.whitenoise.android.audio.DictationForegroundTestPlatform
 import dev.ipf.whitenoise.android.audio.completeAfterSilence
+import dev.ipf.whitenoise.android.media.editor.EditorSessionStore
+import dev.ipf.whitenoise.android.media.editor.InMemoryMessageDraftGateway
+import dev.ipf.whitenoise.android.media.editor.MessageDraftRepository
+import dev.ipf.whitenoise.android.media.editor.NoOpEditorStringStore
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -29,6 +37,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadow.api.Shadow
+import org.robolectric.shadows.ShadowBiometricManager
 import org.robolectric.shadows.ShadowTrace
 import java.time.Duration
 import java.util.concurrent.CopyOnWriteArrayList
@@ -64,6 +74,48 @@ internal class DictationSendHandoverTest : ComposerExpansionDestructiveLifecycle
                     val expected = if (paste) "Hello dictated friend" else "Hello friend"
                     assertEquals("$wait", expected, fixture.appState.draftFor(ACCOUNT_REF, GROUP_ID))
                     assertTrue("$wait", dictation.state is ConversationDictationState.Idle)
+                }
+            }
+        }
+
+    /** A plain dictation finishes a chosen Send or Paste after leaving the app with immediate App Lock. */
+    @Test
+    fun backgroundPlainDictationStillSendsOrPastesWithImmediateAppLock() =
+        runWithMainLoop {
+            val gateway = InMemoryMessageDraftGateway()
+            val drafts =
+                MessageDraftRepository(gateway, EditorSessionStore(NoOpEditorStringStore), Dispatchers.Unconfined)
+            val fixture = fixture(attachConversationController = false, drafts = drafts)
+            val app = fixture.appState
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            Shadow
+                .extract<ShadowBiometricManager>(context.getSystemService(BiometricManager::class.java))
+                .setCanAuthenticate(true)
+            app.setAppInForeground(true)
+            app.appLock.updateDelay(AppLockDelay.Immediately)
+            app.appLock.updateRequired(true)
+            awaitUntil("App Lock asks for authentication") { app.appLock.screenVisible }
+
+            for (paste in listOf(false, true)) {
+                app.setAppInForeground(true)
+                app.appLock.markUnlockSucceeded(dismissRetainedVisibleConversation = false)
+                val platform = DictationForegroundTestPlatform()
+                val dictation = beginDictation(fixture, platform)
+                if (paste) dictation.paste() else dictation.send()
+                app.setAppInForeground(false)
+                assertFalse(app.appLock.screenVisible)
+                assertFalse(app.appLock.dictationWorkAllowed)
+                platform.listener.onResult("dictated")
+                awaitUntil("plain dictation completes") { dictation.state is ConversationDictationState.Idle }
+                if (!paste) awaitUntil("the plain Send reaches MDK") { fixture.calls.tokenSend.get() == 1 }
+                withTimeout(WAIT_MS) { app.composerDraftExpansionBridge.flushText(ACCOUNT_REF, GROUP_ID) }
+                assertEquals(1, fixture.calls.tokenSend.get())
+                if (paste) {
+                    assertEquals("Hello dictated friend", app.draftFor(ACCOUNT_REF, GROUP_ID))
+                    assertEquals("Hello dictated friend", gateway.current?.content)
+                } else {
+                    assertTrue(app.draftFor(ACCOUNT_REF, GROUP_ID).isNullOrEmpty())
+                    assertTrue(gateway.current?.content.isNullOrEmpty())
                 }
             }
         }
@@ -514,6 +566,18 @@ internal class DictationSendHandoverTest : ComposerExpansionDestructiveLifecycle
         platform: DictationForegroundTestPlatform = DictationForegroundTestPlatform(),
         sendAfterSilence: Boolean = false,
     ): ConversationDictationController {
+        val dictation = beginDictation(fixture, platform, sendAfterSilence)
+        dictation.send()
+        platform.listener.onResult(spoken)
+        return dictation
+    }
+
+    /** Starts capture with the real app's draft and transport callbacks and a controlled recognizer. */
+    private fun CoroutineScope.beginDictation(
+        fixture: LifecycleFixture,
+        platform: DictationForegroundTestPlatform,
+        sendAfterSilence: Boolean = false,
+    ): ConversationDictationController {
         val app = fixture.appState
         val draft = TextFieldValue("Hello friend", TextRange(5))
         app.setDraft(ACCOUNT_REF, GROUP_ID, draft)
@@ -527,6 +591,7 @@ internal class DictationSendHandoverTest : ComposerExpansionDestructiveLifecycle
                     )
                 },
                 writeDraft = app.dictation::setConversationDictationDraftIfCurrent,
+                completionWrite = app.dictation::writeCompletedDictationDraft,
                 providerDisclosureAccepted = { true },
                 markProviderDisclosureAccepted = {},
                 silenceDeliveryMode = {
@@ -540,8 +605,6 @@ internal class DictationSendHandoverTest : ComposerExpansionDestructiveLifecycle
                 sendTranscriptIfOriginUnchanged = app::sendDictationTranscriptIfOriginUnchanged,
             )
         dictation.requestStart(ACCOUNT_REF, GROUP_ID, draft)
-        dictation.send()
-        platform.listener.onResult(spoken)
         return dictation
     }
 

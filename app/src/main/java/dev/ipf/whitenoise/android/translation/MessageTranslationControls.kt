@@ -48,8 +48,8 @@ import kotlinx.coroutines.flow.filterIsInstance
 
 /**
  * One part's translation identity for its current text and target, or null when it cannot be translated.
- * An unusable saved target leaves the target empty, so automatic translation waits for an explicit choice instead
- * of substituting one, while the menu's Translate falls back to the device language for that message.
+ * A saved catalog target remains the manual target even when the provider cannot use it. If there is no catalog
+ * target, the menu's Translate can use the device language.
  */
 @Composable
 internal fun rememberMessageTranslationSource(
@@ -63,14 +63,12 @@ internal fun rememberMessageTranslationSource(
 ): TranslationSource? {
     val session = LocalConversationTranslation.current
     val choice = account?.let { session?.incoming }
+    val target = choice?.target ?: choice?.unavailableProviderTarget
     val defaultSource =
-        remember(messageId, text, choice?.target, sourceRevision, account, group, choice != null, incomingRecordedAt) {
-            choice
-                ?.takeIf { text.isTranslatable() }
-                ?.let {
-                    val target = it.target.orEmpty()
-                    TranslationSource(messageId, text, target, sourceRevision, incomingRecordedAt, recording)
-                }
+        remember(messageId, text, target, sourceRevision, account, group, choice != null, incomingRecordedAt) {
+            choice?.takeIf { text.isTranslatable() }?.let {
+                TranslationSource(messageId, text, target.orEmpty(), sourceRevision, incomingRecordedAt, recording)
+            }
         }
     // An explicit Translate may have used the device-language fallback. Its request and result already use
     // that target in the session, so the same key can recover the manual choice when the bubble returns.
