@@ -177,11 +177,11 @@ class ChatUpgradeNotificationRoutingRetryTest {
 
     /** Route verification after a switch cannot bypass the intermediate sender mute. */
     @Test
-    fun recoveredRouteChecksTheIntermediateSenderMute() = verifyRouteAfterSwitch(existingChannel = false, intermediateMuted = true)
+    fun recoveredRouteKeepsSenderMute() = verifyRouteAfterSwitch(existingChannel = false, intermediateMuted = true)
 
     /** A successor created before the retry still inherits the pending mute veto. */
     @Test
-    fun existingSuccessorChecksTheIntermediateSenderMute() = verifyRouteAfterSwitch(existingChannel = true, intermediateMuted = true)
+    fun existingChannelKeepsSenderMute() = verifyRouteAfterSwitch(existingChannel = true, intermediateMuted = true)
 
     /** A partial transfer can leave a sender mute at the intermediate chat even after route verification. */
     private fun verifyRouteAfterSwitch(
