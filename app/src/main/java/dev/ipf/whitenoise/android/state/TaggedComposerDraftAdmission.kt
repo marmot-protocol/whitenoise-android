@@ -270,17 +270,3 @@ internal suspend fun ConversationController.composerInput(
         ComposerSendInput(admission, resolved)
     }
 }
-
-/** Commit the optimistic row before settling a retained dictation. Artwork sends settle their own receipt. */
-internal fun ConversationController.recordComposerAcceptance(
-    optimisticKey: String,
-    summary: SendSummaryFfi,
-    clientToken: String,
-    draft: ComposerTextDraftAdmission?,
-    input: ComposerSendInput,
-) {
-    recordOptimisticSendAcceptance(optimisticKey, summary)
-    if (draft?.retainDictation == true && input.artwork.isEmpty() && input.recovered == null) {
-        appState.completeTaggedComposerDraft(clientToken)
-    }
-}

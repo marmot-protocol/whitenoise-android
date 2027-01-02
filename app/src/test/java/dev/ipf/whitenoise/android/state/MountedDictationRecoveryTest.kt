@@ -5,12 +5,10 @@ import android.hardware.biometrics.BiometricManager
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.MarmotKitException
-import dev.ipf.marmotkit.SelectedMessageDraftContentFfi
-import dev.ipf.whitenoise.android.media.editor.EditorSessionStore
 import dev.ipf.whitenoise.android.media.editor.InMemoryMessageDraftGateway
-import dev.ipf.whitenoise.android.media.editor.MessageDraftRepository
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -35,20 +33,10 @@ internal class MountedDictationRecoveryTest : ComposerExpansionDestructiveLifecy
                 .extract<ShadowBiometricManager>(context.getSystemService(BiometricManager::class.java))
                 .setCanAuthenticate(true)
             for (translated in listOf(false, true)) {
-                val drafts =
-                    MessageDraftRepository(
-                        InMemoryMessageDraftGateway(),
-                        EditorSessionStore(LifecycleEditorStrings),
-                        Dispatchers.Unconfined,
-                    )
-                val fixture =
-                    fixture(
-                        drafts = drafts,
-                        sendResult = { throw MarmotKitException.Publish("rejected") },
-                    )
+                val fixture = mountedFixture(sendResult = { throw MarmotKitException.Publish("rejected") })
+                val drafts = fixture.appState.messageDraftRepository
                 val state = fixture.appState
                 state.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue("typed"))
-                fixture.calls.selectedDraft = SelectedMessageDraftContentFfi(GROUP_ID, "typed spoken", null, emptyList(), 1L, 1L)
                 var atHandover: String? = null
                 val original =
                     dictationRequest(state, "typed").copy(
@@ -71,7 +59,7 @@ internal class MountedDictationRecoveryTest : ComposerExpansionDestructiveLifecy
                 }
                 assertEquals("typed spoken", state.draftFor(ACCOUNT_REF, GROUP_ID))
                 assertEquals("typed spoken", drafts.draft(ACCOUNT_REF, GROUP_ID).getOrThrow()?.content)
-                assertNull(drafts.draft("other", GROUP_ID).getOrThrow())
+                assertNull(state.draftFor("other", GROUP_ID))
                 assertNull(drafts.draft(ACCOUNT_REF, "elsewhere").getOrThrow())
             }
         }
@@ -80,13 +68,8 @@ internal class MountedDictationRecoveryTest : ComposerExpansionDestructiveLifecy
     @Test
     fun newerEditSurvivesALateRefusal() =
         runWithMainLoop {
-            val drafts =
-                MessageDraftRepository(
-                    InMemoryMessageDraftGateway(),
-                    EditorSessionStore(LifecycleEditorStrings),
-                    Dispatchers.Unconfined,
-                )
-            val fixture = fixture(drafts = drafts, sendResult = { throw MarmotKitException.Publish("rejected") })
+            val fixture = mountedFixture(sendResult = { throw MarmotKitException.Publish("rejected") })
+            val drafts = fixture.appState.messageDraftRepository
             val state = fixture.appState
             state.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue("typed"))
             val request =
@@ -101,5 +84,62 @@ internal class MountedDictationRecoveryTest : ComposerExpansionDestructiveLifecy
             state.composerDraftExpansionBridge.flushText(ACCOUNT_REF, GROUP_ID)
             assertEquals("new edit", state.draftFor(ACCOUNT_REF, GROUP_ID))
             assertEquals("new edit", drafts.draft(ACCOUNT_REF, GROUP_ID).getOrThrow()?.content)
+        }
+
+    /** The original send cannot be handed over if the gateway refused the source save. */
+    @Test
+    fun failedSaveNeverPublishes() =
+        runWithMainLoop {
+            val gateway = InMemoryMessageDraftGateway().apply { failSave = true }
+            val fixture = mountedFixture(gateway = gateway)
+            val state = fixture.appState
+            val request =
+                dictationRequest(state).copy(
+                    reserveMountedText = {
+                        state.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue("spoken"))
+                        true
+                    },
+                )
+            assertFalse(state.sendDictationTranscriptIfOriginUnchanged(request))
+            assertEquals(0, fixture.calls.tokenSend.get())
+        }
+
+    /** A user retry may send the translation, but only acceptance retires the original source. */
+    @Test
+    fun retryAfterRefusalClearsOnlyTheAcceptedSource() =
+        runWithMainLoop {
+            var refuse = true
+            val fixture =
+                mountedFixture(sendResult = {
+                    if (refuse) throw MarmotKitException.Publish("not accepted")
+                    successfulSendSummary()
+                })
+            val state = fixture.appState
+            val drafts = state.messageDraftRepository
+            val source = "typed spoken"
+            state.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue("typed"))
+            for (expected in listOf("typed", source)) {
+                val request =
+                    dictationRequest(state, expected).copy(
+                        payload = source,
+                        reserveMountedText = {
+                            state.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue(source))
+                            true
+                        },
+                    )
+                val accepted = state.sendDictationTranscriptIfOriginUnchanged(request.translated("translation"))
+                assertEquals(!refuse, accepted)
+                if (refuse) assertEquals(source, state.draftFor(ACCOUNT_REF, GROUP_ID))
+                refuse = false
+            }
+            withTimeout(15_000L) {
+                while (true) {
+                    val saved = drafts.draft(ACCOUNT_REF, GROUP_ID).getOrThrow()
+                    if (saved?.content.isNullOrEmpty()) break
+                    delay(1L)
+                }
+            }
+            assertTrue(state.draftFor(ACCOUNT_REF, GROUP_ID).isNullOrEmpty())
+            assertEquals(2, fixture.calls.tokenSend.get())
         }
 }

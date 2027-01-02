@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.marmotkit.SendSummaryFfi
 import dev.ipf.whitenoise.android.audio.ConversationDictationSendRequest
 
 /**
@@ -63,7 +64,8 @@ internal suspend fun WhiteNoiseAppState.sendConversationText(
     var durablyAccepted = false
     controller.send(
         text = prompt.text,
-        draft = ComposerTextDraftAdmission(pendingClear, claimHandover, composerPrompt?.exactText == true, retainDictation),
+        draft =
+            ComposerTextDraftAdmission(pendingClear, claimHandover, composerPrompt?.exactText == true, retainDictation),
         allowEdit = allowEdit,
         onPresentationAccepted = onPresentationAccepted,
         onAccepted = {
@@ -84,4 +86,18 @@ internal suspend fun WhiteNoiseAppState.sendConversationText(
         },
     )
     return durablyAccepted
+}
+
+/** Commit the optimistic row before settling a retained dictation. Artwork sends settle their own receipt. */
+internal fun ConversationController.recordComposerAcceptance(
+    optimisticKey: String,
+    summary: SendSummaryFfi,
+    clientToken: String,
+    draft: ComposerTextDraftAdmission?,
+    input: ComposerSendInput,
+) {
+    recordOptimisticSendAcceptance(optimisticKey, summary)
+    if (draft?.retainDictation == true && input.artwork.isEmpty() && input.recovered == null) {
+        appState.completeTaggedComposerDraft(clientToken)
+    }
 }

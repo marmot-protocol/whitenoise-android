@@ -6,18 +6,25 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.ChatListMessageDeliveryStateFfi
+import dev.ipf.marmotkit.LocalSendAcceptanceFfi
 import dev.ipf.marmotkit.Marmot
 import dev.ipf.marmotkit.MarmotAndroid
+import dev.ipf.marmotkit.MarmotInterface
+import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.MarmotOptions
 import dev.ipf.marmotkit.RelayPolicyFfi
 import dev.ipf.marmotkit.TimelineMessageQueryFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.marmotDeploymentWhiteNoise
 import dev.ipf.whitenoise.android.MdkAdoptionDeviceAcceptance
+import dev.ipf.whitenoise.android.audio.ConversationDictationSendRequest
 import dev.ipf.whitenoise.android.core.TimelineProjector
 import dev.ipf.whitenoise.android.ui.conversation.restoreCollectionOperations
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -124,55 +131,101 @@ class RecipientConfirmationNativeDeviceTest {
                 var sender = participant("sender", relay)
                 val peer = participant("peer", relay)
                 val owner = sender.account.label
-                val group = sender.native.createGroup(owner, "", listOf(peer.account.accountIdHex), null).requireCreatedGroupId()
+                val created = sender.native.createGroup(owner, "", listOf(peer.account.accountIdHex), null)
+                val group = created.requireCreatedGroupId()
                 awaitInvite(peer, group)
                 assertTwoMemberRoster(sender, peer, group)
-                val state = draftState(sender)
-                val source = "typed and spoken"
-                state.setDraft(owner, group, TextFieldValue(source))
-                state.composerDraftExpansionBridge.flushText(owner, group)
-                val token = UUID.randomUUID().toString()
-                val captured = checkNotNull(state.captureDraftForSend(owner, group))
-                state.composerDraftExpansionBridge.hideForPendingSend(captured)
-                state.recoverOrRecordTaggedComposerDraft(captured, BODY, token, null)
-                close(sender)
-                sender = reopen(sender, relay)
-                assertNull(sender.native.localSendStatus(owner, group, token))
-                assertEquals(source, sender.native.selectedMessageDraft(owner, group).draft?.content)
-                // An invalid reply target reaches native validation but cannot create a send record.
-                val refusal = runCatching { sender.native.replyToMessageWithClientToken(owner, group, "invalid", BODY, token) }
-                assertTrue(refusal.isFailure)
-                close(sender)
-                sender = reopen(sender, relay)
-                assertNull(sender.native.localSendStatus(owner, group, token))
-                assertEquals(source, sender.native.selectedMessageDraft(owner, group).draft?.content)
-                assertNull(writeConversationDictationDraftWhenUnlocked(true, false) { error("locked") })
-                assertNull(writeConversationDictationDraftWhenUnlocked(false, true) { error("evaluating") })
-                checkNotNull(writeConversationDictationDraftWhenUnlocked(false, false) { 1L })
+                for (stage in listOf(AdmissionStage.PENDING, AdmissionStage.REFUSED)) {
+                    val transport = DictationAdmission(sender.native, stage)
+                    dispatchDictation(sender, group, transport)
+                    close(sender)
+                    sender = reopen(sender, relay)
+                    assertNull(sender.native.localSendStatus(owner, group, transport.token))
+                    val state = draftState(sender)
+                    state.restoreCollectionOperations(owner, group, readable = { false })
+                    state.checkLockedRecovery(owner, group)
+                    assertNull(sender.native.localSendStatus(owner, group, transport.token))
+                }
                 relay.rejectedPublicationKinds = setOf(GROUP_KIND)
-                val admitted = sender.native.sendTextWithClientToken(owner, group, BODY, token)
+                val transport = DictationAdmission(sender.native, AdmissionStage.ACCEPTED)
+                dispatchDictation(sender, group, transport)
                 awaitRecord(sender, group, BODY) { it.invalidationStatus == "local_publish_failed" }
                 close(sender)
                 sender = reopen(sender, relay)
                 draftState(sender).restoreCollectionOperations(owner, group, readable = { false })
                 assertNull(sender.native.selectedMessageDraft(owner, group).draft)
-                val record = awaitRecord(sender, group, BODY) { it.clientToken == token }
-                assertEquals(admitted.messageIdHex, record.messageIdHex)
+                val record = awaitRecord(sender, group, BODY) { it.clientToken == transport.token }
+                assertEquals(transport.acceptedId, record.messageIdHex)
                 val query = TimelineMessageQueryFfi.page(group, null, null, null, null, null, 100u)
-                assertEquals(1, sender.native.timelineMessages(owner, query).messages.count { it.plaintext == BODY })
+                val timeline = sender.native.timelineMessages(owner, query)
+                assertEquals(1, timeline.messages.count { it.plaintext == BODY })
                 awaitTimeline(controller(sender, group), record.messageIdHex, MessageStatus.Pending)
             }
         }
 
+    /** Exercise Android handover and its receipt. Only the final native call is intercepted. */
+    private suspend fun dispatchDictation(
+        sender: Participant,
+        group: String,
+        transport: DictationAdmission,
+    ) {
+        val owner = sender.account.label
+        val state = draftState(sender, transport)
+        val blocks = sender.native.subscribeBlockedUsers(owner).use { checkNotNull(it.snapshot()) }
+        state.runtimeMirrors.blocks.install(blocks, owner)
+        val chat = controller(sender, group, state)
+        try {
+            withContext(Dispatchers.Main) {
+                state.attachConversationController(chat)
+                withTimeout(30_000L) {
+                    while (!chat.membersVerified || !chat.isSelfMember) delay(50L)
+                }
+                state.setDraft(owner, group, TextFieldValue("typed"))
+                val revision = state.composerDraftGeneration(owner, group)
+                val request =
+                    ConversationDictationSendRequest(
+                        owner,
+                        group,
+                        revision,
+                        "typed",
+                        BODY,
+                        reserveMountedText = {
+                            val original = TextFieldValue(DICTATED_SOURCE)
+                            val bridge = state.composerDraftExpansionBridge
+                            bridge.writeDraftIfCurrent(owner, group, revision, original) != null
+                        },
+                        untranslated = DICTATED_SOURCE,
+                    )
+                val result = runCatching { state.sendDictationTranscriptIfOriginUnchanged(request) }
+                val failure = result.exceptionOrNull()
+                if (failure != null && failure !is CancellationException) throw failure
+                check(transport.reached) { "No native attempt for ${transport.stage}" }
+                if (transport.stage == AdmissionStage.REFUSED) {
+                    assertFalse(result.getOrThrow())
+                    assertTrue(transport.refused)
+                } else {
+                    assertTrue("Expected interruption at ${transport.stage}", failure is CancellationException)
+                }
+            }
+        } finally {
+            state.detachConversationController(chat)
+            chat.onCleared()
+            controllers -= chat
+        }
+    }
+
     /** A new Android presentation owner for an existing native draft and its durable admission evidence. */
-    private fun draftState(participant: Participant): WhiteNoiseAppState =
+    private fun draftState(
+        participant: Participant,
+        transport: MarmotInterface = participant.native,
+    ): WhiteNoiseAppState =
         WhiteNoiseAppState(
             context = context,
             draftStore = DraftStore(ConversationTimelineTestDraftPersistence()),
             accounts = listOf(participant.account),
             activeAccountRef = participant.account.label,
             accountIdHexResolver = { participant.account.accountIdHex },
-            initialMarmotRuntime = AppMarmotRuntime(participant.root.path, participant.native),
+            initialMarmotRuntime = AppMarmotRuntime(participant.root.path, transport),
         )
 
     /** A relay rejection must produce the real native failure before any recipient evidence is introduced. */
@@ -228,22 +281,13 @@ class RecipientConfirmationNativeDeviceTest {
     private suspend fun controller(
         participant: Participant,
         group: String,
-    ): ConversationController {
-        val state =
-            WhiteNoiseAppState(
-                context = context,
-                draftStore = DraftStore(ConversationTimelineTestDraftPersistence()),
-                accounts = listOf(participant.account),
-                activeAccountRef = participant.account.label,
-                accountIdHexResolver = { participant.account.accountIdHex },
-                initialMarmotRuntime = AppMarmotRuntime(participant.root.path, participant.native),
-            )
-        return ConversationController(
+        state: WhiteNoiseAppState = draftState(participant),
+    ): ConversationController =
+        ConversationController(
             appState = state,
             initialGroup = participant.native.groupDetails(participant.account.label, group).group,
             startOnConstruction = true,
         ).also { controllers += it }
-    }
 
     /** Waits for the production subscription, checking the exact message rather than timeline size alone. */
     private suspend fun awaitTimeline(
@@ -353,4 +397,64 @@ class RecipientConfirmationNativeDeviceTest {
         // The seeded envelope reaches the peer as stored history, which MDK only replays from a relay with known caps.
         const val DEPLOYED_RELAY_LIMIT = 500
     }
+}
+
+private const val DICTATED_SOURCE = "typed and spoken"
+
+private enum class AdmissionStage { PENDING, REFUSED, ACCEPTED }
+
+/** Stops either side of durable acceptance, or forces the real native validator to reject an empty reply target. */
+private class DictationAdmission(
+    private val native: MarmotInterface,
+    val stage: AdmissionStage,
+) : MarmotInterface by native {
+    lateinit var token: String
+    val reached: Boolean get() = ::token.isInitialized
+    var refused = false
+    var acceptedId: String? = null
+
+    /** The submitted body must remain distinct from the saved original words throughout admission. */
+    override suspend fun sendTextWithClientToken(
+        accountRef: String,
+        groupIdHex: String,
+        text: String,
+        clientToken: String,
+    ): LocalSendAcceptanceFfi {
+        token = clientToken
+        val draft = native.selectedMessageDraft(accountRef, groupIdHex).draft
+        assertEquals(DICTATED_SOURCE, draft?.content)
+        when (stage) {
+            AdmissionStage.PENDING -> Unit
+            AdmissionStage.REFUSED ->
+                try {
+                    return native.replyToMessageWithClientToken(accountRef, groupIdHex, "", text, clientToken)
+                } catch (failure: MarmotKitException.Runtime) {
+                    refused = failure.details.contains("target message id cannot be empty")
+                    throw failure
+                }
+            AdmissionStage.ACCEPTED -> {
+                val accepted = native.sendTextWithClientToken(accountRef, groupIdHex, text, clientToken)
+                acceptedId = accepted.messageIdHex
+            }
+        }
+        throw CancellationException("interrupt at $stage before host cleanup")
+    }
+}
+
+/** Rehydrate the real retained save only once the App Lock write gate allows it. */
+private suspend fun WhiteNoiseAppState.checkLockedRecovery(
+    owner: String,
+    group: String,
+) {
+    val draft = checkNotNull(messageDraftRepository.draft(owner, group).getOrThrow())
+    assertEquals(DICTATED_SOURCE, draft.content)
+    val restore = {
+        draftStore.hydrate(owner, group, draft.content, draft.updatedAtMs)
+        composerDraftGeneration(owner, group)
+    }
+    assertNull(writeConversationDictationDraftWhenUnlocked(true, false, restore))
+    assertNull(writeConversationDictationDraftWhenUnlocked(false, true, restore))
+    assertTrue(draftFor(owner, group).isNullOrEmpty())
+    checkNotNull(writeConversationDictationDraftWhenUnlocked(false, false, restore))
+    assertEquals(DICTATED_SOURCE, draftFor(owner, group))
 }
