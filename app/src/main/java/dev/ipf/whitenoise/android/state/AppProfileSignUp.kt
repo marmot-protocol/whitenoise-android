@@ -304,36 +304,47 @@ internal class AppProfileSignUp(
             }
         }
 
+    /** Delivery belongs to the accepted account in the original runtime, independent of form visibility. */
+    private fun canDeliver(
+        summary: AccountSummaryFfi,
+        owner: SignUpOwner,
+    ): Boolean {
+        val current = currentOwner()
+        return current.sameRuntimeAs(owner) && current.accountRef == summary.label && ownerAvailable()
+    }
+
     /** Link cancellation can suspend after publication, while a terminal startup failure retires this selection. */
     private fun ownsAcceptedIdentity(
         summary: AccountSummaryFfi,
         owner: SignUpOwner,
         selection: Long?,
-    ): Boolean {
-        val current = currentOwner()
-        return current.sameRuntimeAs(owner) &&
-            current.accountRef == summary.label &&
-            current.selection == selection &&
-            !appState.accountSetup.blockedUntilRetry &&
-            ownerAvailable()
-    }
+    ): Boolean =
+        canDeliver(summary, owner) &&
+            appState.accountSwitchHandoff.capture() == selection &&
+            !appState.accountSetup.blockedUntilRetry
 
-    /** Only the accepted identity in the original runtime may end the form, which then leaves [draft] to [delivery]. */
+    /**
+     * Link cancellation may outlast startup. The accepted account still owns its photo when startup fails,
+     * but only the original selection can finish the form and replace the current screen.
+     */
     private fun finish(
         summary: AccountSummaryFfi,
         owner: SignUpOwner,
         draft: SignUpProfileDraft,
-    ): Boolean =
-        if (ownsAcceptedIdentity(summary, owner, creatingRuntimes[summary]?.acceptedSelection)) {
+    ): Boolean {
+        val receipt = creatingRuntimes[summary] ?: return false
+        val selection = receipt.acceptedSelection ?: return false
+        val finishForm = ownsAcceptedIdentity(summary, owner, selection)
+        if (finishForm) {
             markReady()
             appState.presentTransient(R.string.toast_identity_created)
             launchIdentityPostCreateWarmup(summary)
-            val initialProfile = creatingRuntimes[summary]?.initialProfile
-            delivery.start(summary, draft, initialProfile ?: draft.profileMetadata(picture = null))
-            true
-        } else {
-            false
+        } else if (!appState.accountSetup.blockedUntilRetry || !canDeliver(summary, owner)) {
+            return false
         }
+        delivery.start(summary, draft, receipt.initialProfile ?: draft.profileMetadata(picture = null))
+        return finishForm
+    }
 
     /** Discards unsubmitted or stale presentation without pretending native accepted work was undone. */
     fun dismiss(): Boolean {

@@ -5,6 +5,7 @@ import dev.ipf.marmotkit.DeviceLinkSnapshotFfi
 import dev.ipf.marmotkit.OnboardingActionFfi
 import dev.ipf.marmotkit.OnboardingSnapshotFfi
 import dev.ipf.marmotkit.OnboardingStepFfi
+import dev.ipf.whitenoise.android.media.ImageUploadDraft
 import dev.ipf.whitenoise.android.ui.onboarding.SignUpProfileDraft
 import dev.ipf.whitenoise.android.ui.onboarding.SignUpStage
 import dev.ipf.whitenoise.android.ui.onboarding.setup.SETUP_TEST_ACCOUNT
@@ -117,6 +118,48 @@ internal class StartupFailureOrderingTest : StoredChatsBeforeNativeStartTestBase
         }
     }
 
+    /** Rows requested during subscription close cannot replace Retry once the failure is on screen. */
+    @Test fun readyAccountChosenDuringDrainCannotPublishAfterFailure() {
+        val probe = StartupLifecycleProbe()
+        val reading = CountDownLatch(1)
+        val resume = CountDownLatch(1)
+        val failOnce = AtomicBoolean(true)
+        probe.holdSubscriptionClose = true
+        withHeldStart(
+            listOf(account(), account(OTHER), account(SETUP_TEST_ACCOUNT)),
+            onboarding = probe::snapshot,
+            onAccountsAfterStart = { if (failOnce.getAndSet(false)) error("inventory failed") },
+            prepare = { it.startupProbe = probe },
+            onRows = {
+                if (it == OTHER) {
+                    reading.countDown()
+                    check(resume.await(TIMEOUT_MS, TimeUnit.MILLISECONDS))
+                }
+            },
+        ) { fixture, bootstrap ->
+            val app = fixture.appState
+            awaitPhase(fixture, AppPhase.Ready)
+            val controller = openSetup(fixture)
+            fixture.onMain { withTimeout(TIMEOUT_MS) { controller.state.first { it.snapshot != null && !it.busy } } }
+            try {
+                fixture.allowRuntimeStart()
+                awaitMeanwhile("setup reader is draining") { probe.closing.count == 0L }
+                val selection = async { select(fixture, OTHER) }
+                awaitMeanwhile("the ready account's rows are held") { reading.count == 0L }
+                probe.releaseClose.countDown()
+                withTimeout(TIMEOUT_MS) { bootstrap.await() }
+                assertTrue(app.phase is AppPhase.Failed)
+                resume.countDown()
+                assertFalse(withTimeout(TIMEOUT_MS) { selection.await() })
+                assertEquals(SELF, app.activeAccountRef)
+                assertTrue(app.phase is AppPhase.Failed)
+            } finally {
+                probe.releaseClose.countDown()
+                resume.countDown()
+            }
+        }
+    }
+
     /** Accept the native identity, then hold the previous link's cancellation across an independent failure. */
     @Test fun acceptedIdentityCannotHideRetryAfterDelayedLinkCancellation() {
         val probe = StartupLifecycleProbe()
@@ -146,7 +189,10 @@ internal class StartupFailureOrderingTest : StoredChatsBeforeNativeStartTestBase
                     fixture.onMain {
                         app.unconfirmedLinkOwner = SELF to app.runtimeGeneration
                         app.beginProfileSignUp()
-                        checkNotNull(app.profileSignUpForPresentation).also { it.submit(SignUpProfileDraft("New", "")) }
+                        val photo = ImageUploadDraft(byteArrayOf(1, 2, 3), "image/jpeg", null, null, null)
+                        checkNotNull(app.profileSignUpForPresentation).also {
+                            it.submit(SignUpProfileDraft("New", "", photo = photo))
+                        }
                     }
                 awaitMeanwhile("previous link cancellation entered native") { probe.linkEntered.count == 0L }
                 assertEquals(SELF, probe.cancelledAccount)
@@ -161,7 +207,14 @@ internal class StartupFailureOrderingTest : StoredChatsBeforeNativeStartTestBase
                 assertEquals(OTHER, app.activeAccountRef)
                 assertTrue(app.phase is AppPhase.Failed)
                 assertNull(app.profileSignUpForPresentation)
+                // The fixture has no upload service. The accepted account must retain the photo for retry.
+                awaitMeanwhile("the submitted photo can be retried") {
+                    app.signUpProfileDelivery.notice(OTHER) == SignUpProfileNotice.Retry
+                }
+                assertNull(app.signUpProfileDelivery.notice(SELF))
+                assertTrue(app.phase is AppPhase.Failed)
                 fixture.retryBootstrap()
+                assertEquals(SignUpProfileNotice.Retry, app.signUpProfileDelivery.notice(OTHER))
                 assertEquals(AppPhase.Ready, app.phase)
                 assertEquals(OTHER, app.activeAccountRef)
                 assertEquals(1, app.accounts.count { it.label == OTHER })
