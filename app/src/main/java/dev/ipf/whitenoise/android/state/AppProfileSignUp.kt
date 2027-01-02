@@ -16,8 +16,10 @@ import dev.ipf.whitenoise.android.ui.onboarding.SignUpProfileDraft
 import dev.ipf.whitenoise.android.ui.onboarding.SignUpStage
 import dev.ipf.whitenoise.android.ui.onboarding.profileMetadata
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Binds the process-owned profile form to native account creation and publication.
@@ -224,7 +226,28 @@ internal class AppProfileSignUp(
     internal var setupWaitTimeoutMillis = ACCOUNT_NETWORK_READY_TIMEOUT_MILLIS
 
     /** Publishes what a closed form left over, and restarts a setup that stalled, whichever account is active. */
-    val delivery = SignUpProfileDelivery(appState.mutationsScope, appState.preferences, DeliveryBackend())
+    val delivery =
+        SignUpProfileDelivery(appState.mutationsScope, appState.preferences, DeliveryBackend()) { accountId ->
+            val form = pending
+            form != null && form.stage.busy && form.acceptedIdentity?.accountIdHex.equals(accountId, ignoreCase = true)
+        }
+
+    /**
+     * Publish the selection and its reminder together before cancelling the previous profile's link. Only the
+     * accepted form can supply this draft. The image stays in memory until delivery takes over after cancellation.
+     */
+    suspend fun persistCreatedSelection(summary: AccountSummaryFfi) {
+        val edit = appState.preferences.edit().putString(WhiteNoiseAppState.ACTIVE_ACCOUNT_KEY, summary.label)
+        val draft = pending?.takeIf { it.stage.busy && it.acceptedIdentity === summary }?.draft
+        val initial = creatingRuntimes[summary]?.initialProfile
+        if (draft != null && delivery.recordUnpublished(edit, summary, draft, initial)) {
+            withContext(Dispatchers.IO) {
+                if (!edit.commit()) appStateDebug { "Unable to persist the sign-up profile reminder" }
+            }
+        } else {
+            edit.apply()
+        }
+    }
 
     private inner class DeliveryBackend : SignUpProfileBackend {
         /** Whether [account] is still signed in on this device. */

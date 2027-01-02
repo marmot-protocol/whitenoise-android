@@ -2830,10 +2830,10 @@ class WhiteNoiseAppState private constructor(
         }
         activeAccountRef = summary.label
         if (!firstRun) firstRunChats.complete()
-        preferences.edit().putString(ACTIVE_ACCOUNT_KEY, summary.label).apply()
         notificationDelivery.localNotificationSettings = null
         settings.reloadMediaAutoDownloadMatrix()
         scheduleAttachmentRemovalDrain()
+        profileSignUp.persistCreatedSelection(summary)
     }
 
     /** Runs post-create enrichment without delaying the accepted identity or actionable route. */

@@ -169,6 +169,22 @@ internal class StartupFailureOrderingTest : StoredChatsBeforeNativeStartTestBase
         assertNull(app.signUpProfileDelivery.notice(SELF))
     }
 
+    /** Reopen the saved selection without the first process's form, photo, or delivery owner. */
+    private fun assertReopenedPhotoNotice(app: WhiteNoiseAppState) {
+        assertNull(app.signUpProfileDelivery.notice(OTHER))
+        val reopened =
+            WhiteNoiseAppState(
+                context = context,
+                draftStore = DraftStore.forContext(context),
+                accountIdHexResolver = { null },
+                accounts = app.accounts,
+                activeAccountRef = null,
+            )
+        assertEquals(OTHER, reopened.activeAccountRef)
+        assertEquals(SignUpProfileNotice.Lost, reopened.signUpProfileDelivery.notice(OTHER))
+        assertNull(reopened.signUpProfileDelivery.notice(SELF))
+    }
+
     /** The stale form must leave the startup error visible while its accepted account retains the photo. */
     @Test fun acceptedIdentityCannotHideRetryAfterDelayedLinkCancellation() = delayedPhoto(retryFirst = false)
 
@@ -222,6 +238,7 @@ internal class StartupFailureOrderingTest : StoredChatsBeforeNativeStartTestBase
                     awaitMeanwhile("Retry entered bootstrap") { !app.accountSetup.blockedUntilRetry }
                     assertNull(app.profileSignUpForPresentation)
                 }
+                assertReopenedPhotoNotice(app)
                 probe.releaseLink.countDown()
                 fixture.onMain { withTimeout(TIMEOUT_MS) { while (form.stage.busy) delay(1L) } }
                 assertEquals(SignUpStage.OwnerChanged, form.stage)

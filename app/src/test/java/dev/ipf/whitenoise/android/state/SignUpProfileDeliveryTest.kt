@@ -20,7 +20,9 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -199,6 +201,22 @@ class SignUpProfileDeliveryTest {
             assertEquals("the account is gone before anything else forgets it", 0, f.uploads)
             f.delivery.forget(ALICE.accountIdHex)
             assertNull(f.delivery.notice(ALICE.accountIdHex))
+        }
+
+    /** A pending photo adds just a boolean to the write, while an already published name adds nothing. */
+    @Test fun publicationMarkerContainsNoDraftAndRequiresUnpublishedWork() =
+        runTest {
+            val delivery = Fixture(this, preferences).delivery
+            val edit = preferences.edit()
+            val initial = DRAFT.profileMetadata(null)
+            assertFalse(delivery.recordUnpublished(edit, BOB, DRAFT, initial))
+            assertTrue(delivery.recordUnpublished(edit, ALICE, DRAFT.copy(photo = PHOTO), initial))
+            assertTrue(preferences.all.isEmpty())
+            assertTrue(edit.commit())
+            assertEquals(listOf(true), preferences.all.values.toList())
+            val restarted = Fixture(backgroundScope, preferences).delivery
+            assertEquals(SignUpProfileNotice.Lost, restarted.notice(ALICE.accountIdHex))
+            assertNull(restarted.notice(BOB.accountIdHex))
         }
 
     /** A photo lost with the process is reported after a restart, until the user is done with it. */

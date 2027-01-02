@@ -211,7 +211,7 @@ internal class AppAccountSessionCoordinator(
     /** Return the generation that published the identity, even when link cleanup outlives this selection. */
     suspend fun publishCreatedIdentity(
         label: String,
-        publish: () -> Unit,
+        publish: suspend () -> Unit,
     ): Long {
         val generation = handoff.beginRequest(label)
         try {
