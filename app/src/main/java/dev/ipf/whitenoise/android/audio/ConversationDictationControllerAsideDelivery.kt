@@ -44,7 +44,9 @@ private fun ConversationDictationController.canStepAside(
     sessionId: Long,
     target: ConversationDictationTarget,
 ): Boolean {
-    val underWay = completion.validation.validationInProgress(sessionId) || completion.dispatch.launched
+    val validatingTranscript =
+        completion.transcript.isNotBlank() && completion.validation.validationInProgress(sessionId)
+    val underWay = validatingTranscript || completion.dispatch.launched
     val roomBeside = !asideDeliveries.full && !foregroundLease.releaseDeferred
     return underWay && roomBeside && sendsOnly(target) && transcribedInFull() && isPlainSend(sessionId, target)
 }

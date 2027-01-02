@@ -51,6 +51,10 @@ internal fun ConversationDictationController.interruptDictation(reason: String) 
 
 /** Handles involuntary teardown without routing already recognized text through cancellation. */
 internal fun ConversationDictationController.abortSessionPreservingTranscript(reason: String) {
+    if (awaitingRecoveryMembership()) {
+        conversationDictationDiagnostic("event=session_abort reason=$reason action=waiting_for_membership")
+        return
+    }
     conversationDictationDiagnostic(
         "event=session_abort reason=$reason accepted=${!sendHoldsDraft} " +
             "has_text=${accumulatedTranscript.isNotBlank() || completion.transcript.isNotBlank()}",
@@ -59,6 +63,11 @@ internal fun ConversationDictationController.abortSessionPreservingTranscript(re
         conversationDictationDiagnostic("event=session_abort accepted=false reason=delivery_in_progress")
         return
     }
+    abortKeepingRecognizedWords(reason)
+}
+
+/** Keeps recognized words or pending caller audio when teardown is safe to proceed. */
+private fun ConversationDictationController.abortKeepingRecognizedWords(reason: String) {
     val current = state
     val sessionId = current.sessionId
     val target = current.target
@@ -96,6 +105,13 @@ internal fun ConversationDictationController.abortSessionPreservingTranscript(re
         cancelSession()
     }
 }
+
+/** Keeps recovery in its session until the deleted reply's membership check can settle it. */
+private fun ConversationDictationController.awaitingRecoveryMembership(): Boolean =
+    finishRequested &&
+        completion.replyDeleted &&
+        completion.transcript.isBlank() &&
+        state.sessionId?.let(completion.validation::validationInProgress) == true
 
 private fun ConversationDictationController.emptyAbortFailure(
     reason: String,

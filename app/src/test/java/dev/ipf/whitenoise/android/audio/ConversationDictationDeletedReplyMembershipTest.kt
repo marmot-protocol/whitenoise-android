@@ -98,6 +98,28 @@ class ConversationDictationDeletedReplyMembershipTest : ConversationDictationRec
         checkCompletedFinalPieceMembership(ConversationDictationTargetValidation.Available)
     }
 
+    /** A recording for a second chat cannot take ownership of the first chat's unsaved words. */
+    @Test
+    fun recordingInAnotherChatKeepsTheCompletedPieceUntilMembershipAnswers() {
+        for (decision in ConversationDictationTargetValidation.entries) {
+            checkCompletedFinalPieceMembership(decision, PendingMembershipEvent.OtherChatRecording)
+        }
+    }
+
+    /** Service destruction cannot save a draft while the chat's membership is unknown. */
+    @Test
+    fun serviceDestructionKeepsTheCompletedPieceUntilMembershipAnswers() {
+        for (decision in ConversationDictationTargetValidation.entries) {
+            checkCompletedFinalPieceMembership(decision, PendingMembershipEvent.ServiceDestroyed)
+        }
+    }
+
+    private enum class PendingMembershipEvent {
+        None,
+        OtherChatRecording,
+        ServiceDestroyed,
+    }
+
     private enum class FirstSplitFailure {
         Timeout,
         EarlyWords,
@@ -196,53 +218,107 @@ class ConversationDictationDeletedReplyMembershipTest : ConversationDictationRec
         }
     }
 
+    /** Finishes every audio piece before driving the membership answer and checking where its words end up. */
     @OptIn(ExperimentalCoroutinesApi::class)
-    private fun checkCompletedFinalPieceMembership(decision: ConversationDictationTargetValidation) =
-        runTest {
-            val membership = CompletableDeferred<ConversationDictationTargetValidation>()
-            var mounted = true
-            var deleted = false
-            var sendAttempts = 0
-            val f =
-                fixture(
-                    draft = TextFieldValue(""),
-                    targetReplyAvailable = { reply -> if (mounted) reply == null || !deleted else null },
-                    targetReplyDeleted = { it != null && mounted && deleted },
-                    targetValidator = { _, _ -> membership.await() },
-                    targetValidationScope = this,
-                    sendTranscriptIfOriginUnchanged = {
-                        sendAttempts++
-                        false
-                    },
+    private fun checkCompletedFinalPieceMembership(
+        decision: ConversationDictationTargetValidation,
+        event: PendingMembershipEvent = PendingMembershipEvent.None,
+    ) = runTest {
+        val membership = CompletableDeferred<ConversationDictationTargetValidation>()
+        var mounted = true
+        var deleted = false
+        var sendAttempts = 0
+        val f =
+            fixture(
+                draft = TextFieldValue(""),
+                targetReplyAvailable = { reply -> if (mounted) reply == null || !deleted else null },
+                targetReplyDeleted = { it != null && mounted && deleted },
+                platform = platformWithFollowUpCapture(),
+                targetValidator = { _, _ -> membership.await() },
+                targetValidationScope = this,
+                sendTranscriptIfOriginUnchanged = {
+                    sendAttempts++
+                    false
+                },
+            )
+        startSplitReplyRequest(f, LaterRequestEnd.Words, opening = null, closing = null, appendTail = false)
+        f.platform.tracksCallerAudioDisposal = true
+        answerPieces(f, dictationWords(35), dictationWords(35, 35))
+        f.scheduler.advanceBy(RESTART_MILLIS)
+        assertTrue(f.controller.recognition.secondHearing.inProgress)
+        assertTrue(f.platform.session.callerAudioFullyFed())
+        deleted = true
+        f.controller.noteMountedOriginDetaching(ACCOUNT, GROUP, null, null)
+        mounted = false
+
+        f.platform.listener.onResult(dictationWords(35, 70))
+
+        assertFalse(requireNotNull(f.platform.audioBuffer).hasPending)
+        assertTrue("${f.controller.state}", f.controller.state is ConversationDictationState.Processing)
+        assertEquals(0, f.writes)
+        applyPendingMembershipEvent(f, event)
+        assertEquals(
+            GROUP,
+            f.controller.state.target
+                ?.groupIdHex,
+        )
+        assertTrue("${f.controller.state}", f.controller.state is ConversationDictationState.Processing)
+        assertEquals(0, f.writes)
+        membership.complete(decision)
+        advanceUntilIdle()
+
+        val words = dictationWords(105)
+        if (decision == ConversationDictationTargetValidation.DefinitelyRemoved) {
+            assertReadOnlyRecovery(f, words)
+        } else {
+            assertEquals(words, f.drafts.getValue(key()).text)
+            assertEquals(1, f.writes)
+            if (event == PendingMembershipEvent.OtherChatRecording) {
+                assertEquals(
+                    "other-chat",
+                    f.controller.state.target
+                        ?.groupIdHex,
                 )
-            startSplitReplyRequest(f, LaterRequestEnd.Words, opening = null, closing = null, appendTail = false)
-            f.platform.tracksCallerAudioDisposal = true
-            answerPieces(f, dictationWords(35), dictationWords(35, 35))
-            f.scheduler.advanceBy(RESTART_MILLIS)
-            assertTrue(f.controller.recognition.secondHearing.inProgress)
-            assertTrue(f.platform.session.callerAudioFullyFed())
-            deleted = true
-            f.controller.noteMountedOriginDetaching(ACCOUNT, GROUP, null, null)
-            mounted = false
-
-            f.platform.listener.onResult(dictationWords(35, 70))
-
-            assertFalse(requireNotNull(f.platform.audioBuffer).hasPending)
-            assertTrue("${f.controller.state}", f.controller.state is ConversationDictationState.Processing)
-            assertEquals(0, f.writes)
-            membership.complete(decision)
-            advanceUntilIdle()
-
-            val words = dictationWords(105)
-            if (decision == ConversationDictationTargetValidation.DefinitelyRemoved) {
-                assertReadOnlyRecovery(f, words)
             } else {
                 assertDelivered(f, words)
-                assertEquals(1, f.writes)
             }
-            assertEquals(0, sendAttempts)
-            assertFalse(f.controller.canRetryRetainedAudio)
         }
+        assertEquals(0, sendAttempts)
+        assertFalse(f.controller.canRetryRetainedAudio)
+    }
+
+    /** Keeps the real split-audio harness while providing the existing follow-up recorder double. */
+    private fun platformWithFollowUpCapture(): FakePlatform =
+        object : FakePlatform() {
+            private val followUps = FollowUpRecordingPlatform()
+
+            override fun followUpCaptureSupported() = true
+
+            override fun followUpCaptures() = followUps.followUpCaptures()
+        }
+
+    /** Injects a competing action before the original chat's membership is known. */
+    private fun applyPendingMembershipEvent(
+        f: Fixture,
+        event: PendingMembershipEvent,
+    ) {
+        when (event) {
+            PendingMembershipEvent.None -> Unit
+            PendingMembershipEvent.OtherChatRecording -> {
+                f.drafts[ACCOUNT to "other-chat"] = TextFieldValue()
+                assertTrue(f.controller.queueDictation(ACCOUNT, "other-chat", null))
+                assertTrue(
+                    f.controller.asideDeliveries.all
+                        .isEmpty(),
+                )
+            }
+            PendingMembershipEvent.ServiceDestroyed -> {
+                assertTrue(f.controller.foregroundLease.active)
+                f.controller.onDurableServiceDestroyed(requireNotNull(f.controller.notificationSessionToken))
+                assertFalse(f.controller.foregroundLease.active)
+            }
+        }
+    }
 
     private fun assertReadOnlyRecovery(
         f: Fixture,
