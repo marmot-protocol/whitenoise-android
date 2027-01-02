@@ -25,7 +25,6 @@ import dev.ipf.whitenoise.android.state.removeUnlinkedAccount
 import dev.ipf.whitenoise.android.state.signOutHandoverPending
 import dev.ipf.whitenoise.android.ui.common.LoadingScreen
 import dev.ipf.whitenoise.android.ui.common.WarmResumeUsefulSurface
-import dev.ipf.whitenoise.android.ui.common.clearSensitiveClipboard
 import dev.ipf.whitenoise.android.ui.devices.UnlinkedProfileRemovalDialog
 import dev.ipf.whitenoise.android.ui.onboarding.remotesigner.RemoteSignerEntry
 import dev.ipf.whitenoise.android.ui.onboarding.remotesigner.RemoteSignerFlow
@@ -137,9 +136,8 @@ internal fun OnboardingScreen(
         appState.launchMutation {
             try {
                 when (val outcome = step(submittedKey)) {
-                    SignInStep.SignedIn, SignInStep.SetupStarted -> {
-                        clearSensitiveClipboard(context)
-                        signInField.replaceText("")
+                    SignInStep.SignedIn, SignInStep.SetupStarted, SignInStep.SavedNotOpened -> {
+                        importErrorRes = finishOnboardingIdentityImport(context, signInField, outcome)
                         recoveryConsentedFor = null
                     }
                     is SignInStep.AskRemovalConsent -> unlinkedProfile = outcome.accountRef to submittedKey
@@ -360,6 +358,11 @@ internal sealed interface SignInStep {
 
     data object SetupStarted : SignInStep
 
+    /** Discards the submitted key and shows where the import stopped. */
+    data object SavedNotOpened : SignInStep {
+        val messageRes = R.string.sign_in_profile_saved_not_opened
+    }
+
     data class InlineError(
         val messageRes: Int,
     ) : SignInStep
@@ -400,6 +403,7 @@ internal fun signInStepFor(
 ): SignInStep =
     when (outcome) {
         IdentityImportOutcome.Success -> SignInStep.SignedIn
+        IdentityImportOutcome.SavedNotOpened -> SignInStep.SavedNotOpened
         IdentityImportOutcome.SetupStarted -> SignInStep.SetupStarted
         IdentityImportOutcome.SetupRecoveryRequired ->
             if (identity == recoveryConsentedFor) {
@@ -426,6 +430,7 @@ internal fun signInStepFor(
 internal fun recoveryStepFor(outcome: IdentityImportOutcome): SignInStep =
     when (outcome) {
         IdentityImportOutcome.Success -> SignInStep.SignedIn
+        IdentityImportOutcome.SavedNotOpened -> SignInStep.SavedNotOpened
         IdentityImportOutcome.SetupStarted -> SignInStep.SetupStarted
         IdentityImportOutcome.SetupRetryRequired -> SignInStep.InlineError(R.string.sign_in_error_setup_retry)
         IdentityImportOutcome.SetupKeyPackageRecoveryAvailable ->

@@ -32,6 +32,7 @@ import dev.ipf.marmotkit.EventsSubscription
 import dev.ipf.marmotkit.ExternalAccountSignerFfi
 import dev.ipf.marmotkit.GroupDetailsFfi
 import dev.ipf.marmotkit.GroupRecoveryStatusFfi
+import dev.ipf.marmotkit.IdentityCreationResultFfi
 import dev.ipf.marmotkit.LocalCleanupReportFfi
 import dev.ipf.marmotkit.LocalSendAcceptanceFfi
 import dev.ipf.marmotkit.LocalSendStatusFfi
@@ -50,6 +51,7 @@ import dev.ipf.marmotkit.NotificationSettingsFfi
 import dev.ipf.marmotkit.NotificationUpdateFfi
 import dev.ipf.marmotkit.NotificationUserFfi
 import dev.ipf.marmotkit.OnboardingSnapshotFfi
+import dev.ipf.marmotkit.OnboardingSubscription
 import dev.ipf.marmotkit.PresentationVersionFfi
 import dev.ipf.marmotkit.PresentedChatListSnapshotFfi
 import dev.ipf.marmotkit.PresentedChatRowFfi
@@ -123,7 +125,7 @@ internal class NotificationBootstrapTestFixture(
     delayFirstNotificationDispatchAfterRuntimeStart: Boolean = false,
     receiverTimeoutMillis: Long = 100L,
     pushWakeNowMs: () -> Long = System::currentTimeMillis,
-    bootstrapActionableTimeoutMillis: Long = 15_000L,
+    var bootstrapActionableTimeoutMillis: Long = 15_000L,
     notificationUsersHaveDisplayNames: Boolean = true,
     notificationReceiverHasDisplayName: Boolean = notificationUsersHaveDisplayNames,
     private val localDisplayName: String? = "Alice",
@@ -150,6 +152,7 @@ internal class NotificationBootstrapTestFixture(
     private val onCreateIdentity: (() -> AccountSummaryFfi)? = null,
     private val onRuntimeStart: (() -> Unit)? = null,
     private val onListAccountsAfterStart: (() -> Unit)? = null,
+    private val onListAccounts: (() -> Unit)? = null,
     private val onUserProfile: ((accountIdHex: String) -> UserProfileMetadataFfi?)? = null,
     private val onChatList: ((accountRef: String) -> List<ChatListRowFfi>)? = null,
     private val onPresentedChatList: ((accountRef: String) -> List<ChatListRowFfi>)? = null,
@@ -177,6 +180,7 @@ internal class NotificationBootstrapTestFixture(
     private val onSetChatMuted: ((String, String, Long?) -> ChatNotificationSettingsFfi)? = null,
     private val onSignOutAndWipe: ((accountRef: String) -> WipeOutcomeFfi)? = null,
     private val onBeginOnboarding: ((nsec: String) -> OnboardingSnapshotFfi)? = null,
+    private val onLegacyIdentityLogin: (() -> AccountSummaryFfi)? = null,
     nativePushFallbackPlatform: NativePushFallbackPlatform = AndroidNativePushFallbackPlatform(context),
     pushServerConfigProvider: () -> PushServerConfig? = PushServerConfig::current,
     fcmTokenReader: suspend () -> String? = { null },
@@ -244,6 +248,12 @@ internal class NotificationBootstrapTestFixture(
     val directChatListCalls = AtomicInteger(0)
     val memberProjectionCalls = AtomicInteger(0)
     val signerRegistrationCalls = AtomicInteger(0)
+
+    /** What MDK does with a new signer: it asks for the key first. */
+    var onSignerRegistration: (ExternalAccountSignerFfi) -> Unit = { it.publicKey() }
+
+    /** Read after native start, and only when logs from an earlier answer still need deleting. */
+    var onAuditLogFiles: () -> List<Any> = { unsupportedMarmot("auditLogFiles") }
     val registeredExternalSigners = ConcurrentHashMap<String, ExternalAccountSignerFfi>()
     val signInRequests = CopyOnWriteArrayList<String>()
     val markReadRequests = CopyOnWriteArrayList<Triple<String, String, String>>()
@@ -269,6 +279,11 @@ internal class NotificationBootstrapTestFixture(
     private val attachmentHistoryRestartsLeft = AtomicInteger(attachmentHistoryRestarts)
     val listMediaCalls = AtomicInteger(0)
     val accountUnreadSummaryCalls = AtomicInteger(0)
+    var beforeAccountUnreadSummary: () -> Unit = {}
+    var createNamedIdentity: (UserProfileMetadataFfi) -> AccountSummaryFfi = {
+        error("Unexpected named identity creation")
+    }
+    var readAttachmentPolicy: (String) -> Unit = {}
 
     private val runtimeEventLock = Any()
     private val runtimeEventSubscribers = mutableSetOf<Channel<MarmotEventFfi>>()
@@ -317,6 +332,9 @@ internal class NotificationBootstrapTestFixture(
     val notificationCardKey
         get() = LocalNotificationFormatter.conversationDismissalKey(update.accountRef, update.groupIdHex)
 
+    /** Optional interleavings for real bootstrap, setup and accepted-identity tests. */
+    var startupProbe: StartupLifecycleProbe? = null
+
     private val proxiedMarmot =
         Proxy.newProxyInstance(
             MarmotInterface::class.java.classLoader,
@@ -327,7 +345,21 @@ internal class NotificationBootstrapTestFixture(
                 "onboardingRecoveryRequired" -> onOnboardingRecoveryRequired(arguments.str(0))
                 "recoverOnboarding" -> onRecoverOnboarding?.invoke(arguments.str(0)) ?: unsupportedMarmot(method.name)
                 "onboardingSnapshot" -> onOnboardingSnapshot?.invoke(arguments.str(0))
-                "beginOnboarding" -> onBeginOnboarding?.invoke(arguments.str(0)) ?: unsupportedMarmot(method.name)
+                "subscribeOnboarding" -> {
+                    val probe = startupProbe ?: unsupportedMarmot(method.name)
+                    allocateWithoutConstructor(StartupSetupSubscription::class.java).apply { owner = probe }
+                }
+                "runOnboarding" -> startupProbe?.checkpoint ?: unsupportedMarmot(method.name)
+                "proposeOnboardingRelayRepair" -> startupProbe?.preview() ?: unsupportedMarmot(method.name)
+                "cancelOnboardingRepair" -> startupProbe?.discard() ?: unsupportedMarmot(method.name)
+                "cancelDeviceLink" -> startupProbe?.cancelLink(arguments.str(0)) ?: unsupportedMarmot(method.name)
+                "beginOnboarding" ->
+                    try {
+                        onBeginOnboarding?.invoke(arguments.str(0)) ?: unsupportedMarmot(method.name)
+                    } catch (error: MarmotKitException.OnboardingActionUnavailable) {
+                        failSuspendedNativeCall(arguments, error)
+                    }
+                "login" -> onLegacyIdentityLogin?.invoke() ?: unsupportedMarmot(method.name)
                 "start" -> {
                     runtimeStartCalls.incrementAndGet()
                     runtimeStartGate.await()
@@ -369,6 +401,7 @@ internal class NotificationBootstrapTestFixture(
                     onAuditLogSettings?.invoke()
                     AuditLogSettingsFfi(enabled = false)
                 }
+                "auditLogFiles" -> onAuditLogFiles()
                 "subscribeEvents" -> openRuntimeEventSubscription()
                 "chatNotificationSettings" ->
                     onChatNotificationSettings?.invoke(arguments.str(0), arguments.str(1))
@@ -439,11 +472,23 @@ internal class NotificationBootstrapTestFixture(
                     "npub1coldidentityfallback"
                 }
                 "createIdentity" -> checkNotNull(onCreateIdentity) { "Unexpected identity creation" }.invoke()
+                "createIdentityWithInitialProfile" -> {
+                    val profile = arguments?.first() as UserProfileMetadataFfi
+                    IdentityCreationResultFfi(
+                        createNamedIdentity(profile),
+                        profile,
+                        dev.ipf.marmotkit.AccountSetupReadinessFfi.LOCAL_READY,
+                    )
+                }
                 "listAccounts" -> {
+                    onListAccounts?.invoke()
                     if (runtimeStarted.get()) onListAccountsAfterStart?.invoke()
                     accounts.toList()
                 }
-                "attachmentDownloadPolicy" -> AttachmentDownloadPolicyFfi(false, 2_000uL, 300uL, 40uL)
+                "attachmentDownloadPolicy" -> {
+                    readAttachmentPolicy(arguments.str(0))
+                    AttachmentDownloadPolicyFfi(false, 2_000uL, 300uL, 40uL)
+                }
                 "automaticFetchPolicy" -> NativeFetchPolicyFixture().policy
                 "setAutomaticFetchPolicy" -> Unit
                 "beginNetworkClassUpdate" -> "fixture-generation"
@@ -463,6 +508,7 @@ internal class NotificationBootstrapTestFixture(
                 "subscribeAccountAttention" -> MarmotWindowTestFakes.accountAttention()
                 "accountUnreadSummary" -> {
                     accountUnreadSummaryCalls.incrementAndGet()
+                    beforeAccountUnreadSummary()
                     unsupportedMarmot(method.name)
                 }
                 "subscribeChats" -> {
@@ -526,6 +572,7 @@ internal class NotificationBootstrapTestFixture(
                     val accountRef = arguments?.getOrNull(0) as? String
                     val signer = arguments?.getOrNull(1) as? ExternalAccountSignerFfi
                     if (accountRef != null && signer != null) registeredExternalSigners[accountRef] = signer
+                    signer?.let(onSignerRegistration)
                 }
                 "signOut" -> {
                     onSignOutAccount?.invoke(arguments.str(0))
@@ -556,7 +603,7 @@ internal class NotificationBootstrapTestFixture(
                 }
                 "pauseMaintenance" -> Unit
                 "resumeMaintenance" -> Unit
-                "shutdownAndClose" -> Unit
+                "shutdownAndClose" -> startupProbe?.shutdown() ?: Unit
                 "toString" -> "NotificationBootstrapMarmotFake"
                 "hashCode" -> System.identityHashCode(proxy)
                 "equals" -> proxy === arguments?.firstOrNull()
@@ -565,6 +612,13 @@ internal class NotificationBootstrapTestFixture(
         } as MarmotInterface
 
     internal val marmot = proxiedMarmot.answeringTimelineReads(::handleTimelineMessages)
+
+    private var nextRuntimeMarmot = marmot
+
+    /** Simulates reopening the same durable account store through a new native client. */
+    fun useFreshNativeOnRetry() {
+        nextRuntimeMarmot = proxiedMarmot.answeringTimelineReads(::handleTimelineMessages)
+    }
 
     val appState =
         WhiteNoiseAppState(
@@ -575,7 +629,7 @@ internal class NotificationBootstrapTestFixture(
             activeAccountRef = initialActiveAccountRef,
             profileReader = if (profileRefreshRequest != null) { _ -> null } else null,
             profileRefreshRequest = profileRefreshRequest,
-            marmotRuntimeFactory = { AppMarmotRuntime(rootPath = "test", marmot = marmot) },
+            marmotRuntimeFactory = { AppMarmotRuntime(rootPath = "test", marmot = nextRuntimeMarmot) },
             notificationSubscriber = { subscribe() },
             notificationDispatcher = notificationDispatchGate ?: notificationDispatcher,
             marmotIoDispatcher = marmotIoDispatcher,
@@ -584,7 +638,7 @@ internal class NotificationBootstrapTestFixture(
             pushWakeNowMs = pushWakeNowMs,
             pushWakeStorageDispatcher = pushWakeStorageDispatcher,
             schedulePushWakeRecovery = schedulePushWakeRecovery,
-            bootstrapActionableTimeoutMillis = { bootstrapActionableTimeoutMillis },
+            bootstrapActionableTimeoutMillis = { this.bootstrapActionableTimeoutMillis },
             nativePushFallbackPlatform = nativePushFallbackPlatform,
             appLockPersistenceDispatcher = Dispatchers.Unconfined,
             pushServerConfigProvider = pushServerConfigProvider,
@@ -711,6 +765,19 @@ internal class NotificationBootstrapTestFixture(
         val unsafeClass = Class.forName("sun.misc.Unsafe")
         val unsafe = unsafeClass.getDeclaredField("theUnsafe").apply { isAccessible = true }.get(null)
         return unsafeClass.getMethod("allocateInstance", Class::class.java).invoke(unsafe, type) as T
+    }
+
+    private class StartupSetupSubscription : OnboardingSubscription(NoPointer) {
+        lateinit var owner: StartupLifecycleProbe
+
+        /** Exposes the same checkpoint as the account inventory. */
+        override fun snapshot() = owner.checkpoint
+
+        /** Remains subscribed until the production controller drains its reader. */
+        override suspend fun next(): OnboardingSnapshotFfi? = kotlinx.coroutines.awaitCancellation()
+
+        /** Allows the test to observe and hold the detached reader. */
+        override fun close() = owner.subscriptionClosed()
     }
 
     private class FixtureRemoteSignerSession : Nip46SessionFfi(NoPointer) {

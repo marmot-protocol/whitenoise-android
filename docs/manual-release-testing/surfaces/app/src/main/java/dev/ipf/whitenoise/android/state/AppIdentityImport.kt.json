@@ -27,6 +27,13 @@
         "test_ids": [
           "ONB-012"
         ]
+      },
+      {
+        "surface": "Legacy direct import saved-profile fallback after early-activation inventory-read failure",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppIdentityImport.kt",
+        "anchor": "R.string.sign_in_profile_saved_not_opened",
+        "test_ids": [],
+        "coverage_exception": "Testers cannot trigger the post-save inventory read failure on demand in release builds. The automated test DirectAccountActivationDuringNativeStartTest.legacyImportReportsTheSavedProfileWithoutClaimingItOpened verifies this failure path."
       }
     ]
   },

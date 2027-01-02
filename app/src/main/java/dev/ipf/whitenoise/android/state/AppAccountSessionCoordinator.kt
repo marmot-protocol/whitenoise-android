@@ -21,7 +21,21 @@ internal data class AccountSessionActivationRequest(
     val onWipeCleanupBlocked: ((Long) -> Unit)? = null,
     val onSetupUnavailable: ((Long) -> Unit)? = null,
     val openPendingSetup: Boolean = true,
+    val publication: AccountSessionPublication? = null,
+    val onStoredStartupRefused: ((Long) -> Unit)? = null,
 )
+
+/** Optional validation of a local projection before and during the final account publication. */
+internal interface AccountSessionPublication {
+    /** Refreshes any required inventory outside the account lifetime gate and validates the target. */
+    suspend fun prepare(generation: Long): Boolean
+
+    /** Whether publication can proceed without doing an inventory refresh outside the gate. */
+    fun ready(): Boolean
+
+    /** Whether the current inventory still allows this target to publish. */
+    fun canPublish(generation: Long): Boolean
+}
 
 /** Receipt of the exact selection that reached local-ready, retained across any later enrichment waits. */
 internal data class AccountSessionActivationReceipt(
@@ -194,11 +208,11 @@ internal class AppAccountSessionCoordinator(
             bootstrapAttempts.currentOrStart { mutationScope.async { start() } }
         }
 
-    /** Declare intent before waiting so later explicit selections can supersede native creation publication. */
+    /** Return the generation that published the identity, even when link cleanup outlives this selection. */
     suspend fun publishCreatedIdentity(
         label: String,
-        publish: () -> Unit,
-    ) {
+        publish: suspend () -> Unit,
+    ): Long {
         val generation = handoff.beginRequest(label)
         try {
             withLifetime {
@@ -215,6 +229,7 @@ internal class AppAccountSessionCoordinator(
                 publish()
                 activation.cancelReplacedLink(previous, label)
             }
+            return generation
         } finally {
             handoff.finishRequest(generation)
         }
@@ -377,13 +392,16 @@ internal class AppAccountSessionCoordinator(
         ): Pair<PreparedAccountSessionActivation, Boolean>? {
             val (restored, switching) = withLifetime { restoreIfCurrent(request, generation) } ?: return null
             val prepared = activation.loadLocalProjection(request, generation, switching, restored)
-            // A superseded projection stands down instead of queueing behind a newer owner's gate, such as cleanup.
-            val stillWanted = request.shouldActivate() && handoff.isCurrent(generation)
-            return if (stillWanted) {
-                withLifetime { publishIfCurrent(request, generation, switching, prepared, onActivated) }
-            } else {
-                null
-            }
+            var committed: Pair<PreparedAccountSessionActivation, Boolean>? = null
+            do {
+                // A superseded projection stands down instead of waiting behind a newer owner's cleanup.
+                val preparedForPublication =
+                    handoff.isCurrent(generation) && request.publication?.prepare(generation) != false
+                if (!preparedForPublication || !handoff.isCurrent(generation) || !request.shouldActivate()) break
+                committed = withLifetime { publishIfCurrent(request, generation, switching, prepared, onActivated) }
+                // If validation became necessary inside the gate, prepare it and reuse the projection.
+            } while (committed == null && request.publication?.ready() == false)
+            return committed
         }
 
         /** Restores a still-current selection inside the gate and records whether it replaces the active account. */
@@ -405,8 +423,10 @@ internal class AppAccountSessionCoordinator(
             onActivated: () -> Unit,
         ): Pair<PreparedAccountSessionActivation, Boolean>? {
             val allowed = {
-                request.shouldActivate() &&
-                    handoff.isCurrent(generation) &&
+                handoff.isCurrent(generation) &&
+                    request.publication?.ready() != false &&
+                    request.publication?.canPublish(generation) != false &&
+                    request.shouldActivate() &&
                     activation.canPublish(request.label, prepared.runtimeGeneration)
             }
             if (!allowed()) return null

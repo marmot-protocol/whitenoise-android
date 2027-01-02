@@ -8,7 +8,7 @@ internal fun WhiteNoiseAppState.canPublishAccountActivation(
     activationRuntimeGeneration: Int,
 ): Boolean =
     runtimeGeneration == activationRuntimeGeneration &&
-        accounts.any { it.label == label && !it.signedOut }
+        accounts.any { it.label == label && !it.signedOut && !it.unlinked }
 
 /** Reads local metadata without mutation; a present profile is authoritative even when fields are cleared. */
 internal suspend fun readLocalAccountProfileSeed(

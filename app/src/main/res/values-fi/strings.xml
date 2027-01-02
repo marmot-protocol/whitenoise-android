@@ -1143,6 +1143,7 @@
     <string name="toast_identity_created">Identiteetti luotu</string>
     <string name="toast_couldnt_create_identity">Identiteettiä ei voitu luoda</string>
     <string name="toast_identity_imported">Identiteetti tuotu</string>
+    <string name="sign_in_profile_saved_not_opened">Profiili tallennettu tälle laitteelle. Sitä ei voitu avata.</string>
     <string name="toast_relay_list_updated">Relelista päivitetty</string>
     <string name="toast_relay_update_failed">Releiden päivitys epäonnistui</string>
     <string name="error_remove_invalid_relay_urls_first">Poista ensin virheelliset releiden URL-osoitteet.</string>

@@ -2,11 +2,16 @@ package dev.ipf.whitenoise.android.state
 
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -172,6 +177,24 @@ class StartupCoordinatorTest {
             assertEquals(1, configured.count { it === constructed[0] })
             assertEquals(1, configured.count { it === retry })
             assertEquals(2, starts)
+        }
+
+    /** A caller cancelled during the last steps still closes the runtime, and the next attempt opens a new one. */
+    @Test
+    fun cancellationWhileFinishingClosesTheRuntimeBeforeReconstructing() =
+        runTest {
+            val coordinator = BootstrapRuntimeCoordinator<Any>()
+            val closed = mutableListOf<Any>()
+            val closeAfterFailure: suspend (Any) -> Unit = {
+                yield()
+                closed += it
+            }
+            val first = coordinator.open({ Any() }, {}, {}, closeAfterFailure)
+            val finishing = launch { coordinator.finish({ awaitCancellation() }, closeAfterFailure) }
+            runCurrent()
+            finishing.cancelAndJoin()
+            assertSame(first, closed.single())
+            assertNotSame(first, coordinator.open({ Any() }, {}, {}, closeAfterFailure))
         }
 
     @Test

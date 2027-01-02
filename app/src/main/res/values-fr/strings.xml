@@ -886,6 +886,7 @@
     <string name="toast_identity_created">Identité créée</string>
     <string name="toast_couldnt_create_identity">Impossible de créer l’identité</string>
     <string name="toast_identity_imported">Identité importée</string>
+    <string name="sign_in_profile_saved_not_opened">Profil enregistré sur cet appareil. Il n\'a pas pu être ouvert.</string>
     <string name="toast_relay_list_updated">Liste des relais mise à jour</string>
     <string name="toast_relay_update_failed">La mise à jour du relais a échoué</string>
     <string name="error_remove_invalid_relay_urls_first">Supprimez d’abord les URL de relais invalides.</string>

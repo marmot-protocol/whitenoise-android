@@ -148,14 +148,18 @@ private fun WhiteNoiseAppState.unlinkedAccountWipeDue(
 }
 
 /**
- * Waits until no wipe runs, then marks a wipe of [accountRef] as running if it is still due, and returns whether it
- * did. Only the main thread starts or ends a wipe, so the check and the mark cannot be split by another one.
+ * Lets any already admitted switch publish before marking the wipe as running. Starting the wipe would block
+ * the picker, even for an inactive copy. Recheck after each wait because the copy or another wipe can change.
  */
 private suspend fun WhiteNoiseAppState.awaitUnlinkedAccountWipeClaim(
     accountRef: String,
     copy: Long,
 ): Boolean {
-    while (wipeInProgress) snapshotFlow { wipeInProgress }.first { !it }
+    do {
+        if (wipeInProgress) snapshotFlow { wipeInProgress }.first { !it }
+        if (!unlinkedAccountWipeDue(accountRef, copy)) return false
+        accountSwitchHandoff.awaitPendingLanding()
+    } while (wipeInProgress)
     val due = unlinkedAccountWipeDue(accountRef, copy)
     if (due) wipeInProgress = true
     return due

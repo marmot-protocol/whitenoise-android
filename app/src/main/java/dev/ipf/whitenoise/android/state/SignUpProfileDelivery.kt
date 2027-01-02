@@ -70,6 +70,7 @@ internal class SignUpProfileDelivery(
     private val scope: CoroutineScope,
     private val preferences: SharedPreferences,
     private val backend: SignUpProfileBackend,
+    private val formHoldsDraft: (String) -> Boolean = { false },
 ) {
     private class Submission(
         val account: AccountSummaryFfi,
@@ -113,6 +114,7 @@ internal class SignUpProfileDelivery(
         return when {
             accountIdHex == null -> null
             held != null -> SignUpProfileNotice.Retry.takeIf { held.second }
+            formHoldsDraft(accountIdHex) -> null
             preferences.getBoolean(key(accountIdHex), false) -> SignUpProfileNotice.Lost
             else -> null
         }
@@ -217,8 +219,21 @@ internal class SignUpProfileDelivery(
         revision++
     }
 
-    private companion object {
-        val RESTART_PAUSES_MILLIS = listOf(0L, 60_000L, 5 * 60_000L, 15 * 60_000L)
+    companion object {
+        private val RESTART_PAUSES_MILLIS = listOf(0L, 60_000L, 5 * 60_000L, 15 * 60_000L)
+
+        /** Add only the account-scoped marker to the selection write while the form still owns the draft. */
+        fun recordUnpublished(
+            edit: SharedPreferences.Editor,
+            account: AccountSummaryFfi,
+            draft: SignUpProfileDraft,
+            initialProfile: UserProfileMetadataFfi?,
+        ): Boolean {
+            val submission = Submission(account, draft, initialProfile ?: draft.profileMetadata(picture = null))
+            if (!submission.unpublished) return false
+            edit.putBoolean(key(account.accountIdHex), true)
+            return true
+        }
     }
 }
 

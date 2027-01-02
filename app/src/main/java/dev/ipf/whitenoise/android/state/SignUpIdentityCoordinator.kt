@@ -22,17 +22,23 @@ internal class SignUpIdentityCoordinator {
     @Volatile
     private var pending: PendingSignUpIdentity? = null
 
-    /** Creates at most once, preserving the original owner across controller replacement. */
+    /** Reuses the original owner's receipt until activation or reconciliation on a replacement runtime. */
     suspend fun createOrReuse(
         owner: SignUpOwner,
+        reconcileRetired: suspend (AccountSummaryFfi) -> Unit,
         create: suspend () -> AccountSummaryFfi,
     ): AccountSummaryFfi =
         lock.withLock {
+            val retained = pending
+            if (retained != null && !retained.owner.sameRuntimeAs(owner)) {
+                reconcileRetired(retained.account)
+                pending = null
+            }
             pending?.account ?: create().also { pending = PendingSignUpIdentity(it, owner) }
         }
 
-    /** True once native creation succeeded and until reconciliation completes. */
-    fun hasPendingReceipt(): Boolean = pending != null
+    /** Whether a native receipt still awaits reconciliation for the given form runtime. */
+    fun hasPendingReceipt(owner: SignUpOwner): Boolean = pending?.owner?.sameRuntimeAs(owner) == true
 
     /** Reconciles the retained receipt and clears it only after the caller confirms durable handling. */
     suspend fun reconcile(

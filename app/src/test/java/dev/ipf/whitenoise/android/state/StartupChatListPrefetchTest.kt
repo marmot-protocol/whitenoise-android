@@ -14,6 +14,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -41,7 +42,7 @@ class StartupChatListPrefetchTest {
                     // Both happen while the held start() has not returned.
                     withTimeout(5_000) { while (reads.isEmpty() || fixture.runtimeStartCalls.get() == 0) yield() }
                     assertEquals(listOf("self"), reads.toList())
-                    assertEquals(AppPhase.Bootstrapping, fixture.appState.phase)
+                    assertFalse(bootstrap.isCompleted)
                 } finally {
                     fixture.allowRuntimeStart()
                 }
@@ -128,7 +129,10 @@ class StartupChatListPrefetchTest {
             }
         }
 
-    /** Retrying after native startup succeeds reads the current rows instead of reusing the failed attempt. */
+    /**
+     * Retrying after native startup succeeds reads the current rows instead of reusing the failed attempt. Account
+     * reads fail until the retry, because startup reads the accounts during native start and again after it.
+     */
     @Test
     fun retryAfterAccountRefreshFailureReadsRowsAgain() =
         runBlocking {
@@ -138,7 +142,7 @@ class StartupChatListPrefetchTest {
             fixture(
                 blockStart = true,
                 onListAccountsAfterStart = {
-                    if (failRefresh.getAndSet(false)) error("synthetic account refresh failure")
+                    if (failRefresh.get()) error("synthetic account refresh failure")
                 },
             ) { accountRef ->
                 reads += accountRef
@@ -153,6 +157,7 @@ class StartupChatListPrefetchTest {
                 bootstrap.await()
                 assertTrue(fixture.appState.phase is AppPhase.Failed)
                 assertEquals(listOf("self"), reads.toList())
+                failRefresh.set(false)
                 fixture.retryBootstrap()
                 assertEquals(AppPhase.Ready, fixture.appState.phase)
                 assertEquals(1, fixture.runtimeStartCalls.get())
@@ -209,6 +214,21 @@ class StartupChatListPrefetchTest {
             }
         }
 
+    /** A waiter resumed inline observes the updated slot with no monitor held. */
+    @Test
+    fun replacingASkippedReadPublishesBeforeWakingItsWaiter() {
+        fixture { }.use { fixture ->
+            val slot = fixture.appState.accountSwitchHandoff.startupPrefetch
+            slot.startWhenNeeded(fixture.marmot, hasScreen = { false }) { error("No screen needs a read") }
+            var releasedBeforeWakeup = false
+            checkNotNull(slot.awaitingScreen()).invokeOnCompletion {
+                releasedBeforeWakeup = slot.awaitingScreen() == null && !Thread.holdsLock(slot)
+            }
+            slot.startWhenNeeded(runtime = null, hasScreen = { true }) { null }
+            assertTrue(releasedBeforeWakeup)
+        }
+    }
+
     /** Opening the app while a background start is still running reads the rows then, once, for its first frame. */
     @Test
     fun screenOpenedDuringABackgroundStartReadsTheRowsOnce() =
@@ -219,11 +239,13 @@ class StartupChatListPrefetchTest {
                 firstList.hasScreen = { false }
                 val bootstrap = async { fixture.bootstrap() }
                 try {
-                    withTimeout(5_000) { while (fixture.runtimeStartCalls.get() == 0) yield() }
+                    awaitMainLooper { fixture.runtimeStartCalls.get() == 1 }
                     assertEquals(emptyList<String>(), reads.toList())
                     firstList.hasScreen = { true }
                     fixture.appState.onChatListScreenExpected(true)
-                    withTimeout(5_000) { while (reads.isEmpty()) yield() }
+                    awaitMainLooper { fixture.appState.phase == AppPhase.Ready && reads.isNotEmpty() }
+                    assertFalse(bootstrap.isCompleted)
+                    assertEquals(listOf("self"), reads.toList())
                 } finally {
                     fixture.allowRuntimeStart()
                 }

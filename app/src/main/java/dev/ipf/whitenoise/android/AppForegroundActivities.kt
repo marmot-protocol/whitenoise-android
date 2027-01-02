@@ -3,10 +3,12 @@ package dev.ipf.whitenoise.android
 import android.app.Activity
 import android.app.Application
 import android.os.Bundle
+import dev.ipf.whitenoise.android.widget.ConversationWidgetTapActivity
 
-/** Which activities that show the chat list are opening or visible: created or started, and not stopped since. */
+/** Activities opening the chat list directly or by handing off to its host. */
 private class ExpectedHosts(
     private val onChanged: (Boolean) -> Unit,
+    private val expectsFirstList: (Activity) -> Boolean,
 ) {
     private val activities = mutableSetOf<Activity>()
 
@@ -14,6 +16,11 @@ private class ExpectedHosts(
     @Volatile
     var any = false
         private set
+
+    /** Tracks [activity] when its launch needs the first chat list. */
+    fun activityOpening(activity: Activity) {
+        if (expectsFirstList(activity)) update { add(activity) }
+    }
 
     /** Applies [change] to the activities, and publishes each edge of [any] once. */
     fun update(change: MutableSet<Activity>.() -> Unit) {
@@ -37,9 +44,13 @@ internal class AppForegroundActivities(
     onConversationHostExpected: (Boolean) -> Unit = {},
 ) : Application.ActivityLifecycleCallbacks {
     private val started = mutableSetOf<Activity>()
-    private val expectedHosts = ExpectedHosts(onConversationHostExpected)
+    private val expectedHosts =
+        ExpectedHosts(onConversationHostExpected) { activity ->
+            // A widget tap needs the first list before it can launch the conversation host.
+            hostsConversation(activity) || activity is ConversationWidgetTapActivity
+        }
 
-    /** Whether an activity that shows the chat list is opening or visible. Read from native event threads. */
+    /** Whether the chat list is due to open or visible. Read from native event threads. */
     val expectsConversationHost: Boolean get() = expectedHosts.any
 
     /** Read from WorkManager threads when a transfer decides whether to attempt promotion. */
@@ -49,8 +60,8 @@ internal class AppForegroundActivities(
 
     /** Publishes after onStart has prepared the activity's state and inbound route. */
     override fun onActivityPostStarted(activity: Activity) {
+        expectedHosts.activityOpening(activity)
         if (!tracks(activity) || !started.add(activity)) return
-        if (hostsConversation(activity)) expectedHosts.update { add(activity) }
         if (hostsConversation(activity) && started.count(hostsConversation) == 1) {
             onConversationHostChanged(true)
         }
@@ -94,12 +105,12 @@ internal class AppForegroundActivities(
         }
     }
 
-    /** Creation alone does not make the activity visible, but its chat list will be drawn. */
+    /** Creation starts preparing the first list before the host becomes visible. */
     override fun onActivityCreated(
         activity: Activity,
         savedInstanceState: Bundle?,
     ) {
-        if (hostsConversation(activity)) expectedHosts.update { add(activity) }
+        expectedHosts.activityOpening(activity)
     }
 
     /** The post-start callback owns the visibility edge. */

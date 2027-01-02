@@ -7,6 +7,7 @@ import dev.ipf.marmotkit.OnboardingStepFfi
 import dev.ipf.whitenoise.android.state.AppAccountSessionActivation
 import dev.ipf.whitenoise.android.state.AppAccountSessionCoordinator
 import dev.ipf.whitenoise.android.state.HeldNativeCall
+import dev.ipf.whitenoise.android.state.NativeStart
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -124,6 +125,104 @@ class MarmotRelayPreviewClientTest {
                     withTimeout(5_000) { controller.close() }
                     parent.cancel()
                 }
+            }
+        }
+
+    /** A second failed startup waiter cannot shut down the runtime while the detached editor still owns a proposal. */
+    @Test fun concurrentStartupWaitersDiscardTheHeldPreviewBeforeShutdown() {
+        verifyStartupCleanup(backFirst = false)
+    }
+
+    /** Back while the editor is busy detaches the controller before either failed-start waiter arrives. */
+    @Test fun startupWaitersJoinAPreviewAlreadyClosingFromBack() {
+        verifyStartupCleanup(backFirst = true)
+    }
+
+    private fun verifyStartupCleanup(backFirst: Boolean) =
+        runBlocking {
+            with(ClosedMountPreviewFixture()) {
+                val release = AccountSetupDrain(parent)
+                val close: suspend () -> Unit = {
+                    release.close { controller.takeIf { mounted.getAndSet(false) } }
+                }
+                val start = NativeStart()
+                val failure = IllegalStateException("synthetic native startup failure")
+                start.launched().complete(Result.failure(failure))
+                try {
+                    controller.reconnect()
+                    withTimeout(5_000) { controller.state.first { it.snapshot != null && !it.busy } }
+                    controller.edit(OnboardingStepFfi.RELAYS, OnboardingActionFfi.EDIT_RELAYS, 3uL)
+                    withTimeout(5_000) { previewEntered.await() }
+                    cleanup.set(true)
+                    val back = if (backFirst) launch(start = CoroutineStart.UNDISPATCHED) { close() } else null
+                    val waiters =
+                        List(2) {
+                            async(start = CoroutineStart.UNDISPATCHED) {
+                                val outcome = start.resultAfterSetupDrain(close)
+                                owner.withLifetime { assertNull(nativeCurrent.get().proposal) }
+                                assertEquals(failure, outcome.exceptionOrNull())
+                            }
+                        }
+                    assertFalse(mounted.get())
+                    previewReply.getAndSet(null)!!.resumeWith(Result.success(preview))
+                    cleanupRead.awaitEntered()
+                    assertFalse(waiters.any { it.isCompleted })
+                    cleanupRead.release(preview)
+                    withTimeout(5_000) {
+                        waiters.forEach { it.await() }
+                        back?.join()
+                    }
+                    assertEquals(1, cancels.get())
+                } finally {
+                    finishing.set(true)
+                    previewReply.getAndSet(null)?.resumeWith(Result.success(preview))
+                    cleanupRead.release(preview)
+                    withTimeout(5_000) { controller.close() }
+                    parent.cancel()
+                }
+            }
+        }
+
+    /** An Open Chats command which observes the failed start first must not try to join its own lifetime. */
+    @Test fun failedStartupCanCancelItsOwnOpenChatsWaiter() =
+        runBlocking {
+            val parent = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val release = AccountSetupDrain(parent)
+            val start = NativeStart()
+            val failure = IllegalStateException("synthetic startup failure during setup")
+            start.launched().complete(Result.failure(failure))
+            val mounted = AtomicBoolean(true)
+            val returned = CompletableDeferred<Unit>()
+            lateinit var controller: AccountSetupController
+            val close: suspend () -> Unit = {
+                release.close { controller.takeIf { mounted.getAndSet(false) } }
+            }
+            controller =
+                AccountSetupController(
+                    SETUP_TEST_ACCOUNT,
+                    FakeSetupClient(setupSnapshot(ready = true)),
+                    parent,
+                    mounted::get,
+                    onReady = {
+                        try {
+                            start.resultAfterSetupDrain(close)
+                            false
+                        } finally {
+                            returned.complete(Unit)
+                        }
+                    },
+                    onCancelled = {},
+                )
+            try {
+                controller.openChats()
+                withTimeout(5_000) {
+                    returned.await()
+                    assertFalse(mounted.get())
+                    assertEquals(failure, start.resultAfterSetupDrain(close).exceptionOrNull())
+                    controller.close()
+                }
+            } finally {
+                parent.cancel()
             }
         }
 

@@ -169,6 +169,8 @@ internal class FriendsOnMarmotOwner(
         scopeKey: String,
         token: String,
     ): FriendsOnMarmotWorkResult {
+        // A bounded bootstrap wait can end while native start still runs; the receipt waits for its result.
+        if (!appState.nativeStart.isFinished()) return FriendsOnMarmotWorkResult.Retry
         reconcile(recoverPending = false)
         val summaries = appState.authoritativeAccounts.value
         if (summaries == null || appState.marmotOrNull() == null) {
@@ -328,6 +330,16 @@ internal class FriendsOnMarmotOwner(
                 .filter { it.label == accountRef }
                 .map { AccountKey(it.label, it.accountIdHex) }
         retire((accounts.keys.filter { it.label == accountRef } + identities).toSet())
+    }
+
+    /**
+     * Drops the discoveries of a runtime that failed to start. Its accounts stay linked, so their saved receipts and
+     * scheduled Workers wait for the next runtime.
+     */
+    fun detachRuntime() {
+        runtime = null
+        accounts.values.forEach { it.discovery.retire() }
+        accounts.clear()
     }
 
     /** Retires old runtime discoveries and receipts whose accounts have left the authoritative linked inventory. */

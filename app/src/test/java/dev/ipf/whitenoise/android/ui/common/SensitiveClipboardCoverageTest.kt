@@ -113,7 +113,7 @@ class SensitiveClipboardCoverageTest {
         val UNCONDITIONAL_CLEAR_CALLERS =
             listOf(
                 "ui/common/Clipboard.kt",
-                "ui/onboarding/OnboardingScreen.kt",
+                "ui/onboarding/SignInFieldState.kt",
                 "ui/onboarding/remotesigner/BunkerClipboardPaste.kt",
                 "ui/profile/AddIdentitySheet.kt",
             )

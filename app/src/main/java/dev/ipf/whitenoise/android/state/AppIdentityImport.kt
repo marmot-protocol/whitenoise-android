@@ -8,6 +8,7 @@ import dev.ipf.marmotkit.ExternalAccountSignerFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.OnboardingSnapshotFfi
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.amber.AmberPublicKeyResult
 import dev.ipf.whitenoise.android.amber.AmberSignerController
 import dev.ipf.whitenoise.android.amber.PendingSignerBinding
@@ -56,8 +57,8 @@ internal interface AppIdentityImportHost {
 
     suspend fun refreshLocalNotificationSettings()
 
-    /** Moves the app to its Ready phase and announces the imported identity. */
-    fun publishImportedIdentityReady()
+    /** Announces the saved identity and moves to Ready when it opened. */
+    fun presentImportedIdentity(opened: Boolean)
 
     fun warmProfile(accountIdHex: String)
 
@@ -121,7 +122,6 @@ internal class AppIdentityImport(
                 val summary = engineLogin(trimmed, selectedRelaysOnly, ownsOrigin)
                 recordEnteredKey(summary.accountIdHex)
                 activateImportedIdentity(summary, originRuntime, originEpoch, originSelection)
-                IdentityImportOutcome.Success
             }
         } catch (error: Throwable) {
             rethrowIfCancellation(error)
@@ -161,7 +161,6 @@ internal class AppIdentityImport(
             val summary = engineRecoveringLogin(trimmed, selectedRelaysOnly, ownsOrigin)
             recordEnteredKey(summary.accountIdHex)
             activateImportedIdentity(summary, originRuntime, originEpoch, originSelection)
-            IdentityImportOutcome.Success
         } catch (error: Throwable) {
             rethrowIfCancellation(error)
             logRedactedIdentityFailure("identity setup recovery", error)
@@ -289,25 +288,46 @@ internal class AppIdentityImport(
         expectedRuntime: MarmotInterface?,
         expectedEpoch: Int,
         expectedSelection: Long? = null,
-    ) {
-        val ownsRuntime = { host.runtimeGeneration == expectedEpoch && host.marmot() === expectedRuntime }
+    ): IdentityImportOutcome {
+        val runtime = requireImportRuntime(expectedRuntime)
+        val ownsRuntime = { host.runtimeGeneration == expectedEpoch && host.marmotOrNull() === runtime }
         host.withAccountLifetime {
             if (!ownsRuntime()) throw CancellationException("Import runtime was replaced")
             host.marmotIo { enforceAppOwnedAttachmentAcquisitionPolicy(listOf(summary.label)) }
         }
         host.refreshAccounts()
-        if (expectedSelection != null && !host.accountSession.handoff.isCurrent(expectedSelection)) {
-            throw CancellationException("Import selection was replaced")
-        }
+        requireCurrentImportSelection(expectedSelection)
+        var refusedSelection: Long? = null
         val receipt =
-            host.activateAccountSession(AccountSessionActivationRequest(summary.label, shouldActivate = ownsRuntime))
+            host.activateAccountSession(
+                AccountSessionActivationRequest(
+                    summary.label,
+                    shouldActivate = ownsRuntime,
+                    onStoredStartupRefused = { refusedSelection = it },
+                ),
+            )
+        refusedSelection?.let { generation ->
+            requireCurrentImportSelection(generation, ownsRuntime())
+            return IdentityImportOutcome.SavedNotOpened
+        }
         if (receipt != null) {
             host.accountSession.finishImportedIdentity(
                 receipt = receipt,
                 refreshSettings = host::refreshLocalNotificationSettings,
-                publishReady = host::publishImportedIdentityReady,
+                publishReady = { host.presentImportedIdentity(opened = true) },
                 warmProfile = { host.warmProfile(summary.accountIdHex) },
             )
+        }
+        return IdentityImportOutcome.Success
+    }
+
+    /** Retires a superseded receipt before it can announce saved or opened feedback. */
+    private fun requireCurrentImportSelection(
+        selection: Long?,
+        runtimeCurrent: Boolean = true,
+    ) {
+        if (!runtimeCurrent || (selection != null && !host.accountSession.handoff.isCurrent(selection))) {
+            throw CancellationException("Import selection was replaced")
         }
     }
 
@@ -419,7 +439,9 @@ internal class AppIdentityImport(
                     requireRuntime,
                 )
             host.rememberRemoteSignerAccount(pubkeyHex, remote = false)
-            activateImportedIdentity(summary, runtime, epoch, selection)
+            if (activateImportedIdentity(summary, runtime, epoch, selection) == IdentityImportOutcome.SavedNotOpened) {
+                host.presentImportedIdentity(opened = false)
+            }
         } finally {
             pendingBinding.disarm()
         }
@@ -513,3 +535,7 @@ internal class AppIdentityImport(
         return summary
     }
 }
+
+/** Explains a saved profile when the external sign-in surface closes after linking. */
+internal fun WhiteNoiseAppState.presentImportedIdentitySaved() =
+    presentTransient(R.string.sign_in_profile_saved_not_opened, kind = TransientNoticeKind.Information)

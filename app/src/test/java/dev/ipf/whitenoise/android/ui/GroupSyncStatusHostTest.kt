@@ -1,22 +1,19 @@
 package dev.ipf.whitenoise.android.ui
 
-import dev.ipf.whitenoise.android.state.AppPhase
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
 /** When the group-sync host may read MDK's recovery status for the active account. */
 class GroupSyncStatusHostTest {
-    /** A restored account is not read while bootstrap runs, so no worker starts before `Marmot.start()`. */
-    @Test fun noReadBeforeBootstrapIsReady() {
-        assertNull(groupSyncReadAccount(AppPhase.Bootstrapping, ACCOUNT))
-        assertNull(groupSyncReadAccount(AppPhase.Onboarding, ACCOUNT))
+    /** An open account is not read while native start runs, so no worker starts before `Marmot.start()`. */
+    @Test fun noReadBeforeTheRuntimeStarted() {
+        assertNull(groupSyncReadAccount(runtimeStarted = false, ACCOUNT))
     }
 
-    /** Once local activation publishes Ready, the active account is read. */
-    @Test fun readsTheActiveAccountOnceReady() {
-        assertEquals(ACCOUNT, groupSyncReadAccount(AppPhase.Ready, ACCOUNT))
-        assertNull(groupSyncReadAccount(AppPhase.Ready, null))
+    @Test fun readsTheActiveAccountOnceTheRuntimeStarted() {
+        assertEquals(ACCOUNT, groupSyncReadAccount(runtimeStarted = true, ACCOUNT))
+        assertNull(groupSyncReadAccount(runtimeStarted = true, null))
     }
 
     private companion object {

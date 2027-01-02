@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.ui.onboarding.SignUpOwner
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -15,20 +16,23 @@ class SignUpIdentityCoordinatorTest {
             val coordinator = SignUpIdentityCoordinator()
             val originalOwner = SignUpOwner(runtime = 1, accountRef = null)
             val replacementOwner = SignUpOwner(runtime = 1, accountRef = "other")
+            val reconcileRetired: suspend (AccountSummaryFfi) -> Unit = {
+                error("The same native runtime still owns the receipt")
+            }
             var creations = 0
-            val first = coordinator.createOrReuse(originalOwner) { account(++creations) }
-            val resumed = coordinator.createOrReuse(replacementOwner) { account(++creations) }
+            val first = coordinator.createOrReuse(originalOwner, reconcileRetired) { account(++creations) }
+            val resumed = coordinator.createOrReuse(replacementOwner, reconcileRetired) { account(++creations) }
             assertEquals(first, resumed)
             assertEquals(1, creations)
-            assertTrue(coordinator.hasPendingReceipt())
+            assertTrue(coordinator.hasPendingReceipt(replacementOwner))
             val activated =
                 coordinator.reconcile(resumed) { retainedOwner ->
                     assertEquals(originalOwner, retainedOwner)
                     SignUpIdentityReconciliation(receiptHandled = true, activated = false)
                 }
             assertFalse(activated)
-            assertFalse(coordinator.hasPendingReceipt())
-            coordinator.createOrReuse(replacementOwner) { account(++creations) }
+            assertFalse(coordinator.hasPendingReceipt(replacementOwner))
+            coordinator.createOrReuse(replacementOwner, reconcileRetired) { account(++creations) }
             assertEquals(2, creations)
         }
 

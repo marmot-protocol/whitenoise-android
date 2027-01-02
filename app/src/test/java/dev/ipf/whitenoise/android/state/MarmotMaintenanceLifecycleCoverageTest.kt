@@ -20,6 +20,8 @@ class MarmotMaintenanceLifecycleCoverageTest {
         appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/AppStatePushWakeRecovery.kt")
     private val lifecycle =
         appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/MarmotMaintenanceLifecycle.kt")
+    private val nativeStart =
+        appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/NativeStart.kt")
     private val binding =
         appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/AppStateMaintenanceLifecycle.kt")
 
@@ -28,7 +30,7 @@ class MarmotMaintenanceLifecycleCoverageTest {
     fun appStateWiresForegroundRuntimeAndAccountEdges() {
         val suppressionBody = appState.functionBody("publishNotificationSuppression")
         assertTrue(suppressionBody.contains("maintenanceLifecycle.setAppInForeground(next.inForeground)"))
-        val startBody = appState.functionBody("startMarmotWithNotificationListener")
+        val startBody = nativeStart.functionBody("completeNativeStart")
         assertTrue(startBody.contains("notifyMaintenanceRuntimeStarted(runtime.marmot)"))
         val clearBody = appState.functionBody("clearMarmotRuntime")
         assertTrue(clearBody.contains("maintenanceLifecycle.onRuntimeCleared(runtime.marmot)"))

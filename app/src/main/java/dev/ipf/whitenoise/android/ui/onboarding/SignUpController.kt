@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.AccountSummaryFfi
+import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.media.ImageUploadDraft
 import kotlinx.coroutines.CancellationException
@@ -22,7 +23,17 @@ internal data class SignUpOwner(
     val runtime: Int,
     val accountRef: String?,
     val selection: Long = 0,
-)
+    val native: MarmotInterface? = null,
+) {
+    /** Startup Retry can replace the native client without advancing the destructive-wipe generation. */
+    fun sameRuntimeAs(other: SignUpOwner): Boolean = runtime == other.runtime && native === other.native
+
+    /** Checks whether the captured account and selection still own the native operation. */
+    fun sameSelectionAs(other: SignUpOwner): Boolean =
+        sameRuntimeAs(other) &&
+            accountRef == other.accountRef &&
+            selection == other.selection
+}
 
 /** The form only creates the account; whatever is left to publish follows after it closed. */
 internal enum class SignUpStage {
@@ -46,7 +57,7 @@ internal class SignUpController(
     private val currentOwner: () -> SignUpOwner,
     private val ownerAvailable: () -> Boolean,
     private val create: suspend (SignUpOwner, UserProfileMetadataFfi) -> AccountSummaryFfi,
-    private val hasPendingIdentityReceipt: () -> Boolean,
+    private val hasPendingIdentityReceipt: (SignUpOwner) -> Boolean,
     private val qualify: suspend (AccountSummaryFfi) -> Unit,
     private val accept: suspend (AccountSummaryFfi, SignUpOwner) -> Boolean,
     private val finish: (AccountSummaryFfi, SignUpOwner, SignUpProfileDraft) -> Boolean,
@@ -57,13 +68,13 @@ internal class SignUpController(
         private set
     var acceptedIdentity by mutableStateOf<AccountSummaryFfi?>(null)
         private set
-    private var discarded = false
+    private var presentationRetired by mutableStateOf(false)
     private val openingOwner = currentOwner()
     private var owner: SignUpOwner? = null
 
     /** The owned form stays routable even when completed bootstrap restores the app phase to Ready. */
     fun canPresent(): Boolean {
-        val retired = discarded || stage == SignUpStage.Complete || stage == SignUpStage.OwnerChanged
+        val retired = presentationRetired || stage == SignUpStage.Complete || stage == SignUpStage.OwnerChanged
         if (retired || !ownerAvailable()) {
             return false
         }
@@ -71,9 +82,9 @@ internal class SignUpController(
         val expected = acceptedIdentity?.let { captured.copy(accountRef = it.label) } ?: captured
         val current = currentOwner()
         return if (acceptedIdentity == null) {
-            current == expected
+            current.sameSelectionAs(expected)
         } else {
-            current.runtime == expected.runtime && current.accountRef == expected.accountRef
+            current.sameRuntimeAs(expected) && current.accountRef == expected.accountRef
         }
     }
 
@@ -94,10 +105,15 @@ internal class SignUpController(
         scope.launch { advance() }
     }
 
+    /** Hide a stale form across startup Retry without cancelling the account's accepted profile delivery. */
+    fun retirePresentation() {
+        presentationRetired = true
+    }
+
     /** Back before accepted creation discards only the local draft and never issues a native command. */
     fun discardUnsubmitted(): Boolean {
-        if (stage.busy || hasPendingIdentityReceipt() || acceptedIdentity != null) return false
-        discarded = true
+        if (stage.busy || acceptedIdentity != null || hasPendingIdentityReceipt(owner ?: openingOwner)) return false
+        retirePresentation()
         draft = null
         owner = null
         stage = SignUpStage.Editing
@@ -112,7 +128,7 @@ internal class SignUpController(
         val current = currentOwner()
         return expected != null &&
             ownerAvailable() &&
-            current.runtime == expected.runtime &&
+            current.sameRuntimeAs(expected) &&
             current.accountRef == expected.accountRef
     }
 
@@ -137,7 +153,7 @@ internal class SignUpController(
     private suspend fun ensureAcceptedIdentity(): Boolean {
         if (acceptedIdentity != null) return true
         val captured = checkNotNull(owner)
-        return if (ownerAvailable() && currentOwner() == captured) {
+        return if (ownerAvailable() && currentOwner().sameSelectionAs(captured)) {
             // The photo needs an account to upload under, so only the text fields go first.
             val created = create(captured, checkNotNull(draft).profileMetadata(picture = null))
             qualify(created)

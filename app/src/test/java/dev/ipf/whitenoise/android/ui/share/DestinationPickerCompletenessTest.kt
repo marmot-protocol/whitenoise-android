@@ -223,7 +223,7 @@ class DestinationPickerCompletenessTest {
                 BlockListSnapshotFfi(1uL, listOf(BlockedUserFfi(PEER_A, isPrivate = false, createdAtMs = 1L))),
             )
         }
-        state.runtimeMirrors.blocks.bind(ACCOUNT_REF, state::openBlockListSubscription)
+        state.runtimeMirrors.blocks.bind(ACCOUNT_REF, open = state::openBlockListSubscription)
         state.liveSubscriptionOverrides.chatList =
             ChatListLiveSubscriptions(
                 openChatListWindow = { _, _ -> error("no live window") },
@@ -274,7 +274,7 @@ class DestinationPickerCompletenessTest {
                 BlockListSnapshotFfi(1uL, listOf(BlockedUserFfi(PEER_A, isPrivate = false, createdAtMs = 1L))),
             )
         }
-        state.runtimeMirrors.blocks.bind(ACCOUNT_REF, state::openBlockListSubscription)
+        state.runtimeMirrors.blocks.bind(ACCOUNT_REF, open = state::openBlockListSubscription)
         state.liveSubscriptionOverrides.chatList =
             ChatListLiveSubscriptions(
                 openChatListWindow = { _, _ -> error("no live window") },
@@ -365,7 +365,7 @@ class DestinationPickerCompletenessTest {
                     }
                 },
             )
-        state.runtimeMirrors.blocks.bind(ACCOUNT_REF, state::openBlockListSubscription)
+        state.runtimeMirrors.blocks.bind(ACCOUNT_REF, open = state::openBlockListSubscription)
         state.attachChatsController(ChatsController(state, ACCOUNT_REF) { _, _ -> emptyList() }.also(controllers::add))
         val factory: (WhiteNoiseAppState) -> ChatsController = { app ->
             offWindowDmController(app, accountBRef, accountBHex, listOf(offWindowUnblocked, offWindowBlocked)) { id ->

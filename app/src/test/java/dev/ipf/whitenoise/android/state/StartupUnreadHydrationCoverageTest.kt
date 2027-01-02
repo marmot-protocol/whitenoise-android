@@ -4,6 +4,7 @@ import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.mainSourceFile
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
@@ -15,6 +16,9 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 /** Regression coverage for cold-start contention with MDK's deferred group hydration. */
 @RunWith(RobolectricTestRunner::class)
@@ -54,6 +58,60 @@ class StartupUnreadHydrationCoverageTest {
             }
         }
 
+    /** Counts begun by a frame drawn during native start are read again for the account list from after it. */
+    @Test
+    fun unreadCountsBegunDuringNativeStartAreReadAgainAfterIt() =
+        runBlocking {
+            val allowFirstCount = CountDownLatch(1)
+            val countsRead = AtomicInteger()
+            NotificationBootstrapTestFixture(
+                context = ApplicationProvider.getApplicationContext(),
+                initiallyBlockRuntimeStartSynchronously = true,
+                accounts =
+                    listOf(
+                        AccountSummaryFfi("self", "11".repeat(32), true, false, false, true, false),
+                        AccountSummaryFfi("other", "22".repeat(32), true, false, false, true, false),
+                    ),
+                emitStartupNotification = false,
+                localDisplayName = null,
+                onUserProfile = { null },
+                onChatList = { ref ->
+                    if (ref == "other") {
+                        // The first count is still running when the account list is read again.
+                        if (countsRead.incrementAndGet() == 1) allowFirstCount.await(10, TimeUnit.SECONDS)
+                        listOf(chatRow("aa".repeat(32)).copy(unreadCount = 3uL, hasUnread = true))
+                    } else {
+                        emptyList()
+                    }
+                },
+            ).use { fixture ->
+                val bootstrap = async { fixture.bootstrap() }
+                try {
+                    withTimeoutOrNull(5_000) { while (fixture.appState.phase != AppPhase.Ready) delay(1) }
+                    assertEquals("stored chats open during native start", AppPhase.Ready, fixture.appState.phase)
+                    fixture.runOnMainLooperPumping {
+                        fixture.appState.recordAccountSwitchLocalSnapshotRendered("self", 0)
+                    }
+                    fixture.runWithMainLooperPumping {
+                        withTimeoutOrNull(5_000) { while (countsRead.get() == 0) delay(1) }
+                    }
+                    assertEquals("the first count began during native start", 1, countsRead.get())
+                    fixture.allowRuntimeStart()
+                    bootstrap.await()
+                } finally {
+                    fixture.allowRuntimeStart()
+                    allowFirstCount.countDown()
+                }
+                fixture.runWithMainLooperPumping {
+                    withTimeoutOrNull(5_000) {
+                        while (fixture.appState.confirmedUnreadCountForAccount("other") == 0uL) delay(1)
+                    }
+                }
+                assertEquals(3uL, fixture.appState.confirmedUnreadCountForAccount("other"))
+            }
+        }
+
+    /** Startup selects and activates an account before it publishes Ready. */
     @Test
     fun bootstrapPublishesReadyOnlyAtTheLocalActivationBoundary() {
         val bootstrap = appStateSource().readText().functionBody("bootstrapLocked")
@@ -61,7 +119,11 @@ class StartupUnreadHydrationCoverageTest {
             mainSourceFile("state/AppStateBootstrapStartup.kt").readText().functionBody("activateStartupAccount")
         val activate = startup.indexOf("setActiveAccount(")
         val requireActivation = startup.indexOf("activated -> return", startIndex = activate)
-        assertTrue("bootstrap must pass startup targets through activation", "activateStartupAccount(" in bootstrap)
+        val opener = mainSourceFile("state/NativeStart.kt").readText().functionBody("openStartupAccount")
+        assertTrue(
+            "bootstrap must pass startup targets through activation",
+            "openStartupAccount(" in bootstrap && "activateStartupAccount(" in opener,
+        )
         assertTrue("startup must select an account before publishing Ready", activate >= 0)
         val activation =
             appStateSource()

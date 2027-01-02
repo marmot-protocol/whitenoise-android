@@ -8,17 +8,14 @@ class AuditRuntimeIntegrationContractTest {
     /** The readiness marker is emitted after startup and uses persisted upload consent. */
     @Test
     fun readinessMarkerFollowsSuccessfulRuntimeStart() {
-        val source = appStateSource()
         val startBody =
-            source
-                .substringAfter("private suspend fun startMarmotWithNotificationListener")
-                .substringBefore("private suspend fun resumeCompletedBootstrap")
+            mainSource("state/NativeStart.kt")
+                .substringAfter("internal suspend fun WhiteNoiseAppState.completeNativeStart")
+                .substringBefore("internal suspend fun WhiteNoiseAppState.stopNotificationListenerAfterNativeStart")
         val started =
-            startBody.indexOf("runtimeStartResult.await().getOrThrowAtStartupStage(BootstrapStage.RUNTIME_START)")
+            startBody.indexOf("nativeStart.result().getOrThrowAtStartupStage(BootstrapStage.RUNTIME_START)")
         val marker = startBody.indexOf("auditUploadConsent.readyForStartupMarker")
         assertTrue(started >= 0)
         assertTrue(marker > started)
     }
-
-    private fun appStateSource(): String = mainSource("state/AppState.kt")
 }

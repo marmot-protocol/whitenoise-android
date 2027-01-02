@@ -96,7 +96,7 @@ internal fun WhiteNoiseAppState.withoutUnseenFirstList(plan: AccountSwitchPreloa
  */
 internal fun WhiteNoiseAppState.onChatListScreenExpected(expected: Boolean) {
     if (expected) {
-        accountSwitchHandoff.startupPrefetch.takeSkipped()?.let(::beginStartupChatListPrefetch)
+        beginStartupChatListPrefetch()
     } else {
         accountSwitchHandoff.firstList.takeKeptForScreen().forEach(accountSwitchHandoff::discardOutdated)
     }

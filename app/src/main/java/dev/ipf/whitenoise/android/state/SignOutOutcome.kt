@@ -46,6 +46,41 @@ internal fun signOutOutcome(
     return SignOutOutcome(next, if (next == null) AppPhase.Onboarding else AppPhase.Ready)
 }
 
+/** Attempts one recovery from a stored-start refusal while the original sign-out still owns selection. */
+internal suspend fun WhiteNoiseAppState.activateSignOutSuccessor(
+    signedOut: String,
+    next: String,
+    signOutGeneration: Long,
+    ownerIsCurrent: () -> Boolean,
+    onActivated: () -> Unit,
+): AccountSessionActivationReceipt? {
+    /** Attempts the successor under the current sign-out selection and captures a refusal for one retry. */
+    suspend fun activate(
+        label: String,
+        selection: Long,
+        onRefused: ((Long) -> Unit)? = null,
+    ): AccountSessionActivationReceipt? {
+        val request =
+            withStoredStartupSwitchPublication(
+                AccountSessionActivationRequest(label, openPendingSetup = false, onStoredStartupRefused = onRefused),
+            )
+        return accountSession.activateAfterSignOutIfCurrent(
+            selection,
+            request,
+            beforePrepare = { generation -> !routePendingAccountSetup(request, generation) },
+            onActivated = onActivated,
+            ownerIsCurrent = ownerIsCurrent,
+        )
+    }
+
+    var refusedSelection: Long? = null
+    val receipt = activate(next, signOutGeneration) { refusedSelection = it }
+    return receipt ?: refusedSelection?.let { generation ->
+        val eligible = signOutOutcome(accounts, signedOut) { !it.unlinked && accountSetup.eligible(it) }
+        eligible.nextActiveRef?.let { activate(it, generation) }
+    }
+}
+
 /** Settles earlier wipe receipts before choosing which remaining profile can open. */
 internal suspend fun WhiteNoiseAppState.nextActiveAfterWipe(
     accounts: List<AccountSummaryFfi>,

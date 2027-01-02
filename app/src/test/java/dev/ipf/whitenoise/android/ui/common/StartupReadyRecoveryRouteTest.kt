@@ -1,10 +1,12 @@
 package dev.ipf.whitenoise.android.ui.common
 
 import android.content.Context
+import android.os.Looper
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.lifecycle.SavedStateHandle
@@ -35,16 +37,86 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
-/** Exercises the actual Ready/no-snapshot app gate, with the native subscription held open. */
+/** Exercises root startup recovery and account handoff while the next native read is held open. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
 class StartupReadyRecoveryRouteTest {
     @get:Rule val composeRule = createComposeRule()
+
+    /** Once startup ends the visible account, only loading covers the wait for the next local chat list. */
+    @Test
+    fun rootHidesEndedAccountWhileItsSuccessorLoads() {
+        val accounts = CopyOnWriteArrayList(listOf(account(), UiOtherFixtures.account(SUCCESSOR, "b".repeat(64))))
+        val readingSuccessor = CountDownLatch(1)
+        val releaseSuccessor = CountDownLatch(1)
+        NotificationBootstrapTestFixture(
+            context,
+            accounts = accounts,
+            chatListRows = listOf(row()),
+            initiallyBlockRuntimeStartSynchronously = true,
+            emitStartupNotification = false,
+            onRuntimeStart = { accounts[0] = account().copy(signedOut = true) },
+            onPresentedChatList = { label ->
+                if (label == ACCOUNT) {
+                    listOf(row())
+                } else {
+                    readingSuccessor.countDown()
+                    check(releaseSuccessor.await(30, TimeUnit.SECONDS))
+                    emptyList()
+                }
+            },
+        ).use { fixture ->
+            val app = fixture.appState
+            val shell = MainShellStateHolder(app, SavedStateHandle())
+            val visible = mutableStateOf(true)
+            app.markDefaultNotificationsEnableAttempted()
+            composeRule.setContent {
+                WhiteNoiseTheme(darkTheme = false) { if (visible.value) WhiteNoiseApp(app, shell, 0, 0) }
+            }
+            try {
+                waitForStartup { app.phase == AppPhase.Ready }
+                composeRule.onNodeWithText(TITLE).assertIsDisplayed()
+                composeRule.mainClock.autoAdvance = false
+                fixture.allowRuntimeStart()
+                waitForStartup { readingSuccessor.count == 0L }
+                composeRule.mainClock.advanceTimeByFrame()
+                composeRule.mainClock.advanceTimeByFrame()
+                composeRule.onNodeWithText(TITLE).assertDoesNotExist()
+                composeRule.onNodeWithTag(STARTUP_LOADING_TEST_TAG).assertIsDisplayed()
+                composeRule.onRoot().captureRoboImage("src/test/snapshots/startup_ended_account_handoff_light.png")
+                composeRule.mainClock.autoAdvance = true
+                releaseSuccessor.countDown()
+                waitForStartup { app.bootstrapCompleted }
+                assertEquals(SUCCESSOR, app.activeAccountRef)
+            } finally {
+                composeRule.mainClock.autoAdvance = true
+                fixture.allowRuntimeStart()
+                releaseSuccessor.countDown()
+                composeRule.runOnIdle {
+                    visible.value = false
+                    shell.release()
+                }
+                composeRule.waitForIdle()
+            }
+        }
+    }
+
+    /** Drains main-looper work posted from native IO without advancing the Compose animation clock. */
+    private fun waitForStartup(predicate: () -> Boolean) {
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            shadowOf(Looper.getMainLooper()).idle()
+            predicate()
+        }
+    }
 
     /** Recovery stays visible across Retry without re-opening native work or consuming a restored route. */
     @Test fun rootRendersRecoveryWithoutRemountingTheBindOrRestoringProtectedContent() {
@@ -226,6 +298,7 @@ class StartupReadyRecoveryRouteTest {
 
     private companion object {
         const val ACCOUNT = "local-startup-account"
+        const val SUCCESSOR = "successor-startup-account"
         const val GROUP_ID = "1111111111111111111111111111111111111111111111111111111111111111"
         const val TITLE = "Persisted local startup room"
     }

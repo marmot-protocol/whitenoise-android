@@ -27,13 +27,13 @@ class AttachmentPolicyStartupOrderingTest {
         val bootstrap =
             appState
                 .substringAfter("fun startBootstrapRuntimeLocked(")
-                .substringBefore("fun startMarmotWithNotificationListener(")
+                .substringBefore("fun closeFailedBootstrapRuntime(")
         assertOrdered(
             bootstrap,
             "enforceAppOwnedAttachmentAcquisitionForKnownAccounts()",
-            "startMarmotWithNotificationListener(runtime)",
+            "launchNativeStart(runtime.marmot)",
         )
-        val body = appState.functionBody("startMarmotWithNotificationListener")
+        val body = source("NativeStart.kt").readText()
         assertTrue(
             "post-start policy I/O would reopen the admission race",
             !body.contains("enforceAppOwnedAttachmentAcquisition"),

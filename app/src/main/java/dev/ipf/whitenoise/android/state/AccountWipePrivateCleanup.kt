@@ -1,3 +1,5 @@
+@file:Suppress("TooManyFunctions") // Cohesive account-wipe cleanup journal, startup guard, and retry helpers.
+
 package dev.ipf.whitenoise.android.state
 
 import android.util.AtomicFile
@@ -426,6 +428,21 @@ internal suspend fun WhiteNoiseAppState.finishAccountWipeCleanup(
             )
         }
     }
+
+/** Whether [account] has an unfinished recorded or unrecorded wipe that must settle before opening stored chats. */
+internal suspend fun WhiteNoiseAppState.hasPendingWipedDrafts(account: String): Boolean {
+    if (wipeJournalIndex.isKnownAbsent(account) && !hasUnrecordedActivationCleanup(account)) return false
+    val (pending, unreadable) =
+        readAccountWipeCleanup {
+            resolveForActivation(
+                account = account,
+                unrecordedRemovals = unrecordedAccountWipeRemovals,
+                unrecordedEditors = unrecordedWipedEditorCleanups,
+                unrecordedVoices = unrecordedSignedOutVoiceCleanups,
+            )
+        }
+    return unreadable || pending?.removed == true || pending?.voicePending == true
+}
 
 /**
  * Finishes a removed account's recorded private cleanup before a session for the same label opens. Signing the account

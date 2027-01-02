@@ -16,8 +16,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.LifecycleStartEffect
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.RecipientSearch
-import dev.ipf.whitenoise.android.state.AppPhase
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.runtimeStarted
 import dev.ipf.whitenoise.android.ui.common.InlineErrorBanner
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
 import dev.ipf.whitenoise.android.ui.settings.SettingsExplainer
@@ -37,7 +37,7 @@ internal fun FriendsOnMarmotRoute(
     error: StartChatErrorUiState?,
     actions: NewMessageActions,
 ) {
-    val ready = appState.phase == AppPhase.Ready && appState.accountListLoaded
+    val ready = appState.runtimeStarted && appState.accountListLoaded
     FriendsOnMarmotVisit(discovery, ready, actions.back)
     val state by discovery.state.collectAsState()
     LaunchedEffect(state.readyIds) { if (state.readyIds.isNotEmpty()) appState.requestProfiles(state.readyIds) }

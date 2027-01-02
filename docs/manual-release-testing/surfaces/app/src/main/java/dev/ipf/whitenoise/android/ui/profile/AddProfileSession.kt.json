@@ -1,0 +1,48 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/AddProfileSession.kt",
+  "legacy_sha256": "126a5bb2f109211ea278f7d72cb6201b1ffe70736a8884e9d117f82eee86b334",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "R.string.toast_amber_sign_in_cancelled",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/AddProfileSession.kt",
+        "anchor": "R.string.toast_amber_sign_in_cancelled",
+        "test_ids": [
+          "PRO-001",
+          "NAV-007",
+          "ONB-020"
+        ]
+      },
+      {
+        "surface": "R.string.toast_couldnt_create_identity",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/AddProfileSession.kt",
+        "anchor": "R.string.toast_couldnt_create_identity",
+        "test_ids": [
+          "PRO-001",
+          "NAV-007",
+          "ONB-020"
+        ]
+      },
+      {
+        "surface": "R.string.toast_couldnt_login_amber",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/AddProfileSession.kt",
+        "anchor": "R.string.toast_couldnt_login_amber",
+        "test_ids": [
+          "PRO-001",
+          "NAV-007",
+          "ONB-020"
+        ]
+      },
+      {
+        "surface": "R.string.sign_in_profile_saved_not_opened",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/AddProfileSession.kt",
+        "anchor": "R.string.sign_in_profile_saved_not_opened",
+        "test_ids": [
+          "ONB-006",
+          "ONB-012"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

@@ -264,8 +264,7 @@ internal fun WhiteNoiseAppState.evictWipedAccountSwitchCaches(wipedRef: String) 
 }
 
 /**
- * Runs post-publish avatar prewarm and mention name recheck, or the unread count an unseen start reads instead, then
- * idle warming for other shortcut accounts.
+ * Records the new profile's cache lifetime, then warms the published list and other shortcut accounts.
  */
 internal fun WhiteNoiseAppState.onAccountSwitchPublished(
     label: String,
@@ -273,6 +272,7 @@ internal fun WhiteNoiseAppState.onAccountSwitchPublished(
     switchingAccounts: Boolean,
     snapshot: AccountSwitchLocalSnapshot?,
 ) {
+    nativeStart.chatsPublished()
     if (snapshot?.prewarmAvatarsAfterPublish == true && snapshot.presentedRows != null) {
         launchPostPublishSwitchAvatarPrewarm(label, snapshot.presentedRows, generation)
     }

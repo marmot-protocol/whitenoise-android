@@ -15,10 +15,13 @@ internal class ProfileSwitcherSelection(
     var pendingLabel by mutableStateOf<String?>(null)
         private set
 
-    /** Invalidate UI intent synchronously on Back, Close, another route or sheet disposal. */
-    fun close() {
+    /** Invalidate UI intent synchronously on Back, Close or another route. */
+    fun close() = detach(preservePending = false)
+
+    /** An ended startup account's sheet is hidden while its admitted switch still owns the landing. */
+    fun detach(preservePending: Boolean) {
         open = false
-        cancelPending()
+        if (!preservePending) cancelPending()
     }
 
     /** Retire pending activation while Material owns exit; a cancelled hide keeps this sheet retryable. */
@@ -35,11 +38,11 @@ internal class ProfileSwitcherSelection(
         request: Int,
         runtime: Int,
     ): Boolean {
-        val currentRequest = open && generation == request && appState.runtimeGeneration == runtime
+        val currentRequest = generation == request && appState.runtimeGeneration == runtime
         return currentRequest &&
             !appState.profileSwitcherBlocked() &&
             appState.accounts.any {
-                it.label == label && it.accountIdHex.equals(accountIdHex, ignoreCase = true)
+                it.label == label && !it.unlinked && it.accountIdHex.equals(accountIdHex, ignoreCase = true)
             }
     }
 
@@ -69,7 +72,7 @@ internal class ProfileSwitcherSelection(
                     onActivated = {
                         if (ownsIntent() && appState.activeAccountRef == label) {
                             pendingLabel = null
-                            onActivated()
+                            if (open) onActivated()
                         }
                     },
                 )

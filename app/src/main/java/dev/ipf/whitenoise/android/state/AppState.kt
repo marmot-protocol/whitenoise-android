@@ -108,7 +108,6 @@ import dev.ipf.whitenoise.android.updates.AppSelfUpdateState
 import dev.ipf.whitenoise.android.updates.AppUpdateForegroundState
 import dev.ipf.whitenoise.android.updates.AppUpdateInfo
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -683,6 +682,7 @@ class WhiteNoiseAppState private constructor(
     }
 
     private val bootstrapRuntime = BootstrapRuntimeCoordinator<AppMarmotRuntime>(nativeContext = Dispatchers.IO)
+    internal val nativeStart = NativeStart()
     internal val startupPerformance = StartupPerformanceDiagnostics()
 
     internal val performanceTrace: AppPerformanceTrace =
@@ -1099,11 +1099,12 @@ class WhiteNoiseAppState private constructor(
                     override suspend fun refreshAccounts() = this@WhiteNoiseAppState.refreshAccounts()
 
                     override suspend fun activateAccountSession(request: AccountSessionActivationRequest) =
-                        this@WhiteNoiseAppState.activateAccountSession(request)
+                        this@WhiteNoiseAppState.activateAccountSession(withStoredStartupSwitchPublication(request))
 
                     override suspend fun refreshLocalNotificationSettings() = this@WhiteNoiseAppState.refreshLocalNotificationSettings()
 
-                    override fun publishImportedIdentityReady() {
+                    override fun presentImportedIdentity(opened: Boolean) {
+                        if (!opened) return this@WhiteNoiseAppState.presentImportedIdentitySaved()
                         phase = AppPhase.Ready
                         presentTransient(R.string.toast_identity_imported)
                     }
@@ -2505,7 +2506,10 @@ class WhiteNoiseAppState private constructor(
      */
     suspend fun retryBootstrap() {
         withContext(Dispatchers.Main.immediate) {
-            if (phase is AppPhase.Failed) phase = AppPhase.Bootstrapping
+            if (phase is AppPhase.Failed) {
+                accountSetup.blockedUntilRetry = false
+                phase = AppPhase.Bootstrapping
+            }
         }
         bootstrap()
     }
@@ -2514,47 +2518,49 @@ class WhiteNoiseAppState private constructor(
     internal var pendingNotificationPlatformSetup: Deferred<Unit>? = null
 
     /** Owns one bootstrap through native start and local activation; diagnostic observations never retry it. */
+    @Suppress("SuspendFunSwallowedCancellation") // A cancelled bootstrap releases the splash before rethrowing.
     private suspend fun bootstrapLocked() {
         try {
-            if (resumeCompletedBootstrap()) return
+            if (resumeCompletedBootstrap()) {
+                accountSetup.blockedUntilRetry = false
+                return
+            }
             StartupDiagnostics.beginAttempt()
             startBootstrapWithNotificationSetup(::startBootstrapRuntime)
-            val refreshedAccounts =
-                startupPerformance.stage(PerformancePhase.ACCOUNT_REFRESH, ::refreshAccountSnapshot)
+            val refreshedAccounts = loadStartupAccounts(::refreshAccountSnapshot, ::finishNativeStart)
             appStateDebug {
                 val labels = accounts.map { it.label.take(8) to it.running }
                 "accounts loaded count=${accounts.size} active=$activeAccountRef labels=$labels"
             }
             runStartupPreActivationPhases(refreshedAccounts)
-            val activationTargets = resolveStartupActivationTargets()
-            if (activationTargets.isEmpty()) {
-                completeStartupWithoutAccount()
-            } else {
-                startupPerformance.stage(PerformancePhase.ACCOUNT_ACTIVATION) {
-                    activateStartupAccount(activationTargets, ::completeReceiverGatedStartup)
-                }
-            }
+            openStartupAccount(::completeStartupAfterNativeStart)
+            resumeBlockListMirror()
             bootstrapCompleted = true
             scheduleDisplayThumbnailReconciliation()
             scheduleAttachmentRemovalDrain()
             wipeAccountsUnlinkedWhileAway()
-        } catch (error: Throwable) {
-            if (error !is CancellationException) appStateDebug(error) { "bootstrap failed: ${error.readableMessage()}" }
+            // A background bootstrap can restore Chats without a tap on Retry.
+            accountSetup.blockedUntilRetry = false
+        } catch (error: CancellationException) {
             // A cancelled bootstrap must release the splash before cancellation reaches its caller.
             phase = AppPhase.Failed(bootstrapFailure(error))
-            if (error is CancellationException) throw error
+            throw error
+        } catch (error: Throwable) {
+            leaveSetupOfFailedStartup(error)
+            phase = AppPhase.Failed(bootstrapFailure(error))
         } finally {
             chatMuteOwner.upgrades.endBootstrap()
             abandonStartupChatListPrefetch(keepNotificationRow = bootstrapCompleted)
         }
     }
 
-    /** Publishes the saved-profile entry after receiver setup while this bootstrap owns selection. */
+    /** Publishes the saved-profile entry after receiver setup, or before it to close chats native start ended. */
     internal suspend fun completeStartupWithoutAccount() {
         val startupRuntime = marmotRuntime
         val startupEpoch = runtimeGeneration
         val startupSelection = accountSession.handoff.capture()
-        completeReceiverGatedStartup()
+        val left = activeAccountRef.takeIf { phase == AppPhase.Ready || nativeStart.hasEarlyChats }
+        if (left == null) completeStartupAfterNativeStart()
         withAccountLifetime {
             if (marmotRuntime !== startupRuntime ||
                 runtimeGeneration != startupEpoch ||
@@ -2568,7 +2574,14 @@ class WhiteNoiseAppState private constructor(
             notificationDelivery.localNotificationSettings = null
             pendingStartupUnreadRefresh = null
             phase = AppPhase.Onboarding
+            if (left != null) clearChatsLeftByStartup(left)
         }
+        if (left != null) completeStartupAfterNativeStart()
+    }
+
+    /** Leaves the ended account's chats for startup loading or for profile setup. */
+    internal fun leaveStartupChats(nextPhase: AppPhase = AppPhase.Onboarding) {
+        phase = nextPhase
     }
 
     /** Observes existing local preference restoration without placing native queries in the diagnostic recorder. */
@@ -2593,7 +2606,8 @@ class WhiteNoiseAppState private constructor(
      * Starts the process-owned listener with Marmot while deferring only its bounded readiness wait until a safe
      * local shell can render. Notification-sensitive reads remain behind that barrier and signer restoration.
      */
-    private suspend fun completeReceiverGatedStartup() {
+    internal suspend fun completeReceiverGatedStartup() {
+        finishNativeStart()
         val receiverReady =
             StartupDiagnostics.stage(StartupDiagnosticStage.NOTIFICATION_RECEIVER) {
                 awaitNotificationReceiverForStartupWithin(notificationReceiverTimeoutMillis())
@@ -2607,19 +2621,20 @@ class WhiteNoiseAppState private constructor(
     private suspend fun startBootstrapRuntime(): AppMarmotRuntime = withAccountLifetime { startBootstrapRuntimeLocked() }
 
     private suspend fun startBootstrapRuntimeLocked(): AppMarmotRuntime {
-        val startedAtElapsedMs = SystemClock.elapsedRealtime()
-        return try {
-            val opened = openBootstrapRuntimeLocked()
-            publishMarmotRuntime(opened)
-            peerKeyChanges.invalidate()
-            recordHostPerformanceSince(HostPerformanceOperationFfi.RUNTIME_INIT, startedAtElapsedMs)
-            opened
-        } catch (error: Throwable) {
-            val outcome = bootstrapFailureOutcome(error)
-            recordHostPerformanceSince(HostPerformanceOperationFfi.RUNTIME_INIT, startedAtElapsedMs, outcome)
-            throw error
+        nativeStart.beginAt(SystemClock.elapsedRealtime())
+        return recordingFailedRuntimeInit {
+            openBootstrapRuntimeLocked().also {
+                publishMarmotRuntime(it)
+                peerKeyChanges.invalidate()
+            }
         }
     }
+
+    /**
+     * Waits for the native start that [startBootstrapRuntime] began, then runs the steps that need it. The wait holds
+     * no account lifetime, so stored chats can open beside it. A failed start closes the open setup, then the runtime.
+     */
+    internal suspend fun finishNativeStart() = finishNativeStartWith(bootstrapRuntime, ::closeFailedBootstrapRuntime)
 
     /** Constructs and configures the runtime in one IO hop (see [BootstrapRuntimeCoordinator]), then starts it. */
     private suspend fun openBootstrapRuntimeLocked(): AppMarmotRuntime =
@@ -2653,60 +2668,31 @@ class WhiteNoiseAppState private constructor(
                 pendingNotificationPlatformSetup?.await()
                 beginStartupChatListPrefetch(runtime.marmot)
                 startGroupSyncEvents(runtime.marmot)
-                startMarmotWithNotificationListener(runtime)
+                launchNativeStart(runtime.marmot)
             },
-            closeAfterFailure = { runtime ->
-                abandonStartupChatListPrefetch()
-                startupPerformance.stage(PerformancePhase.FAILED_RUNTIME_CLOSE) {
-                    runtimeMirrors.groupSync.events.close()
-                    notificationDelivery.notificationDeliveryModeMutex.withLock {
-                        notificationDelivery.nativePushSyncMutex.withLock {
-                            withContext(Dispatchers.IO) { runtime.marmot.shutdownAndClose() }
-                            clearMarmotRuntime(runtime)
-                        }
-                    }
-                }
-            },
+            closeAfterFailure = ::closeFailedBootstrapRuntime,
         )
 
-    /**
-     * Starts MDK and attaches notifications in one IO coroutine to minimize the no-replay window.
-     * The slot only enqueues the job, keeping synchronous native calls outside its lock.
-     */
-    @Suppress("TooGenericExceptionCaught") // The startup boundary reports every non-cancellation runtime failure.
-    private suspend fun startMarmotWithNotificationListener(runtime: AppMarmotRuntime) {
-        val runtimeStartResult = CompletableDeferred<Result<Unit>>()
-        var installedStartupListener = false
-        val listenerJob =
-            notificationJob.currentOrStart {
-                installedStartupListener = true
-                notificationScope.launch(notificationDispatcher) {
-                    try {
-                        // Opened before start, so no message delivered once the runtime starts can precede the
-                        // receipt subscription; the receipt loop the listener starts takes it over.
-                        openStartupReceiptSubscription(runtime.marmot)
-                        startupPerformance.stage(PerformancePhase.MARMOT_START) { runtime.marmot.start() }
-                        runtimeStartResult.complete(Result.success(Unit))
-                        runNotificationListenerLoop(runtime.marmot)
-                    } catch (cancel: CancellationException) {
-                        runtimeStartResult.complete(Result.failure(cancel))
-                        throw cancel
-                    } catch (failure: Throwable) {
-                        runtimeStartResult.complete(Result.failure(failure))
-                    } finally {
-                        takeStartupReceiptSubscription(runtime.marmot)?.let { runCatching { it.destroy() } }
+    private suspend fun closeFailedBootstrapRuntime(
+        runtime: AppMarmotRuntime,
+        startFailure: Throwable? = null,
+    ) {
+        abandonStartupChatListPrefetch()
+        try {
+            // Active after a successful start or a wipe restarted it. Left alive, it keeps Retry from starting MDK.
+            notificationJob.cancelAndJoin()
+            startupPerformance.stage(PerformancePhase.FAILED_RUNTIME_CLOSE) {
+                runtimeMirrors.groupSync.events.close()
+                notificationDelivery.notificationDeliveryModeMutex.withLock {
+                    notificationDelivery.nativePushSyncMutex.withLock {
+                        withContext(Dispatchers.IO) { runtime.marmot.shutdownAndClose() }
+                        friendsOnMarmot.detachRuntime()
+                        clearMarmotRuntime(runtime)
                     }
                 }
             }
-        check(listenerJob != null && installedStartupListener) {
-            "notification listener unavailable before Marmot startup"
-        }
-        runtimeStartResult.await().getOrThrowAtStartupStage(BootstrapStage.RUNTIME_START)
-        StartupDiagnostics.stage(StartupDiagnosticStage.POST_START_READINESS) {
-            afterAuditRuntimeStart(runtime.marmot)
-            runtime.marmot.emitAuditRuntimeReadinessAfterStart(auditUploadConsent.readyForStartupMarker)
-            runtimeMirrors.attention.start(this, runtime.marmot)
-            notifyMaintenanceRuntimeStarted(runtime.marmot)
+        } finally {
+            nativeStart.finish(startFailure)
         }
     }
 
@@ -2784,7 +2770,7 @@ class WhiteNoiseAppState private constructor(
     suspend fun ensureNotificationRuntimeStartedAndAwaitPushDrain(timeoutMs: Long = NOTIFICATION_PUSH_DRAIN_TIMEOUT_MILLIS): Boolean =
         ensureNotificationPushDrainImpl(timeoutMs)
 
-    internal val profileSignUp =
+    internal val profileSignUp: AppProfileSignUp =
         AppProfileSignUp(
             this,
             ::activateCreatedIdentity,
@@ -2844,10 +2830,10 @@ class WhiteNoiseAppState private constructor(
         }
         activeAccountRef = summary.label
         if (!firstRun) firstRunChats.complete()
-        preferences.edit().putString(ACTIVE_ACCOUNT_KEY, summary.label).apply()
         notificationDelivery.localNotificationSettings = null
         settings.reloadMediaAutoDownloadMatrix()
         scheduleAttachmentRemovalDrain()
+        profileSignUp.persistCreatedSelection(summary)
     }
 
     /** Runs post-create enrichment without delaying the accepted identity or actionable route. */
@@ -2876,7 +2862,7 @@ class WhiteNoiseAppState private constructor(
     suspend fun loginWithAmber() = identityImport.loginWithAmber()
 
     /** Publishes the newest engine account snapshot and rejects older list reads. */
-    private suspend fun refreshAccountSnapshot(): List<AccountSummaryFfi> =
+    internal suspend fun refreshAccountSnapshot(): List<AccountSummaryFfi> =
         measureHostPerformance(HostPerformanceOperationFfi.ACCOUNT_LOAD) {
             val requestToken = accountListLifetime.advance()
             val refreshedAccounts = marmotIo(MarmotTraceSection.ACCOUNT_LIST) { listAccountsWithAppAttachmentPolicy() }
@@ -2960,7 +2946,7 @@ class WhiteNoiseAppState private constructor(
         }
 
     /** Keeps the screen-facing Boolean contract while the session owner retains a precise activation receipt. */
-    suspend fun setActiveAccount(
+    internal suspend fun setActiveAccount(
         label: String,
         deferUnreadRefresh: Boolean = false,
         shouldActivate: () -> Boolean = { true },
@@ -2970,6 +2956,7 @@ class WhiteNoiseAppState private constructor(
         onWipeCleanupBlocked: ((Long) -> Unit)? = null,
         onSetupUnavailable: ((Long) -> Unit)? = null,
         openPendingSetup: Boolean = true,
+        publication: AccountSessionPublication? = storedStartupSwitchPublication(label),
         onActivated: () -> Unit = {},
     ): Boolean =
         activateAccountSession(
@@ -2981,6 +2968,7 @@ class WhiteNoiseAppState private constructor(
                 onWipeCleanupBlocked,
                 onSetupUnavailable,
                 openPendingSetup,
+                publication,
             ),
             awaitPostActivationWork,
             {
@@ -3164,6 +3152,17 @@ class WhiteNoiseAppState private constructor(
                 accounts = accountSummaries,
                 accountListRevision = accountListLifetime.capture(),
             )
+    }
+
+    /**
+     * Repeats the startup unread counts for the account list read after native start. That read voids every count
+     * still waiting or running on the stored list, which would leave other accounts without their unread badge.
+     */
+    internal fun renewStartupUnreadRefresh() {
+        val firstFrameDrawn = pendingStartupUnreadRefresh == null
+        prepareStartupUnreadRefresh(accounts)
+        if (firstFrameDrawn) startDeferredStartupUnreadRefresh()
+        refreshUnreadWithoutRows()
     }
 
     /** Releases the deferred unread fold once the controller's authoritative SQLite snapshot drew its first frame. */
@@ -3382,16 +3381,15 @@ class WhiteNoiseAppState private constructor(
             withContext(NonCancellable) {
                 runCatching {
                     owned.successor?.let { next ->
-                        val request = AccountSessionActivationRequest(next, openPendingSetup = false)
-                        accountSession.activateAfterSignOutIfCurrent(
+                        activateSignOutSuccessor(
+                            requested,
+                            next,
                             owned.selectionGeneration,
-                            request,
-                            beforePrepare = { generation -> !routePendingAccountSetup(request, generation) },
+                            ownerIsCurrent = { marmotRuntime === runtime && runtimeGeneration == runtimeEpoch },
                             onActivated = {
                                 phase = AppPhase.Ready
                                 scheduleAttachmentRemovalDrain(allowDuringTransition = true)
                             },
-                            ownerIsCurrent = { marmotRuntime === runtime && runtimeGeneration == runtimeEpoch },
                         )
                     }
                 }
@@ -3625,6 +3623,7 @@ class WhiteNoiseAppState private constructor(
         wipedRef: String,
         wipedShareAccount: String? = accounts.firstOrNull { it.label == wipedRef }?.accountIdHex,
     ): AccountWipeCompletion? {
+        if (!awaitNativeStartBeforeWipe(wipedRef)) return null
         val knownGroupIds = captureAccountKnownGroupIds(wipedRef) ?: return null
         var admitted = false
         return runCatchingCancellable {
@@ -3968,7 +3967,7 @@ class WhiteNoiseAppState private constructor(
         AppRuntimeListenerTeardownOwner(
             cancelNetworkRecovery = { notificationNetworkRecovery.cancelAndJoin() },
             cancelPushWakeDrain = { pushWakeRecovery.cancelDrainAndJoin() },
-            cancelListener = { notificationJob.cancelAndJoin() },
+            cancelListener = { stopNotificationListenerAfterNativeStart() },
             clearUnreadRefresh = { unreadRefreshScheduler.cancelAndClear() },
             receiverActive = notificationReceiverActive,
         )

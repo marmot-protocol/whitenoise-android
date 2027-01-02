@@ -13,9 +13,9 @@ import dev.ipf.marmotkit.FollowAvailabilityPageFfi
 import dev.ipf.marmotkit.FollowAvailabilityRefreshStatusFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.state.AppPhase
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.maintenanceAccountRefs
+import dev.ipf.whitenoise.android.state.runtimeStarted
 import dev.ipf.whitenoise.android.ui.common.FollowedPeople
 import dev.ipf.whitenoise.android.ui.common.LocalFollowedPeople
 import dev.ipf.whitenoise.android.ui.common.LocalReadyPeopleSource
@@ -77,7 +77,7 @@ internal fun rememberFriendsOnMarmot(
     val authoritativeAccounts by appState.authoritativeAccounts.collectAsState()
     if (authoritativeAccounts == null) return null
     val discovery = appState.friendsOnMarmot.forAccount(accountRef) ?: return null
-    val ready = appState.phase == AppPhase.Ready
+    val ready = appState.runtimeStarted
     val follows = LocalFollowedPeople.current
     LaunchedEffect(discovery, ready, appState.relationshipRevision, follows) { if (ready) discovery.load() }
     return discovery

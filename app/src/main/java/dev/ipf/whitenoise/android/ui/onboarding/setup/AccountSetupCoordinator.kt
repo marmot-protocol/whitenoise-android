@@ -20,10 +20,14 @@ import dev.ipf.whitenoise.android.state.whiteNoiseInboxRelays
 import dev.ipf.whitenoise.android.state.whiteNoiseNip65Relays
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 private const val ACCOUNT_LOG_PREFIX_LENGTH = 8
@@ -43,6 +47,10 @@ internal class AccountSetupCoordinator(
 ) {
     var controller by mutableStateOf<AccountSetupController?>(null)
         private set
+
+    /** A terminal bootstrap error owns Retry. A timeout only ends a wait and never sets this fence. */
+    @Volatile
+    internal var blockedUntilRetry = false
     private var generation = 0L
     internal val appStateForSetup: WhiteNoiseAppState get() = app
     internal val eligibilityState = AccountSetupEligibilityState()
@@ -225,10 +233,21 @@ internal class AccountSetupCoordinator(
 
     /** Leaves publications intact and returns to the previous usable account or sign-in screen. */
     suspend fun later() {
+        val selection = app.accountSwitchHandoff.capture()
         close()
+        val runtime = app.captureHostPerformanceRuntimeOwner()?.runtime
         app.refreshAccounts()
-        val returnToOnboarding = app.activeAccountRef == null || app.firstRunChats.nickname != null
-        onPhaseChange(if (returnToOnboarding) AppPhase.Onboarding else AppPhase.Ready)
+        // A start that failed during the read closed this runtime, and its error and Retry stay on screen.
+        val replaced = app.captureHostPerformanceRuntimeOwner()?.runtime !== runtime
+        val selectionChanged = !app.accountSwitchHandoff.isCurrent(selection)
+        if (replaced || selectionChanged) return
+        if (app.phase is AppPhase.Failed || controller != null) return
+        val active = app.activeAccountRef
+        if (active == null || app.firstRunChats.nickname != null) {
+            onPhaseChange(AppPhase.Onboarding)
+        } else if (app.accounts.any { it.label == active && !it.signedOut && !it.unlinked }) {
+            onPhaseChange(AppPhase.Ready)
+        }
     }
 
     /** Invalidates callbacks before draining the old native reader and command. */
@@ -238,6 +257,7 @@ internal class AccountSetupCoordinator(
 
     private inner class Commands {
         private val offerTracker = SingleDeviceOfferTracker()
+        private val release = AccountSetupDrain(scope)
 
         /**
          * Drains any prior setup controller and mounts one bound to [snapshot], [owner], and [mayMount].
@@ -248,11 +268,11 @@ internal class AccountSetupCoordinator(
             mayMount: () -> Boolean = { true },
         ) {
             app.requireSetupOwner(owner)
-            requireSetupAction(mayMount(), "Setup action was replaced")
+            requireSetupAction(!blockedUntilRetry && mayMount(), "Setup action was replaced")
             val token = drain()
             app.withAccountLifetime {
                 app.requireSetupOwner(owner)
-                val actionCurrent = mayMount()
+                val actionCurrent = !blockedUntilRetry && mayMount()
                 requireSetupAction(actionCurrent, "Setup action was replaced")
                 requireSetupAction(generation == token, "Setup route was replaced")
                 val runtimeGeneration = owner.epoch
@@ -262,7 +282,7 @@ internal class AccountSetupCoordinator(
                 val isMountCurrent = {
                     generation == token &&
                         app.runtimeGeneration == runtimeGeneration &&
-                        app.marmot() === runtime &&
+                        app.marmotOrNull() === runtime &&
                         mayMount()
                 }
                 val client = mountClient(owner, account, isMountCurrent)
@@ -294,7 +314,9 @@ internal class AccountSetupCoordinator(
                         },
                         accountDisplayName = { app.profiles.accountDisplayNameCachedOrNull(account) },
                     ).apply { signerApproval = SetupSignerApprovalPort(app, runtime, account, isMountCurrent) }
-                if (app.phase == AppPhase.Bootstrapping) onPhaseChange(AppPhase.Onboarding)
+                if (app.phase == AppPhase.Bootstrapping || app.phase is AppPhase.Failed) {
+                    onPhaseChange(AppPhase.Onboarding)
+                }
             }
             controller?.reconnect()
         }
@@ -331,9 +353,7 @@ internal class AccountSetupCoordinator(
         suspend fun drain(): Long {
             val token = ++generation
             offerTracker.reset()
-            val previous = controller
-            controller = null
-            previous?.close()
+            release.close { controller.also { controller = null } }
             return token
         }
 
@@ -362,7 +382,7 @@ internal class AccountSetupCoordinator(
                     shouldActivate = {
                         generation == token &&
                             app.runtimeGeneration == owner.epoch &&
-                            app.marmot() === owner.runtime
+                            app.marmotOrNull() === owner.runtime
                     },
                     expectedSelection = selection,
                     onActivated = { onPhaseChange(AppPhase.Ready) },
@@ -373,6 +393,28 @@ internal class AccountSetupCoordinator(
             }
             return activated
         }
+    }
+}
+
+/**
+ * Back, setup replacement and failed startup all join the detached editor's cleanup. The app owns the close
+ * because a controller command can itself enter this path. Cancelling that command must release its wait
+ * without abandoning the reader or its native relay preview.
+ */
+internal class AccountSetupDrain(
+    private val owner: CoroutineScope,
+) {
+    private val lock = Mutex()
+
+    /** Detach before suspending and drain outside the account lifetime needed by the native cleanup. */
+    suspend fun close(detach: () -> AccountSetupController?) {
+        val drain =
+            owner.async(start = CoroutineStart.UNDISPATCHED) {
+                lock.withLock {
+                    withContext(NonCancellable) { detach()?.close() }
+                }
+            }
+        drain.await()
     }
 }
 
@@ -496,7 +538,7 @@ private suspend fun AccountSetupCoordinator.runLiveSetupRouteCheck(
 
                 snapshot?.requiresSetup() == true -> {
                     if (openPendingSetup) {
-                        if (!superseded()) {
+                        if (!blockedUntilRetry && !superseded()) {
                             open(snapshot, owner.runtime, owner.epoch, mayMount = mayRoute)
                         }
                     } else {
@@ -517,7 +559,7 @@ private suspend fun AccountSetupCoordinator.runLiveSetupRouteCheck(
 private fun WhiteNoiseAppState.setupRuntimeOwner() = SetupRuntimeOwner(marmot(), runtimeGeneration)
 
 private fun WhiteNoiseAppState.requireSetupOwner(owner: SetupRuntimeOwner) {
-    if (runtimeGeneration != owner.epoch || marmot() !== owner.runtime) {
+    if (runtimeGeneration != owner.epoch || marmotOrNull() !== owner.runtime) {
         throw CancellationException("Setup runtime was replaced")
     }
 }

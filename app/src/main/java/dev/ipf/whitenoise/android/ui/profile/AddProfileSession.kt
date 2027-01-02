@@ -80,11 +80,17 @@ internal class AddProfileSession(
             }
         if (currentToast !== previousToast && currentToast?.title == errorTitle) {
             feedback = currentToast
-        } else if (requested == OnboardingAction.AmberLogin &&
-            currentNotice !== previousNotice &&
-            currentNotice?.title == AppText.Resource(R.string.toast_amber_sign_in_cancelled)
+        } else if (
+            requested == OnboardingAction.AmberLogin &&
+            currentNotice != null &&
+            currentNotice !== previousNotice
         ) {
-            feedback = ToastMessage(currentNotice.title, currentNotice.detail, tier = NoticeTier.Confirmation)
+            when (currentNotice.title) {
+                AppText.Resource(R.string.toast_amber_sign_in_cancelled),
+                AppText.Resource(R.string.sign_in_profile_saved_not_opened),
+                -> feedback = ToastMessage(currentNotice.title, currentNotice.detail, tier = NoticeTier.Confirmation)
+                else -> Unit
+            }
         }
     }
 

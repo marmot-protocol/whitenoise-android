@@ -58,7 +58,9 @@ internal suspend fun WhiteNoiseAppState.loginWithRemoteSigner(
     }
     val summary = loginRemoteSignerFallback(session, runtime, selectedRelaysOnly, ::requireOwner)
     adoptRemoteSignerSession(runtime, summary.accountIdHex, session)
-    activateImportedIdentity(summary, runtime, epoch, selection)
+    if (activateImportedIdentity(summary, runtime, epoch, selection) == IdentityImportOutcome.SavedNotOpened) {
+        presentImportedIdentitySaved()
+    }
 }
 
 /**
