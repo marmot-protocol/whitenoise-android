@@ -232,6 +232,7 @@ class DictationDiagnosticStoreTest {
     fun recordingRecoverySurvivesTheClosedSchema() {
         listOf(
             "event=caller_audio_seal_failed bytes=1920000 action=retain",
+            "event=session_abort reason=service_destroyed action=waiting_for_membership",
             "event=caller_audio_feed_failed type=OutOfMemoryError",
             "event=recognizer_start_exception type=IllegalStateException",
             "event=recognizer_start_timeout generation=3 elapsed_ms=10000",

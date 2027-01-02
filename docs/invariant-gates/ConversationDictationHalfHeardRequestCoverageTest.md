@@ -8,7 +8,10 @@ A successful result with too few words gets one more hearing in shorter pieces w
 the request has at least eight seconds of measured voice, a qualifying cut, and time
 for another hearing. If a cut or time is unavailable, the first successful text is
 accepted. A blank request eligible for a second hearing keeps its original audio
-boundaries for Retry when the second hearing cannot start.
+boundaries for Retry when the second hearing cannot start. After three fully fed
+blanks, a whole request below the speech peak may be released while the microphone
+is open if the levels stay steady on both sides of a single rise in background
+level. Ambiguous audio stays available for Retry.
 
 A cut using the nearby background estimate keeps words from both hearings. Other cuts
 can use the more complete reading. If a piece still needs words after its attempts,

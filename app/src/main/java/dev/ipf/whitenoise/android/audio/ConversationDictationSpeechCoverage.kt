@@ -10,11 +10,6 @@ internal const val DICTATION_LEVEL_FRAME_BYTES = CALLER_AUDIO_SAMPLE_RATE_HZ / 1
 private const val ROOM_LEVEL_SHARE = 0.2f
 internal const val VOICE_OVER_ROOM = 2.2f
 
-/** Steady noise varies less than this. Speech over it can stay below the limit above and still be understood. */
-private const val STEADY_OVER_ROOM = 1.5f
-
-/** A long piece has more chances for a loud noise sample than a single room frame. */
-private const val STEADY_PEAK_OVER_ROOM = 2f
 private const val MINIMUM_VOICE_LEVEL = 0.001f
 private const val VOICE_OUTLIER_FRAMES = 2
 
@@ -79,7 +74,7 @@ private fun findVoice(
     val room = levels.sortedArray().dictationRoomLevel()
     val threshold = max(room * VOICE_OVER_ROOM, MINIMUM_VOICE_LEVEL)
     val voiceFrames = levels.indices.filter { levels[it] >= threshold }
-    val steady = room > 0f && isSteadyNoise(pcm, levels, room)
+    val steady = room > 0f && conversationDictationIsSteadyNoise(pcm, levels, room)
     val level =
         if (voiceFrames.size <= DICTATION_SHORT_VOICE_FRAMES) {
             sustainedShortVoiceLevel(pcm, voiceFrames, threshold)
@@ -93,31 +88,6 @@ private fun findVoice(
             peaks[(peaks.size - VOICE_OUTLIER_FRAMES - 1) / 2]
         }
     return ConversationDictationVoice(voiceFrames.size, level, steady)
-}
-
-/** A brief peak must also stand out from other peaks in the room's quiet frames. */
-private fun isSteadyNoise(
-    pcm: ByteArray,
-    levels: FloatArray,
-    room: Float,
-): Boolean {
-    val limit = room * STEADY_OVER_ROOM
-    if (levels.any { it >= limit }) return false
-    val window = DICTATION_LEVEL_FRAME_BYTES / 4
-    val variesWithinFrame =
-        (0 until pcm.size step window).any { start ->
-            conversationDictationFrameLevel(pcm, start, minOf(start + window, pcm.size)) >= limit
-        }
-    if (variesWithinFrame) return false
-
-    val roomPeaks =
-        levels.indices
-            .filter { levels[it] <= room }
-            .map { it * DICTATION_LEVEL_FRAME_BYTES }
-            .map { conversationDictationPcm16Peak(pcm, it, it + DICTATION_LEVEL_FRAME_BYTES) }
-            .sorted()
-    val typicalPeak = roomPeaks[roomPeaks.size / 2]
-    return conversationDictationPcm16Peak(pcm) < typicalPeak * STEADY_PEAK_OVER_ROOM
 }
 
 /** The quietest fifth of ordered [FloatArray] readings represents the room. */

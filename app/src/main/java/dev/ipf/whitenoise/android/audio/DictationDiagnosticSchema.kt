@@ -248,6 +248,7 @@ internal object DictationDiagnosticSchema {
             "Send",
             "none",
             "continued",
+            "waiting_for_membership",
             "aborted",
             "stale",
             "completed",

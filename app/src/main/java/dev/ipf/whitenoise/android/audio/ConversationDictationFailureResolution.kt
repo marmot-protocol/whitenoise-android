@@ -174,7 +174,8 @@ private fun FailureInput.heardInFull(): Boolean = empty && session?.callerAudioF
 /**
  * The chunk stays below the level the app counts as speech from start to end, and the provider heard no word in it.
  * Once the recording has ended it must also be far quieter than the voice before it, because nothing follows that
- * could still show a quiet speaker. A whole request with possible speech waits for the full blank retry budget.
+ * could still show a quiet speaker. Possible speech in a whole live request needs both the full blank budget
+ * and a steady room-level rise before it can be released.
  */
 private fun ConversationDictationRecognitionCoordinator.canGoWithoutWords(
     input: FailureInput,
@@ -191,7 +192,7 @@ private fun ConversationDictationRecognitionCoordinator.canGoWithoutWords(
     if (pcm == null || !input.heardInFull()) return false
     val peak = conversationDictationPcm16Peak(pcm)
     return if (input.recordingOpen) {
-        peak < CALLER_AUDIO_SPEECH_PEAK
+        peak < CALLER_AUDIO_SPEECH_PEAK && (!unheardVoice || conversationDictationIsSteadyNoiseRise(pcm))
     } else {
         conversationDictationIsRoomNoise(peak, voiceLevel)
     }

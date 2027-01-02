@@ -85,6 +85,35 @@ class ConversationDictationSilenceKeepsRecordingCoverageTest : ConversationDicta
         assertEquals("after the fan starts", f.drafts.getValue(key()).text)
     }
 
+    /** A fan and quiet speech can have a low peak without making the whole request safe to let go. */
+    @Test
+    fun quietSpeechOverAChangeInRoomNoiseIsKeptAfterBlankRetries() {
+        val buffer = minuteRequests()
+        val f =
+            recording(buffer) {
+                capture(it, QUIET, seconds = CHUNK_SECONDS)
+                capture(it, SOFTER_FAN, seconds = MINUTE_SECONDS - CHUNK_SECONDS - QUIET_SPEECH_SECONDS)
+                val speech = dictationSpeech(QUIET_SPEECH_SECONDS, voice = QUIET_VOICE, room = SOFTER_FAN)
+                assertTrue(buffer.append(speech, speech.size, hasSpeech = true))
+            }
+        val request = checkNotNull(f.platform.session.callerAudioRequest())
+        assertTrue(checkNotNull(conversationDictationVoice(request.chunk.pcm)).saysMoreThan(""))
+        assertTrue(conversationDictationPcm16Peak(request.chunk.pcm) < CALLER_AUDIO_SPEECH_PEAK)
+
+        repeat(2) { index ->
+            f.platform.listener.onError(ConversationDictationFailure.NoMatch)
+            assertStillRecording("after blank ${index + 1}", f)
+            assertFalse(f.controller.recognition.secondHearing.inProgress)
+            f.scheduler.advanceBy(RESTART_MILLIS)
+            assertEquals(request.chunk.chunkId, f.platform.session.callerAudioChunkId())
+        }
+        f.platform.listener.onError(ConversationDictationFailure.NoMatch)
+
+        assertTrue("the missed speech needs a visible failure", f.controller.state is ConversationDictationState.Failed)
+        assertTrue(buffer.hasPending)
+        assertTrue(f.controller.canRetryRetainedAudio)
+    }
+
     /** Audible speech without a result is tried again and then kept with a visible failure, never let go. */
     @Test
     fun audibleSpeechWithoutAResultIsKept() {
@@ -233,6 +262,9 @@ class ConversationDictationSilenceKeepsRecordingCoverageTest : ConversationDicta
         /** Peak 0.0024 of full scale, the room noise measured on the test device. */
         const val QUIET = 80
         const val LOUDER_ROOM = 400
+        const val SOFTER_FAN = 315
+        const val QUIET_VOICE = 580
+        const val QUIET_SPEECH_SECONDS = 10
 
         /** Peak 0.09 of full scale, ordinary speech. */
         const val LOUD = 3_000
