@@ -173,12 +173,31 @@ internal class ChatRepairRequest {
         refusal = chatRepairRefusal(failure) to latest
     }
 
+    /** Clears an earlier refusal when the user replies to the current offer. */
+    fun decisionStarted() {
+        refusal = null
+        refusalUnread = false
+    }
+
+    /** Keep a refused answer alongside the offer it left, including when that offer is gone. */
+    fun decisionRefused(latest: SiblingChatRecoveryStatusFfi?) {
+        refusal =
+            ChatRepairNotice(
+                R.string.chat_repair_offer_failed,
+                isError = true,
+                needsConfirmation = latest?.state == SiblingChatRecoveryStateFfi.AWAITING_CONFIRMATION,
+            ) to latest
+    }
+
     /** The request is over, whether it was answered or not. */
     fun ended() {
         running = false
         noteUnchecked()
     }
 }
+
+internal val ConversationGroupRecovery.chatRepairOfferFailed: Boolean
+    get() = chatRepairNotice?.message == R.string.chat_repair_offer_failed
 
 /** Reads the status again for a repair whose result is unknown, once per tap. It never asks for a repair. */
 internal suspend fun ConversationGroupRecovery.recheckChatRepair() {

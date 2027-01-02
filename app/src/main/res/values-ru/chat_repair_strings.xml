@@ -9,6 +9,8 @@
     <string name="chat_repair_needs_confirmation">На другом устройстве есть рабочая копия. Проверьте её, чтобы завершить восстановление.</string>
     <string name="chat_repair_review">Связанное устройство предлагает восстановление</string>
     <string name="chat_repair_stopped">Восстановление отклонено. Ваша копия чата не изменилась.</string>
+    <string name="chat_repair_offer_title">Заменить локальные данные безопасности чата?</string>
+    <string name="chat_repair_offer_delivery_warning">Некоторые отправленные сообщения могли не дойти.</string>
     <string name="chat_repair_offer_failed">Не удалось обновить восстановление этого чата. Повторите попытку.</string>
     <string name="chat_repair_done">Этот чат восстановлен с другого устройства.</string>
     <string name="chat_repair_already_matches">Это устройство уже совпадает с остальными. Ничего не изменено.</string>

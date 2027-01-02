@@ -9,6 +9,8 @@
     <string name="chat_repair_needs_confirmation">Another device has a working copy. Review it to finish the repair.</string>
     <string name="chat_repair_review">Repair offer from linked device</string>
     <string name="chat_repair_stopped">Repair declined. Your copy of the chat is unchanged.</string>
+    <string name="chat_repair_offer_title">Replace local chat security data?</string>
+    <string name="chat_repair_offer_delivery_warning">Some sent messages may be undelivered.</string>
     <string name="chat_repair_offer_failed">Couldn’t update this chat repair. Try again.</string>
     <string name="chat_repair_done">This chat was repaired from another device.</string>
     <string name="chat_repair_already_matches">This device already matches the others. Nothing was changed.</string>

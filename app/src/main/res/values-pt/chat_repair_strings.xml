@@ -9,6 +9,8 @@
     <string name="chat_repair_needs_confirmation">Outro dispositivo tem uma cópia que funciona. Revise-a para concluir o reparo.</string>
     <string name="chat_repair_review">Reparo oferecido por dispositivo vinculado</string>
     <string name="chat_repair_stopped">Reparo recusado. Sua cópia da conversa não foi alterada.</string>
+    <string name="chat_repair_offer_title">Substituir dados de segurança locais da conversa?</string>
+    <string name="chat_repair_offer_delivery_warning">Algumas mensagens enviadas podem não ter chegado.</string>
     <string name="chat_repair_offer_failed">Não foi possível atualizar este reparo da conversa. Tente novamente.</string>
     <string name="chat_repair_done">Esta conversa foi reparada por outro dispositivo.</string>
     <string name="chat_repair_already_matches">Este dispositivo já corresponde aos outros. Nada foi alterado.</string>

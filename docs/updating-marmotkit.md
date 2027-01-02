@@ -35,6 +35,10 @@ with the documented change to removal notices in unmuted mentions-only chats.
 Android already routes group removal as a membership event.
 [GRP-078](manual-release-testing/cases/GRP-078.md) checks the new consent step and the existing restore review.
 
+- If the app stops during **Sign out and wipe** while waiting for other devices or relays, the next launch finishes removing the account, keys and history from this device. [MDK #5429](https://github.com/marmot-protocol/mdk/pull/5429)
+- A quiet chat that missed a membership or settings change starts recovery once the oldest message remains unreadable for 15 minutes, unless it has read a newer message at that epoch. [MDK #5428](https://github.com/marmot-protocol/mdk/pull/5428)
+- When a completed group leave is lost in a concurrent fork, others can still see the departed member. An admin’s app finishes the leave the next time it syncs. [MDK #5430](https://github.com/marmot-protocol/mdk/pull/5430)
+
 Account migrations 0278–0280 bring the account ledger from 277 to 280.
 The shared and directory-cache versions stay at 9 and 7.
 Use the populated fixture in [INT-010](manual-release-testing/cases/INT-010.md) for the in-place upgrade.

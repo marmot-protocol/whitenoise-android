@@ -9,7 +9,9 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -43,6 +45,7 @@ import dev.ipf.whitenoise.android.ui.featureRecoveryStatus
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -102,9 +105,11 @@ class ChatRepairSectionTest {
         status = status.copy(siblingRecovery = siblingRepair(SiblingChatRecoveryStateFfi.AWAITING_GRANT_CONFIRMATION))
         render()
         composeRule.onNodeWithTag(CHAT_REPAIR_ACTION_TAG).performScrollTo().performClick()
-        composeRule.onNodeWithText(app.getString(R.string.accept)).assertIsDisplayed()
+        composeRule.onNodeWithText(app.getString(R.string.chat_repair_offer_title)).assertIsDisplayed()
+        composeRule.onNodeWithText(app.getString(R.string.chat_repair_offer_delivery_warning)).assertDoesNotExist()
+        composeRule.onNodeWithText(app.getString(R.string.chat_repair_confirm)).assertIsDisplayed()
         Espresso.pressBack()
-        composeRule.onNodeWithText(app.getString(R.string.accept)).assertDoesNotExist()
+        composeRule.onNodeWithText(app.getString(R.string.chat_repair_confirm)).assertDoesNotExist()
         assertEquals(emptyList<Pair<String, List<Any?>>>(), offerAnswers)
         composeRule.onNodeWithTag(CHAT_REPAIR_ACTION_TAG).performClick()
         composeRule.onNodeWithText(app.getString(R.string.decline)).performClick()
@@ -112,6 +117,71 @@ class ChatRepairSectionTest {
         assertEquals(listOf("cancelSiblingChatResync" to listOf<Any?>(ACCOUNT_REF, GROUP_HEX)), offerAnswers)
         assertEquals(emptyList<List<Any?>>(), requests)
         composeRule.onNodeWithTag(CHAT_REPAIR_ACTION_TAG).assertIsEnabled()
+    }
+
+    /** The first repair decision shows the warning when existing sends have uncertain delivery. */
+    @Test
+    fun anArrivingOfferWarnsBeforeAccepting() {
+        render()
+        composeRule.onNodeWithTag(CHAT_REPAIR_ACTION_TAG).performScrollTo().performClick()
+        status =
+            status.copy(
+                siblingRecovery =
+                    siblingRepair(SiblingChatRecoveryStateFfi.AWAITING_GRANT_CONFIRMATION)
+                        .copy(deliveryUnverified = true),
+            )
+        composeRule.onNodeWithTag("confirmation.confirm").performClick()
+        composeRule.onNodeWithTag(CHAT_REPAIR_ACTION_TAG).performScrollTo().performClick()
+        composeRule.onNodeWithText(app.getString(R.string.chat_repair_offer_title)).assertIsDisplayed()
+        val warningText = app.getString(R.string.chat_repair_offer_delivery_warning)
+        val warning = composeRule.onNodeWithText(warningText).assertIsDisplayed()
+        val repair = composeRule.onNodeWithText(app.getString(R.string.chat_repair_confirm)).assertIsDisplayed()
+        assertTrue(warning.getUnclippedBoundsInRoot().bottom <= repair.getUnclippedBoundsInRoot().top)
+        assertEquals(emptyList<Pair<String, List<Any?>>>(), offerAnswers)
+    }
+
+    /** The visible header announces an offer even when its action is scrolled out of view. */
+    @Test
+    @Config(qualifiers = "en-w360dp-h440dp-mdpi")
+    fun anOfferUpdatesTheVisibleAnnouncementWithTheRepairActionOffscreen() {
+        render()
+        composeRule.onNodeWithTag(CHAT_REPAIR_ACTION_TAG).assertIsNotDisplayed()
+        composeRule.runOnIdle {
+            val offer = siblingRepair(SiblingChatRecoveryStateFfi.AWAITING_GRANT_CONFIRMATION)
+            status = status.copy(siblingRecovery = offer)
+            controller.appState.launchMutation { controller.groupRecovery.refreshGroupRecoveryStatus() }
+        }
+        val announcement = app.getString(R.string.chat_repair_review)
+        composeRule
+            .onNode(
+                SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite) and
+                    SemanticsMatcher.expectValue(
+                        SemanticsProperties.StateDescription,
+                        announcement,
+                    ),
+                useUnmergedTree = true,
+            ).assertIsDisplayed()
+        composeRule.onNodeWithTag(CHAT_REPAIR_ACTION_TAG).assertIsNotDisplayed()
+    }
+
+    /** A refused reply leaves the same offer visible and permits another review. */
+    @Test
+    fun aRefusedAnswerAppearsBesideTheOfferAndCanBeRetried() {
+        status = status.copy(siblingRecovery = siblingRepair(SiblingChatRecoveryStateFfi.AWAITING_GRANT_CONFIRMATION))
+        render()
+        composeRule.onNodeWithTag(CHAT_REPAIR_ACTION_TAG).performScrollTo().performClick()
+        composeRule.onNodeWithText(app.getString(R.string.chat_repair_confirm)).performClick()
+        composeRule
+            .onNodeWithText(app.getString(R.string.chat_repair_offer_failed))
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule
+            .onNodeWithTag(CHAT_REPAIR_ACTION_TAG)
+            .assertIsEnabled()
+            .performScrollTo()
+            .performClick()
+        composeRule.onNodeWithText(app.getString(R.string.chat_repair_confirm)).assertIsDisplayed()
+        assertEquals(listOf("confirmSiblingChatResync" to listOf<Any?>(ACCOUNT_REF, GROUP_HEX)), offerAnswers)
     }
 
     /** Another device's copy is accepted only through the restore review that rejoin invitations already use. */
@@ -352,6 +422,10 @@ class ChatRepairSectionTest {
                 "linkedDevices" -> devices()
                 "npub" -> "npub1${arguments.first()}"
                 "requestSiblingChatResync" -> answerRepair(arguments)
+                "confirmSiblingChatResync" -> {
+                    offerAnswers += method.name to arguments.dropLast(1)
+                    throw MarmotKitException.TransportClosed()
+                }
                 "cancelSiblingChatResync" -> {
                     offerAnswers += method.name to arguments.dropLast(1)
                     status = status.copy(siblingRecovery = siblingRepair(SiblingChatRecoveryStateFfi.CANCELLED))

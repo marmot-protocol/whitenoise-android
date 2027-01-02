@@ -19,20 +19,6 @@ class DropdownAnchorPositionTest {
         assertEquals(IntOffset(250, 405), position(IntRect(300, 600, 360, 640)))
     }
 
-    @Test fun anchorSpacingSeparatesTheMenuAboveAndBelow() {
-        val spaced = DropdownAnchorPositionProvider(0, 0, 48, 8, anchorSpacing = 8)
-        val window = IntSize(400, 700)
-        val menu = IntSize(120, 200)
-        assertEquals(
-            IntOffset(100, 158),
-            spaced.calculatePosition(IntRect(100, 100, 200, 150), window, LayoutDirection.Ltr, menu),
-        )
-        assertEquals(
-            IntOffset(80, 392),
-            spaced.calculatePosition(IntRect(100, 600, 200, 640), window, LayoutDirection.Rtl, menu),
-        )
-    }
-
     @Test fun clippedAnchorUsesWindowEdgeCandidate() {
         assertEquals(IntOffset(10, 155), position(IntRect(-150, 100, -100, 150)))
     }

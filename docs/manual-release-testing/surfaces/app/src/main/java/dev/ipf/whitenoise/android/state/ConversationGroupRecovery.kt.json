@@ -64,9 +64,9 @@
         ]
       },
       {
-        "surface": "R.string.chat_repair_offer_failed",
+        "surface": "Retain the refusal with the current conversation",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationGroupRecovery.kt",
-        "anchor": "R.string.chat_repair_offer_failed",
+        "anchor": "chatRepair.decisionRefused(",
         "test_ids": [
           "GRP-078"
         ]

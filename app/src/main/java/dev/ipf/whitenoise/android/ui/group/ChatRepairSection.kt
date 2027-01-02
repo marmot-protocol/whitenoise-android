@@ -2,7 +2,6 @@
 
 package dev.ipf.whitenoise.android.ui.group
 
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -40,7 +39,7 @@ import dev.ipf.whitenoise.android.ui.common.ConfirmDialog
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseCallout
 import dev.ipf.whitenoise.android.ui.conversation.GroupRejoinInvitations
-import dev.ipf.whitenoise.android.ui.conversation.SiblingRepairOfferMenu
+import dev.ipf.whitenoise.android.ui.conversation.SiblingRepairOfferDialog
 import dev.ipf.whitenoise.android.ui.conversation.ownDeliveryAtRisk
 import dev.ipf.whitenoise.android.ui.settings.SettingsAction
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
@@ -129,24 +128,14 @@ internal fun ChatRepairCard(
     val showProgress = busy || (inProgress && !needsCheck)
     SettingsGroup(modifier = Modifier.padding(top = WhiteNoiseSpacing.FormField)) {
         row("repair") { rowContext ->
-            Box {
-                SettingsAction(
-                    context = rowContext,
-                    title = stringResource(actionTitle),
-                    onClick = { reviewing = true },
-                    modifier = Modifier.testTag(CHAT_REPAIR_ACTION_TAG),
-                    enabled = actionEnabled,
-                    leading = { DangerLeading(R.drawable.ic_devices, inProgress = showProgress) },
-                )
-                if (offer != null) {
-                    SiblingRepairOfferMenu(
-                        offer = offer,
-                        expanded = reviewing && !busy,
-                        onDismiss = { reviewing = false },
-                        onAnswer = onAnswerOffer,
-                    )
-                }
-            }
+            SettingsAction(
+                context = rowContext,
+                title = stringResource(actionTitle),
+                onClick = { reviewing = true },
+                modifier = Modifier.testTag(CHAT_REPAIR_ACTION_TAG),
+                enabled = actionEnabled,
+                leading = { DangerLeading(R.drawable.ic_devices, inProgress = showProgress) },
+            )
         }
     }
     ChatRepairProgress(
@@ -159,6 +148,9 @@ internal fun ChatRepairCard(
         onConfirmRejoin,
         onDeclineRejoin,
     )
+    if (reviewing && offer != null && !busy) {
+        SiblingRepairOfferDialog(offer, onClose = { reviewing = false }, onAnswer = onAnswerOffer)
+    }
     if (reviewing && offer == null) {
         ConfirmDialog(
             ownerKey = ownerKey,

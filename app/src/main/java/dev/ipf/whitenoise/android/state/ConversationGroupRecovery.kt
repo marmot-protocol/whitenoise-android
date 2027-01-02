@@ -73,7 +73,7 @@ internal class ConversationGroupRecovery(
 
     private val chatRepair = ChatRepairRequest()
 
-    /** The latest repair from another linked device, or why it could not start. Null when none was ever tried. */
+    /** Linked-device repair progress or failure. Pending offers are exposed through [pendingSiblingRepairOffer]. */
     val chatRepairNotice: ChatRepairNotice?
         get() = chatRepair.notice(groupRecoveryStatus)
 
@@ -217,7 +217,7 @@ internal class ConversationGroupRecovery(
         }
     }
 
-    /** Rechecks the chat's current offer before dispatching the user's decision to its owning runtime. */
+    /** SDK decisions are group-scoped. See [MDK #5440](https://github.com/marmot-protocol/mdk/issues/5440). */
     suspend fun answerChatRepairOffer(
         offer: SiblingChatRecoveryStatusFfi,
         confirm: Boolean,
@@ -225,6 +225,7 @@ internal class ConversationGroupRecovery(
         if (groupRecoveryMutationInFlight) return
         val call = captureRecoveryCall() ?: return
 
+        /** Checks the original offer against the current conversation and recovery lifetime. */
         fun ownsOffer() =
             groupRecoveryLifetime.isCurrent(call.epoch) &&
                 ownsRecovery(call) &&
@@ -233,6 +234,7 @@ internal class ConversationGroupRecovery(
         try {
             recoveryLock.withLock {
                 if (!ownsOffer() || !readGroupRecoveryStatus(call)) return
+                chatRepair.decisionStarted()
                 runCatchingCancellable {
                     host.marmotIo {
                         if (!ownsOffer()) return@marmotIo null
@@ -246,8 +248,9 @@ internal class ConversationGroupRecovery(
                     if (status != null && !publishGroupRecoveryStatus(call, status)) readGroupRecoveryStatus(call)
                 }.onFailure { failure ->
                     readGroupRecoveryStatus(call)
-                    publishRecovery(call) {
-                        host.recordMutationFailure(R.string.chat_repair_offer_failed, "CHAT_REPAIR_OFFER", failure)
+                    if (ownsRecovery(call)) {
+                        Log.w("DMConversation", releaseFailureMarker("CHAT_REPAIR_OFFER", failure))
+                        chatRepair.decisionRefused(groupRecoveryStatus?.siblingRecovery)
                     }
                 }
             }

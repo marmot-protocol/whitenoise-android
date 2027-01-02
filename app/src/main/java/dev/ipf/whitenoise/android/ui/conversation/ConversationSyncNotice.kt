@@ -29,12 +29,14 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.GroupRecoveryStatusFfi
+import dev.ipf.marmotkit.SiblingChatRecoveryStateFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.GroupSyncIndicator
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.activity
+import dev.ipf.whitenoise.android.state.chatRepairOfferFailed
 import dev.ipf.whitenoise.android.state.hasNotice
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseModalBottomSheet
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetHeader
@@ -55,9 +57,9 @@ internal data class ConversationSyncNotice(
 }
 
 /**
- * Chooses the conversation's sync line. A recovery fact (parked convergence, failed automatic rejoin, or a history
- * notice) outranks a live stall. When the transcript is empty the recovery card is already in view.
- * An unrecoverable group already explains itself.
+ * Chooses the conversation's sync line. A pending offer or other recovery fact outranks a live stall.
+ * When the transcript is empty the recovery card is already in view.
+ * Unrecoverable chats only show the repair decision or its status here.
  */
 @Suppress("LongParameterList") // Each input is one independently owned fact.
 internal fun conversationSyncNotice(
@@ -68,15 +70,12 @@ internal fun conversationSyncNotice(
     cardVisible: Boolean,
     transcriptEmpty: Boolean,
     unrecoverable: Boolean = false,
+    readFailed: Boolean = false,
+    offerFailed: Boolean = false,
 ): ConversationSyncNotice? {
-    if (unrecoverable) return null
-    val recoveryMessage =
-        when {
-            convergenceParked -> R.string.group_convergence_parked
-            status?.automaticRecoveryFailed == true -> R.string.group_recovery_automatic_failed
-            hasNotice || status?.historyMayBeIncomplete == true -> R.string.group_sync_may_be_missing
-            else -> null
-        }
+    val repairNotice = if (cardVisible) status.conversationRepairNotice(readFailed, offerFailed) else null
+    if (unrecoverable && (repairNotice == null || transcriptEmpty)) return null
+    val recoveryMessage = repairNotice ?: status.conversationRecoveryMessage(convergenceParked, hasNotice)
     val cardInView = transcriptEmpty && cardVisible
     return when {
         recoveryMessage != null && !cardInView ->
@@ -91,6 +90,44 @@ internal fun conversationSyncNotice(
         else -> null
     }
 }
+
+/** Selects the sync message from recovery facts unrelated to a pending repair. */
+@StringRes
+private fun GroupRecoveryStatusFfi?.conversationRecoveryMessage(
+    convergenceParked: Boolean,
+    hasNotice: Boolean,
+): Int? =
+    when {
+        convergenceParked -> R.string.group_convergence_parked
+        this?.automaticRecoveryFailed == true -> R.string.group_recovery_automatic_failed
+        hasNotice || this?.historyMayBeIncomplete == true -> R.string.group_sync_may_be_missing
+        else -> null
+    }
+
+/** A repair's unread status or refused decision takes priority over its progress. */
+@StringRes
+private fun GroupRecoveryStatusFfi?.conversationRepairNotice(
+    readFailed: Boolean,
+    offerFailed: Boolean,
+): Int? {
+    val message = conversationRepairMessage()
+    return when {
+        readFailed && (message != null || offerFailed) -> R.string.group_recovery_check_failed
+        offerFailed -> R.string.chat_repair_offer_failed
+        else -> message
+    }
+}
+
+/** The repair action or progress that stays available until the second decision is ready. */
+@StringRes
+internal fun GroupRecoveryStatusFfi?.conversationRepairMessage(): Int? =
+    when (this?.siblingRecovery?.state) {
+        SiblingChatRecoveryStateFfi.AWAITING_GRANT_CONFIRMATION -> R.string.chat_repair_review
+        SiblingChatRecoveryStateFfi.GRANTED -> R.string.chat_repair_running
+        SiblingChatRecoveryStateFfi.AWAITING_CONFIRMATION ->
+            if (rejoinInvitations.isEmpty()) R.string.chat_repair_running else R.string.chat_repair_needs_confirmation
+        else -> null
+    }
 
 /** The chat's lasting notices under the top bar: an unreadable hide list, then its sync line. */
 @Suppress("FunctionNaming")
@@ -117,6 +154,8 @@ internal fun ChatTopNotices(
             cardVisible = cardVisible,
             transcriptEmpty = renderedTimeline.isEmpty(),
             unrecoverable = controller.group.unrecoverable,
+            readFailed = controller.groupRecoveryReadFailed,
+            offerFailed = controller.groupRecovery.chatRepairOfferFailed,
         ).takeUnless { searchOpen || accountRef != appState.activeAccountRef }
     ConversationSyncNoticeHost(accountRef, groupIdHex, notice) {
         ConversationGroupRecoveryCard(controller, appState)

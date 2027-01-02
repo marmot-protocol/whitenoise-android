@@ -9,6 +9,8 @@
     <string name="chat_repair_needs_confirmation">Un altro dispositivo ha una copia funzionante. Esaminala per completare la riparazione.</string>
     <string name="chat_repair_review">Riparazione proposta da dispositivo collegato</string>
     <string name="chat_repair_stopped">Riparazione rifiutata. La tua copia della chat è invariata.</string>
+    <string name="chat_repair_offer_title">Sostituire i dati di sicurezza locali della chat?</string>
+    <string name="chat_repair_offer_delivery_warning">Alcuni messaggi inviati potrebbero non essere arrivati.</string>
     <string name="chat_repair_offer_failed">Impossibile aggiornare questa riparazione della chat. Riprova.</string>
     <string name="chat_repair_done">Questa chat è stata riparata da un altro dispositivo.</string>
     <string name="chat_repair_already_matches">Questo dispositivo corrisponde già agli altri. Non è stato modificato nulla.</string>

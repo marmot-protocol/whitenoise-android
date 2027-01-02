@@ -9,6 +9,8 @@
     <string name="chat_repair_needs_confirmation">Başka bir cihazda çalışan bir kopya var. Onarımı tamamlamak için inceleyin.</string>
     <string name="chat_repair_review">Bağlı cihazdan onarım teklifi</string>
     <string name="chat_repair_stopped">Onarım reddedildi. Sohbet kopyanız değişmedi.</string>
+    <string name="chat_repair_offer_title">Sohbetin yerel güvenlik verileri değiştirilsin mi?</string>
+    <string name="chat_repair_offer_delivery_warning">Gönderilen bazı mesajlar iletilmemiş olabilir.</string>
     <string name="chat_repair_offer_failed">Bu sohbet onarımı güncellenemedi. Tekrar deneyin.</string>
     <string name="chat_repair_done">Bu sohbet başka bir cihazdan onarıldı.</string>
     <string name="chat_repair_already_matches">Bu cihaz diğerleriyle zaten aynı. Hiçbir şey değiştirilmedi.</string>

@@ -450,6 +450,37 @@ class QualificationUiTest(unittest.TestCase):
                 campaign.usable_chat('upgraded', consent_settled=True)
                 self.assertEqual((Path(directory) / 'upgraded-window.xml').read_text(), window)
 
+    def test_wrong_chat_can_reopen_the_target(self):
+        """Recover whether the wrong conversation was restored or opened by a reordered tap."""
+        frames = (
+            '<hierarchy><node resource-id="chats.scope.chats"/>'
+            '<node text="Nightly upgrade qualification" bounds="[30,30][90,90]"/></hierarchy>',
+            '<hierarchy><node resource-id="conversation-top-bar">'
+            '<node resource-id="conversation.header.name" text="Pending upload"/></node>'
+            '<node resource-id="composer-pill-surface"/></hierarchy>',
+            '<hierarchy><node resource-id="chats.scope.chats"/>'
+            '<node text="Nightly upgrade qualification" bounds="[30,90][90,150]"/></hierarchy>',
+            '<hierarchy><node resource-id="composer-pill-surface"/>'
+            '<node text="Retained qualification history 0"/></hierarchy>',
+        )
+        for starts_in_chat in (False, True):
+            with self.subTest(starts_in_chat=starts_in_chat), tempfile.TemporaryDirectory() as directory:
+                windows = iter(frames[1:] if starts_in_chat else frames)
+                inputs = []
+
+                def fixture_adb(*args, **kwargs):
+                    if args[:2] == ('shell', 'cat'):
+                        return next(windows)
+                    if args[:2] == ('shell', 'input'):
+                        inputs.append(args[2:])
+                    return b'image' if kwargs.get('binary') else ''
+
+                with patch.object(campaign, 'REPORTS', Path(directory)), patch.object(campaign.time, 'sleep'), \
+                        patch.object(campaign, 'adb', side_effect=fixture_adb):
+                    campaign.usable_chat('upgraded', consent_settled=True)
+                expected = [] if starts_in_chat else [('tap', '60', '60')]
+                self.assertEqual(inputs, [*expected, ('keyevent', 'KEYCODE_BACK'), ('tap', '60', '120')])
+
     def test_audit_readiness_uses_the_main_activity_pid(self):
         for choice, log in (('enabled', 'WHITENOISE_AUDIT_READY_V1 {}'), ('declined', '')):
             with self.subTest(choice=choice), tempfile.TemporaryDirectory() as directory:

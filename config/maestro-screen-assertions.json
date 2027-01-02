@@ -2610,10 +2610,10 @@
       "second_device": ["GRP-078"]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/SiblingRepairOfferMenu.kt",
-      "symbol": "SiblingRepairOfferMenu",
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/SiblingRepairOfferDialog.kt",
+      "symbol": "SiblingRepairOfferDialog",
       "bindings": [],
-      "remaining": "The menu follows an offer from a second device of the same account. GRP-078 checks both entry points and decisions. ChatRepairSectionTest checks that Back leaves the offer pending.",
+      "remaining": "The dialog follows an offer from a second device of the same account. GRP-078 checks both entry points and decisions. ChatRepairSectionTest checks that Back leaves the offer pending and a refused decision can be retried.",
       "second_device": ["GRP-078"]
     },
     {

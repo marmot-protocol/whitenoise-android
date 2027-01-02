@@ -9,6 +9,8 @@
     <string name="chat_repair_needs_confirmation">Toisella laitteella on toimiva kopio. Tarkista se, niin korjaus voidaan viimeistellä.</string>
     <string name="chat_repair_review">Linkitetty laite tarjoaa korjausta</string>
     <string name="chat_repair_stopped">Korjaus hylättiin. Kopiosi keskustelusta on ennallaan.</string>
+    <string name="chat_repair_offer_title">Korvataanko keskustelun paikalliset suojaustiedot?</string>
+    <string name="chat_repair_offer_delivery_warning">Osa lähetetyistä viesteistä ei ehkä mennyt perille.</string>
     <string name="chat_repair_offer_failed">Tätä keskustelun korjausta ei voitu päivittää. Yritä uudelleen.</string>
     <string name="chat_repair_done">Tämä keskustelu korjattiin toiselta laitteelta.</string>
     <string name="chat_repair_already_matches">Tämä laite vastaa jo muita laitteita. Mitään ei muutettu.</string>

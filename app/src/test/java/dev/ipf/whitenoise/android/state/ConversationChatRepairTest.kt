@@ -110,6 +110,78 @@ class ConversationChatRepairTest {
             }
         }
 
+    /** A closed worker prevents either answer and leaves a safe retry for its status. */
+    @Test
+    fun aPendingOfferCanBeCheckedAgainAfterTheWorkerCloses() =
+        runTest(UnconfinedTestDispatcher()) {
+            val offer = siblingRepair(SiblingChatRecoveryStateFfi.AWAITING_GRANT_CONFIRMATION)
+            stored = offer
+            for (confirm in listOf(true, false)) {
+                readStatus = { stored }
+                val recovery = controller().groupRecovery
+                recovery.refreshGroupRecoveryStatus()
+                readStatus = { throw MarmotKitException.TransportClosed() }
+
+                recovery.answerChatRepairOffer(offer, confirm)
+
+                assertTrue(recovery.groupRecoveryReadFailed)
+                assertEquals(chatRepairUncheckedNotice(checking = false), recovery.chatRepairNotice)
+                assertTrue(offerAnswers.isEmpty())
+                assertFalse(recovery.groupRecoveryMutationInFlight)
+
+                readStatus = { stored }
+                if (confirm) recovery.retryGroupRecoveryStatus() else recovery.recheckChatRepair()
+                assertFalse(recovery.groupRecoveryReadFailed)
+                assertNull(recovery.chatRepairNotice)
+                assertEquals(offer, recovery.groupRecoveryStatus.pendingSiblingRepairOffer)
+                assertTrue(offerAnswers.isEmpty())
+            }
+        }
+
+    /** A group update during a refused reply still refreshes and shows the originating offer's error. */
+    @Test
+    fun aFailedDecisionRefreshesAndReportsAfterAGroupUpdate() =
+        runTest(UnconfinedTestDispatcher()) {
+            val offer = siblingRepair(SiblingChatRecoveryStateFfi.AWAITING_GRANT_CONFIRMATION)
+            for (confirm in listOf(true, false)) {
+                stored = offer
+                val controller = controller()
+                val recovery = controller.groupRecovery
+                recovery.refreshGroupRecoveryStatus()
+                launch { recovery.answerChatRepairOffer(offer, confirm) }
+
+                recovery.advanceLifetime()
+                val refreshed = offer.copy(updatedAt = 9uL)
+                stored = refreshed
+                refuse("repair_offer_refused")
+
+                assertEquals(refreshed, recovery.groupRecoveryStatus.pendingSiblingRepairOffer)
+                assertEquals(R.string.chat_repair_offer_failed, recovery.chatRepairNotice?.message)
+                assertNull(controller.lastMutationError)
+                assertFalse(recovery.groupRecoveryMutationInFlight)
+            }
+        }
+
+    /** An in-flight refusal cannot appear in the replacement runtime after an account switch. */
+    @Test
+    fun aFailedDecisionDoesNotPublishToAReplacementRuntime() =
+        runTest(UnconfinedTestDispatcher()) {
+            val offer = siblingRepair(SiblingChatRecoveryStateFfi.AWAITING_GRANT_CONFIRMATION)
+            stored = offer
+            val controller = controller()
+            val recovery = controller.groupRecovery
+            recovery.refreshGroupRecoveryStatus()
+            launch { recovery.answerChatRepairOffer(offer, confirm = true) }
+
+            replaceConversationTestRuntimeOwner(app)
+            refuse("repair_offer_refused")
+
+            assertEquals(2, reads)
+            assertNull(recovery.chatRepairNotice)
+            assertNull(controller.lastMutationError)
+            assertFalse(recovery.groupRecoveryMutationInFlight)
+        }
+
     /** Replacing the runtime while the fresh read runs withdraws the decision. */
     @Test
     fun aDecisionWaitingForStatusCannotReachAReplacementRuntime() =

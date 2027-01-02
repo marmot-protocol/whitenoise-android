@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.group
 
+import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -8,16 +9,18 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.isPopup
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.GroupRejoinInvitationFfi
 import dev.ipf.marmotkit.SiblingChatRecoveryStateFfi
 import dev.ipf.marmotkit.SiblingChatRecoveryStatusFfi
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ChatRepairNotice
 import dev.ipf.whitenoise.android.state.chatRepairUncheckedNotice
 import dev.ipf.whitenoise.android.state.repairNotice
@@ -66,11 +69,11 @@ class ChatRepairSectionScreenshotTest : ShotsComposeTest() {
         composeRule.onRoot().captureRoboImage("src/test/snapshots/chat_repair_offer_amoled.png")
     }
 
-    /** The same existing menu presents both decisions in the black theme. */
-    @Test fun offerMenuAmoled() = captureOfferMenu(FeatureShotTheme.AMOLED)
+    /** The same dialog presents both decisions in the black theme. */
+    @Test fun offerDialogAmoled() = captureOfferDialog(FeatureShotTheme.AMOLED)
 
-    /** The offer menu keeps both decisions reachable at large text in RTL. */
-    @Test fun offerMenuLargeRtl() = captureOfferMenu(FeatureShotTheme.LARGE_RTL)
+    /** The offer dialog keeps both decisions reachable at large text in RTL. */
+    @Test fun offerDialogLargeRtl() = captureOfferDialog(FeatureShotTheme.LARGE_RTL)
 
     /** A failed repair with uncertain delivery, in the light theme. */
     @Test fun failedLight() = capture("failed", failed, FeatureShotTheme.LIGHT)
@@ -87,17 +90,18 @@ class ChatRepairSectionScreenshotTest : ShotsComposeTest() {
     /** While that check runs its button shows progress. */
     @Test fun checkingDark() = capture("checking", null, FeatureShotTheme.DARK, chatRepairUncheckedNotice(true))
 
-    /** Opens the actual menu and verifies that both decisions are visible before recording. */
-    private fun captureOfferMenu(theme: FeatureShotTheme) {
+    /** Opens the actual dialog and verifies that both decisions are visible before recording. */
+    private fun captureOfferDialog(theme: FeatureShotTheme) {
         show(
-            siblingRepair(SiblingChatRecoveryStateFfi.AWAITING_GRANT_CONFIRMATION),
+            siblingRepair(SiblingChatRecoveryStateFfi.AWAITING_GRANT_CONFIRMATION).copy(deliveryUnverified = true),
             theme,
             fillScreen = true,
         )
         composeRule.onNodeWithTag(CHAT_REPAIR_ACTION_TAG).performClick()
-        composeRule.onNodeWithText("Accept").assertIsDisplayed()
-        composeRule.onNodeWithText("Decline").assertIsDisplayed()
-        composeRule.onNode(isPopup()).captureRoboImage("src/test/snapshots/chat_repair_offer_menu_${theme.slug}.png")
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        composeRule.onNodeWithText(context.getString(R.string.chat_repair_confirm)).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.decline)).assertIsDisplayed()
+        composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/chat_repair_offer_dialog_${theme.slug}.png")
     }
 
     /** Records the card with the result of [repair], after checking that the result is on screen. */

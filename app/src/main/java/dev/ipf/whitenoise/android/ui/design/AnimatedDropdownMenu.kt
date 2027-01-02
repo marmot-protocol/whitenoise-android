@@ -26,7 +26,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
@@ -56,10 +55,9 @@ internal fun AnimatedDropdownMenu(
     border: BorderStroke? = null,
     keyboardPreserving: Boolean = false,
     backRegistration: KeyboardSafePopupBackRegistration? = null,
-    anchorSpacing: Dp = 0.dp,
     content: @Composable ColumnScope.(PopupSurfaceMotion) -> Unit,
 ) {
-    val position = rememberDropdownAnchorPosition(offset, anchorSpacing)
+    val position = rememberDropdownAnchorPosition(offset)
 
     val body: @Composable (PopupSurfaceMotion) -> Unit = { surface ->
         Surface(
@@ -125,19 +123,15 @@ internal fun AnimatedDropdownMenu(
 
 /** Resolves the popup offsets and window margins at the current display density. */
 @Composable
-private fun rememberDropdownAnchorPosition(
-    offset: DpOffset,
-    anchorSpacing: Dp,
-): DropdownAnchorPositionProvider {
+private fun rememberDropdownAnchorPosition(offset: DpOffset): DropdownAnchorPositionProvider {
     val density = LocalDensity.current
-    return remember(density, offset, anchorSpacing) {
+    return remember(density, offset) {
         with(density) {
             DropdownAnchorPositionProvider(
                 dx = offset.x.roundToPx(),
                 dy = offset.y.roundToPx(),
                 verticalMargin = 48.dp.roundToPx(),
                 horizontalMargin = WhiteNoiseSpacing.Related.roundToPx(),
-                anchorSpacing = anchorSpacing.roundToPx(),
             )
         }
     }
@@ -169,7 +163,6 @@ internal class DropdownAnchorPositionProvider(
     private val dy: Int,
     private val verticalMargin: Int,
     private val horizontalMargin: Int,
-    private val anchorSpacing: Int = 0,
 ) : PopupPositionProvider {
     override fun calculatePosition(
         anchorBounds: IntRect,
@@ -201,8 +194,8 @@ internal class DropdownAnchorPositionProvider(
             } else {
                 anchoredX
             }
-        val below = anchorBounds.bottom + anchorSpacing + dy
-        val above = anchorBounds.top - popupContentSize.height - anchorSpacing + dy
+        val below = anchorBounds.bottom + dy
+        val above = anchorBounds.top - popupContentSize.height + dy
         val center = anchorBounds.top - Alignment.CenterVertically.align(0, popupContentSize.height) + dy
         val verticalEdge =
             (if (anchorBounds.center.y < windowSize.height / 2) 0 else windowSize.height - popupContentSize.height) + dy
