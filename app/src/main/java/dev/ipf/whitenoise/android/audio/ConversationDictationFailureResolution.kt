@@ -33,7 +33,7 @@ internal fun ConversationDictationRecognitionCoordinator.resolveFailure(
             ) > input.maxRetries
     val quiet =
         session
-            ?.takeIf { piece == null && !unheardVoice && canGoWithoutWords(input) }
+            ?.takeIf { piece == null && canGoWithoutWords(input, unheardVoice, exhausted) }
             ?.let(::releaseQuietAudio)
     return when {
         quiet != null -> quiet
@@ -174,9 +174,15 @@ private fun FailureInput.heardInFull(): Boolean = empty && session?.callerAudioF
 /**
  * The chunk stays below the level the app counts as speech from start to end, and the provider heard no word in it.
  * Once the recording has ended it must also be far quieter than the voice before it, because nothing follows that
- * could still show a quiet speaker.
+ * could still show a quiet speaker. A whole request with possible speech waits for the full blank retry budget.
  */
-private fun ConversationDictationRecognitionCoordinator.canGoWithoutWords(input: FailureInput): Boolean {
+private fun ConversationDictationRecognitionCoordinator.canGoWithoutWords(
+    input: FailureInput,
+    unheardVoice: Boolean = false,
+    exhausted: Boolean = false,
+): Boolean {
+    val blanksExhaustedWhileRecording = exhausted && input.recordingOpen && fullyFedBlanks > input.maxRetries
+    if (unheardVoice && !blanksExhaustedWhileRecording) return false
     val pcm =
         input.session
             ?.callerAudioRequest()

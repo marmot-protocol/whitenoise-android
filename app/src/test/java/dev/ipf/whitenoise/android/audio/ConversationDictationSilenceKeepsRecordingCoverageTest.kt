@@ -42,15 +42,7 @@ class ConversationDictationSilenceKeepsRecordingCoverageTest : ConversationDicta
      */
     @Test
     fun aSlowProviderAndMinuteLongRequestsLeaveRoomForMoreRecording() {
-        val buffer =
-            ConversationDictationAudioChunkBuffer(
-                sessionId = 1L,
-                chunkBytes = MINUTE_SECONDS * BYTES_PER_SECOND,
-                requestBytes = MINUTE_SECONDS * BYTES_PER_SECOND,
-                retainAnchor = false,
-                maxBufferedBytes = SMALL_BUFFER_BYTES,
-            )
-        val f = recording(buffer, QUIET, seconds = MINUTE_SECONDS)
+        val f = recording(minuteRequests(), QUIET, seconds = MINUTE_SECONDS)
 
         repeat(4) { index ->
             capture(f, QUIET, seconds = PROVIDER_SECONDS)
@@ -60,6 +52,37 @@ class ConversationDictationSilenceKeepsRecordingCoverageTest : ConversationDicta
             f.scheduler.advanceBy(RESTART_MILLIS)
         }
         f.controller.cancel()
+    }
+
+    /** A quieter room becoming louder still leaves the microphone open after the provider's blank retries. */
+    @Test
+    fun aChangeInQuietRoomNoiseKeepsRecordingAfterBlankRetries() {
+        val buffer = minuteRequests()
+        val f =
+            recording(buffer) {
+                capture(it, QUIET, seconds = CHUNK_SECONDS)
+                capture(it, LOUDER_ROOM, seconds = MINUTE_SECONDS - CHUNK_SECONDS)
+            }
+        val request = checkNotNull(f.platform.session.callerAudioRequest())
+        assertTrue(checkNotNull(conversationDictationVoice(request.chunk.pcm)).saysMoreThan(""))
+        assertTrue(conversationDictationPcm16Peak(request.chunk.pcm) < CALLER_AUDIO_SPEECH_PEAK)
+
+        repeat(2) { index ->
+            f.platform.listener.onError(ConversationDictationFailure.NoMatch)
+            assertStillRecording("after blank ${index + 1}", f)
+            assertFalse(f.controller.recognition.secondHearing.inProgress)
+            f.scheduler.advanceBy(RESTART_MILLIS)
+            assertEquals(request.chunk.chunkId, f.platform.session.callerAudioChunkId())
+        }
+        f.platform.listener.onError(ConversationDictationFailure.NoMatch)
+        assertStillRecording("after the last blank", f)
+        assertFalse(buffer.hasPending)
+
+        capture(f, LOUD, seconds = MINUTE_SECONDS)
+        f.scheduler.advanceBy(RESTART_MILLIS)
+        finishWith(f, "after the fan starts")
+
+        assertEquals("after the fan starts", f.drafts.getValue(key()).text)
     }
 
     /** Audible speech without a result is tried again and then kept with a visible failure, never let go. */
@@ -137,16 +160,32 @@ class ConversationDictationSilenceKeepsRecordingCoverageTest : ConversationDicta
         buffer: ConversationDictationAudioChunkBuffer,
         level: Int,
         seconds: Int,
+    ): Fixture = recording(buffer) { capture(it, level, seconds) }
+
+    /** Loads the first request before the recognizer starts so the fixture claims the complete audio. */
+    private fun recording(
+        buffer: ConversationDictationAudioChunkBuffer,
+        captureInitial: (Fixture) -> Unit,
     ): Fixture {
         val f = fixture(draft = TextFieldValue(""))
         f.platform.audioBuffer = buffer
         f.platform.pendingCallerAudio = true
         f.platform.useRealAudioSettlements = true
-        capture(f, level, seconds)
+        captureInitial(f)
         assertTrue(f.controller.requestStart(ACCOUNT, GROUP, TextFieldValue("")))
         f.platform.listener.onReady()
         return f
     }
+
+    /** Uses the same minute-long request and limited capacity in the pause and changing-noise tests. */
+    private fun minuteRequests() =
+        ConversationDictationAudioChunkBuffer(
+            sessionId = 1L,
+            chunkBytes = MINUTE_SECONDS * BYTES_PER_SECOND,
+            requestBytes = MINUTE_SECONDS * BYTES_PER_SECOND,
+            retainAnchor = false,
+            maxBufferedBytes = SMALL_BUFFER_BYTES,
+        )
 
     /** Records [seconds] of PCM with peak [level]; a refused read is what ends a real recording. */
     private fun capture(
@@ -193,6 +232,7 @@ class ConversationDictationSilenceKeepsRecordingCoverageTest : ConversationDicta
 
         /** Peak 0.0024 of full scale, the room noise measured on the test device. */
         const val QUIET = 80
+        const val LOUDER_ROOM = 400
 
         /** Peak 0.09 of full scale, ordinary speech. */
         const val LOUD = 3_000
