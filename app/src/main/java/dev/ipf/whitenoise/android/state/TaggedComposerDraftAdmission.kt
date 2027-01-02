@@ -41,11 +41,10 @@ internal suspend fun WhiteNoiseAppState.recoverOrRecordTaggedComposerDraft(
     val plainProbe = token == null && Nip30Emoji.shortcodesIn(text).isEmpty()
     // Only an explicit Send of the restored source can duplicate a prior plain or translated dictation.
     if (plainProbe && source != text.trim()) return null
-    if (!plainProbe) composerDraftExpansionBridge.flushText(account, group)
     return withStoredDraftAdmission(account, group) {
         val entries = taggedSaves(account, group)
         if (plainProbe && entries.isEmpty()) return@withStoredDraftAdmission null
-        if (plainProbe) composerDraftExpansionBridge.flushText(account, group)
+        composerDraftExpansionBridge.flushText(account, group)
         val saved = marmotIo { selectedMessageDraft(account, group).draft }
         val current = messageDraftRepository.coordinated.isTextCurrent(account, group, capture.generation)
         if (!current && dictationSave == null) return@withStoredDraftAdmission null

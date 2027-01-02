@@ -547,6 +547,9 @@ private class DictationAdmission(
         while (native.selectedMessageDraft(owner, group).draft != null) delay(50L)
     }
 
+    /** Stop the host on either side of the MDK call without running its acceptance callback. */
+    private fun interruptHost(): Nothing = throw CancellationException("interrupt at $stage before host cleanup")
+
     /** The submitted body must remain distinct from the saved original words throughout admission. */
     override suspend fun sendTextWithClientToken(
         accountRef: String,
@@ -559,7 +562,7 @@ private class DictationAdmission(
         token = clientToken
         val draft = native.selectedMessageDraft(accountRef, groupIdHex).draft
         assertEquals(source, draft?.content)
-        if (stage == AdmissionStage.PENDING) throw CancellationException("interrupt before admission")
+        if (stage == AdmissionStage.PENDING) interruptHost()
         if (stage == AdmissionStage.REFUSED || (stage == AdmissionStage.RETRY && !refused)) {
             try {
                 return native.replyToMessageWithClientToken(accountRef, groupIdHex, "", text, clientToken)
@@ -574,7 +577,7 @@ private class DictationAdmission(
         }
         val accepted = native.sendTextWithClientToken(accountRef, groupIdHex, text, clientToken)
         acceptedId = accepted.messageIdHex
-        if (stage == AdmissionStage.ACCEPTED) throw CancellationException("interrupt before host cleanup")
+        if (stage == AdmissionStage.ACCEPTED) interruptHost()
         return accepted
     }
 }
