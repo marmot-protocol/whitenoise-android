@@ -21,6 +21,7 @@ internal const val MALFORMED_COLLECTION_RECORD_TTL_MS = 7 * ATTACHMENT_COLLECTIO
 private const val JOURNAL_VERSION = 1
 private const val JOURNAL_DIRECTORY = "attachment_collections"
 private const val JOURNAL_SUFFIX = ".json"
+private const val RELEASE_EXTENSION = "release"
 private const val INVALIDATED_CONVERSATION = "invalidated"
 private const val JOURNAL_NAME_HEX_CHARS = 32
 
@@ -52,7 +53,7 @@ internal fun journaledOriginalNames(
             }.flatMap { file ->
                 val bytes = file.readBytes()
                 // A temporary file never owned a send on its own. Only committed records must decode.
-                if (file.extension == "json") decodeCollectionOperation(bytes)
+                if (file.extension == "json" || file.extension == RELEASE_EXTENSION) decodeCollectionOperation(bytes)
                 originalName.findAll(String(bytes, StandardCharsets.UTF_8)).map { it.value }
             }.toSet()
     }.getOrNull()
@@ -105,7 +106,7 @@ internal class AttachmentCollectionJournal(
             check(temporary.renameTo(target)) { "journal rename failed" }
             if (operation.phase == CollectionOperationPhase.FINISHED) {
                 draftSources?.deleteKey(target.nameWithoutExtension)
-                releaseOriginals(draftSources?.ownedOriginals(operation).orEmpty(), finished = target)
+                check(releaseOriginals(draftSources?.ownedOriginals(operation).orEmpty(), finished = target))
             }
         }.isSuccess
     }
@@ -159,10 +160,17 @@ internal class AttachmentCollectionJournal(
         keepOriginals: Boolean = false,
     ): Boolean {
         val file = fileFor(accountRef, groupIdHex, operationId)
-        val released = if (keepOriginals) emptySet() else ownedOriginals(file).orEmpty()
-        if (!deleteRecord(file)) return false
-        releaseOriginals(released)
-        return true
+        val pending = File(file.parentFile, "${file.nameWithoutExtension}.$RELEASE_EXTENSION")
+        return when {
+            pending.exists() && !deleteRecord(pending) -> false
+            Files.notExists(file.toPath()) -> true
+            keepOriginals || draftSources == null -> deleteRecord(file)
+            else -> {
+                val originals = ownedOriginals(file) ?: return false
+                // Retire first. A process stop must not restore a discarded send with a pending release.
+                if (originals.isEmpty()) deleteRecord(file) else file.renameTo(pending) && deleteRecord(pending)
+            }
+        }
     }
 
     /** Retires the conversation's sends before retrying any originals shared with other journals. */
@@ -270,7 +278,12 @@ internal class AttachmentCollectionJournal(
                 RecordReadOutcome.Unreadable,
                 -> return read
             }
+        // A terminal write persists before unlinking. Keep its URIs across expiry until release succeeds.
+        val pendingRelease =
+            operation.phase == CollectionOperationPhase.FINISHED &&
+                !releaseOriginals(draftSources?.ownedOriginals(operation).orEmpty(), finished = file)
         return when {
+            pendingRelease -> RecordReadOutcome.Valid(operation)
             operation.outlivesExpiry || now - operation.updatedAtMs <= ttlMs -> RecordReadOutcome.Valid(operation)
             !operation.mayNeedStoredDraftCleanup -> RecordReadOutcome.Removable
             else -> RecordReadOutcome.Valid(retainSettlementMetadata(operation))
@@ -289,7 +302,13 @@ internal class AttachmentCollectionJournal(
     /** Removes a metadata record and the corresponding operation's private plaintext sources. */
     private fun deleteRecord(file: File): Boolean {
         // A failed metadata unlink must not leave a discarded upload readable after restart.
-        if (file.extension == "json") draftSources?.deleteKey(file.nameWithoutExtension)
+        if (file.extension == RELEASE_EXTENSION) {
+            val originals = ownedOriginals(file)
+            if (draftSources == null || originals == null || !releaseOriginals(originals, finished = file)) return false
+        }
+        if (file.extension == "json" || file.extension == RELEASE_EXTENSION) {
+            draftSources?.deleteKey(file.nameWithoutExtension)
+        }
         return runCatching { unlinkMetadata(file) }.isSuccess
     }
 
@@ -337,7 +356,7 @@ internal class AttachmentCollectionJournal(
             directory
                 .walkTopDown()
                 .onFail { _, error -> throw error }
-                .filter { it.isFile && it.extension == "json" }
+                .filter { it.isFile && (it.extension == "json" || it.extension == RELEASE_EXTENSION) }
                 .flatMap { file ->
                     val operation = decodeCollectionOperation(readFileBytes(file))
                     draftSources?.ownedOriginals(operation).orEmpty()

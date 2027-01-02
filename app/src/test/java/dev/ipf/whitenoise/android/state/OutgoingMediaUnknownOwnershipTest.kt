@@ -40,6 +40,38 @@ class OutgoingMediaUnknownOwnershipTest {
         assertEquals("private draft", file.readText())
     }
 
+    /** Discard retires the send immediately and leaves only a release receipt while ownership is unknown. */
+    @Test
+    fun aBlockedDiscardRetriesAfterRestartWithoutRestoringTheSend() {
+        val capture = seed().first { it.name == "capture_7.jpg" }
+        val op = sentEarly(fileProviderUri(context, capture))
+        val blocked = File(record().parentFile, "unknown.json").apply { writeText("{") }
+        val journal = AttachmentCollectionJournal(noBackup, draftSources = CollectionDraftSourceFiles(context))
+        assertEquals(false, journal.delete(op.accountRef, op.groupIdHex, op.id))
+        assertEquals(emptyList<AttachmentCollectionOperation>(), journal.read(op.accountRef, op.groupIdHex))
+        assertEquals(true, capture.exists())
+        check(blocked.delete())
+        AttachmentCollectionJournal(noBackup, draftSources = CollectionDraftSourceFiles(context)).sweepExpired()
+        assertEquals(false, capture.exists())
+        assertEquals(true, journal.delete(op.accountRef, op.groupIdHex, op.id))
+    }
+
+    /** A terminal rewrite retains the private URI even when another record prevents release past expiry. */
+    @Test
+    fun aBlockedFinishedWriteReportsFailureAndRetainsReleaseEvidence() {
+        val capture = seed().first { it.name == "capture_7.jpg" }
+        val op = sentEarly(fileProviderUri(context, capture))
+        val finished = op.skipItems(setOf("item"), old)
+        val blocked = File(record().parentFile, "unknown.json").apply { writeText("{") }
+        val journal = AttachmentCollectionJournal(noBackup, draftSources = CollectionDraftSourceFiles(context))
+        assertEquals(false, journal.write(finished))
+        journal.sweepExpired()
+        assertEquals(true, capture.exists())
+        check(blocked.delete())
+        AttachmentCollectionJournal(noBackup, draftSources = CollectionDraftSourceFiles(context)).sweepExpired()
+        assertEquals(false, capture.exists())
+    }
+
     /** A freshly truncated record keeps itself, its copies and the originals it may name. */
     @Test
     fun aRecentMalformedRecordKeepsEveryOutgoingFile() {
