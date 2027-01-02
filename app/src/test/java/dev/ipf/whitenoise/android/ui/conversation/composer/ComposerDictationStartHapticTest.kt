@@ -154,10 +154,7 @@ class ComposerDictationStartHapticTest : ConversationDictationControllerHarness(
         assertEquals(listOf(HapticFeedbackType.LongPress), haptics)
     }
 
-    /**
-     * A hold plays no start sound: its vibration already said the press took, and someone who speaks on it must not
-     * have their words silenced by the sound's mute stretch.
-     */
+    /** A hold already gave feedback when the press was recognized, so it plays no start sound. */
     @Test
     fun holdPlaysNoStartSound() {
         val platform = LatePlatform()

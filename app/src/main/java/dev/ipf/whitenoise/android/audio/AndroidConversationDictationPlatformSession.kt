@@ -310,7 +310,7 @@ internal class AndroidConversationDictationPlatformSession(
     /** Whether White Noise records for this session, known once it has started. */
     override fun usesCallerAudioCapture(): Boolean = callerAudioCapturing
 
-    /** Provider preparation before capture and startup after it do not move the microphone cue deadline. */
+    /** Reports when the caller microphone started recording. */
     override val recorderStartedAtMillis: Long? get() = callerAudio?.recorderStartedAtMillis
 
     /** Releases the recognizer when no capture acknowledgement is required. */

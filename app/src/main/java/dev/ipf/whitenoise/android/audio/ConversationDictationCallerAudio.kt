@@ -84,12 +84,11 @@ internal fun interface ConversationDictationAudioPipeWriter {
     ): Int
 }
 
-/** What a production capture reads from: Android's recorder, with the start cue's stretch handed on as silence. */
-internal fun productionCaptureDevice(recorder: AudioRecord): ConversationDictationAudioCaptureDevice =
-    AndroidConversationDictationAudioCaptureDevice(recorder).silentDuringStartCue()
+/** Adapts Android's microphone recorder without changing the PCM samples. */
+internal fun productionCaptureDevice(recorder: AudioRecord) = AndroidConversationDictationAudioCaptureDevice(recorder)
 
 /** Production adapter around Android's microphone recorder. */
-private class AndroidConversationDictationAudioCaptureDevice(
+internal class AndroidConversationDictationAudioCaptureDevice(
     private val recorder: AudioRecord,
 ) : ConversationDictationAudioCaptureDevice {
     override val initialized: Boolean get() = recorder.state == AudioRecord.STATE_INITIALIZED
@@ -138,7 +137,7 @@ internal class ConversationDictationCallerAudio internal constructor(
     internal val continuousStreaming: Boolean = false,
     private val elapsedRealtime: () -> Long = SystemClock::elapsedRealtime,
 ) {
-    /** First confirmed native start. Reattaching a provider or draining buffered audio never reopens this window. */
+    /** The native recorder's first confirmed start, retained across provider requests. */
     @Volatile
     var recorderStartedAtMillis: Long? = null
         private set

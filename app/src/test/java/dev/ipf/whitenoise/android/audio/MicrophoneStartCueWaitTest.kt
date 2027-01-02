@@ -30,10 +30,10 @@ class MicrophoneStartCueWaitTest {
 
     /**
      * A stopped tone is paused at once, but what the mixer already took still plays for the route's latency, so the
-     * capture stays silenced for that and the room's tail before the next capture may hear it.
+     * player reserves the output for that and the room's tail.
      */
     @Test
-    fun stoppedToneStaysSilencedWhileWhatTheMixerTookStillPlays() {
+    fun stoppedToneKeepsOutputReservedWhileQueuedSamplesPlay() {
         val wait = wait(latencyMillis = 300L)
 
         val tail = AndroidMicrophoneStartCue.OUTPUT_TAIL_MILLIS
@@ -59,25 +59,17 @@ class MicrophoneStartCueWaitTest {
         assertTrue(wait.cutOff)
     }
 
-    /** A second recording keeps speech immediately after the original output deadline and the input allowance. */
+    /** A stop during presentation keeps only the remaining route delay and the room tail. */
     @Test
-    fun stoppingDuringPresentationDoesNotMaskTheNextRecording() {
+    fun stoppingDuringPresentationReservesOnlyTheRemainingRouteDelay() {
         val wait = wait(latencyMillis = 300L)
-        val window = MicrophoneStartCueWindow()
-        window.open(PLAYING_AT)
         val mixedAt = PLAYING_AT + 80L
         val stoppedAt = mixedAt + 250L
         assertFalse(wait.over(mixedAt, TONE_FRAMES, ::noTimestamp))
         assertFalse(wait.over(stoppedAt, TONE_FRAMES, ::noTimestamp))
-        window.close(stoppedAt + wait.tailMillis(stopped = true, nowMillis = stoppedAt))
 
-        val speechAt =
-            mixedAt + 300L + AndroidMicrophoneStartCue.OUTPUT_TAIL_MILLIS +
-                MicrophoneStartCueWindow.INPUT_DELAY_ALLOWANCE_MILLIS
-        val samples = ShortArray(32) { 42 }
-        assertEquals(16, window.silence(samples, samples.size, speechAt + 1L, 16_000))
-        assertEquals(0, samples[15].toInt())
-        assertEquals(42, samples[16].toInt())
+        val remainingOutput = 50L + AndroidMicrophoneStartCue.OUTPUT_TAIL_MILLIS
+        assertEquals(remainingOutput, wait.tailMillis(stopped = true, nowMillis = stoppedAt))
     }
 
     /** An output whose timestamps never reach the tone's end is waited for up to the presentation limit only. */

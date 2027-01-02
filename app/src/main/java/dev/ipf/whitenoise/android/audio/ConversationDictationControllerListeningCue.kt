@@ -1,10 +1,7 @@
 package dev.ipf.whitenoise.android.audio
 
 /**
- * Moves a dictation from starting to listening, and says so with the start cue.
- *
- * The cue plays whoever opened the microphone, White Noise or the speech service. A request that only finishes
- * audio already recorded opens no microphone and gets none, and neither does a dictation a hold started.
+ * Moves a dictation from starting to listening and signals that the microphone is ready.
  */
 internal fun ConversationDictationController.enterListening(
     sessionId: Long,
@@ -18,27 +15,32 @@ internal fun ConversationDictationController.enterListening(
             startedAtElapsedMillis = readyAtElapsedMillis,
         )
     // A synchronous ready callback can arrive before session.start() returns to the controller.
-    val openedAt =
-        generation.callerAudioStartedAtMillis ?: generation.session?.recorderStartedAtMillis ?: readyAtElapsedMillis
-    playListeningCue(sessionId, microphoneOpened = !finishRequested, listeningAtElapsedMillis = openedAt)
+    val callerAudioCapture =
+        generation.callerAudioEndpointingActive || generation.session?.usesCallerAudioCapture() == true
+    playListeningCue(
+        sessionId,
+        callerAudioCapture = callerAudioCapture,
+        microphoneOpened = !finishRequested,
+        listeningAtElapsedMillis = readyAtElapsedMillis,
+    )
 }
 
 /**
- * Plays the start cue once per dictation session, when its microphone has opened.
+ * Signals microphone readiness once per dictation session.
  *
- * [listeningAtElapsedMillis] is when the microphone opened. The cue's start deadline counts from it.
+ * [listeningAtElapsedMillis] is when the provider reported readiness. The cue's start deadline counts from it.
  *
  * A session keeps its id through every restart of the speech service, and a recording that waited keeps it when
  * its turn comes, so only the first call of a session can sound. The cue is stopped when that session gives the
  * microphone back. A cue that cannot be played changes nothing else. The same moment is what a tap's vibration
  * waits for.
  *
- * A dictation that a hold started plays no cue. The hold was felt when it was recognized, often before the speech
- * service is ready, so its person may already be speaking, and the cue's mute stretch would silence those words.
- * Without a cue that stretch is never opened, and the session still counts as listening.
+ * The audible cue is reserved for taps whose speech service opens the microphone. A hold already gave feedback
+ * when recognized, and app-owned recordings keep the start of speech free of a cue.
  */
 internal fun ConversationDictationController.playListeningCue(
     sessionId: Long,
+    callerAudioCapture: Boolean,
     microphoneOpened: Boolean = true,
     listeningAtElapsedMillis: Long = elapsedRealtime(),
 ) {
@@ -46,8 +48,9 @@ internal fun ConversationDictationController.playListeningCue(
     if (microphoneOpened) microphone.listening(sessionId)
     val held = startedByHold(sessionId)
     val timely = elapsedRealtime() - listeningAtElapsedMillis <= AndroidMicrophoneStartCue.START_BOUND_MILLIS
+    val providerOwnsMicrophone = microphoneOpened && !callerAudioCapture
     val stop =
-        if (microphoneOpened && !held && timely) {
+        if (providerOwnsMicrophone && !held && timely) {
             runCatching { platform.playListeningCue(listeningAtElapsedMillis) }.getOrNull()
         } else {
             null

@@ -25,10 +25,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 internal class MicrophoneStartCueRun(
     private val startByMillis: Long,
     private val elapsedRealtime: () -> Long,
-    private val onStart: () -> Unit = {},
 ) {
     private var stopped = false
-    private var started = false
     private var cutOff: (() -> Unit)? = null
 
     /**
@@ -49,16 +47,11 @@ internal class MicrophoneStartCueRun(
     @Synchronized
     fun mayStart(): Boolean = !stopped && elapsedRealtime() <= startByMillis
 
-    /** Whether the tone was started, which is when the capture began to be silenced for it. */
-    @Synchronized
-    fun started(): Boolean = started
-
     /**
      * Starts the tone with [play] if the cue may still start, and keeps [cutOff] for a later [stop].
      *
-     * The capture is silenced from this moment only, so a cue that is dropped has taken nothing from the
-     * recording. A [stop] that arrives meanwhile waits for this to return and then cuts the tone off, so no stop
-     * can fall between the decision and the start. False means the cue was dropped and nothing was played.
+     * A [stop] that arrives meanwhile waits for this to return and then cuts the tone off. False means the cue
+     * missed its deadline or was already stopped.
      */
     @Synchronized
     fun startIfAllowed(
@@ -66,8 +59,6 @@ internal class MicrophoneStartCueRun(
         cutOff: () -> Unit,
     ): Boolean {
         if (!mayStart()) return false
-        onStart()
-        started = true
         play()
         this.cutOff = cutOff
         return true
@@ -100,7 +91,7 @@ internal data class MicrophoneStartCueOutput(
  * [AndroidMicrophoneStartCue.PLAYBACK_LIMIT_MILLIS] from [playingAtMillis] to take the whole tone, and a tone it has
  * not taken by then is cut off. What the mixer took is then waited for until the output has presented it, for at
  * most [AndroidMicrophoneStartCue.PRESENTATION_LIMIT_MILLIS]. A slow mixer therefore never shortens the time the
- * route needs, and the capture stays silenced and the cue stoppable until the tone has left the output.
+ * route needs, and the cue stays stoppable until the tone has left the output.
  */
 internal class MicrophoneStartCueWait(
     private val playingAtMillis: Long,
@@ -140,7 +131,7 @@ internal class MicrophoneStartCueWait(
     }
 
     /**
-     * How long the capture stays silenced after the wait, for a tone that was [stopped] or that played out.
+     * How long to reserve the output after the wait, for a tone that was [stopped] or that played out.
      *
      * A stop before the mixer finishes leaves a full route delay. Once the last frame has reached the mixer,
      * count only the remaining delay at [nowMillis], even if the track was paused during presentation.
@@ -173,7 +164,6 @@ internal class MicrophoneStartCueWait(
 internal class AndroidMicrophoneStartCue(
     private val audioManager: AudioManager,
     private val spokenFeedbackOn: () -> Boolean = { false },
-    private val window: MicrophoneStartCueWindow = microphoneStartCueWindow,
     private val elapsedRealtime: () -> Long = SystemClock::elapsedRealtime,
     private val background: Executor = cueThread(),
     private val tone: (ShortArray, MicrophoneStartCueRun) -> Unit = ::playToTheEnd,
@@ -185,9 +175,6 @@ internal class AndroidMicrophoneStartCue(
      * Starts the cue for a caller on Main and returns at once with the way to stop it. Null means nothing will be
      * played.
      *
-     * Dictation that records for itself goes on capturing, so its samples are silenced from the moment the tone
-     * is started until the cue is over. A cue that is dropped before that silences nothing.
-     *
      * [startByMillis] is the last moment the tone may start. It is read before any check here, so slow checks drop
      * the cue instead of extending its window. A caller that knows when listening began passes that deadline.
      */
@@ -197,25 +184,19 @@ internal class AndroidMicrophoneStartCue(
             return null
         }
         if (!claim()) return null
-        val run = MicrophoneStartCueRun(startByMillis, elapsedRealtime) { window.open(elapsedRealtime()) }
+        val run = MicrophoneStartCueRun(startByMillis, elapsedRealtime)
         val queued =
             runCatching {
                 background.execute {
                     try {
                         if (run.mayStart()) runCatching { tone(samples, run) } else logDropped()
                     } finally {
-                        end(run)
+                        sounding.set(false)
                     }
                 }
             }
-        if (queued.isFailure) end(run)
+        if (queued.isFailure) sounding.set(false)
         return run::stop.takeIf { queued.isSuccess }
-    }
-
-    /** Ends the capture stretch [run] opened before another cue may start, so no new stretch is cut short. */
-    private fun end(run: MicrophoneStartCueRun) {
-        if (run.started()) window.close(elapsedRealtime())
-        sounding.set(false)
     }
 
     /** Takes the one cue that may sound at a time. A cue asked for while another still sounds is dropped. */
@@ -301,10 +282,9 @@ internal class AndroidMicrophoneStartCue(
          * Plays [samples] once through a static track and returns when the tone is over.
          *
          * The track is built first, and the tone starts only if [run] still allows it then. The wait follows what
-         * the output reports as presented, so an output that plays late is waited for and the capture silenced
-         * meanwhile stays silenced. [MicrophoneStartCueWait] bounds it, and a tone the mixer does not take in time
-         * is paused. A stopped run has cut the tone off already, and the capture stays silenced while what the
-         * mixer took of it still plays. This waits on the cue's own thread, so a stop still returns at once.
+         * the output reports as presented. [MicrophoneStartCueWait] bounds it, and a tone the mixer does not take
+         * in time is paused. After a stop, this reserves the output while already queued samples play. This
+         * waits on the cue's own thread, so a stop still returns at once.
          */
         private fun playToTheEnd(
             samples: ShortArray,
@@ -406,8 +386,7 @@ internal val AudioAttributes.isScreenReaderSpeech: Boolean
  * Starts [cue] for listening that began at [listeningAtElapsedMillis], if [access] grants the microphone.
  *
  * The cue's start deadline counts from that moment, so time spent on the access check, the cue's admission and
- * the track's startup all come out of the same 250 ms, and a cue that cannot start inside it neither sounds nor
- * silences the capture.
+ * the track's startup all come out of the same 250 ms. A cue that misses that deadline is dropped.
  */
 internal fun startListeningCue(
     listeningAtElapsedMillis: Long,
