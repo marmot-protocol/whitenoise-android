@@ -4,7 +4,7 @@
   "categories": {
     "source_coverage": [
       {
-        "surface": "A tap using the speech service microphone gets one sound at readiness",
+        "surface": "A tap using the speech service microphone gets at most one cue if it starts within 250 ms of readiness",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/ConversationDictationControllerListeningCue.kt",
         "anchor": "internal fun ConversationDictationController.enterListening(",
         "test_ids": [

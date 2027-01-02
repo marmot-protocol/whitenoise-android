@@ -336,14 +336,37 @@ class ConversationDictationListeningCueTest : ConversationDictationControllerHar
     /** A waiting recording keeps its session when it is promoted, so listening again plays nothing more. */
     @Test
     fun promotedRecordingStaysQuietWhenItsProviderReportsReady() {
-        val platform = FollowUpRecordingPlatform()
-        val controller = controllerTranscribingADictation(platform, ACCOUNT, GROUP)
-        assertTrue(controller.continueDictation())
-        val promoted = requireNotNull(controller.followUp.pending)
+        val followUpPlatform = FollowUpRecordingPlatform()
+        val platform =
+            object : FakePlatform() {
+                override fun followUpCaptureSupported() = followUpPlatform.followUpCaptureSupported()
 
-        controller.playListeningCue(promoted.sessionId, callerAudioCapture = false)
+                override fun followUpCaptures() = followUpPlatform.followUpCaptures()
+            }
+        val f = fixture(TextFieldValue(), platform = platform)
+        f.controller.requestStart(ACCOUNT, GROUP, f.drafts.getValue(key()))
+        val firstListener = platform.listener
+        firstListener.onReady()
+        assertEquals(1, platform.listeningCues)
+        f.controller.paste()
+        assertTrue(f.controller.continueDictation())
+        val queued = requireNotNull(f.controller.followUp.pending)
+        assertEquals(queued.sessionId, f.controller.microphone.listeningSessionId)
+        assertEquals(1, platform.listeningCues)
 
-        assertEquals(0, platform.listeningCues)
+        firstListener.onResult("first dictation")
+        f.scheduler.advanceBy(ConversationDictationController.GENERATION_RESTART_DELAY_MILLIS)
+
+        assertEquals("first dictation", f.drafts.getValue(key()).text)
+        assertNull(f.controller.followUp.pending)
+        assertEquals(2, platform.sessions.size)
+        assertTrue(platform.session.started)
+        assertEquals(queued.sessionId, (f.controller.state as ConversationDictationState.Starting).sessionId)
+        platform.listener.onReady()
+
+        assertEquals(queued.sessionId, (f.controller.state as ConversationDictationState.Listening).sessionId)
+        assertEquals(queued.sessionId, f.controller.microphone.listeningSessionId)
+        assertEquals("only the first dictation played a start cue", 1, platform.listeningCues)
     }
 
     /** A fixture whose speech service takes the audio White Noise records. */

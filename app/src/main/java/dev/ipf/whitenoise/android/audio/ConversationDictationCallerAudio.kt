@@ -137,7 +137,7 @@ internal class ConversationDictationCallerAudio internal constructor(
     internal val continuousStreaming: Boolean = false,
     private val elapsedRealtime: () -> Long = SystemClock::elapsedRealtime,
 ) {
-    /** First confirmed native start. Reattaching a provider or draining buffered audio never reopens this window. */
+    /** The native recorder's first confirmed start, retained across provider requests. */
     @Volatile
     var recorderStartedAtMillis: Long? = null
         private set
