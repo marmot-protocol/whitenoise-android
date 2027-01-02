@@ -238,9 +238,13 @@ class NotificationConversationOpenCoverageTest {
             "val notificationFirstFrameGate = shellStateHolder.notificationFirstFrame.gate" in source,
         )
         val routing = sourceFile("MainShellNotificationRouting.kt").readText()
+        val abandonOpen =
+            sourceFile("NotificationRouteTraceEffects.kt")
+                .readText()
+                .between("fun MainShellStateHolder.finishAbandonedNotificationOpen(", "\n}")
         assertTrue(
             "release must go through the hoisted owner, scoped by request",
-            "shellStateHolder.notificationFirstFrame.abandonEarlyOpen(requestId)" in source &&
+            "notificationFirstFrame.abandonEarlyOpen(requestId)" in abandonOpen &&
                 "release(requestId)" in routing,
         )
         assertFalse("unmounting the shell must not release the gate", "onDispose { ownedGate?.release() }" in source)
@@ -446,8 +450,11 @@ class NotificationConversationOpenCoverageTest {
                 "surfaceState.showDetails.value = false" in routing &&
                 "surfaceState.showComposerSettings.value = false" in routing,
         )
-        val backOut = shell.between("fun finishAbandonedNotificationOpen(", "fun backOutOfConversation(")
-        assertTrue("back-out must retire early-open switch ownership", "abandonEarlyOpen(" in backOut)
+        val backOut = shell.between("fun backOutOfConversation(", "val suppressBaseMotion =")
+        assertTrue(
+            "back-out must retire the current conversation's early-open switch ownership",
+            "finishAbandonedNotificationOpen(content.openContext.notificationRouteTraceRequestId)" in backOut,
+        )
         val picker = shell.between("onPickerAccountActivated = {", "onQuickSwitchToAccount =")
         assertTrue(
             "account picker must retire early-open switch ownership",

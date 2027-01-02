@@ -96,7 +96,10 @@ internal fun GroupDetailsOverview(
                 ) {
                     GroupDetailsHeroSection(inputs)
                     if (encryptionStatus != ChatEncryptionStatus.QUANTUM_SAFE) {
-                        ChatEncryptionStatusSection(encryptionStatus)
+                        ChatEncryptionStatusSection(
+                            encryptionStatus,
+                            onOpenAccountRelays = inputs.sheets.subScreens.onOpenAccountRelays,
+                        )
                     }
                     GroupDetailsNoticesSection(inputs, actions)
                     if (isDm) {

@@ -78,27 +78,53 @@ internal fun ChatFolderSaveAction(
 }
 
 /**
- * Confirms leaving a new folder draft that has edits; an unchanged draft just closes without asking. Discard is the
- * error-coloured destructive action and dismissing keeps editing.
+ * Confirms discarding unsaved edits from a folder draft or proxy form. [showFolderDetails] adds the folder-specific
+ * message and long-press explanation.
  */
 @Composable
-internal fun ChatFolderDiscardDialog(
+internal fun SettingsDraftDiscardDialog(
     onDiscard: () -> Unit,
     onKeepEditing: () -> Unit,
+    showFolderDetails: Boolean = true,
+    confirmEnabled: Boolean = true,
+    onKeepEditingStarted: () -> Unit = {},
 ) {
     ConfirmDialog(
         title = stringResource(R.string.folder_discard_title),
-        message = stringResource(R.string.folder_discard_detail),
+        message = if (showFolderDetails) stringResource(R.string.folder_discard_detail) else null,
         confirmLabel = stringResource(R.string.folder_discard),
         dismissLabel = stringResource(R.string.folder_keep_editing),
         destructive = true,
-        emojiLabels = false,
+        emojiLabels = !showFolderDetails,
         onConfirm = onDiscard,
         onDismiss = onKeepEditing,
+        onDismissStart = onKeepEditingStarted,
+        confirmEnabled = confirmEnabled,
         confirmModifier =
-            Modifier.explainOnLongPress(R.string.folder_discard, R.string.explanation_organize_folder_discard),
+            if (showFolderDetails) {
+                Modifier.explainOnLongPress(R.string.folder_discard, R.string.explanation_organize_folder_discard)
+            } else {
+                Modifier
+            },
     )
 }
+
+@Composable
+internal fun folderEditError(
+    missing: Boolean,
+    deleteFailed: Boolean,
+    saveFailed: Boolean,
+    folderId: String?,
+    blankName: Boolean,
+): String? =
+    when {
+        missing -> stringResource(R.string.folder_unavailable)
+        deleteFailed -> stringResource(R.string.folder_delete_failed)
+        saveFailed && folderId != null -> stringResource(R.string.folder_autosave_failed)
+        saveFailed -> stringResource(R.string.folder_save_failed)
+        folderId != null && blankName -> stringResource(R.string.folder_name_required)
+        else -> null
+    }
 
 /** Optional metadata is revealed only when needed; existing descriptions remain visible. */
 @Composable

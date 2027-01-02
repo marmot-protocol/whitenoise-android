@@ -20,9 +20,25 @@
         ]
       },
       {
+        "surface": "NetworkProxyRelayRecoveryGuard",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NetworkProxyScreen.kt",
+        "anchor": "fun NetworkProxyRelayRecoveryGuard(",
+        "test_ids": [
+          "GRP-079"
+        ]
+      },
+      {
         "surface": "NetworkProxyScreenEffects",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NetworkProxyScreen.kt",
         "anchor": "fun NetworkProxyScreenEffects(",
+        "test_ids": [
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "NetworkProxySaveAction",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NetworkProxyScreen.kt",
+        "anchor": "fun NetworkProxySaveAction(",
         "test_ids": [
           "SEC-031"
         ]

@@ -236,6 +236,7 @@ internal class NetworkPolicyController(
                 saving = false,
                 liveStatus = live,
                 savedStatus = saved,
+                customTorEgress = uiState.selectedOption == NetworkProxyOption.CustomSocks5 && saved.torEgress,
                 savedAuthenticated = saved.authenticated,
                 removeSavedCredentials = false,
                 restartRequired = needsRestart,

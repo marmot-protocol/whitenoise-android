@@ -8,6 +8,13 @@ import dev.ipf.whitenoise.android.notifications.NotificationRouteTraceSection
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.transcriptPresentationNeedsRetry
 
+/** Ends the trace of a notification open that the conversation exits before its first frame. */
+internal fun MainShellStateHolder.finishAbandonedNotificationOpen(requestId: Long?) {
+    if (requestId == null) return
+    notificationFirstFrame.abandonEarlyOpen(requestId)
+    NotificationRouteTrace.finishRequest(requestId)
+}
+
 /**
  * Marks the window in which the root drew a loading surface while a notification route was in flight.
  * With the retained route owning the shell this should never open, so any slice is a regression (#586).

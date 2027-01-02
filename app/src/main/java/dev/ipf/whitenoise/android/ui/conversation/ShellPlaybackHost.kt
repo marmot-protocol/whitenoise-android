@@ -8,12 +8,23 @@ import dev.ipf.whitenoise.android.audio.matchesPlaybackSession
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.currentPlaybackConversationDestination
 
+internal enum class ShellLeaveDestination { PlaybackSource, AccountRelays }
+
+/** A mounted editor can attach discard work to a confirmed navigation. */
+internal fun interface ShellLeaveConfirmation {
+    /** Yields this editor, running [onNavigate] only if the destination accepts the navigation. */
+    fun proceed(onNavigate: () -> Unit)
+
+    /** Yields without changing any retained editor state. */
+    fun proceed() = proceed {}
+}
+
 /** Supplies one source-navigation owner and destination leave guards to every shell window. */
 internal class ShellPlaybackHost(
     val appState: WhiteNoiseAppState,
     private val openSource: () -> Unit,
 ) {
-    private val leaveGuards = linkedMapOf<Any, (() -> Unit) -> Unit>()
+    private val leaveGuards = linkedMapOf<Any, Pair<ShellLeaveDestination?, (ShellLeaveConfirmation) -> Unit>>()
 
     /** Synchronous route owners remain compatible; modal exits use the completion form below. */
     fun requestOpenSource(beforeNavigate: () -> Unit = {}) =
@@ -38,25 +49,46 @@ internal class ShellPlaybackHost(
                 destination.matchesPlaybackSession(appState.currentPlaybackConversationDestination())
         }
         var completed = false
-        val navigate = {
+        val navigate = { discard: () -> Unit ->
             if (isCurrent()) {
                 closeWindows(::isCurrent) {
                     if (!completed && isCurrent()) {
                         completed = true
+                        discard()
                         openSource()
                     }
                 }
             }
         }
-        leaveGuards.values.fold(navigate) { next, guard -> { guard(next) } }.invoke()
+        runAfterLeaveGuards(ShellLeaveDestination.PlaybackSource, navigate)
+    }
+
+    /** Waits for applicable editors to yield. [navigate] commits their discard work only on an accepted exit. */
+    fun runAfterLeaveGuards(
+        destination: ShellLeaveDestination,
+        navigate: (discard: () -> Unit) -> Unit,
+    ) {
+        leaveGuards.values
+            .filter { (onlyFor, _) -> onlyFor == null || onlyFor == destination }
+            .fold(ShellLeaveConfirmation(navigate)) { next, (_, guard) ->
+                ShellLeaveConfirmation { discard ->
+                    guard { discardEditor ->
+                        next.proceed {
+                            discard()
+                            discardEditor()
+                        }
+                    }
+                }
+            }.proceed()
     }
 
     /** Registers a mounted editor without retaining its callback after the route leaves composition. */
     fun registerLeaveGuard(
         owner: Any,
-        guard: (() -> Unit) -> Unit,
+        onlyFor: ShellLeaveDestination? = null,
+        guard: (ShellLeaveConfirmation) -> Unit,
     ) {
-        leaveGuards[owner] = guard
+        leaveGuards[owner] = onlyFor to guard
     }
 
     /** Removes only the disappearing editor's ownership; another route's guard remains intact. */
@@ -67,17 +99,22 @@ internal class ShellPlaybackHost(
 
 internal val LocalShellPlaybackHost = staticCompositionLocalOf<ShellPlaybackHost?> { null }
 
-/** Dirty editors participate in source navigation with the same confirmation used by their normal Back action. */
+/** A mounted editor may confirm an exit before the other pane replaces it. */
 @Composable
 @Suppress("FunctionNaming")
-internal fun PlaybackSourceLeaveGuard(guard: (() -> Unit) -> Unit) {
+internal fun ShellRouteLeaveGuard(
+    onlyFor: ShellLeaveDestination? = null,
+    guard: (ShellLeaveConfirmation) -> Unit,
+) {
     val host = LocalShellPlaybackHost.current
     val current = rememberUpdatedState(guard)
-    DisposableEffect(host) {
+    DisposableEffect(host, onlyFor) {
         val owner = Any()
         var attached = true
-        host?.registerLeaveGuard(owner) { next ->
-            current.value { if (attached) next() }
+        host?.registerLeaveGuard(owner, onlyFor) { next ->
+            current.value { discard ->
+                if (attached) next.proceed { if (attached) discard() }
+            }
         }
         onDispose {
             attached = false

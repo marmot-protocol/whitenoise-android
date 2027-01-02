@@ -8,7 +8,16 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatEncryptionStatus.kt",
         "anchor": "fun ChatEncryptionStatusSection(",
         "test_ids": [
-          "GRP-057"
+          "GRP-057",
+          "GRP-079"
+        ]
+      },
+      {
+        "surface": "UpgradeRecoveryWarning",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatEncryptionStatus.kt",
+        "anchor": "fun UpgradeRecoveryWarning(",
+        "test_ids": [
+          "GRP-079"
         ]
       },
       {
@@ -124,6 +133,46 @@
         "anchor": "R.string.chat_encryption_standard",
         "test_ids": [
           "GRP-057"
+        ]
+      },
+      {
+        "surface": "R.string.chat_encryption_relay_hint",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatEncryptionStatus.kt",
+        "anchor": "R.string.chat_encryption_relay_hint",
+        "test_ids": [
+          "GRP-079"
+        ]
+      },
+      {
+        "surface": "R.string.chat_encryption_relay_recovery",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatEncryptionStatus.kt",
+        "anchor": "R.string.chat_encryption_relay_recovery",
+        "test_ids": [
+          "GRP-079"
+        ]
+      },
+      {
+        "surface": "R.string.support_open_relays",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatEncryptionStatus.kt",
+        "anchor": "R.string.support_open_relays",
+        "test_ids": [
+          "GRP-079"
+        ]
+      },
+      {
+        "surface": "R.string.chats_check_relays",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatEncryptionStatus.kt",
+        "anchor": "R.string.chats_check_relays",
+        "test_ids": [
+          "GRP-079"
+        ]
+      },
+      {
+        "surface": "R.string.relays",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatEncryptionStatus.kt",
+        "anchor": "R.string.relays",
+        "test_ids": [
+          "GRP-079"
         ]
       }
     ]

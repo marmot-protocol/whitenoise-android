@@ -14,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -38,6 +39,9 @@ import dev.ipf.whitenoise.android.state.networkPolicyGateway
 import dev.ipf.whitenoise.android.ui.common.SecureSecretSurface
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
 import dev.ipf.whitenoise.android.ui.common.clearSecretText
+import dev.ipf.whitenoise.android.ui.conversation.ShellLeaveConfirmation
+import dev.ipf.whitenoise.android.ui.conversation.ShellLeaveDestination
+import dev.ipf.whitenoise.android.ui.conversation.ShellRouteLeaveGuard
 import kotlinx.coroutines.launch
 
 /**
@@ -99,28 +103,41 @@ internal fun NetworkProxyScreenContent(
     val endpointText = endpointField.text.toString()
     val usernameText = usernameField.text.toString()
     val passwordText = passwordField.text.toString()
-    val hasChanges =
-        state.loaded && state.hasUnsavedChanges(endpointText, usernameText, passwordText)
+    val hasChanges = state.loaded && state.hasUnsavedChanges(endpointText, usernameText, passwordText)
+    val saveEnabled = state.canSaveNetworkPolicy(hasChanges)
+
+    /** Resets only the form inputs and keeps the Settings page's viewport. */
+    fun resetInputs(endpoint: String) {
+        if (endpointField.text.toString() != endpoint) endpointField.setTextAndPlaceCursorAtEnd(endpoint)
+        endpointEdited = false
+        lastObservedInputs = Triple(endpoint, "", "")
+        usernameField.clearSecretText()
+        passwordField.clearSecretText()
+    }
+    val hasDraft =
+        state.networkProxyDraftRequiresConfirmation(
+            hasChanges,
+            endpointText.takeIf { endpointEdited },
+            controller.initialCustomEndpoint,
+            usernameText,
+            passwordText,
+        )
+    NetworkProxyRelayRecoveryGuard(state, hasDraft) {
+        if (state.hasHiddenDnsDraft) controller.setCustomTorEgress(false)
+        resetInputs(controller.initialCustomEndpoint)
+    }
 
     /** Persists the current form inputs and clears secret fields when the save succeeds. */
     fun saveNow() {
         scope.launch {
-            val saved = controller.save(endpointText, usernameText, passwordText)
-            if (saved) {
+            if (controller.save(endpointText, usernameText, passwordText)) {
+                val saved = controller.uiState
                 val canonical =
-                    if (controller.uiState.selectedOption == NetworkProxyOption.CustomSocks5) {
-                        controller.uiState.savedStatus?.proxyEndpoint
-                    } else {
-                        null
+                    saved.savedStatus?.proxyEndpoint?.takeIf {
+                        saved.selectedOption == NetworkProxyOption.CustomSocks5 && it.isNotBlank()
                     }
-                if (!canonical.isNullOrBlank() && endpointField.text.toString() != canonical) {
-                    endpointField.setTextAndPlaceCursorAtEnd(canonical)
-                }
-                endpointEdited = false
-                lastObservedInputs = Triple(endpointField.text.toString(), "", "")
-                usernameField.clearSecretText()
-                passwordField.clearSecretText()
-                if (controller.uiState.restartRequired) listState.animateScrollToItem(0)
+                resetInputs(canonical ?: endpointField.text.toString())
+                if (saved.restartRequired) listState.animateScrollToItem(0)
             }
         }
     }
@@ -128,19 +145,7 @@ internal fun NetworkProxyScreenContent(
     SettingsScaffold(
         title = stringResource(R.string.network_proxy_title),
         onBack = { if (!state.restarting) onBack() },
-        bottomBar = {
-            SettingsBottomAction {
-                WhiteNoiseButton(
-                    onClick = ::saveNow,
-                    enabled = hasChanges && !state.busy,
-                    loading = state.saving,
-                    loadingLabel = stringResource(R.string.network_proxy_saving),
-                    modifier = Modifier.fillMaxWidth().testTag("network_proxy.save_button"),
-                ) {
-                    Text(stringResource(R.string.save))
-                }
-            }
-        },
+        bottomBar = { NetworkProxySaveAction(state, saveEnabled, ::saveNow) },
     ) {
         SettingsList(state = listState, listTag = "network_proxy.list") {
             networkProxyStatusItems(
@@ -164,13 +169,98 @@ internal fun NetworkProxyScreenContent(
                     }
                     controller.setRemoveSavedCredentials(remove)
                 },
-                onSubmit = { if (hasChanges && !state.busy) saveNow() },
+                onSubmit = { if (saveEnabled) saveNow() },
             )
             networkProxyFeedbackItems(
                 state = state,
                 onTestConnection = {
                     scope.launch { controller.testConnection(endpointText, usernameText, passwordText) }
                 },
+            )
+        }
+    }
+}
+
+/** Keep Direct available to repair an unreadable policy even when there is no draft to discard. */
+private fun NetworkProxyUiState.canSaveNetworkPolicy(hasChanges: Boolean): Boolean =
+    loaded && !busy && (hasChanges || (selectedOption == NetworkProxyOption.Direct && loadErrorRes != null))
+
+/** Direct and Orbot both start with custom DNS off, but changing modes keeps an unsaved toggle. */
+private val NetworkProxyUiState.hasHiddenDnsDraft: Boolean
+    get() = selectedOption != NetworkProxyOption.CustomSocks5 && customTorEgress
+
+/** Include retained DNS edits even when the selected transport hides the toggle. */
+private fun NetworkProxyUiState.networkProxyDraftRequiresConfirmation(
+    hasChanges: Boolean,
+    editedEndpoint: String?,
+    savedEndpoint: String,
+    username: String,
+    password: String,
+): Boolean =
+    hasChanges ||
+        hasHiddenDnsDraft ||
+        (editedEndpoint != null && editedEndpoint != savedEndpoint) ||
+        username.isNotEmpty() ||
+        password.isNotEmpty()
+
+@Composable
+private fun NetworkProxySaveAction(
+    state: NetworkProxyUiState,
+    enabled: Boolean,
+    onSave: () -> Unit,
+) {
+    SettingsBottomAction {
+        WhiteNoiseButton(
+            onClick = onSave,
+            enabled = enabled,
+            loading = state.saving,
+            loadingLabel = stringResource(R.string.network_proxy_saving),
+            modifier = Modifier.fillMaxWidth().testTag("network_proxy.save_button"),
+        ) {
+            Text(stringResource(R.string.save))
+        }
+    }
+}
+
+/** Keeps the current proxy inputs in memory while the user decides whether to leave for Relays. */
+@Composable
+internal fun NetworkProxyRelayRecoveryGuard(
+    state: NetworkProxyUiState,
+    hasChanges: Boolean,
+    onDiscard: () -> Unit,
+) {
+    var pendingExit by remember { mutableStateOf<ShellLeaveConfirmation?>(null) }
+    var dismissedExit by remember { mutableStateOf<ShellLeaveConfirmation?>(null) }
+    val waitForCommit = state.saving || state.restarting
+    ShellRouteLeaveGuard(onlyFor = ShellLeaveDestination.AccountRelays) { confirmation ->
+        if (waitForCommit || hasChanges) {
+            dismissedExit = null
+            pendingExit = confirmation
+        } else {
+            confirmation.proceed()
+        }
+    }
+    val confirmation = pendingExit ?: return
+    LaunchedEffect(confirmation, waitForCommit, hasChanges) {
+        if (!waitForCommit && !hasChanges && dismissedExit !== confirmation) {
+            pendingExit = null
+            confirmation.proceed()
+        }
+    }
+    if (hasChanges || dismissedExit === confirmation) {
+        key(confirmation) {
+            SettingsDraftDiscardDialog(
+                onDiscard = {
+                    pendingExit = null
+                    if (!state.busy) confirmation.proceed(onDiscard)
+                },
+                onKeepEditing = {
+                    if (pendingExit === confirmation) pendingExit = null
+                    if (dismissedExit === confirmation) dismissedExit = null
+                },
+                showFolderDetails = false,
+                confirmEnabled = !state.busy,
+                onKeepEditingStarted = { dismissedExit = confirmation },
             )
         }
     }

@@ -28,6 +28,8 @@
     <string name="chat_encryption_upgrading_subtitle">Odotetaan tämän keskustelun uuden version saapumista.</string>
     <string name="chat_encryption_unavailable_title">Päivitys on kesken</string>
     <string name="chat_encryption_not_received_subtitle">Päivitetty keskustelu ei ole vielä saapunut tälle laitteelle.</string>
+    <string name="chat_encryption_relay_hint">Kaikkien kannattaa tarkistaa saapuvien viestien releensä.</string>
+    <string name="chat_encryption_relay_recovery">Kaikkien kannattaa tarkistaa saapuvien viestien releensä. Aloita uusi keskustelu, jos päivitys ei ole vieläkään saapunut.</string>
     <string name="chat_encryption_dismissed_subtitle">Lopetit päivitetyn keskustelun odottamisen.</string>
     <string name="required_components_detail">Mitä tämä keskustelu odottaa kaikkien jäsenten sovellusten tukevan. Tämä ei kerro, mikä salaus on käytössä.</string>
     <string name="mls_component_unknown">Tuntematon</string>

@@ -10,11 +10,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -22,6 +25,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,6 +45,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
+import dev.ipf.whitenoise.android.ui.common.ConfirmDialog
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroupPanel
 import dev.ipf.whitenoise.android.ui.settings.SettingsRichRow
@@ -71,7 +76,7 @@ internal enum class ChatEncryptionStatus(
     UPGRADED_NOT_RECEIVED(
         titleRes = R.string.chat_encryption_unavailable_title,
         subtitleRes = R.string.chat_encryption_not_received_subtitle,
-        iconRes = R.drawable.ic_refresh,
+        iconRes = R.drawable.ic_warning,
     ),
     UPGRADED_DISMISSED(
         titleRes = R.string.chat_encryption_unavailable_title,
@@ -221,6 +226,7 @@ internal fun ChatEncryptionFact(
 internal fun ChatEncryptionStatusSection(
     status: ChatEncryptionStatus?,
     modifier: Modifier = Modifier,
+    onOpenAccountRelays: (() -> Unit)? = null,
 ) {
     if (status == null) return
     val iconTint =
@@ -233,6 +239,7 @@ internal fun ChatEncryptionStatusSection(
             ChatEncryptionStatus.UPGRADED_NOT_RECEIVED -> MaterialTheme.statusColors.warning
             ChatEncryptionStatus.UPGRADED_DISMISSED -> MaterialTheme.colorScheme.onSurfaceVariant
         }
+    val openRelays = onOpenAccountRelays?.takeIf { status == ChatEncryptionStatus.UPGRADED_NOT_RECEIVED }
     SettingsGroup(
         modifier = modifier.padding(top = WhiteNoiseSpacing.FormField).testTag(CHAT_ENCRYPTION_STATUS_TAG),
     ) {
@@ -240,18 +247,70 @@ internal fun ChatEncryptionStatusSection(
             SettingsGroupPanel(context) {
                 SettingsRichRow(
                     headlineContent = { Text(stringResource(status.titleRes)) },
-                    supportingContent = { status.subtitleRes?.let { Text(stringResource(it)) } },
+                    supportingContent = {
+                        if (openRelays != null) {
+                            Column {
+                                Text(stringResource(R.string.chat_encryption_relay_hint))
+                                TextButton(
+                                    onClick = openRelays,
+                                    modifier =
+                                        Modifier
+                                            .heightIn(min = 48.dp)
+                                            .testTag("chat_info.open_relays"),
+                                ) {
+                                    Text(stringResource(R.string.support_open_relays))
+                                }
+                            }
+                        } else {
+                            status.subtitleRes?.let { Text(stringResource(it)) }
+                        }
+                    },
                     leadingContent = {
-                        Icon(
-                            painter = painterResource(status.iconRes),
-                            contentDescription = null,
-                            tint = iconTint,
-                            modifier = Modifier.size(24.dp),
-                        )
+                        if (openRelays != null) {
+                            UpgradeRecoveryWarning(openRelays)
+                        } else {
+                            Icon(
+                                painter = painterResource(status.iconRes),
+                                contentDescription = null,
+                                tint = iconTint,
+                                modifier = Modifier.size(24.dp),
+                            )
+                        }
                     },
                 )
             }
         }
+    }
+}
+
+/** The warning icon opens the longer explanation, including what to do if the invitation never arrives. */
+@Composable
+private fun UpgradeRecoveryWarning(onOpenAccountRelays: () -> Unit) {
+    var showHelp by rememberSaveable { mutableStateOf(false) }
+    val title = stringResource(R.string.chat_encryption_unavailable_title)
+    IconButton(
+        onClick = { showHelp = true },
+        modifier = Modifier.size(48.dp).testTag("chat_info.relay_recovery"),
+    ) {
+        Icon(
+            painter = painterResource(ChatEncryptionStatus.UPGRADED_NOT_RECEIVED.iconRes),
+            contentDescription = stringResource(R.string.chats_check_relays),
+            tint = MaterialTheme.statusColors.warning,
+            modifier = Modifier.size(24.dp),
+        )
+    }
+    if (showHelp) {
+        ConfirmDialog(
+            title = title,
+            message = stringResource(R.string.chat_encryption_relay_recovery),
+            confirmLabel = stringResource(R.string.relays),
+            onConfirm = {
+                showHelp = false
+                onOpenAccountRelays()
+            },
+            onDismiss = { showHelp = false },
+            emojiLabels = false,
+        )
     }
 }
 

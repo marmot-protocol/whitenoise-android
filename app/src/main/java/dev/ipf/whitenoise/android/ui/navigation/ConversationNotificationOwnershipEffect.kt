@@ -6,6 +6,8 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import dev.ipf.whitenoise.android.state.ChatsController
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 
 /**
  * Publishes notification ownership only for the visible timeline on the stable
@@ -79,7 +81,7 @@ internal fun ConversationNotificationOwnershipEffect(
 @Composable
 @Suppress("FunctionNaming", "LongParameterList")
 internal fun MainShellConversationOwnershipEffect(
-    appState: dev.ipf.whitenoise.android.state.WhiteNoiseAppState,
+    appState: WhiteNoiseAppState,
     selectedChatId: String?,
     selectedGroupIdHex: String?,
     renderedChatId: String?,
@@ -103,9 +105,21 @@ internal fun MainShellConversationOwnershipEffect(
 }
 
 /** Clears both notification ownership and open-route tracking when leaving a conversation or disposing [MainShell]. */
-internal fun clearMainShellConversationOwnership(appState: dev.ipf.whitenoise.android.state.WhiteNoiseAppState) {
+internal fun clearMainShellConversationOwnership(appState: WhiteNoiseAppState) {
     appState.clearActiveConversation()
     appState.conversationControllers.setOpenConversationRoute(null, null)
+}
+
+/** Releases the outgoing conversation's ownership and prepares Chats before its first return frame. */
+internal fun beginMainShellConversationBack(
+    appState: WhiteNoiseAppState,
+    chats: ChatsController,
+    navigation: ShellNavigationState,
+): ShellNavigationState {
+    clearMainShellConversationOwnership(appState)
+    // The first return frame already needs the optimistic preview in its final recency slot (#900).
+    chats.setChatListVisible(true)
+    return reduceShellNavigation(navigation, ShellNavigationEvent.ConversationBackedOut).state
 }
 
 private data class ConversationNotificationOwnership(

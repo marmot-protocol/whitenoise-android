@@ -88,6 +88,14 @@ internal class ChatFolderSecureStore private constructor(
         }
     }
 
+    /** Acknowledges a folder snapshot even if a queued `apply()` already updated memory. */
+    fun writeAllDurablyLocked(changes: Map<String, String?>): Boolean {
+        val entries = LinkedHashMap<String, String>()
+        val removals = HashSet<String>()
+        changes.forEach { (key, value) -> if (value == null) removals += key else entries[key] = value }
+        return secureStore.writeAllDurably(entries, removals, forceCommit = true)
+    }
+
     fun enqueueWrite(task: () -> Unit) = ioExecutor.execute { runCatching(task) }
 
     fun enqueueRead(task: () -> Unit) = ioExecutor.execute { runCatching(task) }

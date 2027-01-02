@@ -59,6 +59,9 @@ class ChatFolderPreferences(
     internal val diskWriteLock = Any()
     internal val activeWarms = mutableListOf<ChatFolderWarmFence>()
 
+    /** Autosave publishes optimistically. A reopened editor must still wait for a durable acknowledgment. */
+    internal val pendingDrafts = mutableSetOf<Pair<String, String>>()
+
     @VisibleForTesting
     internal var onWarmSnapshotReadForTest: (() -> Unit)? = null
     private val _state = MutableStateFlow<Map<String, ChatFolderAccountState>>(emptyMap())
@@ -127,6 +130,7 @@ class ChatFolderPreferences(
     }
 
     internal fun dropCachedAccountsLocked(accounts: Set<String>) {
+        pendingDrafts.removeAll { it.first in accounts }
         _state.value = _state.value - accounts
     }
 
@@ -257,14 +261,8 @@ class ChatFolderPreferences(
                 membership = current.membership + (folder.id to kept),
                 rules = if (rule == null) current.rules - folder.id else current.rules + (folder.id to rule),
             )
-        writeChangesLocked(
-            mapOf(
-                folderKey(account, "x", folder.id) to secureStore.encodeStringSet(remainingExclusions),
-                folderKey(account, "folders") to encodeChatFolderList(updated.folders),
-                folderKey(account, "m", folder.id) to secureStore.encodeStringSet(kept),
-                folderKey(account, "r", folder.id) to rule?.let { encodeChatFolderRule(it).toString() },
-            ),
-        )
+        writeChangesLocked(folderDraftChanges(account, folder.id, updated))
+        pendingDrafts += account to folder.id
         _state.value = _state.value + (account to updated)
     }
 
@@ -306,6 +304,7 @@ class ChatFolderPreferences(
                     exclusions = current.exclusions - folderId,
                 ),
             )
+            pendingDrafts.remove(account to folderId)
             true
         }
 
@@ -587,11 +586,5 @@ class ChatFolderPreferences(
             val rule = defaultRuleFor(kind)
             return encodeChatFolderRule(rule).toString()
         }
-
-        private fun folderKey(
-            account: String,
-            part: String,
-            id: String? = null,
-        ): String = if (id == null) "cf:$account:$part" else "cf:$account:$part:$id"
     }
 }

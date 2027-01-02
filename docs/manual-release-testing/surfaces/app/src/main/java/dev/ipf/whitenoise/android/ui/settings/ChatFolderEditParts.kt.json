@@ -21,15 +21,16 @@
         ]
       },
       {
-        "surface": "ChatFolderDiscardDialog",
+        "surface": "SettingsDraftDiscardDialog",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatFolderEditParts.kt",
-        "anchor": "fun ChatFolderDiscardDialog(",
+        "anchor": "fun SettingsDraftDiscardDialog(",
         "test_ids": [
           "FLD-001",
           "FLD-002",
           "FLD-003",
           "FLD-009",
-          "FLD-013"
+          "FLD-013",
+          "GRP-079"
         ]
       },
       {
@@ -41,6 +42,15 @@
           "FLD-002",
           "FLD-003",
           "FLD-009"
+        ]
+      },
+      {
+        "surface": "folderEditError",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatFolderEditParts.kt",
+        "anchor": "fun folderEditError(",
+        "test_ids": [
+          "FLD-009",
+          "GRP-079"
         ]
       }
     ],
@@ -140,6 +150,38 @@
           "ACC-017",
           "FLD-003"
         ]
+      },
+      {
+        "surface": "setting:folder_save_failed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatFolderEditParts.kt",
+        "anchor": "R.string.folder_save_failed",
+        "test_ids": [
+          "SET-009",
+          "FLD-001",
+          "FLD-002",
+          "ACC-017",
+          "FLD-003"
+        ]
+      },
+      {
+        "surface": "setting:folder_unavailable",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatFolderEditParts.kt",
+        "anchor": "R.string.folder_unavailable",
+        "test_ids": [
+          "SET-009",
+          "FLD-001",
+          "FLD-002",
+          "ACC-017",
+          "FLD-003"
+        ]
+      },
+      {
+        "surface": "setting:folder_delete_failed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatFolderEditParts.kt",
+        "anchor": "R.string.folder_delete_failed",
+        "test_ids": [
+          "SET-009"
+        ]
       }
     ],
     "source_coverage": [
@@ -198,6 +240,23 @@
         "test_ids": [
           "FLD-009",
           "FLD-004"
+        ]
+      },
+      {
+        "surface": "R.string.folder_autosave_failed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatFolderEditParts.kt",
+        "anchor": "R.string.folder_autosave_failed",
+        "test_ids": [
+          "FLD-009",
+          "GRP-079"
+        ]
+      },
+      {
+        "surface": "R.string.folder_name_required",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatFolderEditParts.kt",
+        "anchor": "R.string.folder_name_required",
+        "test_ids": [
+          "FLD-009"
         ]
       }
     ]

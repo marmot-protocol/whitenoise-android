@@ -2603,6 +2603,26 @@
       "second_device": ["SET-061"]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatEncryptionStatus.kt",
+      "symbol": "UpgradeRecoveryWarning",
+      "bindings": [
+        {
+          "case": "presentation-modal-trust-chat-info-relay-recovery",
+          "selector": {
+            "text": "Relays",
+            "id": "confirmation.confirm"
+          },
+          "scope": "The missing-successor status row opens the recovery dialog, which dismisses on Cancel and invokes its Relays callback on confirmation.",
+          "entry_assertion": {
+            "text": "Everyone should check their inbox relays.*Start a new chat.*"
+          },
+          "opened_by": {
+            "id": "chat_info.relay_recovery"
+          }
+        }
+      ]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatRepairSection.kt",
       "symbol": "ChatRepairCard",
       "bindings": [],
@@ -7052,7 +7072,7 @@
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatFolderEditParts.kt",
-      "symbol": "ChatFolderDiscardDialog",
+      "symbol": "SettingsDraftDiscardDialog",
       "bindings": [
         {
           "case": "folders-description-keep-editing",
@@ -7060,6 +7080,25 @@
             "text": "Discard changes[?]"
           },
           "scope": "Actual dirty folder-description discard dialog; Keep Editing retains text and final discard preserves native account folder stores.",
+          "entry_assertion": {
+            "text": "Discard changes[?]"
+          },
+          "opened_by": {
+            "back": true
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatFolderEditScreen.kt",
+      "symbol": "FolderDraftDiscardDialog",
+      "bindings": [
+        {
+          "case": "folders-description-keep-editing",
+          "selector": {
+            "text": "Discard changes[?]"
+          },
+          "scope": "New folder discard prompt opened by Android Back. Keep editing preserves text until the final discard.",
           "entry_assertion": {
             "text": "Discard changes[?]"
           },

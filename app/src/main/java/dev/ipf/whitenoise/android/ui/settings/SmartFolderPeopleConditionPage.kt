@@ -93,7 +93,7 @@ internal fun SmartFolderPeopleConditionPage(
         val back = { if (changed) confirmDiscard = true else surface.dismiss() }
         BackHandler(enabled = changed, onBack = back)
         if (confirmDiscard) {
-            ChatFolderDiscardDialog(
+            SettingsDraftDiscardDialog(
                 onDiscard = {
                     confirmDiscard = false
                     surface.close(onDismiss)

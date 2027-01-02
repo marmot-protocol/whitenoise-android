@@ -4,10 +4,11 @@
   "categories": {
     "composable_surfaces": [
       {
-        "surface": "PlaybackSourceLeaveGuard",
+        "surface": "ShellRouteLeaveGuard",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ShellPlaybackHost.kt",
-        "anchor": "fun PlaybackSourceLeaveGuard(",
+        "anchor": "fun ShellRouteLeaveGuard(",
         "test_ids": [
+          "GRP-079",
           "MED-028"
         ]
       }
