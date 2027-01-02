@@ -51,6 +51,16 @@
         ]
       },
       {
+        "surface": "ContactPickerConfirmBar",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactPickerScreen.kt",
+        "anchor": "fun ContactPickerConfirmBar(",
+        "test_ids": [
+          "NCH-014",
+          "MED-013",
+          "GRP-005"
+        ]
+      },
+      {
         "surface": "On-device search with explicit lookups",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactPickerScreen.kt",
         "anchor": "val lookup =",
@@ -150,6 +160,15 @@
         "anchor": "R.string.selected",
         "test_ids": [
           "GRP-005"
+        ]
+      },
+      {
+        "surface": "Contacts heading stays above the directory after a pick",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactPickerScreen.kt",
+        "anchor": "R.string.contacts",
+        "test_ids": [
+          "NCH-014",
+          "MED-013"
         ]
       },
       {

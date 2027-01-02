@@ -6,14 +6,22 @@ import android.content.Context
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasStateDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -21,6 +29,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.R
@@ -105,7 +115,7 @@ class PickedContactScreenshotTest : ShotsComposeV2Test() {
                 NewGroupRecipientPickerScreen(app, picked, onBack = {}, onConfirm = {})
             }
         }
-        uncheckFirstPinnedContact(index = 3)
+        uncheckFirstPinnedContact(index = 2)
     }
 
     /** Unchecking the top Share user pick leaves the other checked person visible. */
@@ -123,7 +133,7 @@ class PickedContactScreenshotTest : ShotsComposeV2Test() {
                 )
             }
         }
-        uncheckFirstPinnedContact(index = 1)
+        uncheckFirstPinnedContact(index = 2)
     }
 
     /** Removing a pick far down Selected keeps neighboring picks within reach in New Group. */
@@ -131,6 +141,149 @@ class PickedContactScreenshotTest : ShotsComposeV2Test() {
 
     /** Share user and Add members share the same Selected list. */
     @Test fun contactPickerKeepsPositionInSelected() = checkSelectedScroll(newGroup = false)
+
+    /** New Group keeps its search field visible and the result in place while toggling. */
+    @Test fun newGroupChecksANameResultInPlace() = checkNameSearch(Picker.NewGroup)
+
+    /** Selecting multiple members can continue from the same name results. */
+    @Test fun addMembersChecksANameResultInPlace() = checkNameSearch(Picker.AddMembers)
+
+    /** Sharing several profiles keeps the current search visible after selecting a result. */
+    @Test fun shareUserChecksANameResultInPlace() = checkNameSearch(Picker.ShareUser)
+
+    /** Pinning the first visible New Group result leaves its neighbor where it was. */
+    @Test fun newGroupKeepsTheNextBrowseRowInPlaceWhenTheTopRowIsPicked() = checkBrowsePosition(Picker.NewGroup)
+
+    /** Add members preserves the directory position when a row moves into the pinned picks. */
+    @Test fun addMembersKeepsTheNextBrowseRowInPlaceWhenTheTopRowIsPicked() = checkBrowsePosition(Picker.AddMembers)
+
+    /** Share user preserves the directory position while keeping the selected contact pinned. */
+    @Test fun shareUserKeepsTheNextBrowseRowInPlaceWhenTheTopRowIsPicked() = checkBrowsePosition(Picker.ShareUser)
+
+    /** Check and uncheck at a scrolled position to catch both query clearing and scroll resets. */
+    private fun checkNameSearch(picker: Picker) {
+        val picked = showLongPicker(picker)
+        val search = composeRule.onNode(hasSetTextAction())
+        search.performTextReplacement("Picker contact")
+        // Both lists have a filter slot and a heading above the search results.
+        composeRule.onNode(hasScrollToIndexAction()).performScrollToIndex(11)
+        val name = visibleBrowseNames().first()
+        val row = composeRule.onNodeWithText(name)
+        val offset = rowTopInRoot(name)
+        if (picker == Picker.NewGroup) {
+            composeRule.onRoot().captureRoboImage("src/test/snapshots/new_group_scrolled_name_search_amoled.png")
+        }
+
+        row.performClick()
+
+        if (picker == Picker.NewGroup) {
+            composeRule.onRoot().captureRoboImage("src/test/snapshots/new_group_scrolled_name_pick_amoled.png")
+        }
+        search.assertIsDisplayed().assertTextEquals("Picker contact")
+        row.assertIsDisplayed().assertIsSelected()
+        assertEquals(offset, rowTopInRoot(name), 0.5f)
+        composeRule.runOnIdle { assertEquals(name, picked.last().displayName) }
+        row.performClick()
+        search.assertIsDisplayed().assertTextEquals("Picker contact")
+        row.assertIsNotSelected()
+        assertEquals(offset, rowTopInRoot(name), 0.5f)
+        row.performClick()
+        search.performTextReplacement("")
+        assertEquals(name, visibleBrowseNames().first())
+        row.assertIsDisplayed().assertIsSelected()
+    }
+
+    /** Clearing from the first page must not anchor the list to the old Contacts heading. */
+    @Test fun shareUserShowsPicksFirstAfterClearingAnUnscrolledSearch() {
+        showLongPicker(Picker.ShareUser)
+        val search = composeRule.onNode(hasSetTextAction())
+        search.performTextReplacement("Picker contact")
+        val name = visibleBrowseNames()[2]
+        composeRule.onNodeWithText(name).performClick()
+        search.performTextReplacement("")
+        assertEquals(name, visibleBrowseNames().first())
+        composeRule.onNodeWithText(name).assertIsSelected().assertIsDisplayed()
+    }
+
+    /** A first pick at the top of All stays visible above the remaining contacts. */
+    @Test fun addMembersKeepsAnUnscrolledPickInView() {
+        showLongPicker(Picker.AddMembers)
+        val name = visibleBrowseNames()[2]
+        composeRule.onNodeWithText(name).performClick()
+        assertEquals(name, visibleBrowseNames().first())
+        composeRule.onNodeWithText(name).assertIsSelected().assertIsDisplayed()
+    }
+
+    /** Use a stable neighbor to measure the viewport after the first row leaves the directory. */
+    private fun checkBrowsePosition(picker: Picker) {
+        showLongPicker(picker)
+        val list = composeRule.onNode(hasScrollToIndexAction())
+        list.performScrollToIndex(12)
+        val (first, next) = visibleBrowseNames()
+        val offset = rowTopInRoot(next)
+
+        composeRule.onNodeWithText(first).performTouchInput { click() }
+
+        composeRule.onNodeWithText(next).assertIsDisplayed()
+        assertEquals(offset, rowTopInRoot(next), 0.5f)
+        list.performScrollToIndex(0)
+        composeRule.onNodeWithText(first).assertIsDisplayed().assertIsSelected()
+    }
+
+    /** Seed enough locally resolved contacts to scroll without any network results. */
+    private fun showLongPicker(picker: Picker): SnapshotStateList<RecipientSearch.Candidate> {
+        val contacts = List(35) { index -> "picker-$index" to (index + 200).toString(16).padStart(64, '0') }
+        val profiles =
+            contacts
+                .mapIndexed { index, (_, hex) ->
+                    val name = "Picker contact $index"
+                    hex to profile(name, name)
+                }.toMap()
+                .toMutableMap()
+        val app = appStateWithDirectChats(*contacts.toTypedArray(), profiles = profiles).withGroupReviewActorNpub()
+        val picked = mutableStateListOf<RecipientSearch.Candidate>()
+        val reviewGroup =
+            if (picker == Picker.AddMembers) {
+                MemberReviewGroup("group", "Group", colorSeed = "group")
+            } else {
+                null
+            }
+        composeRule.setContent {
+            ShotsTheme(darkTheme = true, amoled = true) {
+                if (picker == Picker.NewGroup) {
+                    NewGroupRecipientPickerScreen(app, picked, onBack = {}, onConfirm = {})
+                } else {
+                    ContactPickerScreen(
+                        appState = app,
+                        title = if (picker == Picker.AddMembers) "Add members" else "Share user",
+                        selected = picked,
+                        onBack = {},
+                        onConfirm = {},
+                        reviewGroup = reviewGroup,
+                    )
+                }
+            }
+        }
+        composeRule.waitUntil(timeoutMillis = 5_000) { visibleBrowseNames().isNotEmpty() }
+        return picked
+    }
+
+    /** Ignore retained off-screen rows and order the remaining contacts by viewport position. */
+    private fun visibleBrowseNames(): List<String> =
+        composeRule
+            .onAllNodes(hasClickAction() and hasText("Picker contact ", substring = true))
+            .fetchSemanticsNodes()
+            .filter { it.boundsInRoot.height > 0f }
+            .sortedBy { it.boundsInRoot.top }
+            .map { node -> node.config[SemanticsProperties.Text].first { it.text.startsWith("Picker contact ") }.text }
+
+    /** Include movement of the list itself when the selection filter appears or disappears. */
+    private fun rowTopInRoot(name: String): Float {
+        val node = composeRule.onNodeWithText(name).fetchSemanticsNode()
+        return node.boundsInRoot.top
+    }
+
+    private enum class Picker { NewGroup, AddMembers, ShareUser }
 
     /** Remove a visible pick below the first screen and check the adjacent one without scrolling again. */
     private fun checkSelectedScroll(newGroup: Boolean) {
@@ -151,11 +304,66 @@ class PickedContactScreenshotTest : ShotsComposeV2Test() {
         }
         val picker = if (newGroup) "new_group" else "contact_picker"
         composeRule.onNodeWithTag("$picker.filter.selected").performClick()
-        composeRule.onNode(hasScrollToIndexAction()).performScrollToIndex(if (newGroup) 22 else 19)
+        composeRule.onNode(hasScrollToIndexAction()).performScrollToIndex(if (newGroup) 21 else 20)
         composeRule.onNodeWithText("Person 20").assertIsDisplayed()
         composeRule.onNodeWithText("Person 19").assertIsSelected().performClick()
         composeRule.onNodeWithText("Person 20").assertIsSelected().assertIsDisplayed()
         composeRule.runOnIdle { assertEquals(39, picked.size) }
+    }
+
+    /** Checking a name in Share User must not freeze the directory's follow badge. */
+    @Test fun shareUserRefreshesCheckedNameStatus() = checkLiveSearchFollow(Picker.ShareUser)
+
+    /** Keep the spoken status in Add Members in sync while the search remains active. */
+    @Test fun addMembersRefreshesCheckedNameStatus() = checkLiveSearchFollow(Picker.AddMembers)
+
+    /** New Group must drop the old follow subtitle as well as its checked row's badge. */
+    @Test fun newGroupRefreshesCheckedNameStatus() = checkLiveSearchFollow(Picker.NewGroup)
+
+    /** The account list can refresh independently of a search result that still reports a follow. */
+    private fun checkLiveSearchFollow(picker: Picker) {
+        val app = appWithContactOutsideBrowse()
+        val picked = mutableStateListOf<RecipientSearch.Candidate>()
+        val source =
+            RecordingRecipientSearchSource { listOf(searchRow(REVIEW_FIRST_MEMBER_HEX, "Maya", followed = true)) }
+        val current = FollowedPeople.of(listOf(REVIEW_FIRST_MEMBER_HEX), null, app.activeAccountRef)
+        val follows = mutableStateOf(current)
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val label = context.getString(R.string.user_search_you_follow)
+        val youFollow = hasStateDescription(label)
+        val group = if (picker == Picker.AddMembers) MemberReviewGroup("group", "Group", colorSeed = "group") else null
+        composeRule.setContent {
+            ShotsTheme {
+                CompositionLocalProvider(
+                    LocalFollowedPeople provides follows.value,
+                    LocalRecipientSearchSource provides source,
+                ) {
+                    if (picker == Picker.NewGroup) {
+                        NewGroupRecipientPickerScreen(app, picked, onBack = {}, onConfirm = {})
+                    } else {
+                        ContactPickerScreen(app, "Contacts", picked, {}, {}, reviewGroup = group)
+                    }
+                }
+            }
+        }
+        val search = composeRule.onNode(hasSetTextAction())
+        search.performTextReplacement("May")
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithText("Maya").fetchSemanticsNodes().isNotEmpty()
+        }
+        val row = composeRule.onNodeWithText("Maya")
+        row.performClick()
+        val badge = composeRule.onNodeWithTag(FOLLOWED_PERSON_BADGE_TEST_TAG, useUnmergedTree = true)
+        row.assertIsSelected().assert(youFollow)
+        badge.assertIsDisplayed()
+        composeRule.runOnIdle { follows.value = FollowedPeople.of(emptyList(), null, app.activeAccountRef) }
+        row.assertIsSelected().assert(!youFollow)
+        badge.assertDoesNotExist()
+        composeRule.onNodeWithText(label, useUnmergedTree = true).assertDoesNotExist()
+        search.assertTextEquals("May")
+        composeRule.runOnIdle { follows.value = current }
+        row.assertIsSelected().assert(youFollow)
+        badge.assertIsDisplayed()
     }
 
     /** A search result can identify a follow before the account-wide list has loaded. */

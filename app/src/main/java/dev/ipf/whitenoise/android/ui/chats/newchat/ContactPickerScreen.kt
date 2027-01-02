@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ScaffoldDefaults
@@ -43,7 +42,6 @@ import dev.ipf.whitenoise.android.ui.common.SectionHeader
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseEmptyState
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseScaffold
-import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSelectedFilter
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSelectionConfirmBar
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTopBar
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTopBarNavigation
@@ -197,20 +195,23 @@ internal fun ContactPickerScreen(
     )
     val showingSelected = showSelectedFilter && selection.isNotEmpty()
 
-    val listState = rememberLazyListState()
+    val viewport = rememberPickerListState(query, selection.isNotEmpty())
 
     /** Toggles an eligible candidate in the selection owned by this picker. */
     fun toggle(candidate: RecipientSearch.Candidate) {
         val hex = candidate.accountIdHex
-        if (selected.removeAll { it.accountIdHex.equals(hex, ignoreCase = true) }) {
-            // In All the unchecked row moves into the directory. In Selected the other rows stay in place.
-            if (!showingSelected && query.isBlank()) listState.requestScrollToItem(0)
-            if (addingMembers && identifierQuery) queryState.replaceRecipientText("")
-        } else {
+        val removed = selected.removeAll { it.accountIdHex.equals(hex, ignoreCase = true) }
+        if (!removed) {
             val picked = if (addingMembers) candidate.forGroupSelection(appState) else candidate
             selected.add(if (addingMembers) 0 else selected.size, picked)
-            listState.requestScrollToItem(0)
+        }
+        if (identifierQuery && (!removed || addingMembers)) {
             queryState.replaceRecipientText("")
+        } else if (!showingSelected && query.isBlank()) {
+            viewport.keepPickerNeighborVisible(hex) { key ->
+                val picks = eligibleContactSelection(selected, excludeAccountIdHexes)
+                contactBrowseIndex(key, picks.displayPicked(addingMembers), directory)
+            }
         }
     }
 
@@ -234,27 +235,11 @@ internal fun ContactPickerScreen(
             )
         },
         bottomBar = {
-            WhiteNoiseSelectionConfirmBar(
-                label = confirmLabel,
-                count = selection.size,
-                enabled = canConfirm,
-                busy = busy,
-                icon = confirmIcon,
-                onClick = {
-                    if (canConfirm) {
-                        if (onInitialAdminChange != null || reviewGroup != null) {
-                            reviewingSelection = true
-                        } else {
-                            onConfirm()
-                        }
-                    }
-                },
-                // The outer performance selector wins in benchmark builds; other builds keep the stable tag.
-                buttonModifier =
-                    Modifier
-                        .performanceTestTag(PerformanceTestTags.CONTACT_PICKER_NEXT)
-                        .testTag(CONTACT_PICKER_CONFIRM_TAG),
-            )
+            ContactPickerConfirmBar(confirmLabel, selection.size, canConfirm, busy, confirmIcon) {
+                if (canConfirm) {
+                    if (onInitialAdminChange != null || reviewGroup != null) reviewingSelection = true else onConfirm()
+                }
+            }
         },
     ) { padding ->
         Column(
@@ -272,17 +257,15 @@ internal fun ContactPickerScreen(
                 onScanQr = { showScanner = true },
                 modifier = Modifier.padding(horizontal = Dimens.spaceLg, vertical = Dimens.spaceSm),
             )
-            WhiteNoiseSelectedFilter(
-                selectedCount = selection.size,
-                showingSelected = showingSelected,
-                onShowSelected = { queryState.switchSelectedFilter(it) { show -> showSelectedFilter = show } },
-                tagPrefix = "contact_picker.filter",
-            )
-            // The bar's tint follows the list position, so a search that shrinks the list to the top clears it.
-            ContactPickerList(appState, listState, Modifier.weight(1f)) {
+            ContactPickerList(appState, viewport.list, Modifier.weight(1f)) {
+                pickerSelectionFilter(selection.size, showingSelected, "contact_picker.filter") { show ->
+                    queryState.switchSelectedFilter(show) { showSelectedFilter = it }
+                }
                 if (showingSelected || pinSelection) {
                     if (!showingSelected && matches.isNotEmpty()) {
-                        item { SectionHeader(stringResource(R.string.selected)) }
+                        item(key = "contact-picker-selected-heading") {
+                            SectionHeader(stringResource(R.string.selected))
+                        }
                     }
                     pickedContactRows(appState, selection, addingMembers, reviewPictures, if (busy) null else ::toggle)
                     if (showingSelected || matches.isEmpty()) return@ContactPickerList
@@ -348,12 +331,16 @@ internal fun ContactPickerScreen(
                 } else if (matches.isEmpty()) {
                     if (query.isBlank()) contactPickerEmptyState()
                 } else {
-                    item { SectionHeader(stringResource(R.string.contacts)) }
+                    item(key = "contact-picker-contacts-heading") { SectionHeader(stringResource(R.string.contacts)) }
                     itemsIndexed(matches, key = { _, person -> person.accountIdHex }) { index, candidate ->
                         val isSelected = candidate.accountIdHex.lowercase(Locale.ROOT) in selectedHexes
                         val (profileModifier, profileClick) = rememberCandidateProfileClick(appState, candidate)
                         RecipientPersonRow(
-                            person = contactPickerListedPerson(appState, candidate, addressQuery, pictures),
+                            person =
+                                contactPickerListedPerson(appState, candidate, addressQuery, pictures)
+                                    .withCheckedSearchSubtitle(isSelected && !identifierQuery),
+                            isFollowed = !isSelected && candidate.isFollowing,
+                            followedAccount = candidate.accountIdHex.takeIf { isSelected },
                             modifier = profileModifier,
                             index = index,
                             count = matches.size,
@@ -448,16 +435,30 @@ private fun RecipientSearch.Candidate.forGroupSelection(appState: WhiteNoiseAppS
     return copy(displayName = name.orEmpty())
 }
 
-/** Returns the staged rows that the current picker can still confirm. */
-private fun eligibleContactSelection(
-    selected: List<RecipientSearch.Candidate>,
-    excludedIds: Set<String>,
-): List<RecipientSearch.Candidate> =
-    if (excludedIds.isEmpty()) {
-        selected.toList()
-    } else {
-        selected.filter { member -> excludedIds.none { it.equals(member.accountIdHex, ignoreCase = true) } }
-    }
+/** Presents the pinned confirmation control with its regular and benchmark selectors. */
+@Composable
+private fun ContactPickerConfirmBar(
+    label: String,
+    count: Int,
+    enabled: Boolean,
+    busy: Boolean,
+    icon: ImageVector,
+    onClick: () -> Unit,
+) {
+    WhiteNoiseSelectionConfirmBar(
+        label = label,
+        count = count,
+        enabled = enabled,
+        busy = busy,
+        icon = icon,
+        onClick = onClick,
+        // The outer performance selector wins in benchmark builds; other builds keep the stable tag.
+        buttonModifier =
+            Modifier
+                .performanceTestTag(PerformanceTestTags.CONTACT_PICKER_NEXT)
+                .testTag(CONTACT_PICKER_CONFIRM_TAG),
+    )
+}
 
 /** Memoizes normalized selected hexes and directory rows excluding pinned picks when browsing. */
 @Composable
@@ -478,10 +479,6 @@ private fun rememberContactPickerMatches(
     return Triple(selectedHexes, pinSelection, matches)
 }
 
-/** A selected contact already has a keyed row above the directory. */
-private fun List<RecipientSearch.Candidate>.withoutPickedMembers(selectedHexes: Set<String>) =
-    filterNot { it.accountIdHex.lowercase(Locale.ROOT) in selectedHexes }
-
 /** Says how to add someone new when the untouched picker has nobody to suggest. */
 private fun LazyListScope.contactPickerEmptyState() {
     item {
@@ -500,8 +497,7 @@ private fun LazyListScope.pickedContactRows(
     reviewPictures: SelectedRecipientPictures,
     onToggle: ((RecipientSearch.Candidate) -> Unit)?,
 ) {
-    // Display the latest pick first, preserving the share caller's send order.
-    val visible = if (addingMembers) members else members.asReversed()
+    val visible = members.displayPicked(addingMembers)
     itemsIndexed(visible, key = { _, member -> member.accountIdHex }) { index, member ->
         val hex = member.accountIdHex
         val person =
