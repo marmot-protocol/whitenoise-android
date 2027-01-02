@@ -240,7 +240,7 @@ internal class AppProfileSignUp(
         val edit = appState.preferences.edit().putString(WhiteNoiseAppState.ACTIVE_ACCOUNT_KEY, summary.label)
         val draft = pending?.takeIf { it.stage.busy && it.acceptedIdentity === summary }?.draft
         val initial = creatingRuntimes[summary]?.initialProfile
-        if (draft != null && delivery.recordUnpublished(edit, summary, draft, initial)) {
+        if (draft != null && SignUpProfileDelivery.recordUnpublished(edit, summary, draft, initial)) {
             withContext(Dispatchers.IO) {
                 if (!edit.commit()) appStateDebug { "Unable to persist the sign-up profile reminder" }
             }

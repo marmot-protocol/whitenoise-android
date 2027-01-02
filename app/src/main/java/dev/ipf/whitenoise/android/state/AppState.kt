@@ -2770,7 +2770,7 @@ class WhiteNoiseAppState private constructor(
     suspend fun ensureNotificationRuntimeStartedAndAwaitPushDrain(timeoutMs: Long = NOTIFICATION_PUSH_DRAIN_TIMEOUT_MILLIS): Boolean =
         ensureNotificationPushDrainImpl(timeoutMs)
 
-    internal val profileSignUp =
+    internal val profileSignUp: AppProfileSignUp =
         AppProfileSignUp(
             this,
             ::activateCreatedIdentity,

@@ -96,19 +96,6 @@ internal class SignUpProfileDelivery(
     // Bumped on every marker write so composables that read a notice are redrawn.
     private var revision by mutableIntStateOf(0)
 
-    /** Add only the account-scoped marker to the selection write while the form still owns the draft. */
-    fun recordUnpublished(
-        edit: SharedPreferences.Editor,
-        account: AccountSummaryFfi,
-        draft: SignUpProfileDraft,
-        initialProfile: UserProfileMetadataFfi?,
-    ): Boolean {
-        val submission = Submission(account, draft, initialProfile ?: draft.profileMetadata(picture = null))
-        if (!submission.unpublished) return false
-        edit.putBoolean(key(account.accountIdHex), true)
-        return true
-    }
-
     /** Takes over [draft] for the account that was created with [initialProfile]. */
     fun start(
         account: AccountSummaryFfi,
@@ -232,8 +219,21 @@ internal class SignUpProfileDelivery(
         revision++
     }
 
-    private companion object {
-        val RESTART_PAUSES_MILLIS = listOf(0L, 60_000L, 5 * 60_000L, 15 * 60_000L)
+    companion object {
+        private val RESTART_PAUSES_MILLIS = listOf(0L, 60_000L, 5 * 60_000L, 15 * 60_000L)
+
+        /** Add only the account-scoped marker to the selection write while the form still owns the draft. */
+        fun recordUnpublished(
+            edit: SharedPreferences.Editor,
+            account: AccountSummaryFfi,
+            draft: SignUpProfileDraft,
+            initialProfile: UserProfileMetadataFfi?,
+        ): Boolean {
+            val submission = Submission(account, draft, initialProfile ?: draft.profileMetadata(picture = null))
+            if (!submission.unpublished) return false
+            edit.putBoolean(key(account.accountIdHex), true)
+            return true
+        }
     }
 }
 

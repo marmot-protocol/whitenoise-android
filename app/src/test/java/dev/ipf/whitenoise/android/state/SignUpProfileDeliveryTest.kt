@@ -206,11 +206,11 @@ class SignUpProfileDeliveryTest {
     /** A pending photo adds just a boolean to the write, while an already published name adds nothing. */
     @Test fun publicationMarkerContainsNoDraftAndRequiresUnpublishedWork() =
         runTest {
-            val delivery = Fixture(this, preferences).delivery
             val edit = preferences.edit()
             val initial = DRAFT.profileMetadata(null)
-            assertFalse(delivery.recordUnpublished(edit, BOB, DRAFT, initial))
-            assertTrue(delivery.recordUnpublished(edit, ALICE, DRAFT.copy(photo = PHOTO), initial))
+            assertFalse(SignUpProfileDelivery.recordUnpublished(edit, BOB, DRAFT, initial))
+            val withPhoto = DRAFT.copy(photo = PHOTO)
+            assertTrue(SignUpProfileDelivery.recordUnpublished(edit, ALICE, withPhoto, initial))
             assertTrue(preferences.all.isEmpty())
             assertTrue(edit.commit())
             assertEquals(listOf(true), preferences.all.values.toList())
