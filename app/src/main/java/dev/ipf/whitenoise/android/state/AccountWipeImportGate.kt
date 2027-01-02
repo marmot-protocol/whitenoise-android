@@ -51,26 +51,16 @@ internal suspend fun WhiteNoiseAppState.settleInterruptedWipes() {
     val scan = readAccountWipeCleanup { scan() }
     // A journal that cannot be listed is treated like an unreadable record.
     val unreadable = scan?.hasUnreadable ?: true
-    val unconfirmed = scan?.entries.orEmpty().filter { it.contactPending && !it.removed && !it.voiceOnly }
-    if (marmotOrNull() == null && unconfirmed.isEmpty() && !unreadable) return
+    val records = scan?.entries.orEmpty()
+    val pending = records.filter { !it.voiceOnly && (it.contactPending || it.deviceResiduePending) }
+    if (marmotOrNull() == null && pending.isEmpty() && !unreadable) return
+    val token = accountListLifetime.capture()
     val listed = marmotIo { listAccounts() }
     val present = listed.mapTo(mutableSetOf()) { it.label }
-    val absent = unconfirmed.filterNot { it.account in present }
-    if (absent.any { !confirmsAccountAbsence(it.account) }) {
+    val absent = pending.filterNot { it.account in present }
+    if (!finishInterruptedWipesBeforeImport(absent, listed.isEmpty(), token)) {
         presentAccountWipeCleanupFailure()
         throw AccountWipeCleanupPending()
-    }
-    var settled = true
-    if (absent.isNotEmpty()) {
-        val shareFiles = PrivateShareFiles(appContext)
-        absent.forEach { cleanup ->
-            val finished =
-                runCatchingCancellable {
-                    finishAccountWipeCleanup(cleanup.copy(removed = true), shareFiles, deviceEmpty = listed.isEmpty())
-                }.getOrDefault(false)
-            val recorded = readAccountWipeCleanup { pendingFor(cleanup.account) }
-            if (!finished && recorded?.removed != true) settled = false
-        }
     }
     // Remove contact details for every account absent from the native inventory, covering pre-upgrade journals,
     // already-finished journals, and unreadable records without touching any still-listed account.
@@ -81,9 +71,41 @@ internal suspend fun WhiteNoiseAppState.settleInterruptedWipes() {
                 contactPictureStore.removeAccounts(departed, allowUnreadableDetails = !unreadable)
             }
         }
-    if (!removed) settled = false
-    if (!settled) {
+    if (!removed || !accountListLifetime.isCurrent(token)) {
         presentAccountWipeCleanupFailure()
         throw AccountWipeCleanupPending()
     }
+}
+
+/**
+ * An import can immediately restore the wiped label. Complete last-account diagnostics while the inventory
+ * still proves the device empty, including a removal saved by an earlier, interrupted cleanup attempt.
+ */
+private suspend fun WhiteNoiseAppState.finishInterruptedWipesBeforeImport(
+    absent: List<AccountWipeCleanup>,
+    empty: Boolean,
+    token: Long,
+): Boolean {
+    val current = { accountListLifetime.isCurrent(token) }
+    val unfinished = absent.filter { !it.departureConfirmed || (empty && it.deviceResiduePending) }
+    if (unfinished.any { !it.departureConfirmed && !confirmsAccountAbsence(it.account) } || !current()) return false
+    val shareFiles by lazy { PrivateShareFiles(appContext) }
+    val settled =
+        unfinished.all { cleanup ->
+            val finished =
+                runCatchingCancellable {
+                    finishAccountWipeCleanup(
+                        cleanup.copy(removed = true, reconstructed = false),
+                        shareFiles,
+                        deviceEmpty = empty,
+                        accountListToken = token,
+                        stillCurrent = current,
+                    )
+                }.getOrDefault(false)
+            // A recorded private cleanup can block activation later. An empty-device obligation cannot wait
+            // until after login, when the restored account changes the meaning of the inventory.
+            finished || (!empty && readAccountWipeCleanup { pendingFor(cleanup.account) }?.removed == true)
+        }
+    val verified = settled && current()
+    return verified && (!empty || reconcilePendingLastAccountDeviceResidue(emptyList(), token))
 }

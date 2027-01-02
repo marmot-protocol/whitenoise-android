@@ -44,6 +44,7 @@ internal abstract class ContactDetailsResidueFixture {
     protected val staying = "account-a2"
     protected val privateContact = "ab".repeat(32)
     protected var wiped = false
+    protected var onlyAccount = false
     protected var amberOnboardingFailure: (() -> Throwable)? = null
     protected var onAccountInventory: (() -> Unit)? = null
     protected val application: Application = RuntimeEnvironment.getApplication().also(::prepareWipeAccountDirectory)
@@ -156,8 +157,8 @@ internal abstract class ContactDetailsResidueFixture {
         context = context,
         draftStore = DraftStore.forContext(context),
         accountIdHexResolver = { null },
-        accounts = listOf(account(leaving), account(staying)),
-        activeAccountRef = active,
+        accounts = if (onlyAccount) inventory() else listOf(account(leaving), account(staying)),
+        activeAccountRef = active.takeUnless { onlyAccount && wiped },
         identityLoginCalls = identityLoginCalls,
     ).also { state ->
         WhiteNoiseAppState::class.java
@@ -165,6 +166,10 @@ internal abstract class ContactDetailsResidueFixture {
             .apply { isAccessible = true }
             .set(state, AppMarmotRuntime(rootPath = "test", marmot = marmot))
     }
+
+    /** A same-key login may follow the removal of the only stored account. */
+    private fun inventory() =
+        listOfNotNull(account(leaving).takeUnless { wiped }, account(staying).takeUnless { onlyAccount })
 
     /** The engine calls a wipe of [leaving] and a later activation make; [wiped] drops it from the account list. */
     private val marmot =
@@ -187,7 +192,7 @@ internal abstract class ContactDetailsResidueFixture {
                 }
                 "listAccounts" -> {
                     onAccountInventory?.invoke()
-                    if (wiped) listOf(account(staying)) else listOf(account(leaving), account(staying))
+                    inventory()
                 }
                 "accountNip65Relays" -> {
                     if (wiped && arguments?.first() == leaving) throw MarmotKitException.UnknownAccount(leaving)

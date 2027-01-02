@@ -48,6 +48,58 @@ internal class ContactWipeImportGateTest : ContactDetailsResidueFixture() {
             assertKept(restarted, staying)
         }
 
+    /** A same-key login cannot turn an empty-device cleanup obligation into an ordinary account switch. */
+    @Test
+    fun restoringTheLastAccountClearsDiagnosticsAndFinishesTheJournalBeforeLogin() =
+        runMainLooperTest { verifyLastAccountImport(confirmed = false) }
+
+    /** Retry must still clear diagnostics if a process stopped after recording the removal. */
+    @Test
+    fun alreadyConfirmedLastAccountWipeAlsoFinishesBeforeLogin() =
+        runMainLooperTest { verifyLastAccountImport(confirmed = true) }
+
+    /** Observe the files and journal at the login boundary, before the native account can reappear. */
+    private suspend fun verifyLastAccountImport(confirmed: Boolean) {
+        onlyAccount = true
+        val original = appState(active = leaving)
+        val pictures = pictureDirectory(original, leaving)
+        val diagnostics = File(application.filesDir, "startup_diagnostics/latest.txt")
+        diagnostics.parentFile?.mkdirs()
+        diagnostics.writeText("previous session")
+        recordUnconfirmedWipe(original)
+        if (confirmed) original.recordWipedAccountDeviceResidueCleanup(leaving)
+        wiped = true
+        var cleanAtLogin = false
+        val (restarted) =
+            importAfterWipe(pictures) {
+                cleanAtLogin = !diagnostics.exists() && !original.accountWipeCleanupJournal().hasRecord(leaving)
+            }
+        assertTrue("diagnostics and journal must be gone before the key is restored", cleanAtLogin)
+        assertFalse(wiped)
+        assertFalse(restarted.accountWipeCleanupJournal().hasRecord(leaving))
+        assertFalse(diagnostics.exists())
+    }
+
+    /** A newer inventory invalidates the empty snapshot before it can retire device diagnostics or allow login. */
+    @Test
+    fun staleEmptyInventoryKeepsTheWipeAndStopsImport() =
+        runMainLooperTest {
+            onlyAccount = true
+            recordUnconfirmedWipe(appState(active = leaving))
+            wiped = true
+            val diagnostics = File(application.filesDir, "startup_diagnostics/latest.txt")
+            diagnostics.parentFile?.mkdirs()
+            diagnostics.writeText("newer session")
+            val engine = RecordingIdentityLoginCalls(loginFails = { error("unexpected login") })
+            val restarted = appState(identityLoginCalls = engine)
+            onAccountInventory = { restarted.accountListLifetime.advance { Unit } }
+            restarted.identityImport.importIdentity(nsec)
+            assertTrue(engine.logins.isEmpty())
+            assertTrue(engine.setupBegins.isEmpty())
+            assertTrue(diagnostics.isFile)
+            assertTrue(restarted.accountWipeCleanupJournal().hasRecord(leaving))
+        }
+
     /**
      * Leftover contact details from a wipe whose journal already finished (or predates contactPending) are still
      * removed before same-key import can restore the label, while a listed account keeps its details.
@@ -70,7 +122,10 @@ internal class ContactWipeImportGateTest : ContactDetailsResidueFixture() {
         }
 
     /** Runs a same-key import and reports what contact details and picture directory existed when login ran. */
-    private suspend fun importAfterWipe(leavingPictures: File): Triple<WhiteNoiseAppState, String?, Boolean> {
+    private suspend fun importAfterWipe(
+        leavingPictures: File,
+        beforeLogin: () -> Unit = {},
+    ): Triple<WhiteNoiseAppState, String?, Boolean> {
         var detailsAtImport: String? = "login not reached"
         var picturesAtImport = true
         lateinit var restarted: WhiteNoiseAppState
@@ -85,6 +140,7 @@ internal class ContactWipeImportGateTest : ContactDetailsResidueFixture() {
                     val store = restarted.contactPictureStore.detailsStore
                     detailsAtImport = ContactNicknamePreferences.readNickname(store, leaving, privateContact)
                     picturesAtImport = leavingPictures.exists()
+                    beforeLogin()
                     wiped = false
                     return account(leaving)
                 }
