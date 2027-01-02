@@ -72,13 +72,14 @@ class DetachedAlbumAdmissionRecoveryTest {
             }
             assertTrue(fixture.dictate(this, translation = "translated", whenPending = bindRevision).await())
             val notices = fixture.state.attachmentCollections.retiredDictations
+            val optimistic = sender.controller.optimisticMessages
             if (probeFails) {
                 awaitUntil("failed status lookup") {
-                    sender.controller.optimisticMessages.values.any { it.status == MessageStatus.Failed }
+                    optimistic.values.any { it.status == MessageStatus.Failed }
                 }
                 val chunk = requireNotNull(fixture.operation).chunks.single()
                 assertTrue(chunk.admissionUnresolved)
-                val failed = sender.controller.optimisticMessages.values.single()
+                val failed = optimistic.values.single()
                 assertEquals(failed.record.messageIdHex, chunk.clientToken)
                 assertTrue(fixture.followsACollection)
                 assertTrue(notices.words.value.isEmpty())
@@ -86,7 +87,7 @@ class DetachedAlbumAdmissionRecoveryTest {
                 awaitUntil("original words recovered") { notices.words.value.isNotEmpty() }
                 assertFalse(fixture.followsACollection)
                 assertNull(fixture.operation)
-                assertTrue(sender.controller.optimisticMessages.isEmpty())
+                assertTrue(optimistic.isEmpty())
                 val notice = notices.words.value.single()
                 assertEquals("spoken", notice.text)
                 assertEquals(successor.groupIdHex, notice.group)
@@ -99,7 +100,7 @@ class DetachedAlbumAdmissionRecoveryTest {
     }
 
     /** Stub media transfer only. A custom publisher would bypass the journal's native admission gate. */
-    private fun EarlyPhotoFixture.admissionSender(): ConversationMediaSender {
+    private suspend fun EarlyPhotoFixture.admissionSender(): ConversationMediaSender {
         val closed =
             ConversationController(
                 appState = state,
