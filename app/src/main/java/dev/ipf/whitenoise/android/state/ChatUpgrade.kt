@@ -4,14 +4,12 @@ import androidx.compose.runtime.mutableStateMapOf
 import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.audio.VoiceNoteKey
-import dev.ipf.whitenoise.android.notifications.ConversationVibrationPattern
 import dev.ipf.whitenoise.android.notifications.NotificationChannelWriteGuard
-import dev.ipf.whitenoise.android.notifications.NotificationProfilesState
 import dev.ipf.whitenoise.android.notifications.UserEventNotificationGroup
 import dev.ipf.whitenoise.android.notifications.conversationShortcutId
-import dev.ipf.whitenoise.android.notifications.copyUpgradedChannels
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -34,6 +32,19 @@ internal data class ChatUpgradeOwner(
     val generation: Int,
 )
 
+/** Platform channel readiness and any profile write that the full preference move must retry. */
+internal data class ChatUpgradeDelivery(
+    val platformMoved: Boolean,
+    val profileFailure: Throwable?,
+)
+
+private data class ChatPreferenceMoveLifetime(
+    val current: () -> Boolean,
+    val owns: () -> Boolean,
+    val cleanupEpoch: Long,
+    val pendingDraftPredecessor: String? = null,
+)
+
 /** Background notifications may belong to another signed-in account. */
 internal fun WhiteNoiseAppState.chatUpgradeOwner(label: String?): ChatUpgradeOwner? =
     if (!accountListLoaded && accounts.isEmpty()) {
@@ -48,15 +59,20 @@ internal fun WhiteNoiseAppState.chatUpgradeOwner(label: String?): ChatUpgradeOwn
 @Suppress("ReturnCount")
 internal suspend fun ChatsController.readChatUpgrade(
     requestedId: String,
+    readUnavailable: () -> Unit = {},
     read: suspend (String, String) -> AppGroupRecordFfi = upgrades.read,
 ): AppGroupRecordFfi? {
     val owner = appState.chatUpgradeOwner(accountRef) ?: return null
     val epoch = bindEpoch
+    val selection = appState.chatMuteOwner.upgradeSelectionLifetime
+    val selectionEpoch = selection.capture()
 
+    /** A result must still belong to the same selection and controller binding. */
     fun current(): Boolean =
         isActiveBindEpoch(epoch) &&
             boundAccountRef == owner.label &&
             accountRef == owner.label &&
+            selection.isCurrent(selectionEpoch) &&
             appState.activeAccountRef == owner.label &&
             appState.chatUpgradeOwner(owner.label) == owner
 
@@ -64,9 +80,15 @@ internal suspend fun ChatsController.readChatUpgrade(
     val cleanupEpoch = NotificationChannelWriteGuard.captureEpoch()
     return appState.chatMuteOwner.upgrades.withLookup(owner, requestedId) {
         if (!current()) return@withLookup null
-        val record = runCatchingCancellable { read(owner.label, requestedId) }.getOrNull() ?: return@withLookup null
+        val record =
+            runCatchingCancellable { read(owner.label, requestedId) }
+                .onFailure { readUnavailable() }
+                .getOrNull() ?: return@withLookup null
         if (current() && record.isStitchedSuccessorOf(requestedId)) {
-            appState.moveChatPreferences(owner, requestedId, record.groupIdHex, cleanupEpoch)
+            appState.chatMuteOwner.upgrades.movePreferences(
+                appState,
+                ChatUpgradeMove(owner, requestedId, record.groupIdHex, selectionEpoch, cleanupEpoch),
+            ) { account, previous -> read(account, previous).groupIdHex }
             if (current()) upgrades.confirm(requestedId, record.groupIdHex)
         }
         record.takeIf { current() }
@@ -79,52 +101,159 @@ internal suspend fun WhiteNoiseAppState.moveChatPreferences(
     previousId: String,
     currentId: String,
     cleanupEpoch: Long = NotificationChannelWriteGuard.captureEpoch(),
+    notificationChoicesReady: (String) -> Unit = {},
+    readReplacement: suspend (String, String) -> String? = this::readNotificationUpgradeTarget,
+    stillCurrent: () -> Boolean = { true },
 ): Boolean =
     withContext(Dispatchers.IO) {
         val account = owner.label
-        val current = { chatUpgradeOwner(account) == owner }
+        val scope = coroutineContext
+        val owns = { stillCurrent() && chatUpgradeOwner(account) == owner }
+        val current = { scope.isActive && owns() }
         if (!current()) return@withContext false
         runCatchingCancellable {
             val resources = conversationAlertPreferences.resources
+            val pending = resources.pendingEntries(account)
+            val intermediates =
+                verifiedIntermediateChoices(pending, previousId, currentId) { id ->
+                    if (current()) readReplacement(account, id) else null
+                }
+            val lifetime = ChatPreferenceMoveLifetime(current, owns, cleanupEpoch)
             // A confirmed local deletion retires captures before it deletes the platform inventory.
             localGroupDeleteCleanupMutex.withLock {
-                if (!upgradeStillAllowed(cleanupEpoch, account, previousId, currentId)) return@withLock false
-                val target = resources.begin(account, previousId, currentId, current) ?: return@withLock false
-                val platform =
-                    runCatchingCancellable {
-                        appContext.copyUpgradedChannels(
-                            account,
-                            previousId,
-                            target,
-                            conversationNotificationRouting,
-                            current,
-                        )
-                    }.onFailure { appStateDebug(it) { "chat platform upgrade pending" } }
                 if (!current()) return@withLock false
-                chatMutePreferences.moveNotifyMode(account, previousId, target)
-                conversationAlertPreferences.moveAlertChoices(account, previousId, target)
-                conversationVibrationPreferences.moveVibrationPattern(account, previousId, target)
-                memberMutePreferences.moveMemberMutes(account, previousId, target)
-                chatFolderPreferences.moveChatFolders(account, previousId, target)
-                ttsAutoReadPreferences.moveConversationOverride(account, previousId, target)
-                val remainingFailure =
-                    listOf(
-                        runCatchingCancellable { moveRemainingChatPreferences(account, previousId, target) },
-                        runCatchingCancellable { moveChatSettings(owner, previousId, target, current).getOrThrow() },
-                    ).firstNotNullOfOrNull { it.exceptionOrNull() }
-                moveVoiceTake(VoiceNoteKey(account, previousId), VoiceNoteKey(account, target), current) { movedTo ->
-                    if (platform.isSuccess && remainingFailure == null) {
-                        resources.complete(account, previousId, movedTo.groupIdHex, current)
-                    }
+                val latestPending = resources.pendingEntries(account)
+                if ((intermediates + previousId).any { latestPending[it] != pending[it] }) return@withLock false
+                // Pending targets may still have newer choices to save. Completed aliases can safely
+                // carry a late foreground probe forward through the resource journal.
+                val nextDestination = latestPending[currentId]
+                if (nextDestination != null && !nextDestination.equals(currentId, ignoreCase = true)) {
+                    return@withLock false
                 }
-                remainingFailure?.let { throw it }
-                platform.isSuccess && current()
+                val waitingDrafts =
+                    moveIntermediateChatPreferences(owner, currentId, intermediates, pending, lifetime)
+                        ?: return@withLock false
+                val waiting = pending[previousId]?.takeIf(waitingDrafts::contains)
+                val transfer = lifetime.copy(pendingDraftPredecessor = waiting)
+                // The existing retry can finish the older draft once its durable predecessor advances.
+                val settingsSaved =
+                    commitChatPreferenceMove(owner, previousId, currentId, transfer, notificationChoicesReady)
+                settingsSaved && waiting == null
             }
         }.onFailure { appStateDebug(it) { "chat preferences upgrade pending" } }.getOrDefault(false)
     }
 
+/** Newer settings must be saved first. A remaining intermediate draft only defers older drafts. */
+private suspend fun WhiteNoiseAppState.moveIntermediateChatPreferences(
+    owner: ChatUpgradeOwner,
+    target: String,
+    intermediates: List<String>,
+    pending: Map<String, String>,
+    lifetime: ChatPreferenceMoveLifetime,
+): Set<String>? {
+    val resources = conversationAlertPreferences.resources
+    val waitingDrafts = hashSetOf<String>()
+    for (intermediate in intermediates) {
+        if (!upgradeStillAllowed(lifetime.cleanupEpoch, owner.label, intermediate, target)) continue
+        val waiting = pending[intermediate]?.takeIf(waitingDrafts::contains)
+        val transfer = lifetime.copy(pendingDraftPredecessor = waiting)
+        if (!commitChatPreferenceMove(owner, intermediate, target, transfer) {}) return null
+        if (intermediate in resources.pendingEntries(owner.label)) waitingDrafts += intermediate
+    }
+    return waitingDrafts
+}
+
+/** Only owner-keyed native confirmation lets an intermediate chat supply choices to the latest chat. */
+private suspend fun verifiedIntermediateChoices(
+    pending: Map<String, String>,
+    previousId: String,
+    currentId: String,
+    readReplacement: suspend (String) -> String?,
+): List<String> {
+    val visited = hashSetOf(previousId.lowercase(), currentId.lowercase())
+    val verified = mutableListOf<String>()
+    var intermediate = pending[previousId]
+    while (intermediate != null && visited.add(intermediate.lowercase())) {
+        if (!currentId.equals(readReplacement(intermediate), ignoreCase = true)) break
+        verified += intermediate
+        intermediate = pending[intermediate]
+    }
+    return verified.asReversed()
+}
+
+/** Leave other pending predecessors linked until this chat's newer choices are durable. */
+@Suppress("ReturnCount") // A retired owner or deleted source cannot write into its successor.
+private suspend fun WhiteNoiseAppState.commitChatPreferenceMove(
+    owner: ChatUpgradeOwner,
+    previousId: String,
+    currentId: String,
+    lifetime: ChatPreferenceMoveLifetime,
+    notificationChoicesReady: (String) -> Unit,
+): Boolean {
+    val account = owner.label
+    val current = lifetime.current
+    if (!current() || !upgradeStillAllowed(lifetime.cleanupEpoch, account, previousId, currentId)) return false
+    val resources = conversationAlertPreferences.resources
+    val target =
+        resources.begin(
+            account,
+            previousId,
+            currentId,
+            keepPendingPredecessors = true,
+            pendingDraftPredecessor = lifetime.pendingDraftPredecessor,
+            stillCurrent = current,
+        ) ?: return false
+    if (!upgradeStillAllowed(lifetime.cleanupEpoch, account, previousId, target)) return false
+    val delivery = moveChatDeliveryChoices(account, previousId, target, current, notificationChoicesReady)
+    if (!current()) return false
+    return finishChatPreferencesMove(owner, previousId, target, delivery, lifetime)
+}
+
+/** Finish the other local stores before retiring the persisted predecessor record. */
+private suspend fun WhiteNoiseAppState.finishChatPreferencesMove(
+    owner: ChatUpgradeOwner,
+    previousId: String,
+    target: String,
+    delivery: ChatUpgradeDelivery,
+    lifetime: ChatPreferenceMoveLifetime,
+): Boolean {
+    val account = owner.label
+    val current = lifetime.current
+    chatFolderPreferences.moveChatFolders(account, previousId, target, current)
+    if (!current()) return false
+    ttsAutoReadPreferences.moveConversationOverride(account, previousId, target, current)
+    val remainingFailure =
+        listOf(
+            delivery.profileFailure,
+            runCatchingCancellable { moveRemainingChatPreferences(account, previousId, target, current) }
+                .exceptionOrNull(),
+            runCatchingCancellable { moveChatSettings(owner, previousId, target, current).getOrThrow() }
+                .exceptionOrNull(),
+        ).firstOrNull { it != null }
+    return if (!current()) {
+        false
+    } else {
+        if (lifetime.pendingDraftPredecessor == null) {
+            val oldTake = VoiceNoteKey(account, previousId)
+            val newTake = VoiceNoteKey(account, target)
+            moveVoiceTake(oldTake, newTake, lifetime) { movedTo, ownsAttempt ->
+                if (delivery.platformMoved && remainingFailure == null) {
+                    conversationAlertPreferences.resources.complete(
+                        account,
+                        previousId,
+                        movedTo.groupIdHex,
+                        ownsAttempt,
+                    )
+                }
+            }
+        }
+        remainingFailure?.let { throw it }
+        delivery.platformMoved && current()
+    }
+}
+
 /** A removal committed while a native read was suspended invalidates both sides of that read. */
-private fun upgradeStillAllowed(
+internal fun upgradeStillAllowed(
     epoch: Long,
     account: String,
     old: String,
@@ -140,41 +269,55 @@ private fun upgradeStillAllowed(
 private suspend fun WhiteNoiseAppState.moveVoiceTake(
     old: VoiceNoteKey,
     head: VoiceNoteKey,
-    current: () -> Boolean,
-    complete: (VoiceNoteKey) -> Unit,
+    lifetime: ChatPreferenceMoveLifetime,
+    complete: (VoiceNoteKey, () -> Boolean) -> Unit,
 ) {
+    val current = lifetime.current
     if (voiceNotesLazy.isInitialized()) {
-        withContext(Dispatchers.Main.immediate) { voiceNotes.upgrades.retarget(old, head) }
+        withContext(Dispatchers.Main.immediate) { if (current()) voiceNotes.upgrades.retarget(old, head) }
     }
     if (!voiceDraftEvictions.draftStore.directory(old).isDirectory) {
-        complete(head)
+        complete(head, current)
         return
     }
     withContext(Dispatchers.Main.immediate) {
         if (!current()) return@withContext
         val recorder = voiceNotes
 
-        suspend fun attempt(destination: VoiceNoteKey): Boolean =
+        /** Completes the journal only after the current attempt moves the voice draft. */
+        suspend fun attempt(
+            destination: VoiceNoteKey,
+            ownsAttempt: () -> Boolean,
+        ): Boolean =
             runCatchingCancellable {
-                val moved = recorder.moveDraft(old, destination, current)
-                if (moved) withContext(Dispatchers.IO) { complete(destination) }
+                val moved = recorder.moveDraft(old, destination, ownsAttempt)
+                if (moved) withContext(Dispatchers.IO) { complete(destination, ownsAttempt) }
                 moved
             }.onFailure { appStateDebug(it) { "voice draft upgrade pending" } }.getOrDefault(false)
 
-        if (!attempt(head) && current()) {
+        if (!attempt(head, current) && current()) {
             val resources = conversationAlertPreferences.resources
-            recorder.upgrades.defer(old, head, { recorder.upgradeBusy(old, it) }, current) {
+            recorder.upgrades.defer(old, head, { recorder.upgradeBusy(old, it) }, lifetime.owns) {
+                val retryContext = currentCoroutineContext()
+                val ownsRetry = { retryContext.isActive && lifetime.owns() }
                 localGroupDeleteCleanupMutex.withLock {
+                    if (!ownsRetry()) return@withLock true
                     // A later verified replacement may have superseded the original destination.
                     val target =
                         withContext(Dispatchers.IO) {
-                            runCatching { resources.entries(old.accountRef)[old.groupIdHex] }
+                            runCatching {
+                                val destinations = resources.entries(old.accountRef, followPendingAliases = false)
+                                destinations[old.groupIdHex]?.takeIf { latest ->
+                                    upgradeStillAllowed(lifetime.cleanupEpoch, old.accountRef, old.groupIdHex, latest)
+                                }
+                            }
                         }
                     if (target.isFailure) return@withLock false
                     val latest = target.getOrNull() ?: return@withLock true
+                    if (!ownsRetry()) return@withLock true
                     val next = head.copy(groupIdHex = latest)
                     recorder.upgrades.retarget(old, next)
-                    attempt(next)
+                    attempt(next, ownsRetry)
                 }
             }
         }
@@ -200,10 +343,7 @@ internal class ChatUpgradeProbes(
     private val discoveryRetryLock = Any()
     private var discoveryRetryJob: Job? = null
     private var discoveryRetryAttempt = 0
-    internal var discoveryRetryDelayMillis: (Int) -> Long = { attempt ->
-        (INITIAL_DISCOVERY_RETRY_MS shl attempt.coerceIn(0, MAX_DISCOVERY_RETRY_SHIFT))
-            .coerceAtMost(MAX_DISCOVERY_RETRY_MS)
-    }
+    internal var discoveryRetryDelayMillis: (Int) -> Long = ::chatUpgradeRetryDelayMillis
     val verified = mutableStateMapOf<String, String>()
     var read: suspend (String, String) -> AppGroupRecordFfi = { owner, id ->
         chats.appState.marmotIo { groupDetails(owner, id).group }
@@ -370,116 +510,3 @@ internal class ChatUpgradeProbes(
         }
     }
 }
-
-/** Discovery output plus the exact immutable store snapshots inspected, so Session stays current after reloads. */
-internal data class NotificationPreferenceDiscovery(
-    val preferenceIds: Set<String>,
-    val inventory: Long,
-    val members: Set<String>,
-    val modes: ChatNotificationState,
-    val alerts: Map<String, Boolean>,
-    val vibration: Map<String, ConversationVibrationPattern>,
-    val profiles: NotificationProfilesState,
-)
-
-/** Enumerate only groups with device-specific choices, including pre-index choices where ids are known. */
-internal suspend fun WhiteNoiseAppState.chatPreferenceIds(
-    owner: String,
-    knownIds: Collection<String>,
-    inventoryUnavailable: () -> Unit = {},
-): Set<String> =
-    withContext(Dispatchers.IO) {
-        val speech = ttsAutoReadPreferences.state.value.overrides.keys
-        val spoken = speech.filter { it.substringBeforeLast('|') == owner }.map { it.substringAfterLast('|') }
-        notificationPreferenceIds(owner, knownIds, inventoryUnavailable) +
-            chatFolderPreferences.upgradeCandidates(owner) +
-            spoken +
-            remainingChatPreferenceIds(owner, inventoryUnavailable)
-    }
-
-/** A headless push needs only preferences that affect notification delivery. */
-internal suspend fun WhiteNoiseAppState.notificationPreferenceIds(
-    owner: String,
-    knownIds: Collection<String>,
-    inventoryUnavailable: () -> Unit = {},
-): Set<String> = discoverNotificationPreferences(owner, knownIds, inventoryUnavailable).preferenceIds
-
-/** Discovers notification preference ids together with the exact store snapshots used for that discovery. */
-internal suspend fun WhiteNoiseAppState.discoverNotificationPreferences(
-    owner: String,
-    knownIds: Collection<String>,
-    inventoryUnavailable: () -> Unit = {},
-): NotificationPreferenceDiscovery =
-    withContext(Dispatchers.IO) {
-        val inventory = ChatUpgradeResources.revision
-        memberMutePreferences.awaitReady()
-        val members = memberMutePreferences.state.value
-        val modes = chatMutePreferences.state.value
-        val alerts = conversationAlertPreferences.state.value
-        val vibration = conversationVibrationPreferences.state.value
-        val modeIds =
-            modes.notificationModes.keys
-                .filter { it.substringBeforeLast('|') == owner }
-                .map { it.substringAfterLast('|') }
-        var profiles = notificationProfiles.state.value
-        val profileChats =
-            runCatching {
-                notificationProfiles.allowedChatGroupIdsForAccount(owner) { profiles = it }
-            }.onFailure { inventoryUnavailable() }.getOrDefault(emptySet())
-        val preferenceIds =
-            memberMutePreferences.groupIdsForAccount(owner) +
-                conversationVibrationPreferences.groupIdsForAccount(owner) +
-                conversationAlertPreferences.groupIdsForAccount(owner, knownIds) +
-                modeIds + profileChats + pendingResourceIds(owner, inventoryUnavailable)
-        NotificationPreferenceDiscovery(
-            preferenceIds = preferenceIds,
-            inventory = inventory,
-            members = members,
-            modes = modes,
-            alerts = alerts,
-            vibration = vibration,
-            profiles = profiles,
-        )
-    }
-
-/** Only pending inventory entries need a fresh native read. Completed aliases exist solely for cleanup. */
-private fun WhiteNoiseAppState.pendingResourceIds(
-    owner: String,
-    unavailable: () -> Unit,
-): Set<String> =
-    runCatching {
-        conversationAlertPreferences.resources.pending(owner)
-    }.onFailure { unavailable() }.getOrDefault(emptySet())
-
-/** A restart can skip retirement. Only compare ids against complete group snapshots, never a viewport. */
-internal suspend fun ChatsController.restoreChatUpgrades(previous: Map<String, AppGroupRecordFfi>) {
-    val owner = appState.chatUpgradeOwner(accountRef)?.takeIf { it.label == appState.activeAccountRef } ?: return
-    val epoch = bindEpoch
-    val current = groupRecordsById
-    var inventoryUnavailable = false
-    val candidates =
-        withContext(Dispatchers.IO) {
-            val choices =
-                appState.chatPreferenceIds(owner.label, previous.keys + current.keys) {
-                    inventoryUnavailable = true
-                }
-            val scoped = appState.scopedSettings.chatIds(SettingOwner(owner.label, owner.accountId))
-            (previous.keys + choices + scoped) - current.keys
-        }
-    if (!isActiveBindEpoch(epoch) || appState.chatUpgradeOwner(accountRef) != owner) return
-    if (inventoryUnavailable) {
-        appState.chatMuteOwner.upgrades.noteDiscoveryUnavailable(owner)
-        upgrades.scheduleDiscoveryRetry(owner, epoch)
-    } else {
-        appState.chatMuteOwner.upgrades.clearDiscoveryRetry(owner)
-        upgrades.cancelDiscoveryRetry()
-    }
-    for (id in candidates) {
-        if (!isActiveBindEpoch(epoch) || appState.chatUpgradeOwner(accountRef) != owner) break
-        readChatUpgrade(id)
-    }
-}
-
-private const val INITIAL_DISCOVERY_RETRY_MS = 500L
-private const val MAX_DISCOVERY_RETRY_MS = 30_000L
-private const val MAX_DISCOVERY_RETRY_SHIFT = 6

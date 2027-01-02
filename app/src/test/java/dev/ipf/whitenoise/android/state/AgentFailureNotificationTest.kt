@@ -1,10 +1,12 @@
 package dev.ipf.whitenoise.android.state
 
+import android.app.Notification
 import androidx.core.app.NotificationCompat
 import androidx.work.ListenableWorker.Result
 import androidx.work.testing.TestListenableWorkerBuilder
 import dev.ipf.marmotkit.AgentItemFfi
 import dev.ipf.marmotkit.AgentItemStateFfi
+import dev.ipf.marmotkit.ChatListViewFfi
 import dev.ipf.marmotkit.ChatNotificationModeFfi
 import dev.ipf.marmotkit.ChatNotificationSettingsFfi
 import dev.ipf.marmotkit.MarmotKitException
@@ -13,9 +15,14 @@ import dev.ipf.marmotkit.TimelineMessageQueryFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.media.sandbox.installLocalStoreTestKeys
 import dev.ipf.whitenoise.android.notifications.AgentFailureRegistry
 import dev.ipf.whitenoise.android.notifications.AgentSenderRegistry
+import dev.ipf.whitenoise.android.notifications.ConversationCardBarrier
+import dev.ipf.whitenoise.android.notifications.ConversationCardOp
 import dev.ipf.whitenoise.android.notifications.ConversationCardPostSynchronizer
+import dev.ipf.whitenoise.android.notifications.ConversationCardTestHook
+import dev.ipf.whitenoise.android.notifications.EXTRA_CONTENT_REDACTED
 import dev.ipf.whitenoise.android.notifications.LocalNotificationFormatter
 import dev.ipf.whitenoise.android.notifications.LocalNotificationPresenter
 import dev.ipf.whitenoise.android.notifications.NotificationAction
@@ -32,6 +39,9 @@ import dev.ipf.whitenoise.android.notifications.NotificationWorkerTestApplicatio
 import dev.ipf.whitenoise.android.notifications.isValidAction
 import dev.ipf.whitenoise.android.notifications.markReadAfterNotificationSend
 import dev.ipf.whitenoise.android.notifications.notificationActionTargetDigest
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -92,6 +102,105 @@ internal class AgentFailureNotificationTest : NotificationContentRetractionTestB
             // Late content work would resolve the update's own text again.
             pumpFor(NO_POST_WINDOW_MS)
             assertCardShowsOnlyFixedSentence()
+        }
+
+    /** An agent failure waits for delivery choices and alerts when the recorded predecessor can be read. */
+    @Test
+    fun failedTurnSurvivesAWaitingUpgradeReceipt() {
+        installLocalStoreTestKeys()
+        val previous = "a3b4"
+        val resources = ChatUpgradeResources(context)
+        resources.remember(ACCOUNT_REF, listOf(previous)) { true }
+        assertEquals(GROUP_ID, resources.begin(ACCOUNT_REF, previous, GROUP_ID) { true })
+        val attempts = AtomicInteger()
+        withFixture(predecessor = previous, verificationReads = attempts) { fixture ->
+            deliver(fixture, failure(fixture))
+            awaitMainLooper { cardActive() || !fixture.appState.notificationCandidateGate.retries.hasPending }
+            assertTrue("the failure survived its first waiting attempt", attempts.get() >= 3)
+            assertCardShowsOnlyFixedSentence()
+        }
+    }
+
+    /** A verified turn still gets a quiet card if its recorded settings remain unavailable at the final wait. */
+    @Test
+    fun failedTurnUsesAQuietRedactedCardOnTheLastRetry() {
+        installLocalStoreTestKeys()
+        val predecessor = "a3b4"
+        val resources = ChatUpgradeResources(context)
+        assertEquals(GROUP_ID, resources.begin(ACCOUNT_REF, predecessor, GROUP_ID) { true })
+        val delays = notificationCandidateRetryDelaysMillis
+        val reads = AtomicInteger()
+        try {
+            notificationCandidateRetryDelaysMillis = listOf(20L, 200L)
+            withFixture(predecessor = predecessor, verificationReads = reads, firstSuccessfulRead = 4) { fixture ->
+                deliver(fixture, failure(fixture))
+                awaitMainLooper { reads.get() >= 2 }
+                assertFalse(cardActive())
+                awaitMainLooper { !fixture.appState.notificationCandidateGate.retries.hasPending }
+                assertEquals(3, reads.get())
+                val card = checkNotNull(fixture.activeCardNotificationOrNull()) { "expected a verified turn to notify" }
+                assertTrue(card.extras.getBoolean(EXTRA_CONTENT_REDACTED))
+                assertEquals(Notification.GROUP_ALERT_SUMMARY, card.groupAlertBehavior)
+                assertFalse(activeCardText().orEmpty().contains(PROVIDER_TEXT))
+                assertFalse(activeCardText().orEmpty().contains(failureText))
+                turn.set(turnRow(version = 3uL))
+                deliver(fixture, failure(fixture).copy(timestampMs = 9_000L))
+                assertEquals(1, writes.get())
+            }
+        } finally {
+            notificationCandidateRetryDelaysMillis = delays
+        }
+    }
+
+    /** A platform write consumes the turn's retry claim even if the posting wait is cancelled. */
+    @Test
+    fun cancellationAfterTheRedactedCardWriteKeepsTheTurnClaim() =
+        withFixture { fixture ->
+            val update = failure(fixture)
+            val app = fixture.appState
+            val first =
+                NotificationFirstPost(
+                    epoch = app.notificationPostEpoch.capture(),
+                    accountCacheEpoch = app.profileCacheLifetime.capture(),
+                    engineMuted = false,
+                    shouldPost = true,
+                    content = null,
+                    presentation = NotificationContentPresentation(null, null),
+                )
+            try {
+                fixture.runOnMainLooperPumping {
+                    val posting = currentCoroutineContext().job
+                    ConversationCardPostSynchronizer.testHook =
+                        object : ConversationCardTestHook {
+                            override fun onBarrier(
+                                op: ConversationCardOp,
+                                barrier: ConversationCardBarrier,
+                                notificationTag: String,
+                                notificationId: Int,
+                            ) {
+                                if (op == ConversationCardOp.SHOW_NOTIFY &&
+                                    barrier == ConversationCardBarrier.AFTER_WRITE
+                                ) {
+                                    writes.incrementAndGet()
+                                    posting.cancel()
+                                }
+                            }
+                        }
+                    app.postAgentFailure(
+                        update = update,
+                        firstPost = first,
+                        receivedAtElapsedMs = 0L,
+                        failure = NotificationCandidateState.AgentFailure(null, null),
+                        redactForUpgrade = true,
+                    )
+                }
+                error("the platform-write barrier did not cancel the caller")
+            } catch (_: CancellationException) {
+                assertEquals(1, writes.get())
+                val card = checkNotNull(fixture.activeCardNotificationOrNull())
+                assertTrue(card.extras.getBoolean(EXTRA_CONTENT_REDACTED))
+                assertNotNull(AgentFailureRegistry.receipt(ACCOUNT_REF, GROUP_ID, MESSAGE_ID))
+            }
         }
 
     /** A repeated delivery and a later failed version of the same turn stay quiet; another turn alerts. */
@@ -436,6 +545,9 @@ internal class AgentFailureNotificationTest : NotificationContentRetractionTestB
     /** Runs [block] against a started app whose timeline is this test's rows. */
     private fun withFixture(
         subscribe: Boolean = true,
+        predecessor: String? = null,
+        verificationReads: AtomicInteger = AtomicInteger(),
+        firstSuccessfulRead: Int = 3,
         block: suspend (NotificationBootstrapTestFixture) -> Unit,
     ) = runBlocking {
         NotificationBootstrapTestFixture(
@@ -446,6 +558,17 @@ internal class AgentFailureNotificationTest : NotificationContentRetractionTestB
             // Startup forgets remembered agents of accounts that are not on this device.
             accounts = listOf(stateBAccount(ACCOUNT_REF, ME)),
             onChatListRow = { _, _ -> marker.get() },
+            onPresentedChatListRow = { account, group ->
+                if (account == ACCOUNT_REF && group == predecessor) {
+                    if (verificationReads.incrementAndGet() < firstSuccessfulRead) error("predecessor read unavailable")
+                    MarmotWindowTestFakes
+                        .windowSnapshot(ChatListViewFfi.CHATS, listOf(marker.get()))
+                        .rows
+                        .single()
+                } else {
+                    null
+                }
+            },
             onTimelineQuery = { _, query -> page(query) },
             onChatNotificationSettings = { account, group ->
                 ChatNotificationSettingsFfi(account, ME, group, muted.get(), null, 0L, ChatNotificationModeFfi.ALL)

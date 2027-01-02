@@ -56,25 +56,34 @@ internal class ConversationAlertPreferences(
         account: String,
         previousId: String,
         currentId: String,
+        stillCurrent: () -> Boolean = { true },
     ) {
         synchronized(mutationLock) {
             val updated = _state.value.toMutableMap()
             val editor = preferences.edit()
+            val rollback = preferences.edit()
             supportedChannels.forEach { channel ->
                 val from = key(account, previousId, channel) ?: return@forEach
                 val to = key(account, currentId, channel) ?: return@forEach
                 if (from != to) {
                     val choice = updated.remove(from) ?: return@forEach
                     editor.remove(from)
-                    if (updated.putIfAbsent(to, choice) == null) editor.putBoolean(to, choice)
+                    rollback.putBoolean(from, choice)
+                    if (updated.putIfAbsent(to, choice) == null) {
+                        editor.putBoolean(to, choice)
+                        rollback.remove(to)
+                    }
                 }
             }
             if (updated != _state.value) {
                 val index = indexKey(account)
-                val ids = preferences.getStringSet(index, null).orEmpty()
-                val retained = ids.filterNotTo(mutableSetOf()) { it.equals(previousId, ignoreCase = true) }
+                val ids = preferences.getStringSet(index, null)
+                val retained = ids.orEmpty().filterNotTo(mutableSetOf()) { it.equals(previousId, ignoreCase = true) }
                 editor.putStringSet(index, retained + currentId.lowercase())
-                editor.apply()
+                if (!stillCurrent()) return
+                val saved = editor.commit()
+                if (!saved) rollback.putStringSet(index, ids).apply()
+                check(saved) { "chat alert choices not saved" }
                 _state.value = updated
             }
         }

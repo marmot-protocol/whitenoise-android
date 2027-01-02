@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.media.sandbox.installLocalStoreTestKeys
+import dev.ipf.whitenoise.android.notifications.InMemorySharedPreferences
 import dev.ipf.whitenoise.android.notifications.NotificationProfile
 import dev.ipf.whitenoise.android.notifications.NotificationProfileChat
 import dev.ipf.whitenoise.android.notifications.NotificationProfilePreferences
@@ -11,6 +12,7 @@ import dev.ipf.whitenoise.android.state.InviteAcceptanceTestData.ACCOUNT
 import dev.ipf.whitenoise.android.state.InviteAcceptanceTestData.OTHER_ACCOUNT
 import dev.ipf.whitenoise.android.state.InviteAcceptanceTestData.appState
 import dev.ipf.whitenoise.android.translation.TRANSLATION_ENABLED_SETTING
+import dev.ipf.whitenoise.android.translation.TRANSLATION_PREFERENCES_NAME
 import dev.ipf.whitenoise.android.translation.TRANSLATION_TARGET_SETTING
 import dev.ipf.whitenoise.android.translation.TranslationPreferences
 import dev.ipf.whitenoise.android.ui.conversation.WAVE_DISMISSAL_PREFERENCES_NAME
@@ -65,6 +67,51 @@ class ChatUpgradeLocalPreferencesTest {
 
             assertMainPrefsMoved(app)
             assertSeparateStoresMoved(app)
+        }
+
+    @Test
+    fun memoryFirstFailuresRetryAllThreeWritesBeforeRetiringTheMove() =
+        runTest {
+            val main = InMemorySharedPreferences()
+            val wave = InMemorySharedPreferences()
+            val translation = InMemorySharedPreferences()
+            val app =
+                appWithChatUpgradeNotificationStores(
+                    mapOf(
+                        "whitenoise" to main,
+                        WAVE_DISMISSAL_PREFERENCES_NAME to wave,
+                        TRANSLATION_PREFERENCES_NAME to translation,
+                    ),
+                )
+            val accountPrefix = "${ACCOUNT.length}:$ACCOUNT:"
+            val oldWave = "$accountPrefix$old:$waveMsg"
+            val newWave = "$accountPrefix$head:$waveMsg"
+            val resources = app.conversationAlertPreferences.resources
+            app.agentMessageTargetPreferences.updateTarget(ACCOUNT, old, agentA)
+            assertTrue(wave.edit().putBoolean(oldWave, true).commit())
+            TranslationPreferences(app.appContext).setOutgoingTarget(ACCOUNT, old, "fr")
+            resources.remember(ACCOUNT, listOf(old)) { true }
+            val stores = listOf(main, wave, translation)
+            try {
+                stores.forEach { it.failCommits = true }
+                app.prepareChatPreferences(ACCOUNT, head) { _, id -> head.takeIf { id == old } }
+                assertTrue(stores.all { it.failedCommitCalls > 0 })
+                assertEquals(setOf(old), resources.pending(ACCOUNT))
+            } finally {
+                stores.forEach { it.failCommits = false }
+            }
+            awaitChatUpgradeMigration("the pending move retired once each save was durable") {
+                resources.pending(ACCOUNT).isEmpty()
+            }
+
+            stores.forEach(InMemorySharedPreferences::restart)
+            assertEquals(agentA, app.agentMessageTargetPreferences.targetPubkeyHex(ACCOUNT, head))
+            assertNull(app.agentMessageTargetPreferences.targetPubkeyHex(ACCOUNT, old))
+            assertTrue(wave.getBoolean(newWave, false))
+            assertFalse(wave.getBoolean(oldWave, false))
+            val restored = TranslationPreferences(app.appContext)
+            assertEquals("fr", restored.outgoingTarget(ACCOUNT, head))
+            assertNull(restored.outgoingTarget(ACCOUNT, old))
         }
 
     /** Checks that main-preference and scoped chat choices moved to the successor; the other account keeps its own. */

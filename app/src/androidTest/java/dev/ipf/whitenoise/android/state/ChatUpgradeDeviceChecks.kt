@@ -1,6 +1,8 @@
 package dev.ipf.whitenoise.android.state
 
 import android.app.NotificationManager
+import android.content.Context
+import android.content.ContextWrapper
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.whitenoise.android.audio.VoiceDraftRecovery
@@ -13,13 +15,17 @@ import dev.ipf.whitenoise.android.notifications.PinnedConversationTokens
 import dev.ipf.whitenoise.android.notifications.conversationShortcutId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * The release bindings do not let the host force ReInit. Supply only the verified old-id read.
@@ -75,22 +81,53 @@ internal suspend fun verifyChatUpgradeOnDevice(
     assertFalse(tokens.isValid(pin))
 }
 
-/** Exercise the first push on the other participant with no bound chat list or app mute settings. */
+/** Prove a single authenticated push retries a failed Android channel transfer with no bound chat list. */
 internal suspend fun verifyBackgroundChannelUpgrade(
     app: WhiteNoiseAppState,
     head: String,
 ) {
     val account = checkNotNull(app.activeAccountRef)
     val old = UUID.randomUUID().toString().replace("-", "")
-    try {
-        app.prepareChatPreferences(account, old) { _, _ -> null }
-        seedChannel(app, account, old)
-        val seen = mutableListOf<String>()
-        app.prepareChatPreferences(account, head) { owner, id ->
-            seen += id
-            head.takeIf { owner == account && id == old }
+    val firstTransfer = AtomicBoolean(true)
+    val failChannelLookup = AtomicBoolean()
+    val failedChannelLookups = AtomicInteger()
+    val context =
+        object : ContextWrapper(app.appContext) {
+            override fun getApplicationContext(): Context = this
+
+            /** Let the first transfer fail at the platform boundary before using the real Android service again. */
+            override fun getSystemService(name: String): Any? {
+                if (name == Context.NOTIFICATION_SERVICE && failChannelLookup.get()) {
+                    failedChannelLookups.incrementAndGet()
+                    return null
+                }
+                return super.getSystemService(name)
+            }
         }
-        assertTrue(old in seen)
+    val background =
+        WhiteNoiseAppState(
+            context = context,
+            draftStore = app.draftStore,
+            accountIdHexResolver = { label -> app.accounts.singleOrNull { it.label == label }?.accountIdHex },
+            accounts = app.accounts,
+            activeAccountRef = account,
+        )
+    try {
+        seedChannel(app, account, old)
+        try {
+            background.prepareChatPreferences(account, head) { owner, id ->
+                head.takeIf { owner == account && id == old }?.also {
+                    failChannelLookup.set(firstTransfer.getAndSet(false))
+                }
+            }
+            assertTrue("the first channel transfer must fail", failedChannelLookups.get() > 0)
+        } finally {
+            failChannelLookup.set(false)
+        }
+        withTimeout(10_000L) {
+            val resources = background.conversationAlertPreferences.resources
+            while (old in resources.pending(account)) delay(50L)
+        }
         verifyChannel(app, account, head)
     } finally {
         withContext(NonCancellable) {

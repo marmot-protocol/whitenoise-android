@@ -104,22 +104,28 @@ internal fun notificationProfileSuppresses(
     update: NotificationUpdateFfi,
     repeated: Boolean = false,
     directConversation: Boolean = update.isDm,
+    allowedChatAliases: Set<String> = emptySet(),
 ): Boolean {
-    if (active == null || update.isFromSelf) return false
-    val chat = NotificationProfileChat(update.accountRef, update.groupIdHex.lowercase(Locale.ROOT))
+    val profile = active?.takeUnless { update.isFromSelf } ?: return false
     val sender =
         update.sender.accountIdHex
             .trim()
             .lowercase(Locale.ROOT)
     val person = NotificationProfilePerson(update.accountRef, sender)
     val message = isNotificationProfileMessage(update)
+    val chat = NotificationProfileChat(update.accountRef, update.groupIdHex.lowercase(Locale.ROOT))
+    val allowedAlias =
+        allowedChatAliases.any { id ->
+            NotificationProfileChat(update.accountRef, id.lowercase(Locale.ROOT)) in profile.allowedChats
+        }
     val allowed =
-        chat in active.allowedChats ||
-            person in active.allowedPeople ||
-            (active.allowAllDirectMessages && directConversation) ||
-            (active.allowMentions && message && update.isMention) ||
-            (active.allowGroupChanges && update.trigger in GroupChangeTriggers) ||
-            (active.allowRepeatedMessages && message && repeated)
+        chat in profile.allowedChats ||
+            allowedAlias ||
+            person in profile.allowedPeople ||
+            (profile.allowAllDirectMessages && directConversation) ||
+            (profile.allowMentions && message && update.isMention) ||
+            (profile.allowGroupChanges && update.trigger in GroupChangeTriggers) ||
+            (profile.allowRepeatedMessages && message && repeated)
     return !allowed
 }
 

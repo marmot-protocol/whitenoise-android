@@ -33,7 +33,12 @@ class IncomingAttachmentSchedulingCoverageTest {
         val body = source.functionBody("processNotificationUpdate")
         val schedule = body.indexOf("scheduleIncomingAttachmentDownloadMaintenance(update)")
         assertTrue("receipt processing must schedule incoming attachments", schedule >= 0)
-        val muteResolution = body.indexOf("engineNotificationMuted(update")
+        val receiptEligibility = source("state/NotificationUpdateReadScope.kt").functionBody("readReceiptEligibility")
+        assertTrue(
+            "receipt eligibility must read the engine mute",
+            "engineNotificationMuted(update)" in receiptEligibility,
+        )
+        val muteResolution = body.indexOf("readReceiptEligibility(update)")
         val postEligibility = body.indexOf("shouldPostNotification(update")
         assertTrue("scheduling must not wait for mute resolution", schedule < muteResolution)
         assertTrue("scheduling must not wait for post eligibility", schedule < postEligibility)

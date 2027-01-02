@@ -81,12 +81,19 @@ class LocalStoreSecurityCoverageTest {
 
         val notifContent =
             appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/AppStateNotificationContent.kt")
+        val receiptEligibility =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/NotificationUpdateReadScope.kt")
+                .functionBody("readReceiptEligibility")
+        val awaitReadyIdx = receiptEligibility.indexOf("memberMutePreferences.awaitReady()")
+        val joinIdx = receiptEligibility.indexOf("mutesReady.await()")
+        assertTrue("receipt eligibility must join member-mute readiness", awaitReadyIdx in 0 until joinIdx)
+        assertTrue(joinIdx < receiptEligibility.indexOf("NotificationEligibility("))
         val processUpdate = notifContent.functionBody("processNotificationUpdate")
-        val awaitReadyIdx = processUpdate.indexOf("memberMutePreferences.awaitReady()")
+        val readEligibilityIdx = processUpdate.indexOf("readReceiptEligibility(update)")
         val shouldPostIdx = processUpdate.indexOf("shouldPostNotification(")
         assertTrue(
-            "processNotificationUpdate must await memberMutePreferences.awaitReady() before shouldPostNotification",
-            awaitReadyIdx in 0 until shouldPostIdx,
+            "processNotificationUpdate must read member-mute eligibility before checking post policy",
+            readEligibilityIdx in 0 until shouldPostIdx,
         )
 
         val pictures = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/ContactPictureStore.kt")

@@ -511,13 +511,7 @@ class PushTokenRefreshIntegrationTest {
                 generation.intValue += 1
             }
             "account" -> {
-                @Suppress("UNCHECKED_CAST")
-                val account =
-                    WhiteNoiseAppState::class.java
-                        .getDeclaredField("activeAccountRef\$delegate")
-                        .apply { isAccessible = true }
-                        .get(fixture.appState) as androidx.compose.runtime.MutableState<String?>
-                account.value = "different-account"
+                fixture.appState.replaceActiveAccountForTest("different-account")
             }
             "signout" -> fixture.appState.signOutInProgress = true
             "wipe" -> fixture.appState.wipeInProgress = true

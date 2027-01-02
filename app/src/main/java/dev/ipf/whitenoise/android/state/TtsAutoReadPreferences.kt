@@ -43,6 +43,7 @@ class TtsAutoReadPreferences(
         accountRef: String,
         previousId: String,
         currentId: String,
+        stillCurrent: () -> Boolean = { true },
     ) {
         val old = compositeKeyOrNull(accountRef, previousId)
         val head = compositeKeyOrNull(accountRef, currentId)
@@ -53,6 +54,7 @@ class TtsAutoReadPreferences(
             val overrides = current.overrides.toMutableMap()
             overrides.remove(old)
             overrides.putIfAbsent(head, choice)
+            if (!stillCurrent()) return
             persistOverridesLocked(overrides, durable = true)
             publishLocked(current.copy(overrides = overrides))
         }

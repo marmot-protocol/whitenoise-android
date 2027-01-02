@@ -56,8 +56,9 @@ fun WhiteNoiseAppState.setConversationVibrationPattern(
         // older operation cannot overwrite the newest persisted choice.
         conversationVibrationChannelMutex.withLock {
             if (!canWriteChannel()) return@withLock
-            val previous = conversationVibrationPreferences.pattern(accountRef, groupIdHex)
-            if (previous == pattern) return@withLock
+            val saved = conversationVibrationPreferences.explicitPattern(accountRef, groupIdHex)
+            if (saved == pattern) return@withLock
+            val previous = saved ?: ConversationVibrationPattern.SYSTEM_DEFAULT
             val activeChannelId =
                 withContext(Dispatchers.Default) {
                     runCatchingCancellable {

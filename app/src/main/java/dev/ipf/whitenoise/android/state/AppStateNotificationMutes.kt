@@ -73,27 +73,55 @@ internal fun WhiteNoiseAppState.shouldPostNotification(
     engineMuted: Boolean,
     directConversation: Boolean = update.isDm,
     reserveRepeat: Boolean = false,
+    fallbackPredecessors: NotificationUpgradePredecessors = NotificationUpgradePredecessors.None,
+): Boolean {
+    val allowedByLocalPolicy = localNotificationPolicyAllows(update, engineMuted)
+    val predecessorChoicesAllow =
+        allowedByLocalPolicy &&
+            fallbackPredecessors.vetoes.all { id ->
+                localNotificationPolicyAllows(
+                    update.copy(groupIdHex = id),
+                    engineMuted,
+                    successorId = update.groupIdHex,
+                )
+            }
+    return predecessorChoicesAllow &&
+        !suppressedByNotificationProfile(update, directConversation, reserveRepeat, fallbackPredecessors.confirmed)
+}
+
+private fun WhiteNoiseAppState.localNotificationPolicyAllows(
+    update: NotificationUpdateFfi,
+    engineMuted: Boolean,
+    successorId: String? = null,
 ): Boolean {
     val visibility = suppression
-    val allowedByLocalPolicy =
-        LocalNotificationPolicy.shouldPost(
-            update = update,
-            appInForeground = visibility.conversationHostInForeground,
-            activeConversationGroupIdHex =
-                visibility.activeConversationGroupIdHex?.let { id ->
-                    boundChats(visibility.activeConversationAccountRef)?.upgrades?.verified?.get(id) ?: id
-                },
-            activeConversationAccountRef = visibility.activeConversationAccountRef,
-            appLockCoversApp = appLock.coversApp,
-            conversationNotifyMode = chatMutePreferences::mode,
-            engineMuted = engineMuted,
-            senderMutedInGroup = memberMutePreferences::isMuted,
-            categoryEnabled = conversationAlertPreferences::choice,
-            profileMuted = { account, author ->
-                profileNotificationOverrides.get(account, author).mode == ProfileNotificationMode.MUTED
+    return LocalNotificationPolicy.shouldPost(
+        update = update,
+        appInForeground = visibility.conversationHostInForeground,
+        activeConversationGroupIdHex =
+            visibility.activeConversationGroupIdHex?.let { id ->
+                boundChats(visibility.activeConversationAccountRef)?.upgrades?.verified?.get(id) ?: id
             },
-        )
-    return allowedByLocalPolicy && !suppressedByNotificationProfile(update, directConversation, reserveRepeat)
+        activeConversationAccountRef = visibility.activeConversationAccountRef,
+        appLockCoversApp = appLock.coversApp,
+        conversationNotifyMode = { account, group ->
+            successorId?.let { chatMutePreferences.explicitMode(account, it) }
+                ?: chatMutePreferences.mode(account, group)
+        },
+        engineMuted = engineMuted,
+        senderMutedInGroup = { account, group, sender ->
+            val successorUnmuted =
+                successorId != null && memberMutePreferences.explicitlyUnmuted(account, successorId, sender)
+            !successorUnmuted && memberMutePreferences.isMuted(account, group, sender)
+        },
+        categoryEnabled = { account, group, channel ->
+            successorId?.let { conversationAlertPreferences.choice(account, it, channel) }
+                ?: conversationAlertPreferences.choice(account, group, channel)
+        },
+        profileMuted = { account, author ->
+            profileNotificationOverrides.get(account, author).mode == ProfileNotificationMode.MUTED
+        },
+    )
 }
 
 private var notificationProfileRepeatHolder: Pair<Context, NotificationProfileRepeats>? = null
@@ -115,12 +143,18 @@ private fun WhiteNoiseAppState.suppressedByNotificationProfile(
     update: NotificationUpdateFfi,
     directConversation: Boolean,
     reserveRepeat: Boolean,
+    fallbackPredecessors: Set<String>,
 ): Boolean {
     val active = notificationProfiles.active() ?: return false
     val profile = active.profile
     val eligibleForRepeat = profile.allowRepeatedMessages && isNotificationProfileMessage(update)
     val suppressed =
-        notificationProfileSuppresses(profile, update, directConversation = directConversation) &&
+        notificationProfileSuppresses(
+            profile,
+            update,
+            directConversation = directConversation,
+            allowedChatAliases = fallbackPredecessors,
+        ) &&
             !(
                 eligibleForRepeat &&
                     notificationProfileRepeats.admit(profile.id, update, System.currentTimeMillis(), reserveRepeat)

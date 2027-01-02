@@ -89,8 +89,9 @@ internal class MessageHideSecureStore private constructor(
     fun moveGroup(
         oldKey: String,
         newKey: String,
+        stillCurrent: () -> Boolean = { true },
     ): Set<String>? {
-        if (oldKey == newKey) return null
+        if (oldKey == newKey || !stillCurrent()) return null
         migrateLegacyLocked()
         check(legacyMigrated) { "legacy hidden message migration incomplete" }
         val current = secureStore.readAll(fresh = true)
@@ -106,6 +107,7 @@ internal class MessageHideSecureStore private constructor(
                 } else {
                     (current - oldKey) + (newKey to encoded)
                 }
+            if (!stillCurrent()) return null
             val committed =
                 if (updated.isEmpty()) secureStore.clearDurably() else secureStore.replaceAllDurably(updated)
             check(committed) { "hidden message move not saved" }

@@ -154,6 +154,7 @@ internal suspend fun WhiteNoiseAppState.moveHiddenMessagesForGroup(
     accountRef: String,
     previousId: String,
     currentId: String,
+    stillCurrent: () -> Boolean = { true },
 ) {
     val oldKey = MessageHidePreferences.preferenceKey(accountRef, previousId)
     val newKey = MessageHidePreferences.preferenceKey(accountRef, currentId)
@@ -161,9 +162,10 @@ internal suspend fun WhiteNoiseAppState.moveHiddenMessagesForGroup(
     val moved =
         withContext(NonCancellable) {
             hiddenMessageMutationMutex.withLock {
+                if (!stillCurrent()) return@withLock false
                 val merged =
                     withContext(Dispatchers.IO) {
-                        hiddenMessagesStore.moveGroup(oldKey, newKey)
+                        hiddenMessagesStore.moveGroup(oldKey, newKey, stillCurrent)
                     }
                 if (merged != null) {
                     hiddenMessageIdsByAccountGroup.remove(oldKey)

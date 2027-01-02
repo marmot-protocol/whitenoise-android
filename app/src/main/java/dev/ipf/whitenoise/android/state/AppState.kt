@@ -895,7 +895,7 @@ class WhiteNoiseAppState private constructor(
     internal val runtimeMirrors = RuntimeMirrors(preferences, currentRuntimeGeneration = { runtimeGeneration })
     internal val freshGroupCreations = FreshGroupCreationRegistry()
 
-    var activeAccountRef by mutableStateOf(initialActiveAccountRef ?: preferences.getString(ACTIVE_ACCOUNT_KEY, null))
+    var activeAccountRef by chatMuteOwner.accountSelection(initialActiveAccountRef, preferences)
         private set
 
     /** Clears the matching provisional selection after the setup admission check claims the account lifetime. */
@@ -2536,7 +2536,7 @@ class WhiteNoiseAppState private constructor(
             }
             bootstrapCompleted = true
             scheduleDisplayThumbnailReconciliation()
-            scheduleAttachmentRemovalDrain()
+            schedulePostBootstrapRecovery()
             wipeAccountsUnlinkedWhileAway()
         } catch (error: Throwable) {
             if (error !is CancellationException) appStateDebug(error) { "bootstrap failed: ${error.readableMessage()}" }

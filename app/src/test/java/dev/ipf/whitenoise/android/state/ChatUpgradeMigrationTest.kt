@@ -3,10 +3,12 @@ package dev.ipf.whitenoise.android.state
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import dev.ipf.whitenoise.android.media.sandbox.installLocalStoreTestKeys
+import dev.ipf.whitenoise.android.media.sandbox.localStoreTestKey
 import dev.ipf.whitenoise.android.notifications.ConversationNotificationChannels
 import dev.ipf.whitenoise.android.notifications.ConversationNotificationRoutingPreferences
 import dev.ipf.whitenoise.android.notifications.ConversationNotificationScope
 import dev.ipf.whitenoise.android.notifications.ConversationVibrationPattern
+import dev.ipf.whitenoise.android.notifications.InMemorySharedPreferences
 import dev.ipf.whitenoise.android.notifications.NotificationChannelSpec
 import dev.ipf.whitenoise.android.notifications.NotificationChannelWriteGuard
 import dev.ipf.whitenoise.android.notifications.NotificationChannels
@@ -19,6 +21,7 @@ import dev.ipf.whitenoise.android.state.InviteAcceptanceTestData.ACCOUNT
 import dev.ipf.whitenoise.android.state.InviteAcceptanceTestData.OTHER_ACCOUNT
 import dev.ipf.whitenoise.android.state.InviteAcceptanceTestData.appState
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -29,8 +32,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.security.KeyStoreException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import javax.crypto.spec.SecretKeySpec
 
 /** A complete snapshot may be the first time this installation sees the successor. */
@@ -74,6 +79,30 @@ class ChatUpgradeMigrationTest {
             assertEquals(setOf("dd44", "ee55"), after.membershipFor(ACCOUNT, other))
         }
 
+    /** A write queued behind an earlier folder edit must respect cancellation before it starts. */
+    @Test
+    fun cancelledFolderMoveDoesNotPublishAfterItsWriteDequeues() =
+        runTest {
+            val context = appState().appContext
+            val folders = ChatFolderPreferences(context)
+            val folder = checkNotNull(folders.createFolder(ACCOUNT, "Private")).id
+            folders.setChatInFolder(ACCOUNT, folder, old, true)
+            folders.awaitPendingWrites()
+            val release = CountDownLatch(1)
+            folders.secureStore.enqueueWrite { release.await(10, TimeUnit.SECONDS) }
+            try {
+                val move =
+                    async(start = CoroutineStart.UNDISPATCHED) {
+                        folders.moveChatFolders(ACCOUNT, old, head)
+                    }
+                move.cancel()
+            } finally {
+                release.countDown()
+            }
+            folders.awaitPendingWrites()
+            assertEquals(setOf(old), ChatFolderPreferences(context).membershipFor(ACCOUNT, folder))
+        }
+
     /** The UI can use an empty fallback, but the move has to retry a failed store read. */
     @Test
     fun unreadableFoldersDoNotCountAsAnEmptyMigration() =
@@ -96,6 +125,241 @@ class ChatUpgradeMigrationTest {
             }
             ChatFolderPreferences(context).moveChatFolders(ACCOUNT, old, head)
             assertEquals(setOf(head), ChatFolderPreferences(context).membershipFor(ACCOUNT, folder))
+        }
+
+    /** A failed member mute write must keep the original migration available for retry. */
+    @Test
+    fun failedMemberMuteWriteKeepsTheUpgradePending() =
+        runTest {
+            val key = MigrationWriteKey(5)
+            MemberMutePreferences.installKeyProvider(key)
+            try {
+                val app = appState()
+                val owner = checkNotNull(app.chatUpgradeOwner(ACCOUNT))
+                val member = "cc44"
+                app.memberMutePreferences.setMuted(ACCOUNT, old, member, muted = true)
+                app.memberMutePreferences.awaitPendingWrites()
+                assertTrue(MemberMutePreferences(app.appContext).isMuted(ACCOUNT, old, member))
+
+                key.available = false
+                val moved = app.moveChatPreferences(owner, old, head)
+                assertTrue("member mute persistence was attempted", key.rejections.get() > 0)
+                assertTrue(app.memberMutePreferences.isMuted(ACCOUNT, old, member))
+                assertFalse(app.memberMutePreferences.isMuted(ACCOUNT, head, member))
+                assertFalse("a failed member mute write must leave the move unfinished", moved)
+                assertEquals(setOf(old), app.conversationAlertPreferences.resources.pending(ACCOUNT))
+            } finally {
+                installLocalStoreTestKeys()
+            }
+        }
+
+    @Test
+    fun persistedSuccessorUnmuteWinsOverAPredecessorRetry() =
+        runTest {
+            val key = MigrationWriteKey(5)
+            MemberMutePreferences.installKeyProvider(key)
+            try {
+                val app = appState()
+                val mutes = app.memberMutePreferences
+                val owner = checkNotNull(app.chatUpgradeOwner(ACCOUNT))
+                val changed = "cc44"
+                val unchanged = "dd55"
+                mutes.setMuted(ACCOUNT, old, changed, muted = true)
+                mutes.setMuted(ACCOUNT, old, unchanged, muted = true)
+                mutes.awaitPendingWrites()
+                key.available = false
+                assertFalse(app.moveChatPreferences(owner, old, head))
+                assertEquals(setOf(old), app.conversationAlertPreferences.resources.pending(ACCOUNT))
+
+                key.available = true
+                mutes.setMuted(ACCOUNT, head, changed, muted = true)
+                mutes.setMuted(ACCOUNT, head, changed, muted = false)
+                mutes.awaitPendingWrites()
+                MemberMutePreferences(app.appContext).moveMemberMutes(ACCOUNT, old, head)
+
+                val restored = MemberMutePreferences(app.appContext)
+                assertFalse(restored.isMuted(ACCOUNT, head, changed))
+                assertTrue(restored.isMuted(ACCOUNT, head, unchanged))
+                assertFalse(restored.isMuted(ACCOUNT, old, changed))
+            } finally {
+                installLocalStoreTestKeys()
+            }
+        }
+
+    /** The chat list can still contain the predecessor while a failed move waits to retry. */
+    @Test
+    fun failedFolderWriteRetriesWhilePredecessorIsStillListed() =
+        runTest {
+            val key = MigrationWriteKey(3)
+            ChatFolderSecureStore.installKeyProvider(key)
+            val app = appState()
+            val chats = ChatsController(app, ACCOUNT) { _, _ -> emptyList() }
+            app.attachChatsController(chats)
+            try {
+                val folders = app.chatFolderPreferences
+                val folder = checkNotNull(folders.createFolder(ACCOUNT, "Private")).id
+                assertTrue(folders.setChatInFolder(ACCOUNT, folder, old, true))
+                folders.awaitPendingWrites()
+                val predecessor = InviteAcceptanceTestData.group(false, null).copy(groupIdHex = old)
+                val successor = predecessor.copy(groupIdHex = head)
+                chats.groupRecordsById = mapOf(old to predecessor, head to successor)
+                chats.upgrades.read = { _, id ->
+                    check(id == old)
+                    successor
+                }
+                key.available = false
+                assertEquals(head, chats.readChatUpgrade(old)?.groupIdHex)
+                assertTrue("folder persistence was attempted", key.rejections.get() > 0)
+                assertEquals(setOf(old), folders.membershipFor(ACCOUNT, folder))
+                assertEquals(setOf(old), app.conversationAlertPreferences.resources.pending(ACCOUNT))
+
+                key.available = true
+                awaitChatUpgradeMigration("the folder moves while the predecessor is still listed") {
+                    folders.membershipFor(ACCOUNT, folder) == setOf(head)
+                }
+                assertTrue(old in chats.groupRecordsById)
+                assertEquals(setOf(head), ChatFolderPreferences(app.appContext).membershipFor(ACCOUNT, folder))
+            } finally {
+                key.available = true
+                app.attachChatsController(null)
+                chats.onCleared()
+                installLocalStoreTestKeys()
+            }
+        }
+
+    /** A single push for a background account is sufficient after each notification store recovers. */
+    @Test
+    fun notificationWriteFailuresRetryWithoutAnotherPush() =
+        runTest {
+            val stores =
+                listOf(
+                    "whitenoise.conversation_notification_routing",
+                    "whitenoise.chat_mute",
+                    "whitenoise.conversation_alerts",
+                    "whitenoise.conversation_vibration",
+                ).associateWith { InMemorySharedPreferences() }
+            val app = appWithChatUpgradeNotificationStores(stores)
+            val account = OTHER_ACCOUNT
+            stores.values.forEachIndexed { index, store ->
+                val previous = "aa1$index"
+                val target = "bb2$index"
+                val channel = NotificationChannelSpec.REACTIONS
+                val choice = OverridableConversationNotificationCategory.REACTIONS
+                val from = checkNotNull(conversationShortcutId(account, previous))
+                val to = checkNotNull(conversationShortcutId(account, target))
+                val replacement = ConversationNotificationChannels.conversationChannelId(channel.id, to)
+                val manager = seedUpgradeChannel(app, channel, from)
+                val routes = ConversationNotificationRoutingPreferences(app.appContext)
+                assertTrue(routes.set(from, choice, ConversationNotificationScope.CUSTOM_FOR_THIS_CHAT))
+                app.chatMutePreferences.setMode(account, previous, ChatNotifyMode.MENTIONS_ONLY)
+                assertTrue(app.conversationAlertPreferences.setEnabled(account, previous, channel, false))
+                app.conversationVibrationPreferences.setPattern(account, previous, ConversationVibrationPattern.LONG)
+
+                val failures = store.failedCommitCalls
+                val resources = app.conversationAlertPreferences.resources
+                store.failCommits = true
+                try {
+                    app.prepareChatPreferences(account, target) { label, id ->
+                        target.takeIf { label == account && id == previous }
+                    }
+                    assertTrue("notification store $index reports failure", store.failedCommitCalls > failures)
+                    assertTrue(previous in resources.pending(account))
+                } finally {
+                    store.failCommits = false
+                }
+
+                awaitChatUpgradeMigration("the push retries without another event") {
+                    previous !in resources.pending(account)
+                }
+                assertEquals(NotificationManager.IMPORTANCE_LOW, manager.getNotificationChannel(replacement).importance)
+                assertEquals(ConversationNotificationScope.CUSTOM_FOR_THIS_CHAT, routes.get(to, choice))
+                assertEquals(ChatNotifyMode.MENTIONS_ONLY, app.chatMutePreferences.mode(account, target))
+                assertEquals(false, app.conversationAlertPreferences.choice(account, target, channel))
+                val vibration = app.conversationVibrationPreferences.pattern(account, target)
+                assertEquals(ConversationVibrationPattern.LONG, vibration)
+                assertEquals(ChatNotifyMode.ALL, app.chatMutePreferences.mode(ACCOUNT, target))
+            }
+        }
+
+    /** The durable pending record resumes after process loss while both rows are still present. */
+    @Test
+    fun restartRetriesConfirmedMoveWithBothRowsStillListed() =
+        runTest {
+            val key = MigrationWriteKey(3)
+            ChatFolderSecureStore.installKeyProvider(key)
+            try {
+                val app = appState()
+                val folders = app.chatFolderPreferences
+                val folder = checkNotNull(folders.createFolder(ACCOUNT, "Retained")).id
+                folders.setChatInFolder(ACCOUNT, folder, old, true)
+                folders.awaitPendingWrites()
+                key.available = false
+                val owner = checkNotNull(app.chatUpgradeOwner(ACCOUNT))
+                assertFalse(app.moveChatPreferences(owner, old, head))
+                assertTrue(key.rejections.get() > 0)
+                assertEquals(setOf(old), ChatUpgradeResources(app.appContext).pending(ACCOUNT))
+
+                key.available = true
+                val restarted = appState()
+                val predecessor = InviteAcceptanceTestData.group(false, null).copy(groupIdHex = old)
+                val successor = predecessor.copy(groupIdHex = head)
+                val chats = ChatsController(restarted, ACCOUNT) { _, _ -> emptyList() }
+                restarted.attachChatsController(chats)
+                try {
+                    chats.groupRecordsById = mapOf(old to predecessor, head to successor)
+                    val reads = AtomicInteger()
+                    chats.upgrades.read = { label, id ->
+                        assertEquals(ACCOUNT to old, label to id)
+                        check(reads.incrementAndGet() > 1) { "temporarily unavailable successor" }
+                        successor
+                    }
+                    chats.restoreChatUpgrades(emptyMap())
+                    awaitChatUpgradeMigration("restart retries the recorded transfer after one failed native read") {
+                        old !in ChatUpgradeResources(restarted.appContext).pending(ACCOUNT)
+                    }
+                    val persisted = ChatFolderPreferences(restarted.appContext)
+                    assertEquals(setOf(head), persisted.membershipFor(ACCOUNT, folder))
+                    assertTrue(ChatUpgradeResources(restarted.appContext).pending(ACCOUNT).isEmpty())
+                } finally {
+                    restarted.attachChatsController(null)
+                    chats.onCleared()
+                }
+            } finally {
+                installLocalStoreTestKeys()
+            }
+        }
+
+    /** A round trip through another selection invalidates a queued move even after switching back. */
+    @Test
+    fun switchingAwayAndBackDiscardsTheScheduledMove() =
+        runTest {
+            assertStoppedRetry { app ->
+                app.switchMediaSessionForTest(OTHER_ACCOUNT)
+                app.switchMediaSessionForTest(ACCOUNT)
+            }
+        }
+
+    /** A signed-out owner cannot publish settings after its account inventory is refreshed. */
+    @Test
+    fun signedOutAccountCannotResumeTheScheduledMove() =
+        runTest {
+            assertStoppedRetry { app ->
+                app.publishRefreshedAccountList(
+                    Result.success(app.accounts.map { if (it.label == ACCOUNT) it.copy(signedOut = true) else it }),
+                )
+            }
+        }
+
+    /** A wiped owner's channel cleanup fence rejects previously admitted work. */
+    @Test
+    fun wipedAccountCannotRecreateTheScheduledMove() =
+        runTest {
+            assertStoppedRetry { app ->
+                synchronized(UserEventNotificationGroup.mutationLock) {
+                    NotificationChannelWriteGuard.recordAccountCleanup(ACCOUNT, includeUnscopedLegacy = false)
+                }
+                assertTrue(app.conversationAlertPreferences.clearAccount(ACCOUNT))
+            }
         }
 
     /** Transient read and write failures must leave the notification receiver able to retry. */
@@ -372,6 +636,68 @@ class ChatUpgradeMigrationTest {
             assertEquals(setOf(old, head), appState().chatPreferenceIds(ACCOUNT, emptyList()))
             assertTrue(app.chatPreferenceIds(OTHER_ACCOUNT, emptyList()).isEmpty())
         }
+
+    /** Create a quiet Android conversation channel whose successor must inherit its importance. */
+    private fun seedUpgradeChannel(
+        app: WhiteNoiseAppState,
+        parent: NotificationChannelSpec,
+        shortcut: String,
+    ): NotificationManager {
+        val context = app.appContext
+        NotificationChannels.ensureChannels(context)
+        val channelId = ConversationNotificationChannels.conversationChannelId(parent.id, shortcut)
+        val channel = NotificationChannel(channelId, "Before upgrade", NotificationManager.IMPORTANCE_LOW)
+        channel.setConversationId(parent.id, shortcut)
+        return checkNotNull(context.getSystemService(NotificationManager::class.java)).also {
+            it.createNotificationChannel(channel)
+        }
+    }
+
+    /** Wait for the admitted job to finish and verify retirement stopped the durable move. */
+    private suspend fun assertStoppedRetry(invalidate: (WhiteNoiseAppState) -> Unit) {
+        val app = appState()
+        val scope = checkNotNull(app.mutationsScope.coroutineContext[Job])
+        val key = MigrationWriteKey(5)
+        MemberMutePreferences.installKeyProvider(key)
+        try {
+            val member = "cc44"
+            app.memberMutePreferences.setMuted(ACCOUNT, old, member, muted = true)
+            app.memberMutePreferences.awaitPendingWrites()
+            val before = scope.children.toSet()
+            key.available = false
+            app.prepareChatPreferences(ACCOUNT, head) { _, id -> head.takeIf { id == old } }
+            assertTrue(key.rejections.get() > 0)
+            val retries = scope.children.toSet() - before
+            assertEquals("the failed move must schedule one retry", 1, retries.size)
+            val scheduled = retries.single()
+            invalidate(app)
+            key.available = true
+            awaitChatUpgradeMigration("retired work exits") { scheduled.isCompleted }
+            assertFalse(app.memberMutePreferences.isMuted(ACCOUNT, head, member))
+        } finally {
+            installLocalStoreTestKeys()
+        }
+    }
+
+    /** Fails a single store after its original choice has been persisted. */
+    private class MigrationWriteKey(
+        seed: Byte,
+    ) : SecureStoreKeyProvider {
+        private val workingKey = localStoreTestKey(seed)
+        val rejections = AtomicInteger()
+
+        @Volatile
+        var available = true
+
+        /** Records that the migration reached the disabled store. */
+        override fun secretKey(): javax.crypto.SecretKey {
+            if (!available) {
+                rejections.incrementAndGet()
+                throw KeyStoreException("migration test rejects the write")
+            }
+            return workingKey.secretKey()
+        }
+    }
 
     /** Saves [account]'s Read messages aloud choice for chat [group]. */
     private suspend fun WhiteNoiseAppState.saveAutoRead(

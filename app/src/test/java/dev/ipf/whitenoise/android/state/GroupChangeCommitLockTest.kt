@@ -1,6 +1,5 @@
 package dev.ipf.whitenoise.android.state
 
-import androidx.compose.runtime.MutableState
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.GroupCatchUpOutcomeFfi
 import dev.ipf.marmotkit.MarmotInterface
@@ -469,16 +468,11 @@ class GroupChangeCommitLockTest {
         }
     }
 
-    /** Replaces the active account the way a switch does, without the native work around it. */
-    @Suppress("UNCHECKED_CAST")
+    /** Use the same owner change for the in-flight catch-up and pending confirmation cases. */
     private fun switchActiveAccount(
         state: WhiteNoiseAppState,
         account: String,
-    ) {
-        val field = WhiteNoiseAppState::class.java.getDeclaredField("activeAccountRef\$delegate")
-        field.isAccessible = true
-        (field.get(state) as MutableState<String?>).value = account
-    }
+    ) = state.replaceActiveAccountForTest(account)
 
     /** A runtime whose every call is answered by [answer] with the method's name. */
     private fun runtime(answer: (String) -> Any?): AppMarmotRuntime =

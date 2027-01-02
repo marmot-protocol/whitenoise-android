@@ -107,6 +107,7 @@ internal fun recordConversationChannelOwners(
     accountRef: String?,
     conversationShortcutIds: Collection<String>,
     includeUnscopedLegacy: Boolean = false,
+    stillCurrent: () -> Boolean = { true },
 ): Boolean {
     val ownerKey = channelOwnerAccountHash(accountRef) ?: return false
     val shortcutIds = conversationShortcutIds.filter(::isConversationShortcutId)
@@ -120,6 +121,7 @@ internal fun recordConversationChannelOwners(
             if (!includeUnscopedLegacy && ownerKey !in uncommitted && owned.containsAll(shortcutIds)) {
                 true
             } else {
+                check(stillCurrent())
                 UncommittedChannelOwners.commitOwnerEdit(appContext, prefs, ownerKey) {
                     putStringSet(ownerKey, owned + shortcutIds)
                     if (includeUnscopedLegacy) putStringSet(LEGACY_SWEEP_PENDING_KEY, emptySet())

@@ -103,6 +103,7 @@ internal suspend fun WhiteNoiseAppState.postAgentFailure(
     firstPost: NotificationFirstPost,
     receivedAtElapsedMs: Long,
     failure: NotificationCandidateState.AgentFailure,
+    redactForUpgrade: Boolean = false,
 ): Boolean {
     val messageIdHex = update.messageIdHex.orEmpty()
     val receipt = AgentFailureRegistry.Receipt(failure.readMarker, failure.newestMessageIdHex)
@@ -110,17 +111,25 @@ internal suspend fun WhiteNoiseAppState.postAgentFailure(
         PushWakeDiagnostics.event(PushWakeEvent.Suppressed)
         return true
     }
-    val preview = appContext.getString(R.string.agent_run_failed)
-    val content =
-        firstPost.content?.copy(previewText = preview, reactedToPreview = null, mediaKind = ReplyMediaKind.None)
     var written = false
     try {
-        writeInitialNotification(
-            update = update.copy(previewText = preview, reactedToPreview = null, sticker = null),
-            firstPost = firstPost.copy(content = content),
-            receivedAtElapsedMs = receivedAtElapsedMs,
-            onWritten = { written = true },
-        )
+        if (redactForUpgrade) {
+            showRedactedNotificationUpdate(update, firstPost, silent = true, allowFallbackAlert = false) {
+                written = true
+                noteNotificationWritten(update, receivedAtElapsedMs)
+            }
+            PushWakeDiagnostics.event(if (written) PushWakeEvent.Posted else PushWakeEvent.Suppressed)
+        } else {
+            val preview = appContext.getString(R.string.agent_run_failed)
+            val content =
+                firstPost.content?.copy(previewText = preview, reactedToPreview = null, mediaKind = ReplyMediaKind.None)
+            writeInitialNotification(
+                update = update.copy(previewText = preview, reactedToPreview = null, sticker = null),
+                firstPost = firstPost.copy(content = content),
+                receivedAtElapsedMs = receivedAtElapsedMs,
+                onWritten = { written = true },
+            )
+        }
     } finally {
         if (!written) AgentFailureRegistry.release(update.accountRef, update.groupIdHex, messageIdHex)
     }

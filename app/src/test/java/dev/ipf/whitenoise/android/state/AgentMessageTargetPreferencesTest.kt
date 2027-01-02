@@ -41,6 +41,21 @@ class AgentMessageTargetPreferencesTest {
     }
 
     @Test
+    fun explicitSuccessorClearSurvivesUpgradeRetryAndRestart() {
+        store.updateTarget(ACCOUNT_A, GROUP_1, AGENT_1)
+        store.updateTarget(ACCOUNT_A, GROUP_2, AGENT_2)
+        store.updateTarget(ACCOUNT_A, GROUP_2, null)
+        store.updateTarget(ACCOUNT_B, GROUP_2, AGENT_2)
+
+        val restarted = AgentMessageTargetPreferences(prefs)
+        restarted.moveGroup(ACCOUNT_A, GROUP_1, GROUP_2)
+
+        assertNull(restarted.targetPubkeyHex(ACCOUNT_A, GROUP_1))
+        assertNull(restarted.targetPubkeyHex(ACCOUNT_A, GROUP_2))
+        assertEquals(AGENT_2, restarted.targetPubkeyHex(ACCOUNT_B, GROUP_2))
+    }
+
+    @Test
     fun trimsAccountAndNormalizesGroupAndPubkeyCase() {
         store.updateTarget("  $ACCOUNT_A  ", "  ${GROUP_1.uppercase()}  ", "  ${AGENT_1.uppercase()}  ")
         assertEquals(AGENT_1, store.targetPubkeyHex(ACCOUNT_A, GROUP_1))

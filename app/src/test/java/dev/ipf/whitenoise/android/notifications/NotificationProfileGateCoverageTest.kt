@@ -12,19 +12,23 @@ class NotificationProfileGateCoverageTest {
     fun thePostDecisionEndsInTheProfileGate() {
         val mutes = appModuleSource("$STATE/AppStateNotificationMutes.kt")
         val decision = mutes.functionBody("shouldPostNotification")
+        val localPolicy = mutes.functionBody("localNotificationPolicyAllows")
         assertTrue(
             "the post decision starts from the local policy",
-            decision.contains("LocalNotificationPolicy.shouldPost("),
+            decision.contains("val allowedByLocalPolicy = localNotificationPolicyAllows(update, engineMuted)") &&
+                localPolicy.contains("LocalNotificationPolicy.shouldPost("),
         )
         assertTrue(
-            "the profile gate can only narrow the local policy",
-            decision.contains("return allowedByLocalPolicy && !suppressedByNotificationProfile(update,"),
+            "predecessor choices and the profile can only narrow the local policy",
+            decision.contains("val predecessorChoicesAllow =\n        allowedByLocalPolicy &&") &&
+                decision.contains("return predecessorChoicesAllow &&") &&
+                decision.contains("!suppressedByNotificationProfile(update,"),
         )
         val gate = mutes.functionBody("suppressedByNotificationProfile")
         assertTrue("the gate reads the live profile", gate.contains("notificationProfiles.active()"))
         assertTrue(
             "the gate applies the evaluator",
-            gate.contains("notificationProfileSuppresses(profile, update,"),
+            Regex("""notificationProfileSuppresses\(\s*profile,\s*update,""").containsMatchIn(gate),
         )
     }
 

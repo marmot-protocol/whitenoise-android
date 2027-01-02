@@ -618,7 +618,7 @@ internal suspend fun WhiteNoiseAppState.writeInitialNotification(
     // as a redacted card, under the same generation and eligibility gates.
     if (!posted && !redactContent && appLock.coversApp) {
         postedRedacted = true
-        posted = showRedactedNotificationUpdate(update, firstPost, onNotificationWritten)
+        posted = showRedactedNotificationUpdate(update, firstPost, onNotificationWritten = onNotificationWritten)
     }
     rememberPostedGroupInvite(update, firstPost, posted, postedRedacted)
     PushWakeDiagnostics.event(if (posted) PushWakeEvent.Posted else PushWakeEvent.Suppressed)
@@ -655,6 +655,7 @@ private suspend fun WhiteNoiseAppState.showInitialNotificationUpdate(
             onNotificationWritten = onNotificationWritten,
             isPostStillAllowed = {
                 isNotDismissed() &&
+                    isNotificationUpgradeOwnerCurrent(firstPost) &&
                     isQueuedReactionQuoteCurrent(candidate, firstPost) &&
                     isNotificationGenerationPostAllowed(
                         update = candidate,
@@ -668,31 +669,6 @@ private suspend fun WhiteNoiseAppState.showInitialNotificationUpdate(
             },
         )
     }
-
-/** Writes a first card without any decrypted content, for a lock race or an unreadable hide list. */
-internal suspend fun WhiteNoiseAppState.showRedactedNotificationUpdate(
-    update: NotificationUpdateFfi,
-    firstPost: NotificationFirstPost,
-    onNotificationWritten: () -> Unit,
-): Boolean =
-    localNotificationPresenter.show(
-        update = update.copy(reactedToPreview = null),
-        tapMessageIdOverride = firstPost.content?.tapMessageIdHex,
-        redactContent = true,
-        shortNpub = ::cachedShortNpubOrUnknown,
-        onNotificationWritten = onNotificationWritten,
-        isPostStillAllowed = {
-            isNotificationGenerationPostAllowed(
-                update = update.copy(reactedToPreview = null),
-                postEpoch = firstPost.epoch,
-                accountCacheEpoch = firstPost.accountCacheEpoch,
-                engineMuted = firstPost.engineMuted,
-                requireUnlocked = false,
-                directConversation = update.isDm || firstPost.profileDirectConversation,
-                reserveRepeat = true,
-            )
-        },
-    )
 
 /** Retains one posted invite's actual rendered name and shared correction budget. */
 private fun WhiteNoiseAppState.rememberPostedGroupInvite(
@@ -1005,15 +981,12 @@ private suspend fun WhiteNoiseAppState.processNotificationUpdate(incoming: Notif
     val postEpoch = notificationPostEpoch.capture()
     val accountCacheEpoch = profileCacheLifetime.capture()
     withNotificationUpdateReadScope(update.accountRef, update.groupIdHex) { readScope ->
-        val (engineMuted, directConversation) =
-            loadNotificationReceiptEligibilityInputs(
-                update = update,
-                readEngineMuted = { engineNotificationMuted(update) },
-                awaitMemberMutesReady = { memberMutePreferences.awaitReady() },
-            )
+        val (engineMuted, directConversation, pendingUpgradeMoves) = readReceiptEligibility(update)
         readScope.recordDirectConversation(directConversation)
         try {
-            val shouldPost = shouldPostNotification(update, engineMuted, directConversation, reserveRepeat = true)
+            val shouldPost =
+                pendingUpgradeMoves.isEmpty() &&
+                    shouldPostNotification(update, engineMuted, directConversation, reserveRepeat = true)
             recordNotificationFirstPostTiming(
                 stage = NotificationFirstPostTimingStage.EligibilityComplete,
                 receivedAtElapsedMs = receivedAtElapsedMs,
@@ -1031,6 +1004,7 @@ private suspend fun WhiteNoiseAppState.processNotificationUpdate(incoming: Notif
                 ).copy(
                     contentRemovalVersion = contentRemovalVersion,
                     profileDirectConversation = directConversation,
+                    pendingUpgradeMoves = pendingUpgradeMoves,
                 )
             postBeforeNotificationEnrichment(
                 post = { postInitialNotificationUpdate(update, firstPost, receivedAtElapsedMs) },

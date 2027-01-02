@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import android.net.Uri
-import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.test.core.app.ApplicationProvider
@@ -38,6 +37,7 @@ import dev.ipf.whitenoise.android.state.chatListItemFromProjection
 import dev.ipf.whitenoise.android.state.collectionLifecycleController
 import dev.ipf.whitenoise.android.state.finishMediaFixture
 import dev.ipf.whitenoise.android.state.notificationChatListRow
+import dev.ipf.whitenoise.android.state.replaceActiveAccountForTest
 import dev.ipf.whitenoise.android.ui.conversation.media.DEFAULT_PROVIDER_READ_TIMEOUT_MS
 import dev.ipf.whitenoise.android.ui.conversation.media.PendingMediaSlot
 import kotlinx.coroutines.Dispatchers
@@ -137,12 +137,7 @@ internal class EarlyPhotoFixture(
     }
 
     /** Makes [accountRef] the active account the way a switch does, without the native work around it. */
-    @Suppress("UNCHECKED_CAST")
-    fun activateAccount(accountRef: String) {
-        val delegate = WhiteNoiseAppState::class.java.getDeclaredField("activeAccountRef\$delegate")
-        delegate.isAccessible = true
-        (delegate.get(state) as MutableState<String?>).value = accountRef
-    }
+    fun activateAccount(accountRef: String) = state.replaceActiveAccountForTest(accountRef)
 
     /** Stages a photo whose width tells it apart in the upload. */
     fun photo(index: Int) = PendingMediaSlot("slot-$index", picker.add("$index", width = PICKED_WIDTH + index))

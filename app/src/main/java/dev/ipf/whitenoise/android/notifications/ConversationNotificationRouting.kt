@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.notifications
 
+import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import android.content.SharedPreferences
@@ -92,13 +93,23 @@ internal class ConversationNotificationRouting(
     fun moveScopes(
         aliases: Map<String, String>,
         existingChannels: Set<String>,
-    ) = preferences.moveScopes(aliases, existingChannels)
+        stillCurrent: () -> Boolean,
+    ) = preferences.moveScopes(aliases, existingChannels, stillCurrent)
 
     /** Forgets per-chat category choices for a wiped account's [shortcutIds]. */
     fun forgetShortcuts(shortcutIds: Set<String>) = preferences.forgetShortcuts(shortcutIds)
 
     /** Forgets every per-chat category choice, once no account is left on the device. */
     fun forgetAll() = preferences.forgetShortcuts(state.value.keys.mapTo(mutableSetOf()) { it.shortcutId })
+
+    /** A saved shared choice keeps even an existing legacy child inactive. */
+    fun usesExplicitSharedScope(
+        channel: NotificationChannelSpec,
+        shortcutId: String,
+    ): Boolean {
+        val category = OverridableConversationNotificationCategory.from(channel) ?: return false
+        return preferences.get(shortcutId, category) == ConversationNotificationScope.USE_GLOBAL_DEFAULT
+    }
 
     /** Resolves the channel for a post, materializing and recording ownership of `:conv:` children. */
     @Suppress("LongParameterList") // Post routing inputs plus lock-guarded write predicate.
@@ -170,18 +181,25 @@ internal class ConversationNotificationRouting(
      * The channel this chat already has for [channel], or null when the shared one applies. It creates and renames
      * nothing, so a card without content follows the chat's Android settings without naming the chat there.
      */
-    fun existingChildId(
+    fun existingChild(
         channel: NotificationChannelSpec,
         conversationShortcutId: String,
         vibrationPattern: ConversationVibrationPattern,
-    ): String? {
+        useDefaultVibrationFallback: Boolean = true,
+    ): NotificationChannel? {
         val custom = ConversationNotificationScope.CUSTOM_FOR_THIS_CHAT
         val category = OverridableConversationNotificationCategory.from(channel)
         val scope = category?.let { effectiveScope(conversationShortcutId, it) }
         val patterns =
             when {
                 channel.conversationPolicy == ConversationChannelPolicy.REQUIRED_CHILD ->
-                    listOf(vibrationPattern, ConversationVibrationPattern.SYSTEM_DEFAULT)
+                    if (useDefaultVibrationFallback &&
+                        vibrationPattern != ConversationVibrationPattern.SYSTEM_DEFAULT
+                    ) {
+                        listOf(vibrationPattern, ConversationVibrationPattern.SYSTEM_DEFAULT)
+                    } else {
+                        listOf(vibrationPattern)
+                    }
                 scope == custom -> listOf(ConversationVibrationPattern.SYSTEM_DEFAULT)
                 else -> emptyList()
             }
@@ -192,9 +210,9 @@ internal class ConversationNotificationRouting(
                 )
             }
         val parent = manager.getNotificationChannel(channel.id)
-        return child
-            ?.takeUnless { parent != null && ConversationNotificationChannels.shouldDowngradeImportance(it, parent) }
-            ?.id
+        return child?.takeUnless {
+            parent != null && ConversationNotificationChannels.shouldDowngradeImportance(it, parent)
+        }
     }
 
     /**
@@ -375,6 +393,7 @@ internal class ConversationNotificationRoutingPreferences(
     fun moveScopes(
         aliases: Map<String, String>,
         existingChannels: Set<String> = emptySet(),
+        stillCurrent: () -> Boolean = { true },
     ) {
         synchronized(mutationLock) {
             val current = read(preferences)
@@ -386,10 +405,13 @@ internal class ConversationNotificationRoutingPreferences(
                 val custom = ConversationNotificationScope.CUSTOM_FOR_THIS_CHAT
                 next.putIfAbsent(key.copy(shortcutId = id), if (child in existingChannels) custom else scope)
             }
-            if (next != current && !persist(next)) {
-                // A failed SharedPreferences commit can already have changed the in-memory map.
-                persist(current)
-                error("chat notification scopes not saved")
+            if (next != current) {
+                check(stillCurrent())
+                if (!persist(next)) {
+                    // A failed SharedPreferences commit can already have changed the in-memory map.
+                    persist(current)
+                    error("chat notification scopes not saved")
+                }
             }
             _state.value = next
         }

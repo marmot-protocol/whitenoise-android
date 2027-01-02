@@ -41,7 +41,7 @@ private fun postLocalNotification(
     manager.notify(tag, id, notification)
 }
 
-class LocalNotificationPresenter(
+internal class LocalNotificationPresenter(
     internal val context: Context,
     private val shortcutPublisher: (ShortcutInfoCompat) -> Unit = { shortcut ->
         check(ConversationShortcutWrites.push(context, shortcut))
@@ -287,6 +287,8 @@ class LocalNotificationPresenter(
      * write observer runs after the first successful platform notification write.
      * A quiet write settles its alert flags at that final write, against the live
      * same-key card, so it never ends a heads-up banner that card is still showing.
+     * [redactedFirstPostRoute] carries the resolved channel for a redacted first card. A live card for this
+     * exact message is kept quiet. A different message on the same conversation key can claim a new alert.
      * [identityContact] is the chat row's peer for a direct chat MDK reports as a
      * group (#3635). The card and its shortcut record them, and each write applies
      * their private picture as chosen at that moment, as for any direct chat.
@@ -311,6 +313,7 @@ class LocalNotificationPresenter(
         identityContact: String? = null,
         useDirectLayout: Boolean = false,
         silentUpdate: Boolean = false,
+        redactedFirstPostRoute: RedactedFirstPostRoute? = null,
         replaceCurrentMessage: Boolean = false,
         onNotificationWritten: (() -> Unit)? = null,
         isPostStillAllowed: () -> Boolean = { true },
@@ -355,31 +358,10 @@ class LocalNotificationPresenter(
                 return false
             }
         val rawNotificationContent = formattedContent ?: return false
-        // A first post rings only if its catch-up cohort has not rung yet, no alert rang moments ago
-        // (#1579) and, for a message that does not mention the reader, no other app is playing speech
-        // (#1717). The ring is held from here, so a concurrent first post for another conversation stays
-        // silent, and handed back below if this card is never written. Enrichment rewrites arrive with
-        // silentUpdate already set and never touch the budget.
-        val alertReservation =
-            if (silentUpdate || decision.cannotAlert) {
-                null
-            } else {
-                alertBudget.reserve(
-                    nowMs = nowMillis(),
-                    isMention = update.isMention,
-                    accountRef = update.accountRef,
-                    spokenAudioPlaying = {
-                        update.trigger == NotificationTriggerFfi.NEW_MESSAGE && spokenAudioPlaying()
-                    },
-                )
-            }
+        val forceSilent = decision.cannotAlert || silentUpdate || redactedFirstPostRoute?.mayAlert == false
+        val alertReservation = alertBudget.reserveForFirstPost(update, forceSilent, nowMillis, spokenAudioPlaying)
         val heldAlert = alertReservation?.takeIf { it.decision == NotificationAlertDecision.Alert }
-        val silentPost = silentUpdate || decision.cannotAlert || alertReservation?.decision?.silent == true
-        if (alertReservation != null && alertReservation.decision.silent) {
-            notificationDebug {
-                "silent first post key=${update.notificationKey.take(16)} reason=${alertReservation.decision}"
-            }
-        }
+        val silentPost = forceSilent || alertReservation?.decision?.silent == true
         val writeObserver: (() -> Unit)? =
             heldAlert?.let { alert ->
                 {
@@ -434,7 +416,7 @@ class LocalNotificationPresenter(
                     awaitShowBarrier(ConversationCardBarrier.AFTER_REGISTER, tag, id)
                     if (!showStillAllowed()) return@withRegisteredShow false
                     val liveCard =
-                        if (silentUpdate || replaceCurrentMessage) {
+                        if (silentUpdate || replaceCurrentMessage || redactedFirstPostRoute != null) {
                             captureLiveCardRewrite(update, tag, id, replaceCurrentMessage) { rewriteLease = it }
                         } else {
                             null
@@ -486,6 +468,8 @@ class LocalNotificationPresenter(
                             senderNameOverride = senderNameOverride,
                             redactContent = redactContent,
                             vibrationPattern = vibrationPattern,
+                            redactedFirstPostRoute = redactedFirstPostRoute,
+                            forceQuiet = redactedFirstPostRoute != null && rewriteGeneration != null,
                             isWriteAllowed = channelWriteAllowed,
                         ) ?: return@withRegisteredShow false
                     val (channelId, quietChannel) = resolvedChannel.releasingRingWhenQuiet(heldAlert)

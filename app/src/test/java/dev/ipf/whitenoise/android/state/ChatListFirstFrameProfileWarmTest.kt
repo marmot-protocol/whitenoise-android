@@ -152,7 +152,7 @@ class ChatListFirstFrameProfileWarmTest {
                 val queued = (owner.children.toSet() - occupiedJobs).single()
                 assertFalse(PEER_ID in requested)
 
-                state.switchActiveAccountForTest(nextAccount.label)
+                state.replaceActiveAccountForTest(nextAccount.label)
                 release.complete(Unit)
                 state.requestProfile(FALLBACK_PEER_ID)
                 (owner.children.toList() + queued).joinAll()
