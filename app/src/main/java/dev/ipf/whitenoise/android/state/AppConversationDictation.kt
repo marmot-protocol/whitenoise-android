@@ -286,7 +286,7 @@ internal class AppConversationDictation(
         expectedRevision: Long,
         value: TextFieldValue,
     ): ConversationDictationDraftWrite =
-        if (host.appLockScreenVisible || host.appLockEvaluationPending) {
+        if (!host.dictationAppLock.dictationWorkAllowed) {
             ConversationDictationDraftWrite.DeferredByHost
         } else {
             host.composerDraftExpansionBridge
@@ -302,7 +302,7 @@ internal class AppConversationDictation(
         expectedRevision: Long,
         value: TextFieldValue,
     ): Long? =
-        writeConversationDictationDraftWhenUnlocked(host.appLockScreenVisible, host.appLockEvaluationPending) {
+        writeConversationDictationDraftWhenUnlocked(host.dictationAppLock.dictationWorkAllowed) {
             val current = host.draftStore.getDraft(accountRef, groupIdHex)?.textFieldValue
             if (value.text.isEmpty() && current?.text.isNullOrEmpty()) {
                 val expected = MessageDraftGeneration(expectedRevision)

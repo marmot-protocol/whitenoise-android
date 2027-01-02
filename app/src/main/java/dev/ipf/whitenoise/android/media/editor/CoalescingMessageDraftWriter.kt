@@ -72,7 +72,7 @@ internal class CoalescingMessageDraftWriter(
     ): MessageDraftGeneration? =
         synchronized(lock) {
             drafts.coordinated
-                .acceptTextIfCurrent(accountRef, groupIdHex, expected)
+                .acceptTextRecoveryIfCurrent(accountRef, groupIdHex, expected)
                 ?.let { recordAcceptedLocked(Key(accountRef, groupIdHex), content, it) }
         }
 
@@ -133,24 +133,17 @@ internal class CoalescingMessageDraftWriter(
         groupIdHex: String,
         sentGeneration: MessageDraftGeneration,
         keepAttachments: Boolean = false,
-        preserveEmptyTextGeneration: Boolean = false,
         onClaimed: () -> Unit = {},
     ): MessageDraftGeneration? {
         val key = Key(accountRef, groupIdHex)
         return synchronized(lock) {
             val cleanupGeneration =
-                if (keepAttachments) {
-                    // Clearing an empty reservation does not supersede another send's recovery.
-                    val fencesText = !preserveEmptyTextGeneration || !pending[key]?.content.isNullOrEmpty()
-                    drafts.coordinated.acceptTextIfCurrent(
-                        accountRef,
-                        groupIdHex,
-                        sentGeneration,
-                        fencesText = fencesText,
-                    )
-                } else {
-                    drafts.coordinated.acceptMutationIfCurrent(accountRef, groupIdHex, sentGeneration)
-                } ?: return@synchronized null
+                drafts.coordinated.acceptMutationIfCurrent(
+                    accountRef,
+                    groupIdHex,
+                    sentGeneration,
+                    preserveTextRecovery = keepAttachments,
+                ) ?: return@synchronized null
             hydrationBlockedGenerations[key] = cleanupGeneration
             onClaimed()
             cleanupGeneration

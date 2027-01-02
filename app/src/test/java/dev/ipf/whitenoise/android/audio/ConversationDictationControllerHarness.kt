@@ -105,8 +105,7 @@ open class ConversationDictationControllerHarness {
                 },
                 writeDraft = { account, group, expectedRevision, value ->
                     dev.ipf.whitenoise.android.state.writeConversationDictationDraftWhenUnlocked(
-                        appLocked(),
-                        appUnlockEvaluationPending(),
+                        !appLocked() && !appUnlockEvaluationPending(),
                     ) {
                         writer.write(account, group, expectedRevision, value)
                     }

@@ -118,6 +118,7 @@ class TranslationSettingsWarningTest {
         composeRule.onNodeWithText(context.getString(R.string.translation_provider_question)).assertIsDisplayed()
         perfectChoice.performClick()
         composeRule.onNodeWithTag("confirmation.cancel").performClick()
+        link.assert(hasText(context.getString(R.string.translation_provider_offline)))
         assertEquals(TranslationProvider.OFFLINE_TRANSLATOR, preferences.provider())
 
         link.performClick()

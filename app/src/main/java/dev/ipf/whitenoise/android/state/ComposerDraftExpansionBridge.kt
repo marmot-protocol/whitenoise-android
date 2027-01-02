@@ -178,21 +178,18 @@ internal class ComposerDraftExpansionBridge(
     fun clearAfterDurableAcceptance(
         token: DraftSendClearToken,
         keepAttachments: Boolean = false,
-        preserveEmptyTextGeneration: Boolean = false,
     ) {
         val accountRef = token.accountRef
         val groupIdHex = token.groupIdHex
         val sentGeneration = token.generation
         val translation = translations.of(accountRef, groupIdHex)
         translation.settle(token.translationEdit, clearsDraft = false)
-        val preserveText = preserveEmptyTextGeneration && token.recoveryDraft == null && token.translationEdit == null
         val cleanupGeneration =
             draftWriter.beginSuccessfulSendCleanup(
                 accountRef,
                 groupIdHex,
                 sentGeneration,
                 keepAttachments,
-                preserveText,
             ) {
                 draftStore.set(accountRef, groupIdHex, TextFieldValue(""))
             } ?: return

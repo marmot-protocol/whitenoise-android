@@ -7,6 +7,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -100,7 +101,7 @@ class BoundPerfectTranslatorRequestTest {
                 listOf(
                     1 to TranslationFailure.INVALID_REQUEST,
                     2 to TranslationFailure.INPUT_TOO_LONG,
-                    3 to TranslationFailure.UNSUPPORTED_MESSAGE_LANGUAGE,
+                    3 to TranslationFailure.UNSUPPORTED_REQUEST_LANGUAGE,
                     4 to TranslationFailure.MODEL_MISSING,
                     5 to TranslationFailure.ENGINE_BUSY,
                     6 to TranslationFailure.ENGINE,
@@ -112,6 +113,41 @@ class BoundPerfectTranslatorRequestTest {
                 val service = TestService { it.onTranslationError(ID, code, "original message") }
                 assertEquals(expected, failureOf { request(service) })
             }
+        }
+
+    /** A provider language callback leaves its message original and lets the next message translate. */
+    @Test
+    fun unsupportedLanguageCallbackDoesNotPauseOtherMessages() =
+        runBlocking {
+            val refusal = TestService { it.onTranslationError(ID, 3, "provider rejected this message") }
+            val accepted = TestService()
+            val engine =
+                object : TranslationEngine {
+                    override val identity = TranslationEngineIdentity(PERFECT_TRANSLATOR_PACKAGE, "verified", 171L)
+                    override val trust = TranslationTrust.LOCAL
+
+                    override suspend fun translate(
+                        text: String,
+                        source: String,
+                        target: String,
+                    ): String {
+                        val service = if (text == "unrecognized source") refusal else accepted
+                        return request(service, text, source, target)
+                    }
+                }
+            val session = ConversationTranslationSession(this, { engine }, { true })
+            val unsupported = TranslationSource("one", "unrecognized source", "es")
+            val supported = TranslationSource("two", "recognized source", "es")
+
+            session.requestAutomatic(listOf(unsupported))
+            withTimeout(5_000L) { while (session.pendingSources.isNotEmpty()) yield() }
+            assertEquals(listOf(unsupported.text, "", "es"), refusal.submission)
+            assertNull(session.renditions[unsupported])
+            assertNull(session.failure)
+
+            session.requestAutomatic(listOf(supported))
+            withTimeout(5_000L) { while (session.pendingSources.isNotEmpty()) yield() }
+            assertEquals("你好", session.renditions[supported]?.text)
         }
 
     /** A cancelled coroutine retires its exact provider ID before any late reply can be used. */

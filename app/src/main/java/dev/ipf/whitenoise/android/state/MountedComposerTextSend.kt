@@ -76,13 +76,7 @@ internal suspend fun WhiteNoiseAppState.sendConversationText(
             durablyAccepted = true
             deferredRecovery?.cancel()
             prompt.modelChoices.forEach(progress::finishModelPrompt)
-            acceptedClear?.let {
-                clearDraftAfterSuccessfulSend(
-                    it,
-                    textOnly = true,
-                    preserveEmptyTextGeneration = dictationRecovery != null,
-                )
-            }
+            acceptedClear?.let { clearDraftAfterSuccessfulSend(it, textOnly = true) }
             onSendSettled(true)
         },
         onTerminalFailure = {

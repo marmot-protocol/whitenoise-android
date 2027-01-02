@@ -38,6 +38,7 @@
     <string name="translation_perfect_model_missing">Установите языковую модель в Perfect Offline Translator.</string>
     <string name="translation_perfect_unsupported_language">Выберите язык, поддерживаемый Perfect Offline Translator.</string>
     <string name="translation_perfect_unsupported_source">Perfect Offline Translator не поддерживает язык этого текста.</string>
+    <string name="translation_perfect_unsupported_request_language">Perfect Offline Translator не поддерживает один из языков для этого перевода.</string>
     <string name="translation_perfect_input_too_long">Сообщение слишком длинное. Лимит перевода: 8 000 символов.</string>
     <string name="translation_perfect_busy">Perfect Offline Translator занят. Повторите попытку.</string>
     <string name="translation_perfect_connection_failed">Не удалось подключиться к Perfect Offline Translator.</string>

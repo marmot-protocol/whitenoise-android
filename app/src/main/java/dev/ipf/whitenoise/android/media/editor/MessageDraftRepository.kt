@@ -327,26 +327,31 @@ internal class MessageDraftCoordinatedOperations(
         groupIdHex: String,
     ): MessageDraftGeneration = mutationGenerations.advance(DraftKey(accountRef, groupIdHex))
 
+    /** Claims a mutation, keeping pending transcripts available when [preserveTextRecovery] is set. */
     fun acceptMutationIfCurrent(
         accountRef: String,
         groupIdHex: String,
         expected: MessageDraftGeneration,
-    ): MessageDraftGeneration? =
-        mutationGenerations.advanceIfCurrent(
-            key = DraftKey(accountRef, groupIdHex),
-            expected = expected,
-        )
+        preserveTextRecovery: Boolean = false,
+    ): MessageDraftGeneration? {
+        val key = DraftKey(accountRef, groupIdHex)
+        return if (preserveTextRecovery) {
+            mutationGenerations.advanceForTextCleanup(key, expected)
+        } else {
+            mutationGenerations.advanceIfCurrent(key, expected)
+        }
+    }
 
-    /** Claims text recovery against its text fence regardless of attachment-only changes. */
-    fun acceptTextIfCurrent(
+    /** Claims transcript recovery if no newer text write has replaced its draft. */
+    fun acceptTextRecoveryIfCurrent(
         accountRef: String,
         groupIdHex: String,
         expected: MessageDraftGeneration,
-        fencesText: Boolean = true,
-    ): MessageDraftGeneration? {
-        val key = DraftKey(accountRef, groupIdHex)
-        return mutationGenerations.advanceIfTextCurrent(key, expected, fencesText)
-    }
+    ): MessageDraftGeneration? =
+        mutationGenerations.advanceIfRecoveryCurrent(
+            key = DraftKey(accountRef, groupIdHex),
+            expected = expected,
+        )
 
     fun generation(
         accountRef: String,

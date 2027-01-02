@@ -233,26 +233,89 @@ internal class ConversationSendRetryInviteDraftIntegrationTest : ConversationSen
 
     /** Empty cleanup from one Send must not fence another Send's original words. */
     @Test
-    fun rejectedSecondDictationRecoversAfterAnEarlierSendSucceeds() =
+    fun rejectedSecondDictationRecoversAfterAnEarlierSendSucceeds() {
+        checkRejectedSecondDictationRecovers(firstTranslated = true)
+    }
+
+    /** An untranslated Send has the same empty reservation even without recovery text. */
+    @Test
+    fun rejectedSecondDictationRecoversAfterAnEarlierUntranslatedSendSucceeds() {
+        checkRejectedSecondDictationRecovers(firstTranslated = false)
+    }
+
+    /** A typed send clears its queued save without retiring a later dictation's original words. */
+    @Test
+    fun rejectedDictationRecoversAfterAnEarlierTypedSendSucceeds() = checkRecoveryAfterTypedSend()
+
+    /** A previously failed save of sent text cannot outlive the recovery or overwrite a newer draft. */
+    @Test
+    fun typedSendCleanupPreservesRecoveryAndNewerEditsAfterAFailedDraftSave() {
+        checkRecoveryAfterTypedSend(failedSave = true)
+        checkRecoveryAfterTypedSend(failedSave = true, newerDraft = true)
+    }
+
+    private fun checkRecoveryAfterTypedSend(
+        failedSave: Boolean = false,
+        newerDraft: Boolean = false,
+    ) = runMainFixtureTest { cleanup ->
+        val gateway = InMemoryMessageDraftGateway()
+        val appState = appStateWithNativeDrafts(gateway, StandardTestDispatcher(testScheduler))
+        val bridge = appState.composerDraftExpansionBridge
+        appState.setDraft(GROUP_ID, TextFieldValue("typed words"))
+        if (failedSave) {
+            gateway.failSave = true
+            bridge.flushText(ACCOUNT_REF, GROUP_ID)
+            gateway.failSave = false
+        }
+        val first = SendGate()
+        cleanup.releaseOnCleanup(first)
+        val controller =
+            cleanup.track(
+                textController(appState) { _, _, _, text ->
+                    if (text != "typed words") throw MarmotKitException.Publish("relay rejected event")
+                    first.pause()
+                    successfulSendSummary()
+                },
+            )
+        val firstSend = async { appState.sendConversationText(controller, "typed words") }
+        first.entered.await()
+        assertNull(appState.draftFor(ACCOUNT_REF, GROUP_ID))
+        val generation = bridge.generation(ACCOUNT_REF, GROUP_ID)
+        val request = ConversationDictationSendRequest(ACCOUNT_REF, GROUP_ID, generation, "", "next words")
+        val nextSend = async { appState.sendMountedDictationText(controller, request.translated("next translation")) }
+        runCurrent()
+        assertFalse(nextSend.isCompleted)
+        if (newerDraft) appState.setDraft(GROUP_ID, TextFieldValue("newer words"))
+
+        first.open()
+        assertTrue(firstSend.await())
+        assertFalse(nextSend.await())
+        bridge.flushText(ACCOUNT_REF, GROUP_ID)
+        val expected = if (newerDraft) "newer words" else "next words"
+        assertEquals(expected, appState.draftFor(ACCOUNT_REF, GROUP_ID))
+        assertEquals(expected, gateway.current?.content)
+    }
+
+    private fun checkRejectedSecondDictationRecovers(firstTranslated: Boolean) =
         runMainFixtureTest { cleanup ->
             val gateway = InMemoryMessageDraftGateway()
             val appState = appStateWithNativeDrafts(gateway, StandardTestDispatcher(testScheduler))
             val first = SendGate()
             cleanup.releaseOnCleanup(first)
+            val bridge = appState.composerDraftExpansionBridge
+            val generation = bridge.generation(ACCOUNT_REF, GROUP_ID)
+            val firstRequest = ConversationDictationSendRequest(ACCOUNT_REF, GROUP_ID, generation, "", "first words")
+            val firstOutgoing = if (firstTranslated) firstRequest.translated("first translation") else firstRequest
             val controller =
                 cleanup.track(
                     textController(appState) { _, _, _, text ->
-                        if (text != "first translation") throw MarmotKitException.Publish("relay rejected event")
+                        if (text != firstOutgoing.payload) throw MarmotKitException.Publish("relay rejected event")
                         first.pause()
                         successfulSendSummary()
                     },
                 )
-            val bridge = appState.composerDraftExpansionBridge
-            val generation = bridge.generation(ACCOUNT_REF, GROUP_ID)
-            val firstRequest = ConversationDictationSendRequest(ACCOUNT_REF, GROUP_ID, generation, "", "first words")
             val nextRequest = ConversationDictationSendRequest(ACCOUNT_REF, GROUP_ID, generation, "", "next words")
-            val firstSend =
-                async { appState.sendMountedDictationText(controller, firstRequest.translated("first translation")) }
+            val firstSend = async { appState.sendMountedDictationText(controller, firstOutgoing) }
             first.entered.await()
             val nextSend =
                 async { appState.sendMountedDictationText(controller, nextRequest.translated("next translation")) }
@@ -339,6 +402,38 @@ internal class ConversationSendRetryInviteDraftIntegrationTest : ConversationSen
     /** App Lock can deny background recovery before the lock screen has appeared. */
     @Test
     fun rejectedTranslatedDictationWaitsAfterBackgroundGraceExpires() = checkRecoveryAfterUnlock(expireGrace = true)
+
+    /** A pre-transport draft write obeys the same admission even before App Lock is visible. */
+    @Test
+    fun dictationDraftWriteWaitsAfterBackgroundGraceExpires() =
+        runMainFixtureTest {
+            val gateway = InMemoryMessageDraftGateway()
+            val appState = appStateWithNativeDrafts(gateway, StandardTestDispatcher(testScheduler))
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            Shadow
+                .extract<ShadowBiometricManager>(context.getSystemService(BiometricManager::class.java))
+                .setCanAuthenticate(true)
+            appState.appLock.updateRequired(true)
+            withContext(Dispatchers.Default) {
+                withTimeout(5_000L) { while (!appState.appLock.screenVisible) delay(10L) }
+            }
+            expireBackgroundAppLockGrace(appState)
+            assertFalse(appState.appLock.dictationWorkAllowed)
+            val bridge = appState.composerDraftExpansionBridge
+            val revision = bridge.generation(ACCOUNT_REF, GROUP_ID)
+            val original = TextFieldValue("original words")
+            assertNull(
+                appState.dictation.setConversationDictationDraftIfCurrent(ACCOUNT_REF, GROUP_ID, revision, original),
+            )
+            bridge.flushText(ACCOUNT_REF, GROUP_ID)
+            assertNull(gateway.current)
+
+            appState.setAppInForeground(true)
+            appState.appLock.markUnlockSucceeded(dismissRetainedVisibleConversation = false)
+            appState.dictation.setConversationDictationDraftIfCurrent(ACCOUNT_REF, GROUP_ID, revision, original)
+            bridge.flushText(ACCOUNT_REF, GROUP_ID)
+            assertEquals(original.text, gateway.current?.content)
+        }
 
     private fun checkRecoveryAfterUnlock(expireGrace: Boolean = false) =
         runMainFixtureTest { cleanup ->

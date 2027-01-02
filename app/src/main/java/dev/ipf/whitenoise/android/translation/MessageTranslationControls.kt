@@ -345,6 +345,7 @@ internal fun recoveryNotice(
         TranslationFailure.MODEL_MISSING,
         TranslationFailure.UNSUPPORTED_LANGUAGE,
         TranslationFailure.UNSUPPORTED_MESSAGE_LANGUAGE,
+        TranslationFailure.UNSUPPORTED_REQUEST_LANGUAGE,
         TranslationFailure.INPUT_TOO_LONG,
         TranslationFailure.ENGINE_BUSY,
         TranslationFailure.REQUEST_DEADLINE,

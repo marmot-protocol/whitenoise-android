@@ -38,6 +38,7 @@
     <string name="translation_perfect_model_missing">Installa il modello linguistico in Perfect Offline Translator.</string>
     <string name="translation_perfect_unsupported_language">Scegli una lingua supportata da Perfect Offline Translator.</string>
     <string name="translation_perfect_unsupported_source">Perfect Offline Translator non supporta la lingua di questo testo.</string>
+    <string name="translation_perfect_unsupported_request_language">Perfect Offline Translator non supporta una delle lingue di questa traduzione.</string>
     <string name="translation_perfect_input_too_long">Messaggio troppo lungo. Il limite di traduzione è di 8.000 caratteri.</string>
     <string name="translation_perfect_busy">Perfect Offline Translator è occupato. Riprova.</string>
     <string name="translation_perfect_connection_failed">Impossibile connettersi a Perfect Offline Translator.</string>

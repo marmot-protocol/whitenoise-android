@@ -38,6 +38,7 @@
     <string name="translation_perfect_model_missing">在 Perfect Offline Translator 中安装语言模型。</string>
     <string name="translation_perfect_unsupported_language">选择 Perfect Offline Translator 支持的语言。</string>
     <string name="translation_perfect_unsupported_source">Perfect Offline Translator 不支持这段文字的语言。</string>
+    <string name="translation_perfect_unsupported_request_language">Perfect Offline Translator 不支持此次翻译中的一种语言。</string>
     <string name="translation_perfect_input_too_long">消息过长。翻译上限为 8,000 个字符。</string>
     <string name="translation_perfect_busy">Perfect Offline Translator 正忙。请重试。</string>
     <string name="translation_perfect_connection_failed">无法连接到 Perfect Offline Translator。</string>

@@ -45,6 +45,7 @@ internal fun perfectFailureResource(failure: TranslationFailure): Int? =
         TranslationFailure.MODEL_MISSING -> R.string.translation_perfect_model_missing
         TranslationFailure.UNSUPPORTED_LANGUAGE -> R.string.translation_perfect_unsupported_language
         TranslationFailure.UNSUPPORTED_MESSAGE_LANGUAGE -> R.string.translation_perfect_unsupported_source
+        TranslationFailure.UNSUPPORTED_REQUEST_LANGUAGE -> R.string.translation_perfect_unsupported_request_language
         TranslationFailure.INPUT_TOO_LONG -> R.string.translation_perfect_input_too_long
         TranslationFailure.ENGINE_BUSY, TranslationFailure.REQUEST_DEADLINE -> R.string.translation_perfect_busy
         else -> null

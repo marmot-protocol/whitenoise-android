@@ -18,7 +18,6 @@ internal fun conversationDictationOriginVisible(
 
 /** App lock defers conditional dictation writes without declaring their original target removed. */
 internal fun writeConversationDictationDraftWhenUnlocked(
-    appLockScreenVisible: Boolean,
-    appUnlockEvaluationPending: Boolean,
+    dictationWorkAllowed: Boolean,
     write: () -> Long?,
-): Long? = if (appLockScreenVisible || appUnlockEvaluationPending) null else write()
+): Long? = if (dictationWorkAllowed) write() else null
