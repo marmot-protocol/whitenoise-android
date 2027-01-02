@@ -328,7 +328,7 @@ class AttachmentCollectionRecoveryRaceTest {
         }
     }
 
-    /** The batch owner can retire during a native probe without withdrawing the failed row or its file. */
+    /** A refused withdrawal after the native lookup keeps the failed row and its file available for retry. */
     @Test
     fun rejectedWithdrawalAfterLookupKeepsTheChunkRetryable() {
         var probed = false
