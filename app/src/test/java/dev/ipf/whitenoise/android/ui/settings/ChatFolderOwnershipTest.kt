@@ -652,14 +652,7 @@ internal class ChatFolderRelayRecoveryTest : ChatFolderStoreFixture() {
             composeRule.onNodeWithText("Folder rename to keep").assertExists()
         }
         if (!recover) {
-            val back = composeRule.onNodeWithTag(WHITE_NOISE_TOP_BAR_BACK_TAG)
-            back.performClick()
-            composeRule.waitUntil(5_000) { preferences.commitAttempts.get() == initialCommitAttempts + 3 }
-            composeRule.onNodeWithText(error).assertExists()
-            composeRule.runOnIdle { assertEquals(0, exits) }
-            back.performClick()
-            composeRule.waitUntil(5_000) { exits == 1 }
-            assertEquals(initialCommitAttempts + 4, preferences.commitAttempts.get())
+            assertSecondBackEscapes({ preferences.commitAttempts.get() - initialCommitAttempts }, { exits })
             return
         }
         preferences.failCommit = false
@@ -671,6 +664,21 @@ internal class ChatFolderRelayRecoveryTest : ChatFolderStoreFixture() {
         composeRule.waitUntil(5_000) { exits == 1 }
         assertEquals(initialCommitAttempts + 3, preferences.commitAttempts.get())
         assertEquals("Folder rename to keep", ChatFolderPreferences(app).foldersFor(A).first { it.id == UNREAD }.name)
+    }
+
+    /** After the two failed Relays requests each Back retries the save, but only the second Back leaves. */
+    private fun assertSecondBackEscapes(
+        attempts: () -> Int,
+        exits: () -> Int,
+    ) {
+        val back = composeRule.onNodeWithTag(WHITE_NOISE_TOP_BAR_BACK_TAG)
+        back.performClick()
+        composeRule.waitUntil(5_000) { attempts() == 3 }
+        composeRule.onNodeWithText(app.getString(R.string.folder_autosave_failed)).assertExists()
+        composeRule.runOnIdle { assertEquals(0, exits()) }
+        back.performClick()
+        composeRule.waitUntil(5_000) { exits() == 1 }
+        assertEquals(4, attempts())
     }
 
     /** Observe disk after each queued edit. The first acknowledgment must never jump to the last name. */
