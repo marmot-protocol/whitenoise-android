@@ -32,6 +32,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -157,6 +158,8 @@ class RecipientConfirmationNativeDeviceTest {
                     listOf(
                         AdmissionStage.ACCEPTED to BODY,
                         AdmissionStage.ACCEPTED to "plain message",
+                        AdmissionStage.HYDRATE to "translated on reopen",
+                        AdmissionStage.NEWER_EDIT to "queued before next draft",
                         AdmissionStage.LATE_EDIT to "translation after edit",
                         AdmissionStage.RETRY to "retry plain message",
                     )
@@ -174,11 +177,33 @@ class RecipientConfirmationNativeDeviceTest {
                         val rows = timeline.messages.filter { it.plaintext == body }
                         assertEquals(transport.token, rows.single().clientToken)
                         assertEquals(transport.acceptedId, rows.single().messageIdHex)
-                        assertNull(sender.native.selectedMessageDraft(owner, group).draft)
+                        checkReopenedDraft(sender, group, transport)
                     }
                 }
             }
         }
+
+    /** Reopen through normal editor hydration, including the case where native cleanup never ran. */
+    private suspend fun checkReopenedDraft(
+        sender: Participant,
+        group: String,
+        transport: DictationAdmission,
+    ) {
+        val owner = sender.account.label
+        val expected = transport.savedFollowUp
+        val before = if (transport.stage == AdmissionStage.HYDRATE) transport.source else expected
+        val saved = sender.native.selectedMessageDraft(owner, group)
+        assertEquals(before, saved.draft?.content)
+        val state = draftState(sender)
+        withContext(Dispatchers.Main) {
+            val revision = state.inboundShareRevision
+            state.loadDraft(owner, group)
+            awaitDraftCondition("Reopen hydration for ${transport.stage}") { state.inboundShareRevision != revision }
+            assertEquals(expected.orEmpty(), state.draftFor(owner, group).orEmpty())
+        }
+        val restored = sender.native.selectedMessageDraft(owner, group)
+        assertEquals(expected, restored.draft?.content)
+    }
 
     /** An ordinary tap on the restored source must find the original send even before journal restoration. */
     private suspend fun checkEditorFirst(
@@ -250,8 +275,8 @@ class RecipientConfirmationNativeDeviceTest {
                         },
                         untranslated = transport.source.takeUnless { it == transport.payload },
                     )
-                if (transport.stage == AdmissionStage.LATE_EDIT) {
-                    transport.holdForFailedEdit(state, request)
+                if (transport.stage == AdmissionStage.LATE_EDIT || transport.savedFollowUp != null) {
+                    transport.holdForEdit(state, request)
                     return@withContext
                 }
                 val result = runCatching { state.sendDictationTranscriptIfOriginUnchanged(request) }
@@ -460,7 +485,20 @@ class RecipientConfirmationNativeDeviceTest {
     }
 }
 
-private enum class AdmissionStage { PENDING, REFUSED, ACCEPTED, LATE_EDIT, RETRY }
+/** Report which part of draft recovery stalled without printing message text or account identifiers. */
+private suspend fun awaitDraftCondition(
+    stage: String,
+    complete: () -> Boolean,
+) {
+    val ready =
+        withTimeoutOrNull(30_000L) {
+            while (!complete()) delay(50L)
+            true
+        }
+    assertTrue(stage, ready == true)
+}
+
+private enum class AdmissionStage { PENDING, REFUSED, ACCEPTED, HYDRATE, NEWER_EDIT, LATE_EDIT, RETRY }
 
 /** Stops either side of durable acceptance, or forces the real native validator to reject an empty reply target. */
 private class DictationAdmission(
@@ -468,6 +506,7 @@ private class DictationAdmission(
     val stage: AdmissionStage,
     val payload: String = "translated message",
 ) : MarmotInterface by native {
+    val savedFollowUp = "saved follow-up".takeIf { stage == AdmissionStage.NEWER_EDIT }
     val source = if (payload.endsWith("plain message")) payload else "typed and spoken $stage"
     lateinit var token: String
     val reached: Boolean get() = ::token.isInitialized
@@ -500,26 +539,27 @@ private class DictationAdmission(
     }
 
     /** Leave the original native save in place while the visible draft advances to a failed revision. */
-    suspend fun holdForFailedEdit(
+    suspend fun holdForEdit(
         state: WhiteNoiseAppState,
         request: ConversationDictationSendRequest,
     ) = coroutineScope {
         val owner = request.accountRef
         val group = request.groupIdHex
+        val edit = savedFollowUp ?: "later edit"
         val presented = CompletableDeferred<Unit>()
         val send =
             state.withConversationTextSendOrder(owner, group) {
                 val pending = request.copy(onPendingShown = { presented.complete(Unit) })
                 val result = async { state.sendDictationTranscriptIfOriginUnchanged(pending) }
                 withTimeout(30_000L) { presented.await() }
-                state.setDraft(owner, group, TextFieldValue("later edit"))
+                state.setDraft(owner, group, TextFieldValue(edit))
                 state.composerDraftExpansionBridge.flushText(owner, group)
-                assertTrue(failedEdit)
+                assertEquals(stage == AdmissionStage.LATE_EDIT, failedEdit)
                 result
             }
         assertTrue(send.await())
-        assertEquals("later edit", state.draftFor(owner, group))
-        awaitCleanup(owner, group)
+        assertEquals(edit, state.draftFor(owner, group))
+        if (failedEdit) awaitCleanup(owner, group)
     }
 
     /** Switch away while the real bubble retry is suspended just before native admission. */
@@ -532,19 +572,24 @@ private class DictationAdmission(
         val failed = chat.optimisticMessages.values.single { it.status == MessageStatus.Failed }
         val retry = async { chat.retryFailedSend(failed) }
         withTimeout(30_000L) { retryStarted.await() }
-        state.switchMediaSessionForTest("other")
-        releaseRetry.complete(Unit)
+        try {
+            assertEquals(source, state.draftFor(owner, group))
+            state.switchMediaSessionForTest("other")
+        } finally {
+            releaseRetry.complete(Unit)
+        }
         retry.await()
         awaitCleanup(owner, group)
         state.switchMediaSessionForTest(owner)
+        awaitDraftCondition("Retried text still visible after switch") { state.draftFor(owner, group).isNullOrEmpty() }
     }
 
     /** Let the application's own receipt cleanup finish before closing the runtime. */
     private suspend fun awaitCleanup(
         owner: String,
         group: String,
-    ) = withTimeout(30_000L) {
-        while (native.selectedMessageDraft(owner, group).draft != null) delay(50L)
+    ) = awaitDraftCondition("Native draft cleanup for $stage") {
+        native.selectedMessageDraft(owner, group).draft == null
     }
 
     /** Stop the host on either side of the MDK call without running its acceptance callback. */
@@ -561,7 +606,7 @@ private class DictationAdmission(
         if (reached) assertEquals(token, clientToken)
         token = clientToken
         val draft = native.selectedMessageDraft(accountRef, groupIdHex).draft
-        assertEquals(source, draft?.content)
+        assertEquals(savedFollowUp ?: source, draft?.content)
         if (stage == AdmissionStage.PENDING) interruptHost()
         if (stage == AdmissionStage.REFUSED || (stage == AdmissionStage.RETRY && !refused)) {
             try {
@@ -577,7 +622,7 @@ private class DictationAdmission(
         }
         val accepted = native.sendTextWithClientToken(accountRef, groupIdHex, text, clientToken)
         acceptedId = accepted.messageIdHex
-        if (stage == AdmissionStage.ACCEPTED) interruptHost()
+        if (stage == AdmissionStage.ACCEPTED || stage == AdmissionStage.HYDRATE) interruptHost()
         return accepted
     }
 }

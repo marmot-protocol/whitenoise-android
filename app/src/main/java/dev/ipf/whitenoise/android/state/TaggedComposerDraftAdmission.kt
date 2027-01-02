@@ -47,8 +47,8 @@ internal suspend fun WhiteNoiseAppState.recoverOrRecordTaggedComposerDraft(
         composerDraftExpansionBridge.flushText(account, group)
         val saved = marmotIo { selectedMessageDraft(account, group).draft }
         val current = messageDraftRepository.coordinated.isTextCurrent(account, group, capture.generation)
-        if (!current && dictationSave == null) return@withStoredDraftAdmission null
-        val matchingSave = verifiedComposerSave(saved, source, dictationSave)
+        val matchingSave =
+            verifiedComposerSave(saved, source, dictationSave, current) ?: return@withStoredDraftAdmission null
         val transformed = text.takeUnless { it == source }
         recoverTaggedDraftSave(matchingSave, replyTarget, transformed, entries) ?: run {
             if (token != null) {

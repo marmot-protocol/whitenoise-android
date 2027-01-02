@@ -71,6 +71,12 @@ internal suspend fun WhiteNoiseAppState.sendConversationText(
             ?: return false
     var accepted = false
     var durablyAccepted = false
+    val settle = {
+        durablyAccepted = true
+        prompt.modelChoices.forEach(progress::finishModelPrompt)
+        pendingClear?.let { clearDraftAfterSuccessfulSend(it, textOnly = true) }
+        onSendSettled(true)
+    }
     controller.send(
         text = prompt.text,
         draft =
@@ -82,12 +88,7 @@ internal suspend fun WhiteNoiseAppState.sendConversationText(
             pendingClear?.let(composerDraftExpansionBridge::hideForPendingSend)
             onAccepted()
         },
-        onDurablyAccepted = {
-            durablyAccepted = true
-            prompt.modelChoices.forEach(progress::finishModelPrompt)
-            pendingClear?.let { clearDraftAfterSuccessfulSend(it, textOnly = true) }
-            onSendSettled(true)
-        },
+        onDurablyAccepted = if (dictationSave == null) settle else MountedDictationAcceptance(settle),
         onTerminalFailure = {
             val toRestore = pendingClear.takeIf { accepted && !durablyAccepted }
             toRestore?.let(composerDraftExpansionBridge::restoreAfterTerminalFailure)
@@ -95,6 +96,13 @@ internal suspend fun WhiteNoiseAppState.sendConversationText(
         },
     )
     return durablyAccepted
+}
+
+/** A mounted dictation owns its visible recovery text until the pending row settles, even across account switches. */
+internal class MountedDictationAcceptance(
+    private val settle: () -> Unit,
+) : () -> Unit {
+    override fun invoke() = settle()
 }
 
 /** Identifies a selected native save without retaining its transcript or attachments across handover. */
@@ -151,15 +159,20 @@ internal suspend fun WhiteNoiseAppState.unsentComposerDraft(
     }
 }
 
-/** The selected save must still belong to this handover even if a newer editor write failed. */
+/**
+ * A queued send still owns its payload after a later edit replaces or clears the selected save.
+ * Only journal a save that still belongs to the send, including when the later write failed.
+ */
 internal fun verifiedComposerSave(
     saved: SelectedMessageDraftContentFfi?,
     source: String,
     dictationSave: ComposerSave?,
-): SelectedMessageDraftContentFfi {
+    current: Boolean,
+): SelectedMessageDraftContentFfi? {
+    val selected = saved?.let { ComposerSave(it.createdAtMs, it.updatedAtMs) }
+    if (!current && (dictationSave == null || dictationSave != selected)) return null
     checkNotNull(saved) { "Missing composer save" }
     check(saved.content.trim() == source) { "Tagged composer save changed" }
-    val selected = ComposerSave(saved.createdAtMs, saved.updatedAtMs)
     check(dictationSave == null || dictationSave == selected) { "Dictation source changed before admission" }
     return saved
 }

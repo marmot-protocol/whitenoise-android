@@ -274,7 +274,7 @@ internal class RetainedConversationStates(
                 val batch = state?.batchDeletePresentation?.existing
                 keep(
                     key,
-                    state?.hasMediaSend() == true ||
+                    state?.hasRetainedSend() == true ||
                         key in pendingAcceptedReplyCleanups ||
                         state?.holdsPolls() == true ||
                         batch?.inFlight?.value == true ||
@@ -399,12 +399,13 @@ internal class RetainedConversationStates(
             pollVotes.existing?.mustBeRetained() == true ||
                 optimisticMessages.existing?.values?.any { it.isPendingSend && it.localPoll != null } == true
 
-        /** Keeps queued, uploading and failed emoji sends through an account switch. */
-        fun hasMediaSend(): Boolean =
+        /** Keep pending and retryable dictation or emoji sends with their acceptance callbacks across switches. */
+        fun hasRetainedSend(): Boolean =
             (retainedMediaUploads.existing?.size() ?: 0) > 0 ||
                 optimisticMessages.existing?.values?.any { row ->
                     val phase = optimisticSendPhases.existing?.get(row.id)
-                    row.mayHaveEmojiArtwork &&
+                    val dictated = durableAcceptanceCallbacks.existing?.get(row.id) is MountedDictationAcceptance
+                    (dictated || row.mayHaveEmojiArtwork) &&
                         (phase == OptimisticSendPhase.PRE_ACCEPTANCE || phase == OptimisticSendPhase.FAILED)
                 } == true
 
