@@ -187,6 +187,7 @@ internal suspend fun WhiteNoiseAppState.dropEarlySendRows(
     val read = messageDraftRepository.files.revisioned(account, group, InlineBodies.None).getOrNull()
     val stored = read?.draft?.mediaAttachments.orEmpty()
     removeNativeAttachments(account, group, stored.map { it.id }.filter(rows::contains))
+    bindCleanedCollectionCaptions(account, group)
 }
 
 /** One pick's body on its way into the operation's private file: [bytes], or a stream over [source] when too large. */

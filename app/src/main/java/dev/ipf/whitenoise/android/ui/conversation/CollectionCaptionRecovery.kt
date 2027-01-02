@@ -2,7 +2,10 @@ package dev.ipf.whitenoise.android.ui.conversation
 
 import dev.ipf.marmotkit.MessageDraftFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.agent.prependAgentMention
+import dev.ipf.whitenoise.android.media.editor.stagedPhotoAttachmentId
 import dev.ipf.whitenoise.android.state.AttachmentCollectionOperation
+import dev.ipf.whitenoise.android.state.CollectionItemKind
 import dev.ipf.whitenoise.android.state.DraftSendClearToken
 import dev.ipf.whitenoise.android.state.LiveCollectionCaption
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -25,9 +28,12 @@ internal suspend fun bindCollectionCaptionToDraft(
 ): AttachmentCollectionOperation {
     val live = operation.liveCaption ?: return operation
     if (operation.ownedByComposerDraft || live.text.isNullOrBlank()) return operation
-    val save = state.savedCaption(operation, live.draftClear)?.takeIf { it.content.trim() == live.text }
+    val save =
+        state.savedCaption(operation, live.draftClear)?.takeIf {
+            if (live.draftText != null) it.content == live.draftText else it.content.trim() == live.text
+        }
     // Live sending may proceed from memory. Never silently drop the caption after a failed initial read.
-    return operation.copy(draftCaptionProof = save?.proofFor(operation) ?: UNVERIFIED_CAPTION)
+    return operation.copy(draftCaptionProof = save?.bindProof(operation, live.text) ?: UNVERIFIED_CAPTION)
 }
 
 /**
@@ -45,9 +51,11 @@ internal suspend fun recoverSavedCollectionCaption(
     if (proof == UNVERIFIED_CAPTION) return null
     val clear = state.captureDraftForSend(operation.accountRef, operation.groupIdHex)
     val save = state.savedCaption(operation, clear) ?: return null
-    return operation
-        .takeIf { save.proofFor(it) == proof }
-        ?.copy(liveCaption = LiveCollectionCaption(save.content.trim(), clear))
+    val outgoing = save.addressedCaption(operation, proof) ?: return null
+    return operation.copy(
+        liveCaption = LiveCollectionCaption(outgoing, clear, save.content),
+        draftCaptionProof = save.bindProof(operation, outgoing),
+    )
 }
 
 /** Read text without hydrating media. A newer editor generation or a pending translation cannot clear this save. */
@@ -70,9 +78,92 @@ private suspend fun WhiteNoiseAppState.savedCaption(
     }
 }
 
-/** Include the exact text as saves within one millisecond can share timestamps. Scope the digest to this send. */
-private fun MessageDraftFfi.proofFor(operation: AttachmentCollectionOperation): String =
-    taggedCaptionDigest("${operation.id}:$createdAtMs:$updatedAtMs", content)
+/** Keep the original exact-save proof for plain captions and additionally bind any transformed outgoing text. */
+private fun MessageDraftFfi.proofFor(
+    operation: AttachmentCollectionOperation,
+    outgoing: String,
+): String {
+    val raw = taggedCaptionDigest("${operation.id}:$createdAtMs:$updatedAtMs", content)
+    return if (outgoing == content.trim()) raw else taggedCaptionDigest(raw, outgoing)
+}
+
+/**
+ * An early photo can already have its native row when Send takes it. Only in that case also recognize the
+ * specific draft left by removing those rows. Native updates the timestamp even though the text is unchanged.
+ */
+private fun MessageDraftFfi.bindProof(
+    operation: AttachmentCollectionOperation,
+    outgoing: String,
+): String {
+    val exact = proofFor(operation, outgoing)
+    if (!operation.sentEarly || mediaAttachments.isEmpty()) return exact
+    val picks =
+        operation.items
+            .filter { it.kind == CollectionItemKind.MEDIA && it.storedDraft == null }
+            .mapTo(HashSet()) { stagedPhotoAttachmentId(operation.accountRef, groupIdHex, it.id) }
+    val remaining = mediaAttachments.filterNot { it.id in picks }
+    if (remaining.size == mediaAttachments.size) return exact
+    val cleaned = copy(mediaAttachments = remaining)
+    return "$exact:${cleaned.afterRemovalProof(operation, outgoing)}"
+}
+
+/** Bind the surviving attachment IDs and original creation time as well as the exact draft and outgoing text. */
+private fun MessageDraftFfi.afterRemovalProof(
+    operation: AttachmentCollectionOperation,
+    outgoing: String,
+): String {
+    val rows = mediaAttachments.joinToString { "${it.id.length}:${it.id}" }
+    val raw = taggedCaptionDigest("${operation.id}:$createdAtMs:after-removal:$rows", content)
+    return taggedCaptionDigest(raw, outgoing)
+}
+
+/** Never consult today's Agent selection. Only the original published string can satisfy the send's proof. */
+private fun MessageDraftFfi.addressedCaption(
+    operation: AttachmentCollectionOperation,
+    proof: String,
+): String? {
+    val exact = proof.substringBefore(':')
+    val cleaned = proof.substringAfter(':', "")
+    val candidates =
+        sequence {
+            yield(content.trim())
+            for (source in listOf(content, content.trim()).distinct()) {
+                for (npub in operation.followUpAgentMentions) {
+                    yield(prependAgentMention(source, npub.removePrefix("@")).trim())
+                }
+            }
+        }
+    return candidates.firstOrNull { text ->
+        proofFor(operation, text) == exact ||
+            (operation.sentEarly && cleaned.isNotEmpty() && afterRemovalProof(operation, text) == cleaned)
+    }
+}
+
+/**
+ * Once the expected rows have gone, pin the new exact revision before the reopened composer can edit it.
+ * If the process stopped between removal and this write, the same proof still works on the next reopen.
+ */
+internal suspend fun WhiteNoiseAppState.bindCleanedCollectionCaptions(
+    account: String,
+    group: String,
+) {
+    val registry = attachmentCollections
+    val pending =
+        registry.operations.value.values.filter {
+            it.accountRef == account && it.groupIdHex == group && it.sentEarly && ':' in it.draftCaptionProof.orEmpty()
+        }
+    if (pending.isEmpty()) return
+    val save = messageDraftRepository.draftWithBodiesOf(account, group, emptySet()).getOrNull() ?: return
+    if (save.groupIdHex != group || save.replyToMessageIdHex != null) return
+    for (operation in pending) {
+        val proof = checkNotNull(operation.draftCaptionProof)
+        val text = save.addressedCaption(operation, proof) ?: continue
+        val refreshed = save.bindProof(operation, text)
+        if (refreshed != proof) {
+            registry.updateDurably(operation.id) { if (it == operation) it.copy(draftCaptionProof = refreshed) else it }
+        }
+    }
+}
 
 /** Keep the results of native token checks even if a changed draft prevents sending, so Discard remains usable. */
 internal suspend fun WhiteNoiseAppState.resumeWithSavedCaption(

@@ -57,6 +57,10 @@ internal data class CollectionSendRequest(
     val sendAdmission: StagedSendAdmission = StagedSendAdmission(),
     val followUpAgentMentions: List<String> = emptyList(),
 ) {
+    /** Detached sends and edited translations have their own draft ownership rules. */
+    val draftText: String?
+        get() = sendAdmission.draftCaption.takeUnless { sendAdmission.detached || draftClear?.translationEdit != null }
+
     /** The slot ids of [unpreparedPhotos]. */
     val unpreparedPhotoIds: Set<String> get() = unpreparedPhotos.keys
 }
@@ -90,6 +94,7 @@ private fun CollectionSendRequest.startRun(
         documentsFor(operation).withoutStoredFiles(),
         draftClear,
         keepPdfMetadata = keptPdfUris(operation),
+        draftText = draftText,
     )
 
 /** What MDK knows about a chunk token after the process that recorded it ended. */
@@ -256,7 +261,7 @@ internal fun planCollectionOperation(
         createdAtMs = nowMs,
         updatedAtMs = nowMs,
         followUpAgentMentions = request.followUpAgentMentions,
-        liveCaption = request.caption?.let { LiveCollectionCaption(it, request.draftClear) },
+        liveCaption = request.caption?.let { LiveCollectionCaption(it, request.draftClear, request.draftText) },
     )
 }
 

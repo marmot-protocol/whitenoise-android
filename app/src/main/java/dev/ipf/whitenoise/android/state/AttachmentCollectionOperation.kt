@@ -224,6 +224,8 @@ internal enum class CollectionOperationPhase {
 internal class LiveCollectionCaption(
     val text: String?,
     val draftClear: DraftSendClearToken?,
+    /** Text the composer owned before the outgoing caption acquired its agent address. */
+    val draftText: String? = null,
 ) {
     /** Closed-chat albums keep their original admission guard across Resume. */
     var destination: DetachedAlbumDestination? = null
