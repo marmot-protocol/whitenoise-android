@@ -107,9 +107,10 @@ class OutgoingMediaWipeReplayTest {
 
     /** A failed local read cannot prove a native removal. */
     @Test
-    fun unreadableLastAccountKeepsItsOriginals() = replayEmptyInventory(removed = false) {
-        throw MarmotKitException.Runtime("storage unavailable")
-    }
+    fun unreadableLastAccountKeepsItsOriginals() =
+        replayEmptyInventory(removed = false) {
+            throw MarmotKitException.Runtime("storage unavailable")
+        }
 
     /** Replay the persisted intent without importing the account or running device-level cleanup. */
     private fun replayEmptyInventory(
