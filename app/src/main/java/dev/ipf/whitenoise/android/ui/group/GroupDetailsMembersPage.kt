@@ -131,9 +131,9 @@ internal fun groupDetailsMemberSections(inputs: GroupDetailsMembersInputs): Grou
             onCopy = { clipboard.copy(it) },
             onCancel = { ref ->
                 if (controller.cancelPendingInvite(ref)) {
-                    inputs.sheets.addMember.addSelection
+                    inputs.sheets.addMember.draft.selection
                         .removeAll { it.accountIdHex.equals(ref, ignoreCase = true) }
-                    inputs.sheets.addMember.addAdminSelection
+                    inputs.sheets.addMember.draft.adminSelection
                         .removeAll { it.equals(ref, ignoreCase = true) }
                 }
             },

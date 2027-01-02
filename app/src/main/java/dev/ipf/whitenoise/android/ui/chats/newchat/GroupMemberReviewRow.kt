@@ -81,7 +81,7 @@ internal fun GroupMemberReviewRow(
 ) {
     val person = rememberGroupReviewPerson(appState, member, suggestionPictures)
     val label =
-        person.publicName
+        person.displayName
             ?: IdentityFormatter.short(person.identifier, prefix = 10, suffix = 8).ifBlank {
                 stringResource(R.string.unknown)
             }
@@ -222,7 +222,7 @@ internal fun GroupReviewPersonAvatar(
 ) {
     val pictures = picturesOf(member, suggestionPictures)
     Avatar(
-        person.publicName ?: person.identifier,
+        person.displayName ?: person.identifier,
         member.accountIdHex,
         size,
         pictureUrl = person.picture,

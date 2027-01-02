@@ -32,11 +32,14 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.core.RecipientSearch
+import dev.ipf.whitenoise.android.state.ProfilePresentation
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.defaultPseudonymOrNull
 import dev.ipf.whitenoise.android.ui.account.StartingAccount
 import dev.ipf.whitenoise.android.ui.account.StartingAccountIndicator
 import dev.ipf.whitenoise.android.ui.chats.chatsExplanation
@@ -70,13 +73,39 @@ internal fun selectedMemberDisplayName(
     }
 }
 
+/** Keeps the current published name when the shared presentation is evicted during this picker visit. */
+internal fun selectedMemberLiveName(
+    appState: WhiteNoiseAppState,
+    accountIdHex: String,
+    published: ProfilePresentation?,
+): String? =
+    appState.contactDisplayNameCachedOrNull(accountIdHex)
+        ?: published?.displayName?.takeUnless { appState.profiles.hasCachedPresentation(accountIdHex) }
+
+/** Uses the latest public name or a valid alternative for the selected row. */
 internal fun selectedMemberDisplayName(
     member: RecipientSearch.Candidate,
     appState: WhiteNoiseAppState,
+    live: String? = appState.contactDisplayNameCachedOrNull(member.accountIdHex),
+    publishedProfile: UserProfileMetadataFfi? = null,
 ): String {
-    val live = appState.contactDisplayNameCachedOrNull(member.accountIdHex)
-    if (live == null) appState.requestProfile(member.accountIdHex)
-    return selectedMemberDisplayName(member, live)
+    if (live != null) return selectedMemberDisplayName(member, live)
+    val id = member.accountIdHex
+    appState.requestProfile(id)
+    val profile = appState.profiles.cachedUserProfile(id) ?: publishedProfile
+    return when {
+        !member.displayNameIsRealName && IdentityFormatter.isNostrIdentityFallback(member.displayName) ->
+            appState.defaultPseudonymOrNull(id) ?: selectedMemberDisplayName(member, null)
+        !member.hasNickname && member.keepsCapturedName(profile) -> selectedMemberDisplayName(member, null)
+        !member.hasNickname && !member.displayNameIsRealName ->
+            selectedMemberDisplayName(member.copy(searchProfile = null), null)
+        else ->
+            appState.defaultPseudonymOrNull(id) ?: appState
+                .npubForDisplay(id)
+                .ifBlank { member.npub }
+                .shortRecipientKey()
+                .orEmpty()
+    }
 }
 
 internal fun selectedMemberAvatarUrl(

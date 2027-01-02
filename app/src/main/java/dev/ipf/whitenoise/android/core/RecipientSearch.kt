@@ -4,6 +4,8 @@ import dev.ipf.marmotkit.MatchQualityFfi
 import dev.ipf.marmotkit.MatchedFieldFfi
 import dev.ipf.marmotkit.UserDirectorySearchResultFfi
 import dev.ipf.marmotkit.UserProfileMetadataFfi
+import dev.ipf.whitenoise.android.core.nostr.sha256
+import dev.ipf.whitenoise.android.core.nostr.toHex
 import java.util.Locale
 
 /**
@@ -54,7 +56,29 @@ object RecipientSearch {
         val isLookedUp: Boolean = false,
         /** Local published picture from this visit's chat suggestions. */
         val localChatAvatarUrl: String? = null,
+        /** The local profile a directory result was selected against. */
+        internal val cachedProfileAtSelection: UserProfileMetadataFfi? = null,
+        /** The saved fingerprint of that profile after selection is restored. */
+        internal val savedSelectionProfile: String? = null,
+        /** This label came from a live notification and should not be saved as a profile name. */
+        internal val displayNameIsNotificationHint: Boolean = false,
     ) {
+        /** A directory selection has not yet had a local profile to compare with later reads. */
+        internal val awaitsSelectionProfile: Boolean
+            get() = searchProfile != null && cachedProfileAtSelection == null && savedSelectionProfile == null
+
+        /** A first read with no public claims establishes what to compare before replacing the captured name. */
+        internal fun keepsCapturedName(profile: UserProfileMetadataFfi?): Boolean =
+            profile == null ||
+                profile == cachedProfileAtSelection ||
+                (savedSelectionProfile != null && savedSelectionProfile == profile.selectionFingerprint()) ||
+                (
+                    awaitsSelectionProfile &&
+                        profile.name.isNullOrBlank() &&
+                        profile.displayName.isNullOrBlank() &&
+                        profile.nip05.isNullOrBlank()
+                )
+
         /**
          * Someone the user has a chat or group with, follows or nicknamed. MDK keeps the profiles a directory
          * search finds, so being on this device does not by itself mean the user knows the person.
@@ -210,6 +234,12 @@ object RecipientSearch {
                     candidate.copy(
                         displayName = if (adoptRemoteName) remote.displayName else candidate.displayName,
                         displayNameIsRealName = candidate.displayNameIsRealName || adoptRemoteName,
+                        displayNameIsNotificationHint =
+                            if (adoptRemoteName) {
+                                remote.displayNameIsNotificationHint
+                            } else {
+                                candidate.displayNameIsNotificationHint
+                            },
                         searchProfile = remote.searchProfile,
                         searchRadius = remote.searchRadius,
                         searchMatchedField = remote.searchMatchedField,
@@ -383,6 +413,25 @@ fun withLocalRecipientDisplayNames(
         if (nickname == null) {
             candidate
         } else {
-            candidate.copy(displayName = nickname, displayNameIsRealName = true, hasNickname = true)
+            candidate.copy(
+                displayName = nickname,
+                displayNameIsRealName = true,
+                hasNickname = true,
+                displayNameIsNotificationHint = false,
+            )
         }
     }
+
+/** Identifies the local profile observed at selection without saving its contents. */
+internal fun UserProfileMetadataFfi.selectionFingerprint(): String {
+    val fields = listOf(name, displayName, about, picture, banner, nip05, lud16)
+    val encoded =
+        buildString {
+            for (field in fields) {
+                append(field?.length ?: -1)
+                append(':')
+                if (field != null) append(field)
+            }
+        }
+    return sha256(encoded.encodeToByteArray()).toHex()
+}

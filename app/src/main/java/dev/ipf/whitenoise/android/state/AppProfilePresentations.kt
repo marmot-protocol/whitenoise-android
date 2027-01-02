@@ -515,8 +515,9 @@ internal class AppProfilePresentations(
                 profileDisplayNameReader ?: { marmotIo(MarmotTraceSection.DISPLAY_NAME_READ) { displayName(it) } },
         )
 
-    /** Publishes sanitized authoritative metadata, including explicit profile-field removal. */
+    /** Publishes a successful local read, including explicit profile-field removal. */
     internal fun applyAccountSwitchProfileSeed(seed: AccountSwitchProfileSeed) {
+        if (seed.nameUnread) return
         val presentation =
             ProfilePresentation(
                 displayName = seed.displayName,
@@ -540,9 +541,11 @@ internal class AppProfilePresentations(
         assertMainThread { "applyProfilePresentation" }
         val (changed, pendingPreWarm) =
             synchronized(lock) {
-                val profileChanged = profile?.let { userProfiles.put(accountIdHex, it) != it } ?: false
+                // A selection can still refer to the profile it saw before an identical reread.
+                val changedProfile = profile?.takeUnless { it == userProfiles[accountIdHex] }
+                changedProfile?.let { userProfiles.put(accountIdHex, it) }
                 val presentationChanged = profilePresentations.put(accountIdHex, presentation) != presentation
-                val changed = profileChanged || presentationChanged
+                val changed = changedProfile != null || presentationChanged
                 if (presentation.displayName != null) notificationDisplayNameHints.remove(accountIdHex)
                 val pending =
                     if (presentation.avatarUrl != null) pendingAvatarPreWarms.remove(accountIdHex) else null

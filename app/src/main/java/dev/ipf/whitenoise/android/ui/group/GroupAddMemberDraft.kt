@@ -11,12 +11,12 @@ import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.runtime.toMutableStateList
+import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.GroupRosterLoadState
 import dev.ipf.whitenoise.android.state.planMemberKey
-import dev.ipf.whitenoise.android.ui.chats.newchat.restoredRecipients
-import dev.ipf.whitenoise.android.ui.chats.newchat.savedRecipient
+import dev.ipf.whitenoise.android.ui.chats.newchat.recipientSelectionSaver
 
 /**
  * The Add members picker's staged recipients and initial admin roles. The picker closes as soon as an invitation is
@@ -28,6 +28,7 @@ internal class GroupAddMemberDraft(
     val reviewOpen: MutableState<Boolean>,
     val selection: SnapshotStateList<RecipientSearch.Candidate>,
     val adminSelection: SnapshotStateList<String>,
+    val selectedProfiles: MutableState<Map<String, UserProfileMetadataFfi>>,
 )
 
 /** Remembers the draft for [controller]'s group and [accountRef], surviving recreation. */
@@ -39,8 +40,10 @@ internal fun rememberGroupAddMemberDraft(
     val groupIdHex = controller.group.groupIdHex
     // Saved with the staged selection so an open invite review survives recreation alongside it.
     val reviewOpen = rememberSaveable(groupIdHex, accountRef) { mutableStateOf(false) }
+    val selectedProfiles =
+        remember(groupIdHex, accountRef) { mutableStateOf(emptyMap<String, UserProfileMetadataFfi>()) }
     val selection =
-        rememberSaveable(groupIdHex, accountRef, saver = AddMemberSelectionSaver) {
+        rememberSaveable(groupIdHex, accountRef, saver = recipientSelectionSaver { selectedProfiles.value }) {
             mutableStateListOf<RecipientSearch.Candidate>()
         }
     val adminSelection =
@@ -48,8 +51,8 @@ internal fun rememberGroupAddMemberDraft(
             mutableStateListOf<String>()
         }
     GroupAddMemberDraftReconciler(controller, selection, adminSelection)
-    return remember(reviewOpen, selection, adminSelection) {
-        GroupAddMemberDraft(reviewOpen, selection, adminSelection)
+    return remember(reviewOpen, selection, adminSelection, selectedProfiles) {
+        GroupAddMemberDraft(reviewOpen, selection, adminSelection, selectedProfiles)
     }
 }
 
@@ -89,13 +92,6 @@ private fun GroupAddMemberDraftReconciler(
         adminSelection.removeAll { admin -> joined.any { it.accountIdHex.equals(admin, ignoreCase = true) } }
     }
 }
-
-/** Save just the stable picker fields needed to restore an in-progress Add Members selection. */
-internal val AddMemberSelectionSaver =
-    listSaver<SnapshotStateList<RecipientSearch.Candidate>, String>(
-        save = { selected -> selected.flatMap(::savedRecipient) },
-        restore = { saved -> restoredRecipients(saved).toMutableStateList() },
-    )
 
 private val InitialAdminSelectionSaver =
     listSaver<SnapshotStateList<String>, String>(save = { it.toList() }, restore = { it.toMutableStateList() })

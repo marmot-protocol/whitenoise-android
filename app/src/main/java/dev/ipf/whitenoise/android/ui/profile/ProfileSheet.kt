@@ -60,7 +60,6 @@ import dev.ipf.whitenoise.android.ui.account.startingAccount
 import dev.ipf.whitenoise.android.ui.common.LocalWhiteNoiseTextFieldContainerColor
 import dev.ipf.whitenoise.android.ui.common.PreparedGroupAvatarContent
 import dev.ipf.whitenoise.android.ui.common.VISIBLE_GROUP_AVATAR_LIMIT
-import dev.ipf.whitenoise.android.ui.common.abbreviatesPublicKey
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
 import dev.ipf.whitenoise.android.ui.common.rememberChatListGroupAvatar
 import dev.ipf.whitenoise.android.ui.common.rememberClipboardCopier
@@ -174,9 +173,8 @@ internal fun ProfileSheet(
     val presentationNpubShort =
         presentationNpub.takeIf { it.isNotBlank() }?.let { IdentityFormatter.short(it, prefix = 12, suffix = 8) }
     // A key abbreviation is a fallback; a generated heading also must not become a published name.
-    val personName =
-        (profile.displayName ?: hex?.let { appState.networkDisplayNameOrNull(it) })
-            ?.takeUnless { abbreviatesPublicKey(it, presentationNpub) }
+    val name = profileSheetName(appState, hex, profile.displayName, presentationNpub)
+    val personName = name.text
     val title = personName ?: hex?.let(appState::defaultPseudonymOrNull) ?: presentationNpubShort.orEmpty()
     val titleIsPublicKey = title == presentationNpubShort && presentationNpubShort != null
     val contactNickname = hex?.let { appState.contactNickname(it) }
@@ -237,25 +235,25 @@ internal fun ProfileSheet(
     val sharedRows =
         remember(shared.groups, groupTitleCopy) { shared.groups.toSharedGroupRows(appState, groupTitleCopy) }
     val sharedItems = remember(shared.groups) { shared.groups.associateBy { it.group.groupIdHex } }
-    LaunchedEffect(hex, shared.unresolvedGroupIds) {
+    LaunchedEffect(hex, accountWide.snapshot, shared.unresolvedGroupIds) {
         if (owner.canAct() && shared.unresolvedGroupIds.isNotEmpty()) {
             accountWideGroups.requestMembers(shared.unresolvedGroupIds)
         }
     }
     val addableGroupsState = rememberProfileAddableGroupsState(appState, hex, page, accountWide)
     val promotableGroupsState = rememberProfilePromotableGroupsState(appState, hex, page, accountWide)
-    LaunchedEffect(page, addableGroupsState.pendingGroupIds, promotableGroupsState.pendingGroupIds) {
-        val pendingGroupIds =
-            when (page) {
-                ProfileSheetPage.ADD_TO_GROUPS -> addableGroupsState.pendingGroupIds
-                ProfileSheetPage.MAKE_ADMIN -> promotableGroupsState.pendingGroupIds
-                ProfileSheetPage.PROFILE,
-                ProfileSheetPage.CONTACT_SETTINGS,
-                ProfileSheetPage.GROUPS_HUB,
-                ProfileSheetPage.GROUPS_IN_COMMON,
-                ProfileSheetPage.NOTIFICATIONS,
-                -> emptySet()
-            }
+    val pendingGroupIds =
+        when (page) {
+            ProfileSheetPage.ADD_TO_GROUPS -> addableGroupsState.pendingGroupIds
+            ProfileSheetPage.MAKE_ADMIN -> promotableGroupsState.pendingGroupIds
+            ProfileSheetPage.PROFILE,
+            ProfileSheetPage.CONTACT_SETTINGS,
+            ProfileSheetPage.GROUPS_HUB,
+            ProfileSheetPage.GROUPS_IN_COMMON,
+            ProfileSheetPage.NOTIFICATIONS,
+            -> emptySet()
+        }
+    LaunchedEffect(page, accountWide.snapshot, pendingGroupIds) {
         if (pendingGroupIds.isNotEmpty()) {
             accountWideGroups.requestMembers(pendingGroupIds)
         }
@@ -509,6 +507,8 @@ internal fun ProfileSheet(
                             onBack = { page = ProfileSheetPage.PROFILE },
                         )
                     ProfileSheetPage.GROUPS_HUB -> {
+                        val groupRecipient =
+                            hex?.let { appState.profileGroupRecipient(it, displayTitle, npub, name, contactNickname) }
                         val hasShared = sharedRows.isNotEmpty() || shared.readFailed
                         val promotablePending = promotableGroupsState.loadState != ProfileGroupPickerLoadState.READY
                         val canPromoteTarget =
@@ -547,16 +547,14 @@ internal fun ProfileSheet(
                             },
                             onStartGroup = {
                                 if (owner.canAct()) {
-                                    hex?.let { target ->
-                                        val candidate = RecipientSearch.Candidate(target, displayTitle, npub)
+                                    groupRecipient?.let { candidate ->
                                         owner.leave { onStartGroup(candidate) }
                                     }
                                 }
                             },
                             onStartGroupMeasured = { origin, contour ->
                                 if (owner.canAct()) {
-                                    hex?.let { target ->
-                                        val candidate = RecipientSearch.Candidate(target, displayTitle, npub)
+                                    groupRecipient?.let { candidate ->
                                         owner.leave {
                                             onStartGroupMeasured?.invoke(candidate, origin, contour)
                                                 ?: onStartGroup(candidate)

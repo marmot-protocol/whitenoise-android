@@ -4,6 +4,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -11,6 +12,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.res.stringResource
+import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarCacheChanges
 import dev.ipf.whitenoise.android.core.ImpersonationDetector
@@ -18,15 +20,20 @@ import dev.ipf.whitenoise.android.core.LookalikeCandidate
 import dev.ipf.whitenoise.android.core.LookalikeMatch
 import dev.ipf.whitenoise.android.core.LookalikeSeverity
 import dev.ipf.whitenoise.android.core.OfficialAccounts
+import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.state.LookalikeMatchRequest
+import dev.ipf.whitenoise.android.state.MAX_STORED_PROFILES
 import dev.ipf.whitenoise.android.state.TrustedContactIndex
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.activeDirectMessagePeers
 import dev.ipf.whitenoise.android.state.collectTrustedContactIndex
 import dev.ipf.whitenoise.android.state.dismissLookalikeWarning
 import dev.ipf.whitenoise.android.state.lookalikeDismissalPreferences
 import dev.ipf.whitenoise.android.state.myAgentsStore
+import dev.ipf.whitenoise.android.state.readStoredProfiles
 import dev.ipf.whitenoise.android.state.withCachedLookalikeProfile
+import dev.ipf.whitenoise.android.ui.profile.LocalAccountWideChats
+import dev.ipf.whitenoise.android.ui.profile.ProfileAccountWideGroupsHolder
+import dev.ipf.whitenoise.android.ui.profile.rememberAccountWideChats
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
@@ -46,15 +53,25 @@ private const val PICTURE_CACHE_SETTLE_MS = 150L
 
 private val LocalLookalikeIndex = compositionLocalOf<LookalikeIndex?> { null }
 
-/** Share one account-scoped, off-main snapshot across the visible rows of a picker or roster. */
+/**
+ * Share one account-scoped, off-main snapshot across the visible rows of a picker or roster. A screen that already
+ * reads the account's complete chat list outside [content] passes its [accountWide]; [content] finds the list in
+ * [LocalAccountWideChats] either way, so one screen reads it once.
+ */
 @Composable
 internal fun ProvideLookalikeRows(
     appState: WhiteNoiseAppState,
     accountRef: String? = appState.activeAccountRef,
+    accountWide: ProfileAccountWideGroupsHolder? = null,
     content: @Composable () -> Unit,
 ) {
-    val index = rememberLookalikeIndex(appState, accountRef, Dispatchers.Default)
-    CompositionLocalProvider(LocalLookalikeIndex provides index, content = content)
+    val chats = accountWide ?: rememberAccountWideChats(appState, accountRef)
+    val index = rememberLookalikeIndex(appState, accountRef, Dispatchers.Default, chats)
+    CompositionLocalProvider(
+        LocalLookalikeIndex provides index,
+        LocalAccountWideChats provides chats,
+        content = content,
+    )
 }
 
 /** Keep the last snapshot for display while new references load. Only the current revision can enable Dismiss. */
@@ -64,6 +81,7 @@ private fun rememberLookalikeIndex(
     appState: WhiteNoiseAppState,
     accountRef: String?,
     dispatcher: CoroutineDispatcher,
+    accountWide: ProfileAccountWideGroupsHolder? = null,
 ): LookalikeIndex? {
     // A notification may open another account's invite. Never borrow the active account's follows.
     val active = appState.activeAccountRef
@@ -75,13 +93,11 @@ private fun rememberLookalikeIndex(
         }
     val unavailable = appState.wipeInProgress || appState.signOutInProgress
     if (accountRef == null || follows == null || unavailable) return null
-    val controller = appState.chatsController?.takeIf { it.boundAccountRef == accountRef }
-    val chats = controller?.items.orEmpty()
-    val archived = controller?.archivedItems.orEmpty()
     val accounts = appState.accounts
     val own = remember(accounts) { accounts.mapTo(hashSetOf()) { it.accountIdHex.lowercase() } }
-    // Message timestamps and unread counts do not change who is trusted.
-    val peers = remember(chats, archived, own) { activeDirectMessagePeers(chats + archived, own) }
+    val orderedPeers = rememberDirectChatPeers(appState, accountRef, own, accountWide)
+    val storedPeers = remember(orderedPeers) { orderedPeers.take(MAX_STORED_PROFILES) }
+    val peers = remember(orderedPeers) { orderedPeers.toSet() }
     val dismissals = appState.lookalikeDismissalPreferences
     val snapshot by dismissals.state.collectAsState()
     val marks by appState.myAgentsStore.revision.collectAsState()
@@ -90,6 +106,9 @@ private fun rememberLookalikeIndex(
     val pictureChanges = remember { AvatarCacheChanges.publicPictureRevision.debounce(PICTURE_CACHE_SETTLE_MS) }
     val pictures by pictureChanges.collectAsState(initialPictureRevision)
     return key(appState, accountRef, active, appState.runtimeGeneration, own) {
+        LaunchedEffect(storedPeers, appState.profiles.revisions.epoch) {
+            appState.profiles.readStoredProfiles(storedPeers)
+        }
         val profiles = appState.profileRevisionForCompose
         val revision = remember(follows, peers, marks, profiles, pictures, dispatcher) { Any() }
         val built by produceState<Pair<Any, TrustedContactIndex>?>(null, revision) {
@@ -133,13 +152,17 @@ internal class LookalikeNotice(
     }
 }
 
-/** Profile and invite surfaces already handle official identities and brand claims separately. */
+/**
+ * Profile and invite surfaces already handle official identities and brand claims separately. A surface that already
+ * reads the account's complete chat list passes its [accountWide], so the list is not read twice.
+ */
 @Composable
 internal fun rememberLookalikeMatch(
     request: LookalikeMatchRequest,
     dispatcher: CoroutineDispatcher = Dispatchers.Default,
+    accountWide: ProfileAccountWideGroupsHolder? = null,
 ): LookalikeNotice? {
-    val index = rememberLookalikeIndex(request.appState, request.accountRef, dispatcher) ?: return null
+    val index = rememberLookalikeIndex(request.appState, request.accountRef, dispatcher, accountWide) ?: return null
     val result = rememberLookalikeResult(request, index, dispatcher, checkBrand = false)
     return result?.match?.let { LookalikeNotice(request, it, dismissEnabled = result.index === index) }
 }
@@ -161,7 +184,7 @@ private fun rememberLookalikeResult(
                 val candidate =
                     request.appState.withCachedLookalikeProfile(
                         LookalikeCandidate(hex, request.candidateLabels, request.candidateNip05),
-                        request.candidatePictureUrl,
+                        request,
                     )
                 val brand = checkBrand && candidate.claimsBrand()
                 val match =
@@ -199,6 +222,10 @@ internal fun lookalikeSecondaryContent(
     candidate: LookalikeCandidate?,
     existing: (@Composable () -> Unit)?,
     candidatePictureUrl: String? = null,
+    selectedTitle: String? = null,
+    selectedRecipient: RecipientSearch.Candidate? = null,
+    selectedPublishedProfile: UserProfileMetadataFfi? = null,
+    selectedPictureRemoved: Boolean = false,
 ): (@Composable () -> Unit)? {
     val index = LocalLookalikeIndex.current
     val result =
@@ -211,6 +238,10 @@ internal fun lookalikeSecondaryContent(
                     candidate.labels,
                     candidate.nip05,
                     candidatePictureUrl,
+                    selectedTitle,
+                    selectedRecipient,
+                    selectedPublishedProfile,
+                    selectedPictureRemoved,
                 )
             rememberLookalikeResult(request, index, Dispatchers.Default, checkBrand = true)
         } else {

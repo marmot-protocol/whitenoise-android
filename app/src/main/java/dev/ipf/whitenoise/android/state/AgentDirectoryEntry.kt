@@ -16,10 +16,7 @@ internal data class AgentDirectoryEntry(
     /** The direct chats, newest first, where the agent reports whether it is running. A named pair is a group. */
     val directChatIds: List<String> get() = chats.filter { it.isDm() }.map { it.group.groupIdHex }
 
-    /**
-     * Whether the user knows this key: they marked it, or accepted a direct chat with it. [chats] are all chats, while
-     * the lookalike check of other rows only sees the loaded part of the chat list.
-     */
+    /** Whether the user knows this key: they marked it, or accepted a direct chat with it. [chats] are all chats. */
     val trusted: Boolean get() = mine || chats.any { it.isAcceptedDirectMessage() }
 
     val chatIds: List<String> get() = chats.map { it.group.groupIdHex }

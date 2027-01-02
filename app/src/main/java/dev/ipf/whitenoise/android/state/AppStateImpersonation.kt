@@ -4,17 +4,21 @@ import android.content.Context
 import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.marmotkit.UserProfileMetadataFfi
+import dev.ipf.whitenoise.android.core.GroupProjector
 import dev.ipf.whitenoise.android.core.ImpersonationDetector
 import dev.ipf.whitenoise.android.core.ImpersonationSkeleton
 import dev.ipf.whitenoise.android.core.LookalikeCandidate
 import dev.ipf.whitenoise.android.core.OfficialAccounts
 import dev.ipf.whitenoise.android.core.ProfilePictureFingerprint
+import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.core.TrustedContactReference
 import dev.ipf.whitenoise.android.core.cachedProfilePictureFingerprint
 import dev.ipf.whitenoise.android.core.publicProfilePictureUrl
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import java.util.Locale
+
+private const val DIRECT_MEMBER_COUNT = 2
 
 private val lookalikeDismissalLock = Any()
 private var lookalikeDismissalHolder: Pair<Context, LookalikeDismissalPreferences>? = null
@@ -37,6 +41,11 @@ internal data class LookalikeMatchRequest(
     val candidateLabels: List<String>,
     val candidateNip05: String? = null,
     val candidatePictureUrl: String? = null,
+    /** The title shown for a selected recipient, if this row comes from a selection. */
+    val selectedTitle: String? = null,
+    val selectedRecipient: RecipientSearch.Candidate? = null,
+    val selectedPublishedProfile: UserProfileMetadataFfi? = null,
+    val selectedPictureRemoved: Boolean = false,
 )
 
 /** Local trusted references and canonical trusted account IDs used by [ImpersonationDetector]. */
@@ -57,20 +66,33 @@ internal data class CachedPeerProfile(
 /** Combines transient discovery metadata with cached profile fields and already-decoded public pixels. */
 internal fun WhiteNoiseAppState.withCachedLookalikeProfile(
     candidate: LookalikeCandidate,
-    pictureUrl: String?,
+    request: LookalikeMatchRequest,
 ): LookalikeCandidate {
-    val profile = profiles.cachedUserProfile(candidate.accountIdHex)
+    val profile = profiles.cachedUserProfile(candidate.accountIdHex) ?: request.selectedPublishedProfile
+    val selectedRecipient = request.selectedRecipient
     val rawNames = listOfNotNull(profile?.displayName, profile?.name).filter(String::isNotBlank)
+    // The local profile may already have been unnamed when a fresh directory result supplied the name.
+    val useCandidate = selectedRecipient?.keepsCapturedName(profile) != false
+    val senderHint =
+        request.selectedTitle?.takeIf { it == profiles.notificationDisplayNameHint(candidate.accountIdHex) }
     val labels =
         buildList {
-            addAll(candidate.labels)
+            if (useCandidate && (senderHint == null || selectedRecipient?.searchProfile != null)) {
+                addAll(candidate.labels)
+            }
+            senderHint?.let(::add)
             addAll(rawNames)
             if (rawNames.isEmpty()) profiles.cachedDisplayName(candidate.accountIdHex)?.let(::add)
         }.map(String::trim).filter(String::isNotEmpty).distinct()
     return candidate.copy(
         labels = labels,
-        nip05 = candidate.nip05?.takeIf(String::isNotBlank) ?: profile?.nip05,
-        pictureFingerprint = cachedPublishedPicture(candidate.accountIdHex, profile, pictureUrl),
+        nip05 = candidate.nip05?.takeIf { useCandidate && it.isNotBlank() } ?: profile?.nip05,
+        pictureFingerprint =
+            if (request.selectedPictureRemoved) {
+                null
+            } else {
+                cachedPublishedPicture(candidate.accountIdHex, profile, request.candidatePictureUrl)
+            },
     )
 }
 
@@ -83,7 +105,10 @@ internal fun WhiteNoiseAppState.dismissLookalikeWarning(
     lookalikeDismissalPreferences.dismiss(accountRef, candidateHex, matchedHex)
 }
 
-/** Collects [accountRef]'s local trusted contacts: nicknames, active DMs, 1-hop follows and marked agents. */
+/**
+ * Collects [accountRef]'s local trusted contacts: nicknames, active DMs, 1-hop follows and marked agents. It uses the
+ * names the app has read; [readStoredProfiles] reads the others of [activeDmPeers], and the index is then built again.
+ */
 internal suspend fun WhiteNoiseAppState.collectTrustedContactIndex(
     accountRef: String,
     followedAccountIds: Set<String>,
@@ -162,16 +187,17 @@ internal fun buildTrustedContactIndex(
     return TrustedContactIndex(references, trustedIds)
 }
 
-/** Extracts lowercase hex peer IDs from accepted, non-terminal direct messages, excluding [ownIds]. */
+/** Extracts lowercase hex peer IDs from accepted, non-terminal direct messages in list order, excluding [ownIds]. */
 internal fun activeDirectMessagePeers(
     chatItems: List<ChatListItem>,
     ownIds: Set<String>,
 ): Set<String> {
-    val peers = hashSetOf<String>()
+    val peers = linkedSetOf<String>()
     chatItems.forEach { item ->
         if (item.isAcceptedDirectMessage()) {
             val peer =
-                (item.otherMemberAccount ?: item.presentationOtherMemberAccount)
+                item
+                    .directMessagePeer()
                     ?.trim()
                     ?.lowercase(Locale.ROOT)
             if (!peer.isNullOrEmpty() && peer !in ownIds) {
@@ -180,6 +206,12 @@ internal fun activeDirectMessagePeers(
         }
     }
     return peers
+}
+
+/** Reads a chat's current peer, using the display projection only until a roster is available. */
+internal fun ChatListItem.directMessagePeer(): String? {
+    val roster = memberSnapshot ?: return otherMemberAccount ?: presentationOtherMemberAccount
+    return otherMemberAccount?.takeIf { roster.memberCount == DIRECT_MEMBER_COUNT }
 }
 
 /** Builds a [TrustedContactReference] merging saved nickname, cached profile names, and NIP-05 fields. */
@@ -269,7 +301,7 @@ private val terminalLifecycleStates =
 /** True when this chat row is an accepted, active direct message rather than a group, invite, or ended chat. */
 internal fun ChatListItem.isAcceptedDirectMessage(): Boolean {
     val row = projection
-    val usableRow = isDm() && !removed && !inviteConfirmationUnresolved
+    val usableRow = isDirectByCurrentRoster() && !removed && !inviteConfirmationUnresolved
     val activeMembership =
         !group.pendingConfirmation &&
             row?.pendingConfirmation != true &&
@@ -280,3 +312,7 @@ internal fun ChatListItem.isAcceptedDirectMessage(): Boolean {
             row?.lifecycleState !in terminalLifecycleStates
     return usableRow && activeMembership && activeLifecycle
 }
+
+/** Use the same membership evidence for accepting direct chats and excluding blocked agents. */
+internal fun ChatListItem.isDirectByCurrentRoster(): Boolean =
+    memberSnapshot?.let { GroupProjector.isDm(projection?.conversationKind, it.memberCount, group.name) } ?: isDm()

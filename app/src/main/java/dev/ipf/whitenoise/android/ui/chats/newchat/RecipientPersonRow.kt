@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.LookalikeCandidate
 import dev.ipf.whitenoise.android.core.RecipientSearch
@@ -57,6 +58,7 @@ internal fun RecipientPersonRow(
     // it must neither hide a lookalike warning nor override a loaded list after an unfollow.
     val pendingFollow =
         candidate.isFollowing && followedAccount != null && LocalFollowedPeople.current === FollowedPeople.None
+    val warningCandidate = person.selectedRecipient ?: candidate
     val pictures = picturesOf(candidate, person.suggestionPictures)
     WithPicturePermission(pictures) {
         PersonRow(
@@ -85,22 +87,54 @@ internal fun RecipientPersonRow(
             titleMaxLines = titleMaxLines,
             secondaryContent =
                 lookalikeSecondaryContent(
-                    candidate.takeUnless { isFollowed }?.lookalikeCandidate(),
+                    warningCandidate
+                        .takeUnless { isFollowed }
+                        ?.lookalikeCandidate(selected = person.selectedRecipient != null),
                     secondaryContent,
                     candidatePictureUrl = candidate.searchProfile?.picture,
+                    selectedTitle = title.takeIf { person.selectedRecipient != null },
+                    selectedRecipient = person.selectedRecipient,
+                    selectedPublishedProfile = person.selectedPublishedProfile,
+                    selectedPictureRemoved = person.selectedPictureRemoved,
                 ),
             trailing = trailing,
         )
     }
 }
 
-/** Discovery can have raw labels and an address before a profile reaches the local cache. */
-private fun RecipientSearch.Candidate.lookalikeCandidate() =
+/** Keeps the local profile already known when this directory result is chosen. */
+internal fun RecipientSearch.Candidate.forSelection(appState: WhiteNoiseAppState): RecipientSearch.Candidate =
+    if (searchProfile == null) {
+        this
+    } else {
+        copy(cachedProfileAtSelection = appState.profiles.cachedUserProfile(accountIdHex))
+    }
+
+/** A selected row supplies its current sender hint separately from the captured public claims. */
+private fun RecipientSearch.Candidate.lookalikeCandidate(selected: Boolean) =
     LookalikeCandidate(
         accountIdHex,
-        listOfNotNull(searchProfile?.displayName, searchProfile?.name),
+        listOfNotNull(
+            displayName.takeIf {
+                displayNameIsRealName && !hasNickname && !(selected && displayNameIsNotificationHint)
+            },
+            searchProfile?.displayName,
+            searchProfile?.name,
+        ),
         searchProfile?.nip05,
     )
+
+/** Opens a selected person's profile with the same current claims as the picker row. */
+internal fun WhiteNoiseAppState.selectedRecipientPreview(
+    candidate: RecipientSearch.Candidate,
+    publishedProfile: UserProfileMetadataFfi?,
+    pictureRemoved: Boolean,
+): RecipientSearch.Candidate {
+    val directory = candidate.searchProfile ?: return candidate
+    val profile = profiles.cachedUserProfile(candidate.accountIdHex) ?: publishedProfile
+    val preview = if (candidate.keepsCapturedName(profile)) directory else profile
+    return candidate.copy(searchProfile = if (pictureRemoved) preview?.copy(picture = null) else preview)
+}
 
 /** Reject callbacks from an old picker even before Compose disposes it. */
 internal fun WhiteNoiseAppState.ownsRecipientPicker(

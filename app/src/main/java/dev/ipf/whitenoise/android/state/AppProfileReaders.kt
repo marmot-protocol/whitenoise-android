@@ -7,6 +7,7 @@ import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.IdentityFormatter
+import dev.ipf.whitenoise.android.core.ProfileSanitizer
 
 // Name, npub, avatar and mention readers over the profile presentation cache. They read
 // cached presentations only and leave misses to the owner's off-main materialization.
@@ -21,8 +22,7 @@ internal fun AppProfilePresentations.networkDisplayName(accountIdHex: String): S
 internal fun AppProfilePresentations.networkDisplayNameOrNull(accountIdHex: String): String? {
     profileDisplayName(accountIdHex)?.let { return it }
     requestProfile(accountIdHex)
-    val accountLabel = accounts.firstOrNull { it.accountIdHex == accountIdHex }?.label
-    return networkDisplayNameFallback(accountLabel, accountIdHex) { "" }.takeIf(String::isNotEmpty)
+    return localAccountNameOrNull(accountIdHex)
 }
 
 // Pure read for use inside remember{}: returns the cached display name or null.
@@ -49,8 +49,33 @@ internal fun AppProfilePresentations.accountDisplayNameCached(accountIdHex: Stri
     accountDisplayNameCachedOrNull(accountIdHex) ?: cachedUnnamedTitle(accountIdHex)
 
 /** [accountDisplayNameCached] without its generated or key fallback: a hinted, published or local account name. */
-internal fun AppProfilePresentations.accountDisplayNameCachedOrNull(accountIdHex: String): String? {
-    chatMemberNameCached(accountIdHex)?.let { return it }
+internal fun AppProfilePresentations.accountDisplayNameCachedOrNull(accountIdHex: String): String? =
+    chatMemberNameCached(accountIdHex) ?: localAccountNameOrNull(accountIdHex)
+
+/** Carries the display name source into a restorable recipient selection. */
+internal data class AccountSelectionName(
+    val text: String?,
+    val fromNotification: Boolean = false,
+)
+
+/** Reads the published name before the transient notification hint, with the caller's normal lookup policy. */
+internal fun AppProfilePresentations.accountSelectionName(
+    accountIdHex: String,
+    cachedOnly: Boolean,
+): AccountSelectionName {
+    val published = if (cachedOnly) cachedDisplayName(accountIdHex) else profilePresentation(accountIdHex).displayName
+    ProfileSanitizer.displayName(published)?.let { return AccountSelectionName(it) }
+    val rawHint = notificationDisplayNameHint(accountIdHex)
+    val hint = notificationDisplayNameHint(rawHint)
+    return if (hint != null) {
+        AccountSelectionName(hint, fromNotification = true)
+    } else {
+        if (!cachedOnly) requestProfile(accountIdHex)
+        AccountSelectionName(localAccountNameOrNull(accountIdHex))
+    }
+}
+
+private fun AppProfilePresentations.localAccountNameOrNull(accountIdHex: String): String? {
     val accountLabel = accounts.firstOrNull { it.accountIdHex == accountIdHex }?.label
     return networkDisplayNameFallback(accountLabel, accountIdHex) { "" }.takeIf(String::isNotEmpty)
 }

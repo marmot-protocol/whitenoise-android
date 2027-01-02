@@ -51,7 +51,7 @@ internal fun NewGroupRecipientPickerScreen(
 ) {
     if (appState.signOutInProgress || appState.wipeInProgress) return
     key(appState.activeAccountRef, appState.runtimeGeneration) {
-        ProvideLookalikeRows(appState) {
+        ProvideLookalikeRows(appState, accountWide = suggestions?.accountWide) {
             NewGroupRecipientAccountScreen(
                 appState,
                 selected,
@@ -125,7 +125,7 @@ private fun NewGroupRecipientAccountScreen(
     /** Adds or removes a candidate, never the active account itself. */
     fun toggle(candidate: RecipientSearch.Candidate) {
         if (!owner.isCurrent()) return
-        if (!toggleNewGroupRecipient(selected, candidate, activeHex, queryState, onMemberRemoved)) return
+        if (!toggleMember(selected, candidate.forSelection(appState), activeHex, queryState, onMemberRemoved)) return
         if (!selectedFilter.value && queryState.text.isBlank()) listState.requestScrollToItem(0)
     }
 
@@ -186,7 +186,7 @@ private fun NewGroupRecipientAccountScreen(
 }
 
 /** Toggles [candidate] in [selected], excluding [activeHex] and notifying [onMemberRemoved] on removal. */
-private fun toggleNewGroupRecipient(
+private fun toggleMember(
     selected: SnapshotStateList<RecipientSearch.Candidate>,
     candidate: RecipientSearch.Candidate,
     activeHex: String?,
@@ -230,11 +230,7 @@ private fun rememberNewGroupPickerMatches(
         profileRevision,
     ) {
         if (identifier && resolutionHex != null) {
-            resolvedHex
-                ?.let { hex ->
-                    val npub = appState.npubForDisplay(hex)
-                    listOf(RecipientSearch.Candidate(hex, appState.displayName(hex), npub, isLookedUp = true))
-                }.orEmpty()
+            listOfNotNull(resolvedHex?.let(appState::resolvedRecipient))
         } else {
             recipientDirectoryMatches(
                 query,
@@ -254,10 +250,10 @@ private fun rememberNewGroupPickerMatches(
 private fun rememberNewGroupPickerSuggestions(
     appState: WhiteNoiseAppState,
     activeHex: String?,
-    selected: List<RecipientSearch.Candidate>,
+    selected: SnapshotStateList<RecipientSearch.Candidate>,
 ): RecipientSuggestions {
     val selectedIds = selected.mapTo(mutableSetOf()) { it.accountIdHex }
-    return rememberRecipientSuggestions(appState, activeHex, selectedIds)
+    return rememberRecipientSuggestions(appState, activeHex, selectedIds, selected)
 }
 
 /** Remaps the selected rows when the current profile or permission changes. */

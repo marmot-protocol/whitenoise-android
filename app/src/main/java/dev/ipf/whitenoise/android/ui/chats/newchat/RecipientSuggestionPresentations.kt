@@ -8,10 +8,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.res.stringResource
+import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.core.PicturePermission
 import dev.ipf.whitenoise.android.core.PrivateContactAvatarLoader
+import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.core.canonicalNpubFromHex
 import dev.ipf.whitenoise.android.state.AccountWideForwardTargets
@@ -19,33 +21,39 @@ import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.PeoplePictures
 import dev.ipf.whitenoise.android.state.ProfilePresentation
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.authoredDisplayNameOrNull
 import dev.ipf.whitenoise.android.state.cachedNpub
 import dev.ipf.whitenoise.android.state.groupPresentationChatsController
 import dev.ipf.whitenoise.android.state.networkDisplayNameFallback
+import dev.ipf.whitenoise.android.state.notificationDisplayNameHint
 import dev.ipf.whitenoise.android.state.readDefaultPseudonymOffMain
 import dev.ipf.whitenoise.android.state.readNpubPresentationOffMain
 import dev.ipf.whitenoise.android.state.retainedRecipientPictureEvidence
 import dev.ipf.whitenoise.android.ui.common.LocalFollowsNow
+import dev.ipf.whitenoise.android.ui.profile.ProfileAccountWideGroupsHolder
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.yield
 
-/** Loaded chat rows and the surviving older rows for the current picker session. */
+/** Loaded chat rows and the surviving older rows for the current picker session, read through [accountWide]. */
 internal data class RecipientChats(
     val active: List<ChatListItem>,
     val snapshot: AccountWideForwardTargets?,
+    val accountWide: ProfileAccountWideGroupsHolder,
 )
 
-/** The locally known candidates and the live permission for their pictures. */
+/** The locally known candidates, the live permission for their pictures and the complete chat list behind them. */
 internal data class RecipientSuggestions(
     val candidates: List<RecipientSearch.Candidate>,
     val pictures: PicturePermission,
     val selectedPictures: SelectedRecipientPictures,
+    val accountWide: ProfileAccountWideGroupsHolder,
 )
 
 /** A picker's current permission and the profile publications retained for its selected recipients. */
 internal data class SelectedRecipientPictures(
     val permission: PicturePermission,
     val published: Map<String, ProfilePresentation>,
+    val publishedProfiles: Map<String, UserProfileMetadataFfi>,
 )
 
 private data class RecipientLocalPresentation(
@@ -134,15 +142,41 @@ private fun WhiteNoiseAppState.presentLocalRecipient(
     val publishedName = if (cached == null || cached == ProfilePresentation.Empty) local?.name else cached.displayName
     val publishedAvatar = cached.avatarWithLocalFallback(local?.avatarUrl)
     val accountLabel = accounts.firstOrNull { it.accountIdHex == id }?.label
+    val nickname = contactNickname(id)
+    val hint = profiles.notificationDisplayNameHint(id).takeIf { nickname == null && publishedName == null }
     val name =
-        contactNickname(id) ?: publishedName ?: profiles.notificationDisplayNameHint(id)
+        nickname ?: publishedName ?: hint
             ?: networkDisplayNameFallback(accountLabel, id) { "" }.takeIf(String::isNotEmpty)
     val npub = profiles.cachedNpub(id) ?: local?.npub.orEmpty()
     return candidate.copy(
         displayName = name ?: local?.pseudonym ?: npub.shortRecipientKey().orEmpty(),
         displayNameIsRealName = name != null,
+        hasNickname = nickname != null,
         npub = npub,
         localChatAvatarUrl = publishedAvatar,
+        displayNameIsNotificationHint = hint != null,
+    )
+}
+
+/** A resolved key can display a generated label without claiming it as the person's name. */
+internal fun WhiteNoiseAppState.resolvedRecipient(accountIdHex: String): RecipientSearch.Candidate {
+    val nickname = contactNickname(accountIdHex)
+    val publishedName = ProfileSanitizer.displayName(profiles.profilePresentation(accountIdHex).displayName)
+    val hint =
+        if (nickname == null && publishedName == null) {
+            notificationDisplayNameHint(profiles.notificationDisplayNameHint(accountIdHex))
+        } else {
+            null
+        }
+    val name = nickname ?: publishedName ?: hint ?: authoredDisplayNameOrNull(accountIdHex, nickname)
+    return RecipientSearch.Candidate(
+        accountIdHex = accountIdHex,
+        displayName = name ?: networkDisplayName(accountIdHex),
+        npub = npubForDisplay(accountIdHex),
+        isLookedUp = true,
+        displayNameIsRealName = name != null,
+        hasNickname = nickname != null,
+        displayNameIsNotificationHint = hint != null,
     )
 }
 

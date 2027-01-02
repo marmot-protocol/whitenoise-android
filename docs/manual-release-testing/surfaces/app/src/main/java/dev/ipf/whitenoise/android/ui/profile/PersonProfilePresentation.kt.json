@@ -4,6 +4,14 @@
   "categories": {
     "source_coverage": [
       {
+        "surface": "Start group recipient draft from profile and direct chat details",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonProfilePresentation.kt",
+        "anchor": "internal fun WhiteNoiseAppState.profileGroupRecipient(",
+        "test_ids": [
+          "SEC-028"
+        ]
+      },
+      {
         "surface": "Person profile current viewer callback lifetime",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonProfilePresentation.kt",
         "anchor": "internal class PersonProfileOwner(",

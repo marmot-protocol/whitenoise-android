@@ -42,7 +42,6 @@ import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.core.SupportContact
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.common.OFFICIAL_VERIFIED_BADGE_COMPACT_TAG
-import dev.ipf.whitenoise.android.ui.group.AddMemberSelectionSaver
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
 import dev.ipf.whitenoise.android.ui.share.appStateWithDirectChat
@@ -224,7 +223,7 @@ class AddMemberPickerScreenshotTest : ShotsComposeV2Test() {
     @Test fun restoredSearchResultKeepsItsName() {
         val person = RecipientSearch.Candidate(REVIEW_FIRST_MEMBER_HEX, "Maya", REVIEW_FIRST_MEMBER_NPUB)
         val restored =
-            with(AddMemberSelectionSaver) {
+            with(recipientSelectionSaver()) {
                 val saved = requireNotNull(SaverScope { true }.save(mutableStateListOf(person)))
                 requireNotNull(restore(saved))
             }

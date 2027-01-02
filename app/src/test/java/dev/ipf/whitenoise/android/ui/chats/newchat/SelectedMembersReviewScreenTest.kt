@@ -31,6 +31,8 @@ import dev.ipf.whitenoise.android.ui.icons.automirrored.filled.Send
 import dev.ipf.whitenoise.android.ui.icons.filled.Check
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
@@ -88,6 +90,21 @@ class SelectedMembersReviewScreenTest {
         composeRule.onNodeWithText(frozenPlaceholderMember.displayName).assertIsDisplayed()
         state.setContactNickname(frozenPlaceholderMember.accountIdHex, "Camille Example")
         composeRule.onNodeWithText("Camille Example").assertIsDisplayed()
+    }
+
+    /** A pasted key can keep its identity after recreation and lose a private nickname when it is cleared. */
+    @Test fun clearedNicknameDoesNotBecomeARealNameInSelectedGroup() {
+        val state = appState()
+        val id = frozenPlaceholderMember.accountIdHex
+        val nickname = "Camille Example"
+        state.setContactNickname(id, nickname)
+        val selected = restoredRecipients(savedRecipient(state.resolvedRecipient(id))).single()
+        assertEquals(nickname, groupPickerPerson(state, selected).candidate.displayName)
+
+        state.setContactNickname(selected.accountIdHex, "")
+        val updated = groupPickerPerson(state, selected).candidate
+        assertNotEquals(nickname, updated.displayName)
+        assertFalse(updated.displayNameIsRealName)
     }
 
     /** Review rows show each person's full identity and a large remove target. */

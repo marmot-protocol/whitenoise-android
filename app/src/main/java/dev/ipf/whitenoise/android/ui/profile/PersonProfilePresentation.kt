@@ -1,11 +1,70 @@
 package dev.ipf.whitenoise.android.ui.profile
 
+import dev.ipf.whitenoise.android.core.RecipientSearch
+import dev.ipf.whitenoise.android.state.AccountSelectionName
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ProfileAccountWideGroups
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.accountSelectionName
 import dev.ipf.whitenoise.android.state.forwardTargets
 import dev.ipf.whitenoise.android.state.mergeForwardTargets
+import dev.ipf.whitenoise.android.ui.common.abbreviatesPublicKey
 import kotlinx.coroutines.CancellationException
+
+/** Resolves the profile heading's name without counting a shortened key as one. */
+internal fun profileSheetName(
+    state: WhiteNoiseAppState,
+    accountIdHex: String?,
+    publishedName: String?,
+    npub: String,
+): AccountSelectionName {
+    val name =
+        when {
+            publishedName != null -> AccountSelectionName(publishedName)
+            accountIdHex != null -> state.profiles.accountSelectionName(accountIdHex, cachedOnly = false)
+            else -> AccountSelectionName(null)
+        }
+    return if (name.text?.let { abbreviatesPublicKey(it, npub) } == true) AccountSelectionName(null) else name
+}
+
+/** Preserves the profile heading and its name source when opening group creation. */
+internal fun WhiteNoiseAppState.profileGroupRecipient(
+    accountIdHex: String,
+    title: String,
+    npub: String,
+    name: AccountSelectionName,
+    nickname: String?,
+): RecipientSearch.Candidate {
+    val cached = profiles.cachedUserProfile(accountIdHex)
+    // A cached name can supersede a stale directory name while discovery still supplies the address.
+    val discovered =
+        pendingProfileMetadata?.let { result ->
+            val avatar = profiles.cachedPresentation(accountIdHex)?.avatarUrl
+            val local = resolveProfileSheetMetadata(cached, null, avatar)
+            val shown = resolveProfileSheetMetadata(cached, result, avatar)
+            val addsClaim =
+                shown.displayName != local.displayName ||
+                    shown.nip05 != local.nip05 ||
+                    shown.pictureUrl != local.pictureUrl
+            result.takeIf { addsClaim }?.copy(
+                // A secondary directory name can be the only reason the picker warns about this person.
+                name = result.name.takeIf { local.displayName == null },
+                displayName = shown.displayName,
+                nip05 = shown.nip05,
+                picture = shown.pictureUrl,
+            )
+        }
+    return RecipientSearch.Candidate(
+        accountIdHex,
+        title,
+        npub,
+        searchProfile = discovered,
+        displayNameIsRealName = nickname != null || name.text != null,
+        hasNickname = nickname != null,
+        cachedProfileAtSelection = discovered?.let { cached },
+        displayNameIsNotificationHint = nickname == null && name.fromNotification,
+    )
+}
 
 /** Presentation callbacks expire on account/runtime replacement or disposal; accepted native work keeps its owner. */
 internal class PersonProfileOwner(

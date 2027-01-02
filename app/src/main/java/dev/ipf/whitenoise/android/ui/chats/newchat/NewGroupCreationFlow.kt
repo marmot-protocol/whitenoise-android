@@ -7,11 +7,10 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
-import androidx.compose.runtime.toMutableStateList
+import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -65,11 +64,7 @@ private fun NewGroupAccountFlow(
     /** True while the flow still belongs to the account and runtime that started it. */
     fun current() = active && appState.ownsRecipientPicker(account, runtime)
     val activeHex = appState.accountHexForRef(account)
-    val selected =
-        rememberSaveable(saver = GroupMemberSelectionSaver) { initialGroupMemberSelection(initialMembers, activeHex) }
-    val selectedIds = remember(selected.toList()) { selected.mapTo(mutableSetOf()) { it.accountIdHex } }
-    val pickerAccountHex = activeHex ?: appState.activeAccount?.accountIdHex
-    val suggestions = rememberRecipientSuggestions(appState, pickerAccountHex, selectedIds)
+    val (selected, suggestions) = rememberNewGroupPickerInputs(appState, activeHex, initialMembers)
     val draft =
         rememberNewGroupDraft(
             initialRetentionSeconds = appState.defaultDisappearingMessagesSeconds(account),
@@ -125,6 +120,28 @@ private fun NewGroupAccountFlow(
     }
 }
 
+/** Keeps a New group selection and the last public claims shown for its selected people. */
+@Composable
+private fun rememberNewGroupPickerInputs(
+    appState: WhiteNoiseAppState,
+    activeHex: String?,
+    initialMembers: List<RecipientSearch.Candidate>,
+): Pair<SnapshotStateList<RecipientSearch.Candidate>, RecipientSuggestions> {
+    val selectedProfiles =
+        remember(appState.activeAccountRef, appState.runtimeGeneration) {
+            mutableStateOf(emptyMap<String, UserProfileMetadataFfi>())
+        }
+    val selected =
+        rememberSaveable(saver = recipientSelectionSaver { selectedProfiles.value }) {
+            initialGroupMemberSelection(initialMembers, activeHex)
+        }
+    val selectedIds = remember(selected.toList()) { selected.mapTo(mutableSetOf()) { it.accountIdHex } }
+    val pickerAccountHex = activeHex ?: appState.activeAccount?.accountIdHex
+    val suggestions =
+        rememberRecipientSuggestions(appState, pickerAccountHex, selectedIds, selected) { selectedProfiles.value = it }
+    return selected to suggestions
+}
+
 /** Seeds the mutable selection list while excluding the active creator. */
 private fun initialGroupMemberSelection(
     initialMembers: List<RecipientSearch.Candidate>,
@@ -166,13 +183,6 @@ private fun removeUnacceptedGroupMember(
         draft.removeInitialAdmin(accountId)
     }
 }
-
-/** Saves chosen public references and display fallbacks only; native discovery metadata is not persisted. */
-private val GroupMemberSelectionSaver =
-    listSaver<SnapshotStateList<RecipientSearch.Candidate>, String>(
-        save = { members -> members.flatMap(::savedRecipient) },
-        restore = { saved -> restoredRecipients(saved).toMutableStateList() },
-    )
 
 internal enum class NewGroupCreateStage {
     Creating,

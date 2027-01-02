@@ -2,17 +2,10 @@ package dev.ipf.whitenoise.android.ui.profile
 
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import dev.ipf.whitenoise.android.state.LookalikeMatchRequest
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.activeDirectMessagePeers
-import dev.ipf.whitenoise.android.state.isAcceptedDirectMessage
-import dev.ipf.whitenoise.android.state.isDmPeerKnownBlocked
-import dev.ipf.whitenoise.android.state.normalizedLowerHex
-import dev.ipf.whitenoise.android.state.profileGroupPickerRevision
 import dev.ipf.whitenoise.android.ui.chats.newchat.StartChatErrorCard
 import dev.ipf.whitenoise.android.ui.chats.newchat.StartChatErrorUiState
 import dev.ipf.whitenoise.android.ui.common.LookalikeWarningBanner
@@ -69,12 +62,12 @@ internal fun ProfileSheetStatusBanners(
                     candidateNip05 = target.profile.nip05,
                     candidatePictureUrl = target.profile.pictureUrl,
                 ),
+                accountWide = target.accountWide,
             )
         } else {
             null
         }
-    val warning = lookalikeNotice?.takeUnless { hasAcceptedChatBeyondWindow(appState, target.accountWide, targetHex) }
-    warning?.let { notice ->
+    lookalikeNotice?.let { notice ->
         LookalikeWarningBanner(
             match = notice.match,
             dismissEnabled = notice.dismissEnabled,
@@ -93,39 +86,5 @@ internal fun ProfileSheetStatusBanners(
             onInvite = errors.onInviteChat,
             onCopy = errors.onCopyError,
         )
-    }
-}
-
-/**
- * Whether the user accepted a direct chat with [peer] that the chat list has not loaded. The warning's own trust only
- * covers the loaded ones, and it stays until the complete list says otherwise. A block list that cannot be read takes
- * no trust away, the same as for the agents in Settings.
- */
-@Composable
-private fun hasAcceptedChatBeyondWindow(
-    appState: WhiteNoiseAppState,
-    accountWide: ProfileAccountWideGroupsHolder?,
-    peer: String?,
-): Boolean {
-    val person = normalizedLowerHex(peer)
-    if (accountWide == null || person == null) return false
-    val groups = accountWide.current()
-    val rosters = appState.profileGroupPickerRevision
-    val blocks = appState.runtimeMirrors.blocks.revision
-    // Until its members are read, a direct chat may not name its peer.
-    val unread =
-        remember(groups, rosters, person) {
-            groups.snapshot
-                ?.missingMemberGroupIds { chat ->
-                    chat.isAcceptedDirectMessage() &&
-                        activeDirectMessagePeers(listOf(chat), emptySet()).all { it == person }
-                }.orEmpty()
-        }
-    LaunchedEffect(accountWide, groups.snapshot, unread) {
-        if (unread.isNotEmpty()) accountWide.readMembersLocally(unread)
-    }
-    return remember(groups, rosters, blocks, person) {
-        val chats = groups.snapshot?.items { appState.isDmPeerKnownBlocked(it, appState.activeAccountRef) }
-        person in activeDirectMessagePeers(chats.orEmpty(), emptySet())
     }
 }

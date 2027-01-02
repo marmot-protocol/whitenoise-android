@@ -2,21 +2,25 @@ package dev.ipf.whitenoise.android.ui.chats.newchat
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.SnapshotStateList
+import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.core.ChatListIdentifierSearch
 import dev.ipf.whitenoise.android.core.Nip05Resolver
 import dev.ipf.whitenoise.android.core.ProfileFieldValidation
 import dev.ipf.whitenoise.android.core.RecipientReference
+import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.currentProjectedItems
 import dev.ipf.whitenoise.android.state.groupPresentationChatsController
 import dev.ipf.whitenoise.android.state.mergeForwardTargets
 import dev.ipf.whitenoise.android.state.profileGroupPickerRevision
 import dev.ipf.whitenoise.android.state.resolveNostrEntityAccountIdHex
-import dev.ipf.whitenoise.android.ui.profile.rememberProfileAccountWideGroups
+import dev.ipf.whitenoise.android.ui.profile.rememberAccountWideChats
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.filter
@@ -135,25 +139,33 @@ internal fun rememberRecipientSuggestions(
     appState: WhiteNoiseAppState,
     activeAccountIdHex: String?,
     selectedIds: Set<String> = emptySet(),
+    selection: SnapshotStateList<RecipientSearch.Candidate>? = null,
+    onSelectedProfiles: ((Map<String, UserProfileMetadataFfi>) -> Unit)? = null,
 ): RecipientSuggestions {
     val chats = rememberRecipientChats(appState)
     val candidates =
         remember(chats.active, activeAccountIdHex) {
             deriveRecipientCandidates(chats.active, activeAccountIdHex, displayName = { "" }, npub = { "" })
         }
-    val published = rememberRecipientProfileUpdates(appState, candidates, selectedIds)
+    val published = rememberRecipientProfileUpdates(appState, candidates, selectedIds, selection)
+    if (onSelectedProfiles != null) SideEffect { onSelectedProfiles(published.selectedProfiles) }
     val selectedProfiles =
         buildMap {
-            for (id in selectedIds) published[id]?.let { put(id, it) }
+            for (id in selectedIds) published.presentations[id]?.let { put(id, it) }
         }
     val pictures = rememberRecipientPicturePermission(appState, chats)
     return RecipientSuggestions(
-        rememberRecipientPresentations(appState, candidates, published),
+        rememberRecipientPresentations(appState, candidates, published.presentations),
         pictures,
-        SelectedRecipientPictures(pictures, selectedProfiles),
+        SelectedRecipientPictures(pictures, selectedProfiles, published.selectedProfiles),
+        chats.accountWide,
     )
 }
 
+/**
+ * Assembles the active account's chat context, including previously fetched chats that remain valid when the roster
+ * changes.
+ */
 @Composable
 private fun rememberRecipientChats(appState: WhiteNoiseAppState): RecipientChats {
     val accountRef = appState.activeAccountRef
@@ -161,12 +173,7 @@ private fun rememberRecipientChats(appState: WhiteNoiseAppState): RecipientChats
     val chatsController =
         appState.groupPresentationChatsController?.takeIf { accountRef != null && it.accountRef == accountRef }
     val ownsChats = chatsController != null && appState.ownsRecipientPicker(accountRef, appState.runtimeGeneration)
-    val holder =
-        rememberProfileAccountWideGroups(
-            appState,
-            enabled = ownsChats,
-            refreshRevision = rememberOffWindowRecipientRevision(chatsController),
-        )
+    val holder = rememberAccountWideChats(appState, accountRef)
     val lastRead = holder.value.snapshot
     val chatsRevision = chatsController?.forwardTargetsRevision
     val rosterRevision = appState.profileGroupPickerRevision
@@ -191,7 +198,7 @@ private fun rememberRecipientChats(appState: WhiteNoiseAppState): RecipientChats
             val retained = if (ownsChats) chatsController?.currentProjectedItems().orEmpty() else emptyList()
             mergeForwardTargets(retained, olderChats).filterNot { it.group.archived }
         }
-    return RecipientChats(activeChats, lastRead)
+    return RecipientChats(activeChats, lastRead, holder)
 }
 
 internal fun canSubmitNewChatSheet(

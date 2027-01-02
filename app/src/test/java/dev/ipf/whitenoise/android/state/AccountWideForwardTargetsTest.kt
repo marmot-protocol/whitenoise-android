@@ -325,6 +325,21 @@ class AccountWideForwardTargetsTest {
             assertEquals(1, reads)
         }
 
+    /** The local picker read must include a chat that arrived after the account-wide list was captured. */
+    @Test
+    fun aNewRetainedChatCanReadMembersBeforeTheNextCompleteList() =
+        runTest {
+            val controller =
+                rosterController(rows = emptyList()) { _, _ ->
+                    listOf(member(ACCOUNT_HEX, true), member(PEER_B, false))
+                }
+            val snapshot = requireNotNull(controller.loadAccountWideForwardTargets())
+            controller.applyChatListRow(chatRow(BEYOND))
+            assertFalse(controller.hasMemberSnapshot(BEYOND))
+            assertEquals(emptySet<String>(), snapshot.readMembersLocally(setOf(BEYOND)))
+            assertTrue(controller.hasMemberSnapshot(BEYOND))
+        }
+
     @Test
     fun failedRetainedRosterRemainsAnUnresolvedFullChatListRow() =
         runTest {

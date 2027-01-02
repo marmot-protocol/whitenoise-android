@@ -30,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
@@ -53,6 +54,7 @@ import dev.ipf.whitenoise.android.ui.common.trackWhiteNoiseHeader
 import dev.ipf.whitenoise.android.ui.icons.Icons
 import dev.ipf.whitenoise.android.ui.icons.automirrored.filled.ArrowForward
 import dev.ipf.whitenoise.android.ui.keyboard.HardwareShortcutBlocker
+import dev.ipf.whitenoise.android.ui.profile.ProfileAccountWideGroupsHolder
 import dev.ipf.whitenoise.android.ui.qr.QrScannerDialog
 import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
 import dev.ipf.whitenoise.android.ui.testing.exposePerformanceTestTags
@@ -100,6 +102,7 @@ internal fun ContactPickerScreen(
     reviewOpen: MutableState<Boolean>? = null,
     // A picker that overlays a chat and returns to it, like Share user, leads with Close; pushed steps keep Back.
     navigation: WhiteNoiseTopBarNavigation = WhiteNoiseTopBarNavigation.Back,
+    onSelectedProfiles: ((Map<String, UserProfileMetadataFfi>) -> Unit)? = null,
 ) {
     val selection = eligibleContactSelection(selected, excludeAccountIdHexes)
     val queryState = rememberTextFieldState()
@@ -129,7 +132,8 @@ internal fun ContactPickerScreen(
     val activeHex = appState.activeAccount?.accountIdHex
     val addingMembers = reviewGroup != null
     val selectedIds = remember(selection) { selection.mapTo(mutableSetOf()) { it.accountIdHex } }
-    val (candidates, pictures, reviewPictures) = rememberRecipientSuggestions(appState, activeHex, selectedIds)
+    val suggestions = rememberRecipientSuggestions(appState, activeHex, selectedIds, selected, onSelectedProfiles)
+    val (candidates, pictures, reviewPictures) = suggestions
     if (reviewingSelection && reviewGroup == null) {
         SelectedMembersReviewScreen(
             members = selection,
@@ -208,7 +212,7 @@ internal fun ContactPickerScreen(
             if (addingMembers && identifierQuery) queryState.replaceRecipientText("")
         } else {
             val picked = if (addingMembers) candidate.forGroupSelection(appState) else candidate
-            selected.add(if (addingMembers) 0 else selected.size, picked)
+            selected.add(if (addingMembers) 0 else selected.size, picked.forSelection(appState))
             listState.requestScrollToItem(0)
             queryState.replaceRecipientText("")
         }
@@ -242,11 +246,7 @@ internal fun ContactPickerScreen(
                 icon = confirmIcon,
                 onClick = {
                     if (canConfirm) {
-                        if (onInitialAdminChange != null || reviewGroup != null) {
-                            reviewingSelection = true
-                        } else {
-                            onConfirm()
-                        }
+                        if (onInitialAdminChange != null || addingMembers) reviewingSelection = true else onConfirm()
                     }
                 },
                 // The outer performance selector wins in benchmark builds; other builds keep the stable tag.
@@ -279,7 +279,7 @@ internal fun ContactPickerScreen(
                 tagPrefix = "contact_picker.filter",
             )
             // The bar's tint follows the list position, so a search that shrinks the list to the top clears it.
-            ContactPickerList(appState, listState, Modifier.weight(1f)) {
+            ContactPickerList(appState, suggestions.accountWide, listState, Modifier.weight(1f)) {
                 if (showingSelected || pinSelection) {
                     if (!showingSelected && matches.isNotEmpty()) {
                         item { SectionHeader(stringResource(R.string.selected)) }
@@ -303,13 +303,7 @@ internal fun ContactPickerScreen(
                             )
                         val resolvedAccountIdHex = resolvedHex.lowercase(Locale.ROOT)
                         val isSelected = resolvedAccountIdHex in selectedHexes
-                        val candidate =
-                            RecipientSearch.Candidate(
-                                accountIdHex = resolvedAccountIdHex,
-                                displayName = appState.displayName(resolvedAccountIdHex),
-                                npub = appState.npubForDisplay(resolvedAccountIdHex),
-                                isLookedUp = true,
-                            )
+                        val candidate = appState.resolvedRecipient(resolvedAccountIdHex)
                         if (
                             shouldAutoSelectResolvedIdentifier(
                                 autoSelectResolvedIdentifier = autoSelectResolvedIdentifier,
@@ -383,11 +377,12 @@ internal fun ContactPickerScreen(
 @Composable
 private fun ContactPickerList(
     appState: WhiteNoiseAppState,
+    chats: ProfileAccountWideGroupsHolder,
     listState: LazyListState,
     modifier: Modifier,
     content: LazyListScope.() -> Unit,
 ) {
-    ProvideLookalikeRows(appState) {
+    ProvideLookalikeRows(appState, accountWide = chats) {
         WhiteNoiseLazyColumn(
             modifier = modifier.fillMaxWidth().trackWhiteNoiseHeader(listState),
             state = listState,
@@ -445,7 +440,7 @@ internal fun shouldAutoSelectResolvedIdentifier(
 private fun RecipientSearch.Candidate.forGroupSelection(appState: WhiteNoiseAppState): RecipientSearch.Candidate {
     if (appState.contactNickname(accountIdHex) == null) return this
     val name = reviewMemberPublicName(searchProfile?.name) ?: reviewMemberPublicName(searchProfile?.displayName)
-    return copy(displayName = name.orEmpty())
+    return copy(displayName = name.orEmpty(), displayNameIsNotificationHint = false)
 }
 
 /** Returns the staged rows that the current picker can still confirm. */
@@ -504,20 +499,22 @@ private fun LazyListScope.pickedContactRows(
     val visible = if (addingMembers) members else members.asReversed()
     itemsIndexed(visible, key = { _, member -> member.accountIdHex }) { index, member ->
         val hex = member.accountIdHex
+        val publishedProfile = reviewPictures.publishedProfiles[hex]
         val person =
             if (addingMembers) rememberGroupReviewPerson(appState, member, reviewPictures) else null
         val npub = person?.identifier ?: remember(hex) { canonicalNpubFromHex(hex).orEmpty() }
         val shortKey = IdentityFormatter.short(npub, prefix = 10, suffix = 8)
         val name =
             if (person == null) {
-                selectedMemberDisplayName(member, appState)
+                val live = selectedMemberLiveName(appState, hex, reviewPictures.published[hex])
+                selectedMemberDisplayName(member, appState, live, publishedProfile)
             } else {
-                person.publicName
-                    ?: reviewMemberPublicName(member.displayName)?.takeIf { person.nickname == null }
-                    ?: shortKey.ifBlank { stringResource(R.string.unknown) }
+                person.displayName ?: shortKey.ifBlank { stringResource(R.string.unknown) }
             }
         val nickname = person?.let { groupReviewNicknameLabel(it) }
-        val (profileModifier, profileClick) = rememberCandidateProfileClick(appState, member)
+        val pictureRemoved = reviewPictures.published[hex]?.avatarExplicitlyAbsent == true
+        val preview = appState.selectedRecipientPreview(member, publishedProfile, pictureRemoved)
+        val (profileModifier, profileClick) = rememberCandidateProfileClick(appState, preview)
         RecipientPersonRow(
             person =
                 NewMessagePerson(
@@ -533,6 +530,9 @@ private fun LazyListScope.pickedContactRows(
                         )
                     },
                     suggestionPictures = reviewPictures.permission,
+                    selectedRecipient = member,
+                    selectedPublishedProfile = publishedProfile,
+                    selectedPictureRemoved = pictureRemoved,
                 ),
             modifier = profileModifier,
             index = index,

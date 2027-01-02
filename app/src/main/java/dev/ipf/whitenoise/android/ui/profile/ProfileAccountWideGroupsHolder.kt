@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -20,6 +21,7 @@ import dev.ipf.whitenoise.android.state.groupsInvitingProfile
 import dev.ipf.whitenoise.android.state.profileGroupPickerRevision
 import dev.ipf.whitenoise.android.state.readAccountWideForwardTargets
 import dev.ipf.whitenoise.android.state.requestProfileGroupMembers
+import dev.ipf.whitenoise.android.ui.chats.newchat.rememberOffWindowRecipientRevision
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -142,24 +144,46 @@ internal class ProfileAccountWideGroupsHolder(
 
 /**
  * Keeps one [ProfileAccountWideGroupsHolder] per active account and, once [enabled], reads its snapshot again
- * whenever the controller's chat rows change or the caller's [refreshRevision] advances. A surface that is not showing
- * group lookups never pays for the account-wide read.
+ * whenever the controller's chat rows change or a chat outside them does. A surface that is not showing group lookups
+ * never pays for the account-wide read.
  */
 @Composable
 internal fun rememberProfileAccountWideGroups(
     appState: WhiteNoiseAppState,
     enabled: Boolean,
-    refreshRevision: Long = 0L,
 ): ProfileAccountWideGroupsHolder {
     val scope = rememberCoroutineScope()
     val accountRef = appState.activeAccountRef
     val holder =
         remember(appState, accountRef, appState.runtimeGeneration) { ProfileAccountWideGroupsHolder(appState, scope) }
     val rowsRevision = appState.chatRowsRevision()
-    LaunchedEffect(holder, enabled, rowsRevision, refreshRevision) {
+    val offWindowRevision =
+        rememberOffWindowRecipientRevision(appState.groupPresentationChatsController?.takeIf { enabled })
+    LaunchedEffect(holder, enabled, rowsRevision, offWindowRevision) {
         if (enabled) holder.load()
     }
     return holder
+}
+
+/** The complete chat list one part of a screen reads, for the other parts that need it. Null where none is shared. */
+internal val LocalAccountWideChats = compositionLocalOf<ProfileAccountWideGroupsHolder?> { null }
+
+/**
+ * The complete list of [accountRef]'s chats: the one the screen shares, or one read here. It is read only while that
+ * account is active.
+ */
+@Composable
+internal fun rememberAccountWideChats(
+    appState: WhiteNoiseAppState,
+    accountRef: String?,
+): ProfileAccountWideGroupsHolder {
+    LocalAccountWideChats.current?.let { return it }
+    val leaving = appState.signOutInProgress || appState.wipeInProgress
+    val readable =
+        appState.groupPresentationChatsController?.takeIf {
+            !leaving && accountRef == appState.activeAccountRef && it.boundAccountRef == accountRef
+        }
+    return rememberProfileAccountWideGroups(appState, enabled = readable != null)
 }
 
 /** Projects one profile group picker's state for a target identity from the live controller caches. */

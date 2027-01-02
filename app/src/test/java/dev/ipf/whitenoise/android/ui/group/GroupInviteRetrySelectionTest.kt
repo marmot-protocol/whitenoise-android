@@ -30,6 +30,7 @@ import dev.ipf.marmotkit.SendMaintenanceDispositionFfi
 import dev.ipf.marmotkit.SendSummaryFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.RecipientSearch
+import dev.ipf.whitenoise.android.state.AccountSwitchProfileSeed
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationTimelineTestDraftPersistence
 import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds
@@ -47,6 +48,7 @@ import dev.ipf.whitenoise.android.ui.chats.newchat.REVIEW_SECOND_MEMBER_HEX
 import dev.ipf.whitenoise.android.ui.chats.newchat.REVIEW_SECOND_MEMBER_NPUB
 import dev.ipf.whitenoise.android.ui.chats.newchat.SELECTED_MEMBERS_CONFIRM_TAG
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
+import dev.ipf.whitenoise.android.ui.share.profile
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -216,6 +218,60 @@ class GroupInviteRetrySelectionTest {
             }
         } finally {
             fixture.reply.complete(Unit)
+            fixture.controller.onCleared()
+        }
+    }
+
+    /** The actual Details route saves the profile that its picker observed while the selection was open. */
+    @Test
+    fun restoredAddMembersKeepsThePublicClaimsObservedByTheDetailsPicker() {
+        val fixture = Fixture()
+        val restoration = StateRestorationTester(composeRule)
+        val captured = profile("Captured name", name = "Captured name")
+        val revised = profile("Updated name", name = "Updated name")
+        lateinit var draft: GroupAddMemberDraft
+        try {
+            restoration.setContent {
+                WhiteNoiseTheme {
+                    draft = rememberGroupAddMemberDraft(fixture.controller, fixture.state.activeAccountRef)
+                    GroupDetailsScreen(
+                        fixture.state,
+                        fixture.controller,
+                        onBack = {},
+                        onLeft = {},
+                        addMemberDraft = draft,
+                    )
+                }
+            }
+            composeRule.onNodeWithTag("chat_info.add_people").performScrollTo().performClick()
+            composeRule.runOnIdle {
+                fixture.state.profiles.applyAccountSwitchProfileSeed(
+                    AccountSwitchProfileSeed(PEER, captured, captured.name, null),
+                )
+                draft.selection.add(
+                    RecipientSearch.Candidate(
+                        PEER,
+                        checkNotNull(captured.name),
+                        REVIEW_FIRST_MEMBER_NPUB,
+                        searchProfile = captured,
+                        cachedProfileAtSelection = captured,
+                    ),
+                )
+            }
+            composeRule.onNode(hasText("Captured name")).assertIsDisplayed()
+            composeRule.runOnIdle {
+                fixture.state.profiles.applyAccountSwitchProfileSeed(
+                    AccountSwitchProfileSeed(PEER, revised, revised.name, null),
+                )
+            }
+            composeRule.onNode(hasText("Updated name")).assertIsDisplayed()
+
+            restoration.emulateSavedInstanceStateRestore()
+            composeRule.runOnIdle {
+                val restored = draft.selection.single()
+                assertEquals("Updated name", restored.searchProfile?.name)
+            }
+        } finally {
             fixture.controller.onCleared()
         }
     }

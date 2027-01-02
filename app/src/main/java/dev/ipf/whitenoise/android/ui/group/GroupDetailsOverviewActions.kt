@@ -20,6 +20,8 @@ import androidx.compose.ui.res.stringResource
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.ChatLink
 import dev.ipf.whitenoise.android.core.RecipientSearch
+import dev.ipf.whitenoise.android.state.accountSelectionName
+import dev.ipf.whitenoise.android.state.defaultPseudonymOrNull
 import dev.ipf.whitenoise.android.state.openingProfile
 import dev.ipf.whitenoise.android.state.setArchived
 import dev.ipf.whitenoise.android.state.settingForChat
@@ -300,7 +302,18 @@ private fun DmGroupsRoute(
         onAddToGroup = { showDmAddToGroups = true },
         onStartGroup = { origin ->
             if (peerHex != null && peerNpub != null) {
-                val candidate = RecipientSearch.Candidate(peerHex, inputs.sheets.conversationTitle, peerNpub)
+                val state = inputs.sheets.appState
+                val nickname = state.contactNicknameFor(inputs.sheets.controller.boundAccountRef, peerHex)
+                val name = state.profiles.accountSelectionName(peerHex, cachedOnly = true)
+                val candidate =
+                    RecipientSearch.Candidate(
+                        peerHex,
+                        nickname ?: name.text ?: state.defaultPseudonymOrNull(peerHex) ?: state.shortNpub(peerHex),
+                        peerNpub,
+                        displayNameIsRealName = nickname != null || name.text != null,
+                        hasNickname = nickname != null,
+                        displayNameIsNotificationHint = nickname == null && name.fromNotification,
+                    )
                 inputs.onStartGroupWithPeerMeasured?.invoke(candidate, origin)
                     ?: inputs.onStartGroupWithPeer(candidate)
             }

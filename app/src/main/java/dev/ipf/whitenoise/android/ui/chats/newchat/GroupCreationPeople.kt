@@ -7,7 +7,6 @@ import androidx.compose.ui.platform.testTag
 import dev.ipf.whitenoise.android.core.PicturePermission
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.core.RecipientSearch
-import dev.ipf.whitenoise.android.state.ProfilePresentation
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.common.rememberMeasuredControlClick
 
@@ -18,9 +17,11 @@ internal fun groupPickerPerson(
     subtitle: String? = appState.shortNpub(candidate.accountIdHex).takeIf { it.isNotBlank() },
     refreshOnMiss: Boolean = true,
     suggestionPictures: PicturePermission? = null,
-    published: ProfilePresentation? = null,
+    selectedPictures: SelectedRecipientPictures? = null,
 ): NewMessagePerson {
     val id = candidate.accountIdHex
+    val published = selectedPictures?.published?.get(id)
+    val publishedProfile = selectedPictures?.publishedProfiles?.get(id)
     val searchPicture = ProfileSanitizer.protocolImageUrl(candidate.searchProfile?.picture)
     val avatar =
         if (refreshOnMiss) {
@@ -30,9 +31,15 @@ internal fun groupPickerPerson(
         }
     val person =
         if (refreshOnMiss) {
+            val live = selectedMemberLiveName(appState, id, published)
+            val npub = appState.npubForDisplay(id).ifBlank { candidate.npub }
+            val kept = candidate.keepsCapturedName(appState.profiles.cachedUserProfile(id) ?: publishedProfile)
             candidate.copy(
-                displayName = selectedMemberDisplayName(candidate, appState),
-                npub = appState.npubForDisplay(id).ifBlank { candidate.npub },
+                displayName = selectedMemberDisplayName(candidate, appState, live, publishedProfile),
+                displayNameIsRealName =
+                    live != null || (kept && candidate.displayNameIsRealName && !candidate.hasNickname),
+                hasNickname = live != null && candidate.hasNickname,
+                npub = npub,
             )
         } else {
             candidate
@@ -45,13 +52,18 @@ internal fun selectedGroupPickerPerson(
     appState: WhiteNoiseAppState,
     candidate: RecipientSearch.Candidate,
     pictures: SelectedRecipientPictures?,
-): NewMessagePerson =
-    groupPickerPerson(
-        appState,
-        candidate,
-        suggestionPictures = pictures?.permission,
-        published = pictures?.published?.get(candidate.accountIdHex),
+): NewMessagePerson {
+    val person =
+        groupPickerPerson(appState, candidate, suggestionPictures = pictures?.permission, selectedPictures = pictures)
+    val profile = pictures?.publishedProfiles?.get(candidate.accountIdHex)
+    val pictureRemoved = pictures?.published?.get(candidate.accountIdHex)?.avatarExplicitlyAbsent == true
+    return person.copy(
+        candidate = appState.selectedRecipientPreview(person.candidate, profile, pictureRemoved),
+        selectedRecipient = candidate,
+        selectedPublishedProfile = profile,
+        selectedPictureRemoved = pictureRemoved,
     )
+}
 
 /** The direct chat already known for [accountIdHex], so a pasted or scanned key opens it like its listed row does. */
 internal fun List<RecipientSearch.Candidate>.knownDirectChatId(accountIdHex: String): String? =
@@ -117,11 +129,7 @@ internal fun rememberNewMessagePeople(
     ) {
         val displayed =
             if (resolvedIdentifier) {
-                resolvedHex
-                    ?.let {
-                        val npub = appState.npubForDisplay(it)
-                        listOf(RecipientSearch.Candidate(it, appState.displayName(it), npub, isLookedUp = true))
-                    }.orEmpty()
+                listOfNotNull(resolvedHex?.let(appState::resolvedRecipient))
             } else {
                 matches
             }

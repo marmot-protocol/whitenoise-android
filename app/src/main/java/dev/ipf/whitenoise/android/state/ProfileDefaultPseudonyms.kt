@@ -72,12 +72,11 @@ internal fun AppProfilePresentations.cachedUnnamedTitle(accountIdHex: String): S
 /** Profile-sheet access to the shared cache-only generated-name reader. */
 internal fun WhiteNoiseAppState.defaultPseudonymOrNull(id: String): String? = profiles.cachedDefaultPseudonym(id)
 
-/**
- * [WhiteNoiseAppState.displayName] without its generated or key fallbacks: a nickname, hinted, published or local
- * account name, or null when only a generated name or the key could label [accountIdHex].
- */
-internal fun WhiteNoiseAppState.authoredDisplayNameOrNull(accountIdHex: String): String? =
-    contactNickname(accountIdHex) ?: networkDisplayNameOrNull(accountIdHex)
+/** A [nickname] or network name for [accountIdHex], with no generated name or key fallback. */
+internal fun WhiteNoiseAppState.authoredDisplayNameOrNull(
+    accountIdHex: String,
+    nickname: String? = contactNickname(accountIdHex),
+): String? = nickname ?: networkDisplayNameOrNull(accountIdHex)
 
 /**
  * Publishes a runtime through [assign] before a [coldAttach] refreshes every profile revision on Main, so name

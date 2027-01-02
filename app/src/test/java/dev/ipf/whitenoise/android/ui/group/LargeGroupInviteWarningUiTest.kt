@@ -25,6 +25,7 @@ import dev.ipf.whitenoise.android.ui.chats.newchat.GroupMembersReviewDialog
 import dev.ipf.whitenoise.android.ui.chats.newchat.MemberReviewGroup
 import dev.ipf.whitenoise.android.ui.chats.newchat.SELECTED_MEMBERS_CONFIRM_TAG
 import dev.ipf.whitenoise.android.ui.chats.newchat.groupReviewAddMembersLabel
+import dev.ipf.whitenoise.android.ui.chats.newchat.recipientSelectionSaver
 import dev.ipf.whitenoise.android.ui.chats.newchat.withGroupReviewActorNpub
 import dev.ipf.whitenoise.android.ui.conversation.ConversationSurfaceState
 import dev.ipf.whitenoise.android.ui.conversation.rememberConversationSurfaceState
@@ -243,7 +244,7 @@ class LargeGroupInviteWarningUiTest {
             surfaceState = rememberConversationSurfaceState("controller-a", "account-a", "chat-a", 1)
             if (surfaceState.showDetails.value) {
                 selection =
-                    rememberSaveable("group-a", saver = AddMemberSelectionSaver) { mutableStateListOf() }
+                    rememberSaveable("group-a", saver = recipientSelectionSaver()) { mutableStateListOf() }
                 reviewOpen = rememberSaveable("group-a") { mutableStateOf(false) }
                 val projection =
                     largeGroupInviteProjection(
