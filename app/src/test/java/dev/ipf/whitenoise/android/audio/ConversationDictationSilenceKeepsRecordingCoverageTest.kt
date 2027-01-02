@@ -8,6 +8,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.util.Random
 
 /**
  * Registered gate for a manual dictation whose speaker says nothing for a while.
@@ -57,12 +58,61 @@ class ConversationDictationSilenceKeepsRecordingCoverageTest : ConversationDicta
     /** A quieter room becoming louder still leaves the microphone open after the provider's blank retries. */
     @Test
     fun aChangeInQuietRoomNoiseKeepsRecordingAfterBlankRetries() {
-        val buffer = minuteRequests()
-        val f =
-            recording(buffer) {
-                capture(it, QUIET, seconds = CHUNK_SECONDS)
-                capture(it, LOUDER_ROOM, seconds = MINUTE_SECONDS - CHUNK_SECONDS)
+        val pcm =
+            ShortArray(MINUTE_SECONDS * CALLER_AUDIO_SAMPLE_RATE_HZ) { sample ->
+                if (sample < CHUNK_SECONDS * CALLER_AUDIO_SAMPLE_RATE_HZ) QUIET.toShort() else LOUDER_ROOM.toShort()
             }
+        assertRoomChangeKeepsRecording(pcm)
+    }
+
+    /** A fan can turn on partway through a level frame and has noise between its peaks. */
+    @Test
+    fun aMidFrameFanRiseWithVaryingSamplesKeepsRecording() {
+        assertRoomChangeKeepsRecording(changingFan(turnsOn = true))
+    }
+
+    /** A fan turning off leaves a new lower room level without ending dictation. */
+    @Test
+    fun aMidFrameFanDropWithVaryingSamplesKeepsRecording() {
+        assertRoomChangeKeepsRecording(changingFan(turnsOn = false))
+    }
+
+    /** A few quieter fan samples at the transition still belong to the louder section. */
+    @Test
+    fun quieterSamplesAtAFanTransitionKeepRecording() {
+        val edge = CALLER_AUDIO_SAMPLE_RATE_HZ * CHUNK_SECONDS + CALLER_AUDIO_SAMPLE_RATE_HZ * 53 / 1_000
+        val pcm =
+            ShortArray(MINUTE_SECONDS * CALLER_AUDIO_SAMPLE_RATE_HZ) { sample ->
+                when {
+                    sample < edge -> 30
+                    (sample - edge) % 100 < 50 -> 87
+                    else -> 151
+                }.toShort()
+            }
+        assertRoomChangeKeepsRecording(pcm)
+        pcm.reverse()
+        assertRoomChangeKeepsRecording(pcm)
+    }
+
+    /** A steady filtered noise source changes gain 53 ms into a 100 ms frame. */
+    private fun changingFan(turnsOn: Boolean): ShortArray {
+        val random = Random(6_614L)
+        val firstSeconds = if (turnsOn) CHUNK_SECONDS else MINUTE_SECONDS - CHUNK_SECONDS
+        val edge = CALLER_AUDIO_SAMPLE_RATE_HZ * firstSeconds + CALLER_AUDIO_SAMPLE_RATE_HZ * 53 / 1_000
+        var level = 0.0
+        return ShortArray(MINUTE_SECONDS * CALLER_AUDIO_SAMPLE_RATE_HZ) { sample ->
+            level = 0.68 * level + random.nextGaussian()
+            val loud = (sample >= edge) == turnsOn
+            (level * if (loud) 82 else 20).toInt().toShort()
+        }
+    }
+
+    /** Checks the whole request remains unsplit through its first two tries and leaves room for later speech. */
+    private fun assertRoomChangeKeepsRecording(samples: ShortArray) {
+        val buffer = minuteRequests()
+        val pcm = ByteArray(samples.size * 2)
+        conversationDictationEncodePcm16(samples, samples.size, pcm)
+        val f = recording(buffer) { assertTrue(buffer.append(pcm, pcm.size, hasSpeech = true)) }
         val request = checkNotNull(f.platform.session.callerAudioRequest())
         assertTrue(checkNotNull(conversationDictationVoice(request.chunk.pcm)).saysMoreThan(""))
         assertTrue(conversationDictationPcm16Peak(request.chunk.pcm) < CALLER_AUDIO_SPEECH_PEAK)
@@ -88,14 +138,24 @@ class ConversationDictationSilenceKeepsRecordingCoverageTest : ConversationDicta
     /** A fan and quiet speech can have a low peak without making the whole request safe to let go. */
     @Test
     fun quietSpeechOverAChangeInRoomNoiseIsKeptAfterBlankRetries() {
-        val buffer = minuteRequests()
-        val f =
-            recording(buffer) {
-                capture(it, QUIET, seconds = CHUNK_SECONDS)
-                capture(it, SOFTER_FAN, seconds = MINUTE_SECONDS - CHUNK_SECONDS - QUIET_SPEECH_SECONDS)
-                val speech = dictationSpeech(QUIET_SPEECH_SECONDS, voice = QUIET_VOICE, room = SOFTER_FAN)
-                assertTrue(buffer.append(speech, speech.size, hasSpeech = true))
+        val framesPerSecond = 10
+        val speechStartFrame = (MINUTE_SECONDS - QUIET_SPEECH_SECONDS) * framesPerSecond
+        val amplitudes =
+            List(MINUTE_SECONDS * framesPerSecond) { frame ->
+                when {
+                    frame < CHUNK_SECONDS * framesPerSecond -> QUIET
+                    frame >= speechStartFrame && frame % framesPerSecond < 7 -> QUIET_VOICE
+                    frame % 2 == 0 -> SOFTER_FAN - 15
+                    else -> SOFTER_FAN + 15
+                }
             }
+        assertQuietSpeechRetained(dictationPcm(amplitudes))
+        assertQuietSpeechRetained(dictationPcm(amplitudes.asReversed()))
+    }
+
+    private fun assertQuietSpeechRetained(pcm: ByteArray) {
+        val buffer = minuteRequests()
+        val f = recording(buffer) { assertTrue(buffer.append(pcm, pcm.size, hasSpeech = true)) }
         val request = checkNotNull(f.platform.session.callerAudioRequest())
         assertTrue(checkNotNull(conversationDictationVoice(request.chunk.pcm)).saysMoreThan(""))
         assertTrue(conversationDictationPcm16Peak(request.chunk.pcm) < CALLER_AUDIO_SPEECH_PEAK)
@@ -114,7 +174,7 @@ class ConversationDictationSilenceKeepsRecordingCoverageTest : ConversationDicta
         assertTrue(f.controller.canRetryRetainedAudio)
     }
 
-    /** Audible speech without a result is tried again and then kept with a visible failure, never let go. */
+    /** Loud speech without a result is tried again and then kept with a visible failure. */
     @Test
     fun audibleSpeechWithoutAResultIsKept() {
         val buffer = ConversationDictationAudioChunkBuffer(1L)
@@ -263,7 +323,7 @@ class ConversationDictationSilenceKeepsRecordingCoverageTest : ConversationDicta
         const val QUIET = 80
         const val LOUDER_ROOM = 400
         const val SOFTER_FAN = 315
-        const val QUIET_VOICE = 580
+        const val QUIET_VOICE = 500
         const val QUIET_SPEECH_SECONDS = 10
 
         /** Peak 0.09 of full scale, ordinary speech. */

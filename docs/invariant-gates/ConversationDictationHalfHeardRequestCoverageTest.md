@@ -9,9 +9,10 @@ the request has at least eight seconds of measured voice, a qualifying cut, and 
 for another hearing. If a cut or time is unavailable, the first successful text is
 accepted. A blank request eligible for a second hearing keeps its original audio
 boundaries for Retry when the second hearing cannot start. After three fully fed
-blanks, a whole request below the speech peak may be released while the microphone
-is open if the levels stay steady on both sides of a single rise in background
-level. Ambiguous audio stays available for Retry.
+blanks, a whole request below the speech-peak threshold may be released while the
+microphone is open if the levels stay steady on both sides of one background-level
+change. That change can go up or down and can fall inside an audio measurement
+frame. Ambiguous audio stays available for Retry.
 
 A cut using the nearby background estimate keeps words from both hearings. Other cuts
 can use the more complete reading. If a piece still needs words after its attempts,

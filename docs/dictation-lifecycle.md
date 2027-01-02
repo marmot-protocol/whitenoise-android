@@ -385,10 +385,11 @@ only when local speech reaches the required ratio above it. If any cut lacks a
 qualifying window, White Noise keeps the first transcript when it has words.
 A request with at least 8 seconds of measured voice and a blank result retries
 the same audio boundaries when it cannot be split or when the five-minute cap
-has elapsed. After three fully fed blanks, a whole request below the speech peak can be released
-while the microphone is open if the levels stay steady on both sides of a single rise
-in background level. Variation within either side or a brief peak can leave the audio
-for Retry. A speech app's own report that a result is incomplete does not
+has elapsed. After three fully fed blanks, a whole request below the speech-peak
+threshold can be released while the microphone is open if the levels stay steady on
+both sides of one background-level change. That change can go up or down and can
+fall inside an audio measurement frame. Ambiguous audio stays available for Retry.
+A speech app's own report that a result is incomplete does not
 start a second hearing. Steady noise does not cause a second hearing. Whether it
 is let go then follows the ordinary rules for silence described above. The same audio
 is split at most once. Loud, varying background sound during a pause can count as
