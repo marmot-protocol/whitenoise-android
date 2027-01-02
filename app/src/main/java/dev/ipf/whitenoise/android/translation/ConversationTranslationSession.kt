@@ -82,13 +82,19 @@ internal class ConversationTranslationSession(
     val implicitTarget: () -> String = { OfflineTranslatorLanguageCatalog.systemTarget() },
     private val perfectDeadline: () -> PerfectTranslationDeadline? = { null },
 ) {
+    /** Two requests can fail with the same cause before the route recomposes. */
+    class FailureNotice(
+        val cause: TranslationFailure,
+    )
+
     /** This chat's effective automatic translation choice; reading it in composition follows its changes. */
     val incoming: TranslationChoice get() = incomingChoice()
 
     val cache = RenditionCache()
     val renditions get() = cache.renditions
-    var failure by mutableStateOf<TranslationFailure?>(null)
+    var failureNotice by mutableStateOf<FailureNotice?>(null)
         private set
+    val failure: TranslationFailure? get() = failureNotice?.cause
     private val pending = mutableStateMapOf<TranslationSource, Job>()
 
     // Requests the reader asked for, including a tap on automatic work that is already pending.
@@ -160,7 +166,7 @@ internal class ConversationTranslationSession(
         } catch (error: TranslationException) {
             if (current()) recordFailure(source, error.failure)
         } catch (_: Exception) {
-            if (current()) failure = TranslationFailure.CONNECTION
+            if (current()) failureNotice = FailureNotice(TranslationFailure.CONNECTION)
         } finally {
             if (pending[source] === requestJob) {
                 pending.remove(source)
@@ -217,12 +223,12 @@ internal class ConversationTranslationSession(
         cause: TranslationFailure,
     ) {
         if (!cause.affectsOneMessage) {
-            failure = cause
+            failureNotice = FailureNotice(cause)
             return
         }
         untranslatable[TranslationAttempt(source)] = cause
         if (untranslatable.size > MAX_UNTRANSLATABLE) untranslatable.remove(untranslatable.keys.first())
-        if (source in explicit && !translatorFailed) failure = cause
+        if (source in explicit && !translatorFailed) failureNotice = FailureNotice(cause)
     }
 
     /** Per-message failures preserve the rest of the automatic translation window. */
@@ -271,7 +277,7 @@ internal class ConversationTranslationSession(
     }
 
     fun retry() {
-        failure = null
+        failureNotice = null
     }
 
     /** Drop all plaintext and suggestions when the route owner changes or resets. */
@@ -284,7 +290,7 @@ internal class ConversationTranslationSession(
         room.clear()
         cache.clear()
         replyLanguage.clear()
-        failure = null
+        failureNotice = null
     }
 
     private companion object {

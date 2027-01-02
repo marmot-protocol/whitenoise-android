@@ -93,7 +93,7 @@ internal class ConversationDictationController internal constructor(
         target: ConversationDictationTarget,
         choice: ConversationDictationTranslationChoice,
     ) -> ConversationDictationTranslation? = { _, _ -> null },
-    internal val translationLockGeneration: () -> Long? = { 0L },
+    internal val translationAppLock: DictationTranslationAppLock = DictationTranslationAppLock { 0L },
     private val providerDisclosureAccepted: (DictationDisclosureIdentity?) -> Boolean = { false },
     private val markProviderDisclosureAccepted: (DictationDisclosureIdentity?) -> Unit = {},
     private val offlineDisclosureAccepted: () -> Boolean = { false },
@@ -146,7 +146,7 @@ internal class ConversationDictationController internal constructor(
         onSendBlocked: ((ConversationDictationFailure?) -> Unit)? = null,
         completionWrite: ((String, String, Long, TextFieldValue) -> ConversationDictationDraftWrite)? = null,
         mountedEdits: (accountRef: String, groupIdHex: String) -> ConversationUnsavedEdits? = { _, _ -> null },
-        translationLockGeneration: () -> Long?,
+        translationAppLock: DictationTranslationAppLock,
         preferredWords: (ConversationDictationTarget) -> Sequence<String> = { emptySequence() },
     ) : this(
         platform = AndroidConversationDictationPlatform(context.applicationContext, preferredWords),
@@ -174,7 +174,7 @@ internal class ConversationDictationController internal constructor(
         silenceDeliveryMode = silenceDeliveryMode,
         sendTranscriptIfOriginUnchanged = sendTranscriptIfOriginUnchanged,
         detachedTranslation = detachedTranslation,
-        translationLockGeneration = translationLockGeneration,
+        translationAppLock = translationAppLock,
         onSendBlocked = onSendBlocked,
         providerDisclosureAccepted = { identity ->
             ConversationDictationDisclosureStore.isAccepted(context, identity)

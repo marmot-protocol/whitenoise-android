@@ -193,7 +193,7 @@ internal fun ConversationDictationController.sealFollowUp(requested: Conversatio
                 pending.copy(
                     phase = Phase.Sealed,
                     mode = mode,
-                    translationLockGeneration = translationLockGeneration(),
+                    translationLockGeneration = translationAppLock.captureGeneration(),
                     sendNeedsDraftReview = pending.sendNeedsDraftReview && requested == null,
                 ),
             )

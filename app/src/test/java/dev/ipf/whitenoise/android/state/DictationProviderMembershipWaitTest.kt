@@ -66,7 +66,7 @@ internal class DictationProviderMembershipWaitTest : ComposerExpansionDestructiv
                 app.appLock.updateRequired(true)
                 assertTrue(app.appLock.screenVisible)
                 app.appLock.markUnlockSucceeded(dismissRetainedVisibleConversation = false)
-                assertNotNull(app.dictation.unlockedDictationTranslationGeneration())
+                assertNotNull(app.dictation.translationAppLock.admittedGeneration())
             }
         }
 
@@ -105,7 +105,7 @@ internal class DictationProviderMembershipWaitTest : ComposerExpansionDestructiv
                             }
                         }
                 },
-                translationLockGeneration = app.dictation::unlockedDictationTranslationGeneration,
+                translationAppLock = app.dictation.translationAppLock,
                 sendTranscriptIfOriginUnchanged = { request ->
                     request.beginDispatch().also { if (it) sent += request.payload }
                 },

@@ -96,15 +96,16 @@ internal fun rememberConversationTranslation(
         }
     var ownedNotice by remember(session) { mutableStateOf<TransientNotice?>(null) }
     LaunchedEffect(session, incoming.value, routeActive, appState.appLock.screenVisible) { session.clear() }
-    LaunchedEffect(session.failure) {
+    val failureNotice = session.failureNotice
+    LaunchedEffect(session, failureNotice) {
         ownedNotice?.let { appState.clearTransientNotice(it) }
         ownedNotice = null
-        if (session.failure != null && account != null) {
+        if (failureNotice != null && account != null) {
             ownedNotice =
                 appState.presentConversationTransient(
                     account,
                     group,
-                    recoveryNotice(session.failure, TranslationPreferences(context).provider()),
+                    recoveryNotice(failureNotice.cause, TranslationPreferences(context).provider()),
                     kind = TransientNoticeKind.Information,
                 )
         }

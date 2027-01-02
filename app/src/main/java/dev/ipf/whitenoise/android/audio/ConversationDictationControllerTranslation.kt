@@ -1,6 +1,8 @@
 package dev.ipf.whitenoise.android.audio
 
+import dev.ipf.whitenoise.android.audio.ConversationDictationController.Companion.PROCESSING_TIMEOUT_MILLIS
 import dev.ipf.whitenoise.android.translation.translateWhileDictationOriginCurrent
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Translate the complete source under the translator's own deadline, then admit the existing
@@ -19,8 +21,12 @@ internal suspend fun ConversationDictationController.prepareOutgoingTranslation(
     val choice = target.outgoingTranslation ?: return sendTranscriptIfOriginUnchanged
     val intent = completionOf(sessionId).intent
 
+    /** Checks whether the original Send still has lock admission and the same reply and translation choice. */
     fun keepsOrigin() = intent.translationAllowed() && keepsTranslationChoice(sessionId, target, choice)
 
+    if (!intent.translationAllowed()) {
+        withTimeoutOrNull(PROCESSING_TIMEOUT_MILLIS) { intent.awaitBackgroundGrace() } ?: return null
+    }
     if (!keepsOrigin()) return null
     val mountedBinding = composerTranslationBinding?.takeIf { it.matches(target) }
     if (mountedBinding != null) {
@@ -37,6 +43,7 @@ internal suspend fun ConversationDictationController.prepareOutgoingTranslation(
     val detached = detachedTranslation(target, choice)?.takeIf { it.choice == choice }
     val epoch = detached?.currentEpoch() ?: return null
 
+    /** Checks whether the originating translation choice and detached runtime still match. */
     fun originCurrent() = keepsOrigin() && detached.currentEpoch() == epoch
     val outgoing =
         translateWhileDictationOriginCurrent(::originCurrent, intent::translationAllowed) {
@@ -66,6 +73,7 @@ private suspend fun ConversationDictationController.prepareMountedOutgoingTransl
     val detachedFence = detachedTranslation(target, translation.choice)
     val detachedEpoch = detachedFence?.currentEpoch()
 
+    /** Checks the mounted translation origin, or its runtime fence when the composer disappears. */
     fun originCurrent(): Boolean {
         if (!keepsOrigin()) return false
         if (detachedFence != null) return detachedEpoch != null && detachedFence.currentEpoch() == detachedEpoch

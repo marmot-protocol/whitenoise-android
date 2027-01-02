@@ -218,11 +218,11 @@ class AppLockTimestampPersistenceTest {
                 assertTrue(writes.last().wallMillis in before..after)
                 assertEquals(backgroundedAtElapsed, writes.last().elapsedRealtimeMillis)
                 assertTrue(state.appLock.notificationActionsAllowed)
-                assertEquals(state.appLock.lockGeneration, state.dictation.unlockedDictationTranslationGeneration())
+                assertEquals(state.appLock.lockGeneration, state.dictation.translationAppLock.admittedGeneration())
                 ShadowSystemClock.advanceBy(Duration.ofMillis(AppLockDelay.OneMinute.delayMillis))
                 assertFalse(state.appLock.screenVisible)
                 assertFalse(state.appLock.notificationActionsAllowed)
-                assertEquals(null, state.dictation.unlockedDictationTranslationGeneration())
+                assertEquals(null, state.dictation.translationAppLock.admittedGeneration())
             } finally {
                 state.cancelAndJoinScopes()
                 Dispatchers.resetMain()
@@ -238,15 +238,15 @@ class AppLockTimestampPersistenceTest {
             val state = baselineState(dispatcher, credentialAvailable = false) {}
             try {
                 state.setAppInForeground(true, dismissRetainedVisibleConversation = false)
-                assertEquals(null, state.dictation.unlockedDictationTranslationGeneration())
+                assertEquals(null, state.dictation.translationAppLock.admittedGeneration())
                 runCurrent()
                 assertTrue(state.appLock.required)
                 assertTrue(state.appLock.foregroundWorkAllowed)
                 assertFalse(state.appLock.notificationActionsAllowed)
-                assertEquals(state.appLock.lockGeneration, state.dictation.unlockedDictationTranslationGeneration())
+                assertEquals(state.appLock.lockGeneration, state.dictation.translationAppLock.admittedGeneration())
 
                 state.setAppInForeground(false)
-                assertEquals(null, state.dictation.unlockedDictationTranslationGeneration())
+                assertEquals(null, state.dictation.translationAppLock.admittedGeneration())
             } finally {
                 state.cancelAndJoinScopes()
                 Dispatchers.resetMain()

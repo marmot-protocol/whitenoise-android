@@ -6,7 +6,7 @@
       {
         "surface": "conversation translation recovery notice",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationRoute.kt",
-        "anchor": "recoveryNotice(session.failure,",
+        "anchor": "recoveryNotice(failureNotice.cause,",
         "test_ids": [
           "SET-033",
           "SET-141"

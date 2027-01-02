@@ -4,9 +4,22 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
+internal fun interface DictationTranslationAppLock {
+    /** Returns the lock generation only when App Lock currently permits dictation work. */
+    fun admittedGeneration(): Long?
+
+    /**
+     * Captures the generation for a Send choice while work is admitted or verification for that generation is pending.
+     */
+    fun captureGeneration(): Long? = admittedGeneration()
+
+    /** Waits for the pending background credential probe matching the expected generation. */
+    suspend fun awaitBackgroundGrace(generation: Long) = Unit
+}
+
 /** Capture can end automatically before a person has chosen how to deliver its final text. */
 internal class ConversationDictationCompletionIntent(
-    private val currentTranslationLockGeneration: () -> Long?,
+    private val translationAppLock: DictationTranslationAppLock,
 ) {
     private enum class Phase { Open, Automatic, Explicit, Committed }
 
@@ -19,7 +32,15 @@ internal class ConversationDictationCompletionIntent(
     @Volatile private var sendLockGeneration: Long? = null
 
     /** A translated Send keeps the lock generation from its delivery choice through admission. */
-    fun translationAllowed(): Boolean = sendLockGeneration?.let { it == currentTranslationLockGeneration() } == true
+    fun translationAllowed(): Boolean {
+        val generation = sendLockGeneration
+        return generation != null && generation == translationAppLock.admittedGeneration()
+    }
+
+    /** Waits for background grace using the generation captured when Send was chosen for this transcript. */
+    suspend fun awaitBackgroundGrace() {
+        sendLockGeneration?.let { translationAppLock.awaitBackgroundGrace(it) }
+    }
 
     val canChooseExplicit: Boolean
         get() = phase != Phase.Committed
@@ -28,7 +49,7 @@ internal class ConversationDictationCompletionIntent(
     fun choose(
         delivery: ConversationDictationDeliveryMode?,
         automatic: Boolean = false,
-        lockGeneration: Long? = currentTranslationLockGeneration(),
+        lockGeneration: Long? = translationAppLock.captureGeneration(),
     ): Boolean {
         if (!canChooseExplicit || (automatic && phase != Phase.Open)) return false
         sendLockGeneration = lockGeneration.takeIf { delivery == ConversationDictationDeliveryMode.SendOnFinish }
@@ -45,6 +66,7 @@ internal class ConversationDictationCompletionIntent(
         phase = Phase.Committed
     }
 
+    /** Clears the delivery choice and lock generation for the next capture. */
     fun reset() {
         phase = Phase.Open
         sendLockGeneration = null

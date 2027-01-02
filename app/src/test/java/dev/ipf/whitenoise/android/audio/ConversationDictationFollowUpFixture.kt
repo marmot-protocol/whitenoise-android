@@ -114,7 +114,7 @@ internal class DictationFollowUpFixture(
             },
             stopDurableSession = { serviceStops++ },
             sendTranscriptIfOriginUnchanged = { request -> if (holdsSends) heldSend(request) else handOver(request) },
-            translationLockGeneration = { translationLockGeneration },
+            translationAppLock = { translationLockGeneration },
             detachedTranslation = { _, choice ->
                 ConversationDictationTranslation(choice, { 1L }) { source ->
                     translatedSources += source

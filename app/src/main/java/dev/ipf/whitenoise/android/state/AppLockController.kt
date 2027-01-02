@@ -86,6 +86,13 @@ internal class AppLockController(
     val dictationWorkAllowed: Boolean
         get() = foregroundWorkAllowed || notificationActionsAllowed
 
+    /** A translated Send can await the credential check for the current unexpired background interval. */
+    internal fun pendingDictationGrace(): Job? {
+        val baseline = pendingBackgroundBaseline ?: return null
+        val grace = notificationBackgroundGraceAllows(baseline.elapsedRealtimeMillis, elapsedRealtime(), lockDelay)
+        return activeProbeJob.get()?.takeIf { it.isActive && required && !screenVisible && !evaluationPending && grace }
+    }
+
     /**
      * Rechecks App Lock on IO. The action receiver and dictation service check device lock at entry
      * so admitted background work can finish on a locked device when App Lock is off.

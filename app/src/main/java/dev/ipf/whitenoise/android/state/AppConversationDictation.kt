@@ -179,7 +179,7 @@ internal class AppConversationDictation(
                 },
                 sendTranscriptIfOriginUnchanged = ::sendDictationTranscriptIfOriginUnchanged,
                 detachedTranslation = ::detachedDictationTranslation,
-                translationLockGeneration = ::unlockedDictationTranslationGeneration,
+                translationAppLock = translationAppLock,
                 preferredWords = host::preferredSpeechWords,
                 onSendBlocked = { failure ->
                     val cause = failure?.let { AppText.Resource(dictationFailureLabelResource(appContext, it)) }
@@ -194,9 +194,7 @@ internal class AppConversationDictation(
             }
         }
 
-    /** Returns the current admission generation only when App Lock permits translation. */
-    internal fun unlockedDictationTranslationGeneration(): Long? =
-        host.dictationAppLock.run { lockGeneration.takeIf { dictationWorkAllowed && it == lockGeneration } }
+    internal val translationAppLock by lazy { AppLockDictationTranslation(host.dictationAppLock) }
 
     /** A new take keeps its language and captures the provider installed when Continue is pressed. */
     private fun captureDictationTranslationProvider(): ConversationDictationTranslationProvider {
@@ -212,7 +210,7 @@ internal class AppConversationDictation(
     ): ConversationDictationTranslation? {
         val targetLanguage = choice.target?.takeIf(OfflineTranslatorLanguageCatalog::supportsTarget) ?: return null
         val runtime = host.currentRuntimeGeneration
-        val lockGeneration = unlockedDictationTranslationGeneration()
+        val lockGeneration = translationAppLock.admittedGeneration()
 
         val preferences = TranslationPreferences(appContext)
         val captured = choice.provider ?: return null
@@ -225,9 +223,9 @@ internal class AppConversationDictation(
                 isTranslationProviderNoticeAccepted(appContext) &&
                 host.canUseAccount(target.accountRef) &&
                 lockGeneration != null &&
-                unlockedDictationTranslationGeneration() == lockGeneration &&
+                translationAppLock.admittedGeneration() == lockGeneration &&
                 appContext.translationProviderInstallation(provider.provider) == captured.installation &&
-                unlockedDictationTranslationGeneration() == lockGeneration
+                translationAppLock.admittedGeneration() == lockGeneration
         return ConversationDictationTranslation(
             choice = choice,
             currentEpoch = { runtime.toLong().takeIf { originValid() } },
