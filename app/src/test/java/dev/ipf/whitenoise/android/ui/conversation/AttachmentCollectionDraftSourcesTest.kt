@@ -5,13 +5,16 @@ import dev.ipf.whitenoise.android.media.AttachmentPlaintextCache
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.state.ATTACHMENT_COLLECTION_JOURNAL_TTL_MS
 import dev.ipf.whitenoise.android.state.AttachmentCollectionJournal
+import dev.ipf.whitenoise.android.state.AttachmentCollectionOperation
 import dev.ipf.whitenoise.android.state.AttachmentCollectionRegistry
+import dev.ipf.whitenoise.android.state.CollectionAdmissionResult
 import dev.ipf.whitenoise.android.state.CollectionChunkState
 import dev.ipf.whitenoise.android.state.CollectionDraftSourceFiles
 import dev.ipf.whitenoise.android.state.CollectionItemState
 import dev.ipf.whitenoise.android.state.ConversationMediaSendFixtures.ACCOUNT_REF
 import dev.ipf.whitenoise.android.state.DraftStoredFile
 import dev.ipf.whitenoise.android.state.PendingAttachment
+import dev.ipf.whitenoise.android.state.StagedSendHandover
 import dev.ipf.whitenoise.android.state.attachmentCollections
 import dev.ipf.whitenoise.android.state.awaitAttachmentCollectionJournal
 import dev.ipf.whitenoise.android.state.joinScopesAndResetMain
@@ -22,9 +25,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withContext
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -91,6 +96,111 @@ class AttachmentCollectionDraftSourcesTest {
                 joinScopesAndResetMain(app)
             }
         }
+
+    /** A credential check started during staging can let the original send finish. */
+    @Test
+    fun lateValidCredentialCheckPublishesTheStagedCollectionOnce() = checkLateHandover(credentialValid = true)
+
+    /** An unclear credential check leaves the shelf with the composer. */
+    @Test
+    fun lateIndeterminateCredentialCheckLeavesNoResumableCollection() = checkLateHandover(credentialValid = false)
+
+    /** A valid credential check cannot make a changed destination current. */
+    @Test
+    fun routeChangeDuringLateCredentialCheckLeavesNoResumableCollection() {
+        checkLateHandover(credentialValid = true, routeCurrent = false)
+    }
+
+    /** Holds the second admission check after IO and reads the journal as recovery would. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun checkLateHandover(
+        credentialValid: Boolean,
+        routeCurrent: Boolean = true,
+    ) = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val app = mediaSendReconciliationAppState()
+        val context = app.appContext
+        val registry = app.attachmentCollections
+        val group = "late-credential-check"
+        val waiting = CompletableDeferred<Unit>()
+        val decision = CompletableDeferred<Boolean>()
+        var current = true
+        var admissionChecks = 0
+        var claims = 0
+        val handover =
+            StagedSendHandover(
+                claimHandover = {
+                    claims++
+                    decision.isCompleted && credentialValid
+                },
+                awaitHandoverAdmission = {
+                    if (++admissionChecks == 1) {
+                        true
+                    } else {
+                        waiting.complete(Unit)
+                        decision.await()
+                    }
+                },
+            )
+        val request = translatedCollectionRequest(handover) { current }
+        val plan = planCollectionOperation(context, ACCOUNT_REF, group, request, registry.now())
+        val operation = plan.copy(sentEarly = true)
+        val admission = registry.admissions.begin(ACCOUNT_REF, group)
+        val journal = AttachmentCollectionJournal(context.noBackupFilesDir)
+        try {
+            val epoch = app.mediaUploadSessionEpoch()
+            val send = async { app.admitCollectionOperation(request, operation, epoch, admission) }
+            val reachedLateCheck =
+                select {
+                    waiting.onAwait { true }
+                    send.onAwait { false }
+                }
+            assertTrue("journal staging must reach the second admission check", reachedLateCheck)
+            assertEquals(0, claims)
+            assertHiddenFromRecovery(registry, journal, operation)
+
+            current = routeCurrent
+            decision.complete(credentialValid)
+            val expected = credentialValid && routeCurrent
+            val result = if (expected) CollectionAdmissionResult.ADMITTED else CollectionAdmissionResult.ROUTE_CHANGED
+            assertEquals(result, send.await())
+            withContext(Dispatchers.IO) { awaitAttachmentCollectionJournal() }
+            assertEquals(if (expected) 1 else 0, claims)
+            assertEquals(expected, registry.operations.value.containsKey(operation.id))
+            val recovered = journal.read(ACCOUNT_REF, group).map { it.id }
+            assertEquals(if (expected) listOf(operation.id) else emptyList(), recovered)
+        } finally {
+            decision.complete(false)
+            registry.admissions.release(admission)
+            registry.discard(operation.id)
+            withContext(Dispatchers.IO) { awaitAttachmentCollectionJournal() }
+            joinScopesAndResetMain(app)
+        }
+    }
+
+    /** Checks in-process restore and a fresh journal reader while the send still has no owner. */
+    private suspend fun assertHiddenFromRecovery(
+        registry: AttachmentCollectionRegistry,
+        journal: AttachmentCollectionJournal,
+        operation: AttachmentCollectionOperation,
+    ) {
+        assertFalse(registry.operations.value.containsKey(operation.id))
+        assertTrue(journal.read(operation.accountRef, operation.groupIdHex).isEmpty())
+        val restored = withContext(Dispatchers.IO) { registry.journaledFor(operation.accountRef, operation.groupIdHex) }
+        assertTrue(restored.isEmpty())
+    }
+
+    /** A translated attachment send with a route guard that the test can revoke during the wait. */
+    private fun translatedCollectionRequest(
+        handover: StagedSendHandover,
+        canQueue: () -> Boolean,
+    ): CollectionSendRequest =
+        CollectionSendRequest(
+            emptyList(),
+            listOf(Uri.parse("content://fixture/file")),
+            "translated",
+            sendAdmission = StagedSendAdmission(canQueue = canQueue, handover = handover),
+        )
 
     /** Both stored bodies stay readable from the journal after the composer releases its presentation files. */
     @Test

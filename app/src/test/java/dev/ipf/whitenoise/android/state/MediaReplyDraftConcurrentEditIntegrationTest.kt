@@ -17,7 +17,6 @@ import dev.ipf.whitenoise.android.state.MediaReplyDraftAdmissionFixture.replyApp
 import dev.ipf.whitenoise.android.state.MediaReplyDraftAdmissionFixture.replyController
 import dev.ipf.whitenoise.android.state.MediaReplyDraftAdmissionFixture.replyRecord
 import dev.ipf.whitenoise.android.state.MediaReplyDraftAdmissionFixture.stagedComposer
-import dev.ipf.whitenoise.android.ui.conversation.CollectionAdmissionResult
 import dev.ipf.whitenoise.android.ui.conversation.ConversationMediaDraftState
 import dev.ipf.whitenoise.android.ui.conversation.PhotoEditorMessages
 import dev.ipf.whitenoise.android.ui.conversation.admitCollectionOperation

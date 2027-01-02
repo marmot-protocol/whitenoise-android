@@ -2,6 +2,16 @@
   "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/AttachmentCollectionLaunch.kt",
   "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
   "categories": {
+    "source_coverage": [
+      {
+        "surface": "Translated dictation with attachments waits for a late App Lock credential check",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/AttachmentCollectionLaunch.kt",
+        "anchor": "appState.admitCollectionOperation(",
+        "test_ids": [
+          "DIC-034"
+        ]
+      }
+    ],
     "composable_surfaces": [
       {
         "surface": "Stored PDF metadata must be verified before a collection takes ownership",

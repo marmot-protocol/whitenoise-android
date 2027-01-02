@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -12,6 +13,13 @@ import java.util.concurrent.Callable
 import java.util.concurrent.Future
 import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.coroutineContext
+
+internal enum class CollectionAdmissionResult {
+    ADMITTED,
+    ROUTE_CHANGED,
+    STORAGE_FAILED,
+}
 
 /**
  * Process-wide owner of collection sends. Operations live here rather than in a screen, so rotation,
@@ -22,6 +30,7 @@ import java.util.concurrent.TimeUnit
  * one background thread in the same order, so no caller encodes or writes the journal on the main thread and
  * a write from an earlier transition can never land after a later deletion.
  */
+@Suppress("TooManyFunctions") // Collection transitions share one lock and the ordered journal executor.
 internal class AttachmentCollectionRegistry(
     private val journal: AttachmentCollectionJournal,
     onDraftOriginalsReleased: (accountRef: String, groupIdHex: String) -> Unit = { _, _ -> },
@@ -34,6 +43,7 @@ internal class AttachmentCollectionRegistry(
 
     // Orders each transition's state change with the queuing of its journal effect.
     private val lock = Any()
+    private val stagedIds = mutableSetOf<String>()
     val draftReleaseJournal = CollectionDraftReleaseJournal(lock, journal, onDraftOriginalsReleased)
     val admissions = CollectionAdmissionFence(lock)
     val retiredDictations = RetiredCollectionDictations(lock)
@@ -80,6 +90,77 @@ internal class AttachmentCollectionRegistry(
             written
         }
     }
+
+    /**
+     * Saves the plan off Main, waits for the caller's final admission, then makes the record recoverable.
+     * The claim can inspect the provisional operation, but a restart before the claim cannot restore it.
+     */
+    @Suppress("LongParameterList", "ReturnCount") // Keep storage and route refusals distinct.
+    suspend fun startWithHandover(
+        operation: AttachmentCollectionOperation,
+        admission: CollectionAdmission,
+        canStart: () -> Boolean,
+        awaitHandover: suspend () -> Boolean,
+        claimHandover: () -> Boolean,
+    ): CollectionAdmissionResult {
+        val stage =
+            synchronized(lock) {
+                if (!canStart() || operation.id in state.value || !stagedIds.add(operation.id)) {
+                    return CollectionAdmissionResult.ROUTE_CHANGED
+                }
+                journaled { journal.stage(operation) }
+            }
+        var admitted = false
+        val provisional = operation.copy(admitting = true)
+        try {
+            if (!withContext(Dispatchers.IO) { stage.get() }) return CollectionAdmissionResult.STORAGE_FAILED
+            if (!awaitHandover()) return CollectionAdmissionResult.ROUTE_CHANGED
+            coroutineContext.ensureActive()
+            val publish =
+                claimStagedOperation(provisional, admission, canStart, claimHandover)
+                    ?: return CollectionAdmissionResult.ROUTE_CHANGED
+            if (!withContext(Dispatchers.IO) { publish.get() }) return CollectionAdmissionResult.STORAGE_FAILED
+            admitted =
+                synchronized(lock) {
+                    if (state.value[operation.id] !== provisional) return@synchronized false
+                    state.update { it + (operation.id to operation) }
+                    true
+                }
+            return if (admitted) CollectionAdmissionResult.ADMITTED else CollectionAdmissionResult.ROUTE_CHANGED
+        } finally {
+            synchronized(lock) {
+                stagedIds.remove(operation.id)
+                if (!admitted) {
+                    if (state.value[operation.id] === provisional) discard(operation.id)
+                    journaled {
+                        journal.deleteStaged(operation)
+                        true
+                    }
+                }
+            }
+        }
+    }
+
+    /** Keeps destination invalidation ordered with the claim and with publication of the staged record. */
+    private fun claimStagedOperation(
+        provisional: AttachmentCollectionOperation,
+        admission: CollectionAdmission,
+        canStart: () -> Boolean,
+        claimHandover: () -> Boolean,
+    ): Future<Boolean>? =
+        synchronized(lock) {
+            if (!canStart() || provisional.id in state.value || !admissions.accept(admission, provisional)) {
+                return@synchronized null
+            }
+            state.update { it + (provisional.id to provisional) }
+            var claimed = false
+            try {
+                claimed = claimHandover()
+                if (claimed) journaled { journal.publishStaged(provisional) } else null
+            } finally {
+                if (!claimed) state.update { it - provisional.id }
+            }
+        }
 
     /**
      * Applies [transform] to one operation and queues its journal effect. A finished operation is removed
@@ -175,7 +256,7 @@ internal class AttachmentCollectionRegistry(
                     }
                 if (retired) {
                     journaled {
-                        val protectedIds = draftReleaseJournal.protect { state.value.keys }
+                        val protectedIds = draftReleaseJournal.protect { state.value.keys + stagedIds }
                         journal.discardRetiredSends(accountRef, groupIdHex, protectedIds)
                         true
                     }
@@ -229,7 +310,7 @@ internal class AttachmentCollectionRegistry(
                 JOURNAL_EFFECTS.submit(
                     Callable {
                         retry()
-                        val protectedIds = draftReleaseJournal.protect { state.value.keys }
+                        val protectedIds = draftReleaseJournal.protect { state.value.keys + stagedIds }
                         journal.sweepExpired(protectedIds)
                         journal.read(accountRef, groupIdHex, protectedIds)
                     },
@@ -243,7 +324,7 @@ internal class AttachmentCollectionRegistry(
     /** Runs the early-startup cache sweep behind any in-flight journal effects. Call from I/O. */
     fun sweepExpired() {
         journaled {
-            journal.sweepExpired(draftReleaseJournal.protect { state.value.keys })
+            journal.sweepExpired(draftReleaseJournal.protect { state.value.keys + stagedIds })
             true
         }.get()
     }
@@ -464,78 +545,6 @@ internal fun WhiteNoiseAppState.hasCollectionDrafts(
             operation.items.any { it.storedDraft?.consumed == false }
     } ||
         attachmentCollections.draftReleaseJournal.ownedOriginals(account, group).isNotEmpty()
-
-/** One pre-journal collection attempt, invalidated by removal of its account or conversation. */
-internal class CollectionAdmission(
-    val accountRef: String,
-    val groupIdHex: String,
-)
-
-/** Tracks temporary admission permits under the registry lock so deletion cannot race a new journal write. */
-internal class CollectionAdmissionFence(
-    private val lock: Any,
-) {
-    private val preparing = mutableSetOf<CollectionAdmission>()
-    private val lastRemoval = mutableMapOf<Pair<String, String?>, Long>()
-
-    /** Wake a locked recovery when its account or chat is removed, without exposing any identifiers. */
-    val removalRevision = MutableStateFlow(0L)
-
-    /** Captures the destination before staging begins. */
-    fun begin(
-        accountRef: String,
-        groupIdHex: String,
-    ): CollectionAdmission = synchronized(lock) { CollectionAdmission(accountRef, groupIdHex).also(preparing::add) }
-
-    /** Consumes exactly the attempt named by the operation, if its destination still owns it. */
-    fun accept(
-        admission: CollectionAdmission,
-        operation: AttachmentCollectionOperation,
-    ): Boolean =
-        synchronized(lock) {
-            admission.accountRef == operation.accountRef &&
-                admission.groupIdHex == operation.groupIdHex &&
-                preparing.remove(admission)
-        }
-
-    /** Releases an absent, aborted, or already-consumed staging attempt. */
-    fun release(admission: CollectionAdmission) {
-        synchronized(lock) { preparing.remove(admission) }
-    }
-
-    /** Whether a collection send for [accountRef] and [groupIdHex] is still preparing before admission. */
-    fun hasPending(
-        accountRef: String,
-        groupIdHex: String,
-    ): Boolean = synchronized(lock) { preparing.any { it.accountRef == accountRef && it.groupIdHex == groupIdHex } }
-
-    /** A successor might be removed after handover but before its id becomes known. */
-    fun removedSince(
-        accountRef: String,
-        groups: Set<String>,
-        revision: Long,
-    ): Boolean =
-        synchronized(lock) {
-            (lastRemoval[accountRef to null] ?: 0L) > revision ||
-                groups.any { (lastRemoval[accountRef to it] ?: 0L) > revision }
-        }
-
-    /** Always stop staged work, but fence off returning words only when the chat or account was removed. */
-    fun invalidate(
-        accountRef: String,
-        groupIdHex: String? = null,
-        removed: Boolean,
-    ) {
-        synchronized(lock) {
-            if (removed) {
-                val next = removalRevision.value + 1
-                lastRemoval[accountRef to groupIdHex] = next
-                removalRevision.value = next
-            }
-            preparing.removeAll { it.accountRef == accountRef && (groupIdHex == null || it.groupIdHex == groupIdHex) }
-        }
-    }
-}
 
 private const val RELEASE_RETRY_INITIAL_MILLIS = 1_000L
 private const val RELEASE_RETRY_MAX_MILLIS = 30_000L

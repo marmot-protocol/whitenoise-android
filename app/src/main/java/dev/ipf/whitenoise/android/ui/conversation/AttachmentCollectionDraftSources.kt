@@ -9,6 +9,7 @@ import dev.ipf.whitenoise.android.media.pdf.PdfMetadataScrubber
 import dev.ipf.whitenoise.android.media.withSharedPlaintextWrite
 import dev.ipf.whitenoise.android.state.AttachmentCollectionOperation
 import dev.ipf.whitenoise.android.state.CollectionAdmission
+import dev.ipf.whitenoise.android.state.CollectionAdmissionResult
 import dev.ipf.whitenoise.android.state.CollectionDraftSourceFiles
 import dev.ipf.whitenoise.android.state.CollectionItemState
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -30,8 +31,6 @@ import dev.ipf.whitenoise.android.ui.conversation.media.DEFAULT_PROVIDER_READ_TI
 import dev.ipf.whitenoise.android.ui.conversation.media.FILE_BACKED_DISK_RESERVE_BYTES
 import dev.ipf.whitenoise.android.ui.conversation.media.prepareStagingDirectory
 import dev.ipf.whitenoise.android.ui.conversation.media.usableSpaceFor
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
 
@@ -84,18 +83,9 @@ internal suspend fun WhiteNoiseAppState.finishCollectionDraftCleanup(operationId
     }
 }
 
-/** Result of journaling a collection operation while keeping Main-confined route checks on Main. */
-internal enum class CollectionAdmissionResult {
-    ADMITTED,
-    ROUTE_CHANGED,
-    STORAGE_FAILED,
-}
-
 /**
- * Waits for admission before journaling [operation] on IO, keeping [canQueue] rechecks on the caller's thread.
- * If the route or caption changed during the IO handoff, the unstarted operation is discarded before
- * settlement so no stale-route send begins and no Compose state is read off-Main. [claimHandover] is asked last,
- * so a send taken back during the journal write is discarded the same way.
+ * Checks the handover again after staging the journal. A credential probe can start during the write,
+ * and the route or caption can change while that probe is pending. All of these checks stay on Main.
  */
 @Suppress("LongParameterList") // Account, upload epoch, operation, admission fence, and Main route guard.
 internal suspend fun WhiteNoiseAppState.admitCollectionOperation(
@@ -109,19 +99,15 @@ internal suspend fun WhiteNoiseAppState.admitCollectionOperation(
 ): CollectionAdmissionResult {
     if (!canQueue()) return CollectionAdmissionResult.ROUTE_CHANGED
     if (!awaitHandoverAdmission() || !canQueue()) return CollectionAdmissionResult.ROUTE_CHANGED
-    val canStart = {
-        val active = activeAccountRef
-        shouldAcceptMediaUploadForAccount(account, sessionEpoch, active, mediaUploadSessionEpoch())
-    }
-    val started = withContext(Dispatchers.IO) { attachmentCollections.start(operation, admission, canStart) }
-    if (!started) return CollectionAdmissionResult.STORAGE_FAILED
-    var admitted = false
-    try {
-        admitted = canQueue() && claimHandover()
-        return if (admitted) CollectionAdmissionResult.ADMITTED else CollectionAdmissionResult.ROUTE_CHANGED
-    } finally {
-        if (!admitted) attachmentCollections.discard(operation.id)
-    }
+    return attachmentCollections.startWithHandover(
+        operation,
+        admission,
+        canStart = {
+            shouldAcceptMediaUploadForAccount(account, sessionEpoch, activeAccountRef, mediaUploadSessionEpoch())
+        },
+        awaitHandover = awaitHandoverAdmission,
+        claimHandover = { canQueue() && claimHandover() },
+    )
 }
 
 /** Resolves collection, single-file, and deferred accepted-reply cleanups before opening a sendable native shelf. */

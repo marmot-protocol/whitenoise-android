@@ -1,11 +1,14 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.whitenoise.android.audio.ConversationDictationSend
+import dev.ipf.whitenoise.android.audio.withTranslatedPayload
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -31,54 +34,74 @@ internal class DetachedDictationHandoverAdmissionTest : ComposerExpansionDestruc
                 var admitted = true
                 var claims = 0
                 val destinationReads = AtomicInteger()
-                val request =
-                    dictationRequest(app).translated("translated").copy(
-                        dispatchAdmissionIsCurrent = { admitted },
-                        awaitDispatchAdmission = {
-                            if (!admitted) {
-                                waitingForProbe.complete(Unit)
-                                probe.await()
-                            }
-                            admitted
-                        },
+                val original =
+                    dictationRequest(app).copy(
                         beginDispatch = {
                             assertTrue(admitted)
                             claims++
                             true
                         },
                     )
-                val handover = DetachedDictationHandover.of(request)
+                val sendTranslated =
+                    detachedTextSender(app) {
+                        if (destinationReads.incrementAndGet() != 1) return@detachedTextSender destinationMatches
+                        reading.complete(Unit)
+                        readResult.await()
+                        true
+                    }
                 val send =
                     async {
-                        app.marmotIo {
-                            admitDetachedDictationText(handover, request.payload) {
-                                if (destinationReads.incrementAndGet() == 1) {
-                                    reading.complete(Unit)
-                                    readResult.await()
-                                    true
-                                } else {
-                                    destinationMatches
+                        sendTranslated.withTranslatedPayload(
+                            text = "translated",
+                            translationStillCurrent = { admitted },
+                            awaitTranslationAdmission = {
+                                if (!admitted) {
+                                    waitingForProbe.complete(Unit)
+                                    probe.await()
                                 }
-                            }
-                        }
+                                admitted
+                            },
+                        )(original)
                     }
                 withTimeout(WAIT_MS) { reading.await() }
                 admitted = false
                 readResult.complete(Unit)
-                withTimeout(WAIT_MS) { waitingForProbe.await() }
+                assertTrue("handover must wait for the late probe", waitsForProbe(waitingForProbe, send))
                 assertFalse(send.isCompleted)
                 assertEquals(0, claims)
                 assertEquals(0, fixture.calls.tokenSend.get())
 
                 admitted = true
                 probe.complete(Unit)
-                val summary = withTimeout(WAIT_MS) { send.await() }
+                val sent = withTimeout(WAIT_MS) { send.await() }
                 val expectedSends = if (destinationMatches) 1 else 0
                 assertEquals(2, destinationReads.get())
                 assertEquals(expectedSends, claims)
                 assertEquals(expectedSends, fixture.calls.tokenSend.get())
-                if (destinationMatches) assertTrue(handover.claimed) else assertNull(summary)
+                assertEquals(destinationMatches, sent)
             }
+        }
+
+    /** A premature send completion fails the assertion immediately. */
+    private suspend fun waitsForProbe(
+        waitingForProbe: Deferred<Unit>,
+        send: Deferred<Boolean>,
+    ): Boolean =
+        withTimeout(WAIT_MS) {
+            select {
+                waitingForProbe.onAwait { true }
+                send.onAwait { false }
+            }
+        }
+
+    /** Uses the native text admission with a test-controlled final destination read. */
+    private fun detachedTextSender(
+        app: WhiteNoiseAppState,
+        targetStillCurrent: suspend () -> Boolean,
+    ): ConversationDictationSend =
+        { request ->
+            val handover = DetachedDictationHandover.of(request)
+            app.marmotIo { admitDetachedDictationText(handover, request.payload, targetStillCurrent) != null }
         }
 
     private companion object {
