@@ -239,21 +239,21 @@ internal class AccountWipeCleanupJournal(
             cleanup
         }.getOrNull()
 
-    /**
-     * Older FCM settlement could set removed after a list omission. A legacy wipe therefore needs a fresh
-     * absence check. Plain sign-outs and residue-only records never owed that token handoff.
-     */
-    private fun JSONObject.hasRemovalObligation(): Boolean =
-        optBoolean("removed") &&
-            (
-                optBoolean("departureConfirmed") ||
-                    optBoolean("reconstructed") ||
-                    optBoolean("voiceOnly") ||
-                    optBoolean("deviceResidueOnly")
-            )
-
     private fun fileFor(account: String): AtomicFile = AtomicFile(File(directory, accountWipeJournalFileName(account)))
 }
+
+/**
+ * Older FCM settlement could set removed after a list omission. A legacy wipe therefore needs a fresh
+ * absence check. Plain sign-outs and residue-only records never owed that token handoff.
+ */
+private fun JSONObject.hasRemovalObligation(): Boolean =
+    optBoolean("removed") &&
+        (
+            optBoolean("departureConfirmed") ||
+                optBoolean("reconstructed") ||
+                optBoolean("voiceOnly") ||
+                optBoolean("deviceResidueOnly")
+        )
 
 /** Serializes the wipe's own cleanup with the account-list retry so neither deletes under the other. */
 internal val accountWipeCleanupMutex = Mutex()
