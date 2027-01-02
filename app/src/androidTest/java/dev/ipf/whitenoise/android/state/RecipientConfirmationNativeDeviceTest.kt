@@ -194,6 +194,11 @@ class RecipientConfirmationNativeDeviceTest {
         val before = if (transport.stage == AdmissionStage.HYDRATE) transport.source else expected
         val saved = sender.native.selectedMessageDraft(owner, group)
         assertEquals(before, saved.draft?.content)
+        if (transport.stage == AdmissionStage.HYDRATE) {
+            // Exercise sign-out cleanup before any editor has loaded the persisted receipt.
+            draftState(sender).attachmentCollections.forgetAccount(owner, keepTaggedReceipts = true)
+            awaitAttachmentCollectionJournal()
+        }
         val state = draftState(sender)
         withContext(Dispatchers.Main) {
             val revision = state.inboundShareRevision
@@ -233,8 +238,10 @@ class RecipientConfirmationNativeDeviceTest {
             val timeline = sender.native.timelineMessages(owner, query)
             val variants = setOf(transport.payload, transport.source)
             assertEquals(1, timeline.messages.count { it.plaintext in variants })
-            assertNull(sender.native.selectedMessageDraft(owner, group).draft)
-            assertTrue(state.draftFor(owner, group).isNullOrEmpty())
+            awaitDraftCondition("Editor-first acceptance clears the original draft") {
+                sender.native.selectedMessageDraft(owner, group).draft == null &&
+                    state.draftFor(owner, group).isNullOrEmpty()
+            }
             awaitTimeline(chat, record.messageIdHex, MessageStatus.Pending)
         } finally {
             chat.onCleared()

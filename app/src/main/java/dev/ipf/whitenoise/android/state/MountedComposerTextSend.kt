@@ -25,7 +25,7 @@ internal suspend fun WhiteNoiseAppState.sendMountedDictationText(
             val saved = messageDraftRepository.draft(account, group).getOrNull()
             if (saved?.content != request.recoveryText) return false
             if (composerDraftGeneration(account, group) != revision) return false
-            ComposerSave(saved.createdAtMs, saved.updatedAtMs)
+            ComposerSave(saved.createdAtMs, saved.updatedAtMs, saved.replyToMessageIdHex)
         } else {
             null
         }
@@ -77,6 +77,10 @@ internal suspend fun WhiteNoiseAppState.sendConversationText(
         pendingClear?.let { clearDraftAfterSuccessfulSend(it, textOnly = true) }
         onSendSettled(true)
     }
+    val acceptedCallback =
+        dictationSave?.let {
+            MountedDictationAcceptance(ComposerTextDraftAdmission(pendingClear, dictationSave = it), settle)
+        } ?: settle
     controller.send(
         text = prompt.text,
         draft =
@@ -88,7 +92,7 @@ internal suspend fun WhiteNoiseAppState.sendConversationText(
             pendingClear?.let(composerDraftExpansionBridge::hideForPendingSend)
             onAccepted()
         },
-        onDurablyAccepted = if (dictationSave == null) settle else MountedDictationAcceptance(settle),
+        onDurablyAccepted = acceptedCallback,
         onTerminalFailure = {
             val toRestore = pendingClear.takeIf { accepted && !durablyAccepted }
             toRestore?.let(composerDraftExpansionBridge::restoreAfterTerminalFailure)
@@ -100,6 +104,7 @@ internal suspend fun WhiteNoiseAppState.sendConversationText(
 
 /** A mounted dictation owns its visible recovery text until the pending row settles, even across account switches. */
 internal class MountedDictationAcceptance(
+    val retry: ComposerTextDraftAdmission,
     private val settle: () -> Unit,
 ) : () -> Unit {
     override fun invoke() = settle()
@@ -109,6 +114,7 @@ internal class MountedDictationAcceptance(
 internal data class ComposerSave(
     val createdAtMs: Long,
     val updatedAtMs: Long,
+    val reply: String? = null,
 ) {
     /** A newer save can have identical words. */
     fun matches(caption: CollectionSentCaption): Boolean {
@@ -159,6 +165,24 @@ internal suspend fun WhiteNoiseAppState.unsentComposerDraft(
     }
 }
 
+/** A successful read can rule out an old receipt even after a failed autosave. Propagate read failures. */
+internal suspend fun WhiteNoiseAppState.selectedComposerSave(
+    capture: DraftSendClearToken,
+    source: String,
+    dictationSave: ComposerSave?,
+    plainProbe: Boolean,
+): SelectedMessageDraftContentFfi? {
+    val account = capture.accountRef
+    val group = capture.groupIdHex
+    composerDraftExpansionBridge.flushText(account, group)
+    val saved = marmotIo { selectedMessageDraft(account, group).draft }
+    if (plainProbe && saved?.content?.trim() != source) return null
+    val drafts = messageDraftRepository.coordinated
+    val current = drafts.isTextCurrent(account, group, capture.generation)
+    val attachmentsChanged = current && !drafts.isCurrent(account, group, capture.generation)
+    return verifiedComposerSave(saved, source, dictationSave, current, attachmentsChanged)
+}
+
 /**
  * A queued send still owns its payload after a later edit replaces or clears the selected save.
  * Only journal a save that still belongs to the send, including when the later write failed.
@@ -168,11 +192,17 @@ internal fun verifiedComposerSave(
     source: String,
     dictationSave: ComposerSave?,
     current: Boolean,
+    attachmentsChanged: Boolean,
 ): SelectedMessageDraftContentFfi? {
-    val selected = saved?.let { ComposerSave(it.createdAtMs, it.updatedAtMs) }
+    val selected = saved?.let { ComposerSave(it.createdAtMs, it.updatedAtMs, it.replyToMessageIdHex) }
     if (!current && (dictationSave == null || dictationSave != selected)) return null
     checkNotNull(saved) { "Missing composer save" }
     check(saved.content.trim() == source) { "Tagged composer save changed" }
-    check(dictationSave == null || dictationSave == selected) { "Dictation source changed before admission" }
+    // Only the attachment generation may move without handing these words to another draft.
+    if (dictationSave != null && dictationSave != selected) {
+        check(attachmentsChanged && dictationSave.reply == saved.replyToMessageIdHex) {
+            "Dictation source changed before admission"
+        }
+    }
     return saved
 }

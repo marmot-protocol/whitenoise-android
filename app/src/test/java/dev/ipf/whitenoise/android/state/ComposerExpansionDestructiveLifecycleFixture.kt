@@ -24,6 +24,7 @@ import dev.ipf.marmotkit.MessageDraftFfi
 import dev.ipf.marmotkit.MessageDraftRevisionFfi
 import dev.ipf.marmotkit.MessageDraftSummaryFfi
 import dev.ipf.marmotkit.ProductRecordResultFfi
+import dev.ipf.marmotkit.SelectedMessageDraftAttachmentFfi
 import dev.ipf.marmotkit.SelectedMessageDraftContentFfi
 import dev.ipf.marmotkit.SelectedMessageDraftFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
@@ -549,7 +550,18 @@ internal abstract class ComposerExpansionDestructiveLifecycleFixture : Lifecycle
                         GROUP_ID,
                         save.content,
                         save.replyToMessageIdHex,
-                        emptyList(),
+                        save.mediaAttachments.map {
+                            SelectedMessageDraftAttachmentFfi(
+                                it.id,
+                                it.fileName,
+                                it.mediaType,
+                                it.plaintext.size.toULong(),
+                                it.dim,
+                                it.thumbhash,
+                                it.durationSeconds,
+                                it.waveformSamples,
+                            )
+                        },
                         save.createdAtMs,
                         save.updatedAtMs,
                     )

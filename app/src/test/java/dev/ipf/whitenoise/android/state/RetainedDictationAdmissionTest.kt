@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.state
 
 import androidx.compose.ui.text.input.TextFieldValue
 import dev.ipf.marmotkit.MarmotKitException
+import dev.ipf.marmotkit.MessageDraftAttachmentFfi
 import dev.ipf.whitenoise.android.media.editor.InMemoryMessageDraftGateway
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -219,6 +220,138 @@ internal class RetainedDictationAdmissionTest : ComposerExpansionDestructiveLife
         }
         resume()
     }
+
+    /** A bubble Retry has to journal even when it has no earlier receipt to find. */
+    @Test
+    fun retryAfterFirstJournalWriteFailsRecordsBeforeSending() =
+        runWithMainLoop {
+            val fixture = mountedFixture()
+            val state = fixture.appState
+            val chat = fixture.conversationController
+            val directory =
+                state.appContext.noBackupFilesDir
+                    .resolve("attachment_collections")
+                    .resolve(journalHash(ACCOUNT_REF))
+                    .resolve(journalHash(GROUP_ID))
+            val read = fixture.calls.onSelectedDraftRead
+            fixture.calls.onSelectedDraftRead = {
+                read()
+                directory.parentFile?.mkdirs()
+                check(directory.createNewFile())
+            }
+            try {
+                assertFalse(state.sendDictationTranscriptIfOriginUnchanged(retained(state)))
+                assertTrue(directory.isFile)
+                assertEquals(0, fixture.calls.tokenSend.get())
+                assertTrue(
+                    state.attachmentCollections.operations.value
+                        .isEmpty(),
+                )
+            } finally {
+                fixture.calls.onSelectedDraftRead = read
+                if (directory.isFile) check(directory.delete())
+            }
+            val recorded = CompletableDeferred<Boolean>()
+            fixture.calls.onTokenSendAttempt = {
+                recorded.complete(state.hasTaggedReceipt(fixture.calls.sendTokens.single()))
+            }
+            chat.retryFailedSend(chat.optimisticMessages.values.single())
+            assertTrue(withTimeout(WAIT_MS) { recorded.await() })
+            assertEquals(1, fixture.calls.tokenSend.get())
+        }
+
+    /** A later document belongs to the next draft. The pending text still has to reach MDK exactly once. */
+    @Test
+    fun queuedTextSurvivesAnAttachmentOnlySave() =
+        runWithMainLoop {
+            val gateway = InMemoryMessageDraftGateway()
+            val fixture = mountedFixture(gateway = gateway)
+            val state = fixture.appState
+            val shown = CompletableDeferred<Unit>()
+            val file =
+                MessageDraftAttachmentFfi(
+                    "doc",
+                    "next.pdf",
+                    "application/pdf",
+                    byteArrayOf(1),
+                    null,
+                    null,
+                    null,
+                    emptyList(),
+                )
+            var receiptStamp: Long? = null
+            fixture.calls.onTokenSendAttempt = {
+                val token = fixture.calls.sendTokens.single()
+                receiptStamp =
+                    state.attachmentCollections.operations.value["tagged-caption-$token"]
+                        ?.sentCaption
+                        ?.draftUpdatedAtMs
+            }
+            val send =
+                state.withConversationTextSendOrder(ACCOUNT_REF, GROUP_ID) {
+                    val request = retained(state).copy(onPendingShown = { shown.complete(Unit) })
+                    val result = async { state.sendDictationTranscriptIfOriginUnchanged(request) }
+                    withTimeout(WAIT_MS) { shown.await() }
+                    val stamp = gateway.current?.updatedAtMs
+                    state.messageDraftRepository.addAttachment(ACCOUNT_REF, GROUP_ID, file)
+                    assertEquals("spoken", gateway.current?.content)
+                    assertTrue(stamp != gateway.current?.updatedAtMs)
+                    result to checkNotNull(gateway.current).updatedAtMs
+                }
+            assertTrue(send.first.await())
+            assertEquals(send.second, receiptStamp)
+            assertEquals(1, fixture.calls.tokenSend.get())
+            withTimeout(WAIT_MS) {
+                while (!gateway.current?.content.isNullOrEmpty()) delay(1)
+            }
+            assertEquals(
+                file.id,
+                gateway.current
+                    ?.mediaAttachments
+                    ?.single()
+                    ?.id,
+            )
+        }
+
+    /** A typed replacement is independent even when an old failed dictation is still selected on disk. */
+    @Test
+    fun olderReceiptDoesNotBlockTypedSendWhenReplacementAutosaveFails() = sendReplacement(clearFirst = false)
+
+    /** A successful empty read rules out the receipt just as a different saved transcript does. */
+    @Test
+    fun clearedDictationDoesNotBlockTypedSendWhenReplacementAutosaveFails() = sendReplacement(clearFirst = true)
+
+    /** Keep the old refused token around while the next autosave fails. */
+    private fun sendReplacement(clearFirst: Boolean) =
+        runWithMainLoop {
+            val gateway = InMemoryMessageDraftGateway()
+            var refuse = true
+            val fixture =
+                mountedFixture(gateway = gateway, sendResult = {
+                    if (refuse) throw MarmotKitException.Publish("refused")
+                    successfulSendSummary()
+                })
+            val state = fixture.appState
+            assertFalse(state.sendDictationTranscriptIfOriginUnchanged(retained(state)))
+            if (clearFirst) {
+                state.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue(""))
+                state.composerDraftExpansionBridge.flushText(ACCOUNT_REF, GROUP_ID)
+                assertTrue(gateway.current == null)
+            }
+            assertTrue(state.hasTaggedReceipt(fixture.calls.sendTokens.single()))
+            refuse = false
+            gateway.failSave = true
+            state.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue("typed later"))
+            state.composerDraftExpansionBridge.flushText(ACCOUNT_REF, GROUP_ID)
+            assertEquals(if (clearFirst) null else "spoken", gateway.current?.content)
+            assertTrue(state.sendConversationText(fixture.conversationController, "typed later"))
+            assertEquals(
+                2,
+                fixture.calls.sendTokens
+                    .distinct()
+                    .size,
+            )
+        }
 
     /** Reserves a mounted transcript with no staged files. */
     private fun retained(state: WhiteNoiseAppState) =

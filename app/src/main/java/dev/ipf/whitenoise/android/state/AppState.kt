@@ -3591,7 +3591,7 @@ class WhiteNoiseAppState private constructor(
         withContext(Dispatchers.IO) { EnforcedAttachmentPolicyAccounts.forgetAccount(account) }
         forgetAccountRuntimeMirrors(account)
         receivedVoiceTranscripts.forgetAccount(account)
-        attachmentCollections.forgetAccount(account)
+        attachmentCollections.forgetAccount(account, keepTaggedReceipts = true)
         composerExpansionStateRetention.removeAccount(account)
         composerDraftExpansionBridge.removeAccount(account)
         pendingMessageEditHandoff.removeAccount(account)

@@ -44,11 +44,9 @@ internal suspend fun WhiteNoiseAppState.recoverOrRecordTaggedComposerDraft(
     return withStoredDraftAdmission(account, group) {
         val entries = taggedSaves(account, group)
         if (plainProbe && entries.isEmpty()) return@withStoredDraftAdmission null
-        composerDraftExpansionBridge.flushText(account, group)
-        val saved = marmotIo { selectedMessageDraft(account, group).draft }
-        val current = messageDraftRepository.coordinated.isTextCurrent(account, group, capture.generation)
         val matchingSave =
-            verifiedComposerSave(saved, source, dictationSave, current) ?: return@withStoredDraftAdmission null
+            selectedComposerSave(capture, source, dictationSave, plainProbe)
+                ?: return@withStoredDraftAdmission null
         val transformed = text.takeUnless { it == source }
         recoverTaggedDraftSave(matchingSave, replyTarget, transformed, entries) ?: run {
             if (token != null) {
@@ -239,13 +237,16 @@ internal data class ComposerSendInput(
 /** An accepted draft does not need to look up, upload or resolve its artwork again. */
 internal suspend fun ConversationController.composerInput(
     optimisticKey: String,
-    admissionDraft: ComposerTextDraftAdmission?,
+    originalDraft: ComposerTextDraftAdmission?,
     text: String,
     replyTarget: String?,
     token: String,
     artwork: SendEmojiArtwork,
 ): ComposerSendInput {
     requireOptimisticSendNotCancelled(optimisticKey)
+    // The first attempt can fail before the journal exists. Retry still owns the original admission.
+    val pending = durableAcceptanceCallbacks[optimisticKey] as? MountedDictationAcceptance
+    val admissionDraft = originalDraft ?: pending?.retry
     return untilSendCancelled(optimisticKey) {
         val capture = admissionDraft?.draft
         val recovered =
