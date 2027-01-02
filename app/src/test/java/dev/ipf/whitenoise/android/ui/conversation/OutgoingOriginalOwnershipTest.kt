@@ -6,17 +6,24 @@ import dev.ipf.whitenoise.android.media.OutgoingMediaDirs
 import dev.ipf.whitenoise.android.media.captureSharedPlaintextWrite
 import dev.ipf.whitenoise.android.media.withSharedPlaintextWrite
 import dev.ipf.whitenoise.android.state.AttachmentCollectionJournal
+import dev.ipf.whitenoise.android.state.AttachmentCollectionOperation
 import dev.ipf.whitenoise.android.state.CollectionChunkState
 import dev.ipf.whitenoise.android.state.CollectionItemState
+import dev.ipf.whitenoise.android.state.CollectionSentCaption
 import dev.ipf.whitenoise.android.state.PendingAttachment
 import dev.ipf.whitenoise.android.state.awaitAttachmentCollectionJournal
+import dev.ipf.whitenoise.android.state.captureDraftForSend
+import dev.ipf.whitenoise.android.state.collectionResumeInProgress
+import dev.ipf.whitenoise.android.state.encodeCollectionOperation
 import dev.ipf.whitenoise.android.state.withChunkState
+import dev.ipf.whitenoise.android.state.withChunkToken
 import dev.ipf.whitenoise.android.ui.conversation.media.PendingCameraCaptureFiles
 import dev.ipf.whitenoise.android.ui.conversation.media.PendingMediaSlot
 import dev.ipf.whitenoise.android.ui.conversation.media.createImageCaptureFile
 import dev.ipf.whitenoise.android.ui.conversation.media.fileProviderUri
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -35,7 +42,71 @@ class OutgoingOriginalOwnershipTest {
     @Test
     fun aRestartKeepsAPasteMissingFromTheNativeDraft() =
         earlyPhotoConversation { fixture ->
-            val context = fixture.state.appContext
+            val restored = restartPaste(fixture)
+            fixture.draft.beforeRead = { error("draft temporarily unavailable") }
+            fixture.sender.resumeCollection(restored.id)
+            awaitUntil("failed read released Resume") { !collectionResumeInProgress(restored.id) }
+            assertTrue(fixture.operation?.paused == true)
+            assertTrue(fixture.events.isEmpty())
+
+            fixture.draft.beforeRead = null
+            fixture.sender.resumeCollection(restored.id)
+            awaitUntil("operation finished") { fixture.operation == null }
+            assertEquals(
+                listOf("upload ${PICKED_WIDTH + 1}x30, ${PICKED_WIDTH + 2}x30"),
+                fixture.events.filter { it.startsWith("upload ") },
+            )
+            assertEquals(listOf("publish $CAPTION"), fixture.events.filter { it.startsWith("publish ") })
+        }
+
+    /** Even a replacement within the same clock tick cannot be sent or cleared by a stale caption owner. */
+    @Test
+    fun aChangedDraftCannotSupplyTheRestartedCaption() =
+        earlyPhotoConversation { fixture ->
+            val restored = restartPaste(fixture)
+            val original = requireNotNull(fixture.draft.current)
+            val changed = original.copy(content = "new message")
+            fixture.draft.current = changed
+            fixture.sender.resumeCollection(restored.id)
+            awaitUntil("edit released Resume") { !collectionResumeInProgress(restored.id) }
+            assertTrue(fixture.operation?.paused == true)
+            assertTrue(fixture.events.isEmpty())
+            assertEquals(changed, fixture.draft.current)
+
+            fixture.draft.current = null
+            assertNull(fixture.state.recoverCollectionCaption(restored))
+            fixture.draft.current = original.copy(updatedAtMs = original.updatedAtMs + 1)
+            assertNull(fixture.state.recoverCollectionCaption(restored))
+            fixture.draft.current = changed
+            fixture.controller.discardPausedCollection(restored.id)
+            assertNull(fixture.operation)
+            assertEquals(changed, fixture.draft.current)
+        }
+
+    /** A refused carrier can retry its caption. An accepted token keeps only the independent cleanup receipt. */
+    @Test
+    fun anAcceptedCaptionCannotBeRecoveredForRetry() =
+        earlyPhotoConversation { fixture ->
+            val restored = restartPaste(fixture)
+            val saved = requireNotNull(fixture.draft.current)
+            val receipt = CollectionSentCaption("token", saved.createdAtMs, saved.updatedAtMs)
+            val attempt =
+                restored
+                    .withChunkToken(restored.chunks.first().id, "token", restored.updatedAtMs)
+                    .copy(sentCaption = receipt)
+            val retry = attempt.withTokenStatuses(mapOf("token" to CollectionTokenStatus.NOT_ACCEPTED), 10L)
+            assertEquals(CAPTION, fixture.state.recoverCollectionCaption(retry)?.liveCaption?.text)
+            val accepted = attempt.withTokenStatuses(mapOf("token" to CollectionTokenStatus.ACCEPTED), 10L)
+            assertNull(accepted.draftCaptionProof)
+            assertNull(requireNotNull(fixture.state.recoverCollectionCaption(accepted)).liveCaption)
+            assertEquals(receipt, accepted.pendingSentCaption)
+        }
+
+    /** Journal photos and a reference to their saved caption, then restore with the ordinary cache gone. */
+    private suspend fun restartPaste(fixture: EarlyPhotoFixture): AttachmentCollectionOperation =
+        with(fixture) {
+            val context = state.appContext
+            draft.save(account, group, CAPTION, null, emptyList())
             val paste = fixture.pasted("paste_5.png")
             val other = fixture.pasted("paste_6.png", width = PICKED_WIDTH + 2)
             val slots =
@@ -46,15 +117,19 @@ class OutgoingOriginalOwnershipTest {
                 CollectionSendRequest(
                     slots,
                     emptyList(),
-                    null,
+                    CAPTION,
                     preparedImages = emptyMap(),
+                    draftClear = fixture.state.captureDraftForSend(fixture.account, fixture.group),
                 )
             val plan =
                 planCollectionOperation(context, fixture.account, fixture.group, request, System.currentTimeMillis())
             val owned = ownCollectionDraftSources(context, plan, request) { _, _ -> false }
             assertFalse(owned.sentEarly)
             assertTrue(fixture.draftRows.isEmpty())
-            assertTrue(AttachmentCollectionJournal(context.noBackupFilesDir).write(owned))
+            val bound = state.bindCollectionCaption(owned)
+            assertTrue(bound.draftCaptionProof != null)
+            assertFalse(encodeCollectionOperation(bound, withUris = true).decodeToString().contains(CAPTION))
+            assertTrue(AttachmentCollectionJournal(context.noBackupFilesDir).write(bound))
             context.cacheDir.deleteRecursively()
 
             fixture.state.restoreCollectionOperations(
@@ -69,12 +144,8 @@ class OutgoingOriginalOwnershipTest {
             val restored = requireNotNull(fixture.operation) { "the send remains queued" }
             assertTrue(restored.paused)
             assertTrue(restored.unrecoverableItemIds.isEmpty())
-            fixture.sender.resumeCollection(restored.id)
-            awaitUntil("operation finished") { fixture.operation == null }
-            assertEquals(
-                listOf("upload ${PICKED_WIDTH + 1}x30, ${PICKED_WIDTH + 2}x30"),
-                fixture.events.filter { it.startsWith("upload ") },
-            )
+            assertNull(restored.liveCaption)
+            restored
         }
 
     /** A later message still arrives with its edits after the first was accepted and the cache cleared. */
@@ -240,6 +311,7 @@ class OutgoingOriginalOwnershipTest {
     }
 
     private companion object {
+        const val CAPTION = "private paste caption"
         const val PHOTOS = 11
         const val EDITED_WIDTH = 100
     }

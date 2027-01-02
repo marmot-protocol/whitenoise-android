@@ -263,6 +263,8 @@ internal data class AttachmentCollectionOperation(
     /** In-memory only. Restore must leave this ID alone while the journal admits it. */
     val admitting: Boolean = false,
     val liveCaption: LiveCollectionCaption? = null,
+    /** Identifies the native save of an unsent caption without storing its text or asserting MDK acceptance. */
+    val draftCaptionProof: String? = null,
 ) {
     /** Mention prefix carried by follow-up chunks (and resumed runs without prose), or null when unaddressed. */
     val followUpCaption: String?

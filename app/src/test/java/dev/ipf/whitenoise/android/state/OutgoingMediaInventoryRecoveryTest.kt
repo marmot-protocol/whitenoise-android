@@ -140,6 +140,43 @@ class OutgoingMediaInventoryRecoveryTest {
             assertPresent(leaving.loose + surviving.journaled + surviving.loose + paste)
         }
 
+    /** Retiring a damaged record cannot block another account's sign-out after its sources and grace period end. */
+    @Test
+    fun aDeletedChatWithAnAgedMalformedRecordLetsAnotherAccountFinishSignOut() =
+        runBlocking {
+            val original = appState(listOf(account(LEAVING), account(SURVIVING)))
+            var now = System.currentTimeMillis()
+            val journal =
+                AttachmentCollectionJournal(
+                    context.noBackupFilesDir,
+                    clock = { now },
+                    draftSources = CollectionDraftSourceFiles(context),
+                )
+            val root = attachmentCollectionJournalDirectory(context.noBackupFilesDir)
+            val operation = earlyOutgoingMediaOperation(SURVIVING, Uri.parse("content://external.provider/picture"))
+            assertTrue(journal.write(operation))
+            root.walkTopDown().single { it.extension == "json" }.apply {
+                writeText("{truncated")
+                assertTrue(setLastModified(now))
+            }
+            journal.deleteConversation(SURVIVING, operation.groupIdHex)
+            val retired = root.walkTopDown().single { it.extension == "json" }
+            assertTrue(requireNotNull(retired.parentFile).name.startsWith("retired-"))
+            assertTrue(original.prepareSignOutCleanup(LEAVING))
+            val restarted = appState(listOf(account(LEAVING).copy(signedOut = true), account(SURVIVING)))
+            val registry = AttachmentCollectionRegistry(journal)
+            registry.sweepExpired()
+            assertTrue(retired.isFile)
+            assertFalse(restarted.clearWipedDrafts(LEAVING, reportFailure = false))
+
+            now += MALFORMED_COLLECTION_RECORD_TTL_MS + 1
+            registry.sweepExpired()
+
+            assertTrue(restarted.clearWipedDrafts(LEAVING))
+            assertNull(restarted.readAccountWipeCleanup { pendingFor(LEAVING) })
+            assertFalse(retired.exists())
+        }
+
     /** A paste still visible in the composer before the account's first send. */
     private fun unjournaledPaste(): File {
         val directory = OutgoingMediaDirs.composerPaste(context.noBackupFilesDir)

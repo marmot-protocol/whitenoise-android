@@ -146,7 +146,7 @@ private suspend fun WhiteNoiseAppState.recordTaggedDraftSave(
 }
 
 /** Compares transformed send intent without persisting any of the outgoing text. */
-private fun taggedCaptionDigest(
+internal fun taggedCaptionDigest(
     token: String,
     text: String,
 ): String = sha256("$token\u0000$text".encodeToByteArray()).toHex()

@@ -204,7 +204,7 @@ internal class AttachmentCollectionJournal(
             .onFail { _, _ -> listedAll = false }
             .onEnter { directory ->
                 val invalidated = File(directory, INVALIDATED_CONVERSATION).exists()
-                if (invalidated) finishInvalidatedConversation(directory)
+                if (invalidated) finishInvalidatedConversation(directory, now)
                 !invalidated
             }.forEach { file ->
                 if (!file.isFile) {
@@ -239,16 +239,22 @@ internal class AttachmentCollectionJournal(
         now: Long,
     ): RecordReadOutcome {
         val outcome = readRecoverable(file, now)
-        if (outcome != RecordReadOutcome.Malformed) return outcome
-        val modifiedAt = runCatching { file.lastModified() }.getOrDefault(0L)
-        return if (modifiedAt > 0L &&
-            now - modifiedAt > MALFORMED_COLLECTION_RECORD_TTL_MS &&
-            draftSources?.hasNoSourcesFor(file.nameWithoutExtension) == true
-        ) {
+        return if (outcome == RecordReadOutcome.Malformed && canExpireMalformed(file, now)) {
             RecordReadOutcome.Removable
         } else {
             outcome
         }
+    }
+
+    /** The same retention and positive source absence checks apply after a chat has been retired. */
+    private fun canExpireMalformed(
+        file: File,
+        now: Long,
+    ): Boolean {
+        val modifiedAt = runCatching { file.lastModified() }.getOrDefault(0L)
+        return modifiedAt > 0L &&
+            now - modifiedAt > MALFORMED_COLLECTION_RECORD_TTL_MS &&
+            draftSources?.hasNoSourcesFor(file.nameWithoutExtension) == true
     }
 
     /** An expired record can still prove native ownership; keep its IDs and tokens and release its sources. */
@@ -307,9 +313,21 @@ internal class AttachmentCollectionJournal(
     }
 
     /** Removes the conversation's unshared copies even when its original names must wait for another record. */
-    private fun finishInvalidatedConversation(directory: File) {
+    private fun finishInvalidatedConversation(
+        directory: File,
+        sweepTime: Long? = null,
+    ) {
         val records = directory.listFiles() ?: return
-        records.filter { it.extension == "json" }.forEach { draftSources?.deleteKey(it.nameWithoutExtension) }
+        records.filter { it.extension == "json" }.forEach { file ->
+            draftSources?.deleteKey(file.nameWithoutExtension)
+            // readRecoverable can rewrite valid records into a rejoined conversation. Retired records stay here.
+            if (sweepTime != null &&
+                readCollectionRecord(file, readFileBytes) == RecordReadOutcome.Malformed &&
+                canExpireMalformed(file, sweepTime)
+            ) {
+                deleteRecord(file)
+            }
+        }
         deleteRecordsUnder(directory, keepMarker = true)
     }
 
@@ -437,6 +455,7 @@ internal fun encodeCollectionOperation(
         .put("cleanupOnly", operation.cleanupOnly)
         .put("sentEarly", operation.sentEarly)
         .put("sentCaption", operation.sentCaption?.let(::encodeSentCaption))
+        .put("draftCaptionProof", operation.draftCaptionProof)
         .apply {
             if (operation.followUpAgentMentions.isNotEmpty()) {
                 put("followUpMentions", JSONArray(operation.followUpAgentMentions))
@@ -534,6 +553,7 @@ internal fun decodeCollectionOperation(bytes: ByteArray): AttachmentCollectionOp
         cleanupOnly = json.optBoolean("cleanupOnly"),
         sentEarly = json.optBoolean("sentEarly"),
         sentCaption = decodeSentCaption(json.optJSONObject("sentCaption")),
+        draftCaptionProof = json.optString("draftCaptionProof").takeIf { it.isNotEmpty() },
         followUpAgentMentions =
             json
                 .optJSONArray("followUpMentions")

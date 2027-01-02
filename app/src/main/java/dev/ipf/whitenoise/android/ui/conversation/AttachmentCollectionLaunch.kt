@@ -32,9 +32,7 @@ import dev.ipf.whitenoise.android.state.registerVisibleCollectionHandoff
 import dev.ipf.whitenoise.android.state.releaseCollectionResume
 import dev.ipf.whitenoise.android.state.replanned
 import dev.ipf.whitenoise.android.state.resolveFollowUpAgentMentions
-import dev.ipf.whitenoise.android.state.resumedWithout
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
-import dev.ipf.whitenoise.android.state.shouldAcceptMediaUploadForAccount
 import dev.ipf.whitenoise.android.state.withChunkState
 import dev.ipf.whitenoise.android.state.withoutFailedItems
 import dev.ipf.whitenoise.android.ui.conversation.media.PendingMediaSlot
@@ -336,24 +334,8 @@ internal fun ConversationMediaSender.resumeCollection(
                     return@launchMutation
                 }
                 keepPdfMetadata = confirmResumedPdfMetadata(reconciled, canAskForPdfConsent) ?: return@launchMutation
-                if (!shouldAcceptMediaUploadForAccount(
-                        paused.accountRef,
-                        sessionEpoch,
-                        appState.activeAccountRef,
-                        appState.mediaUploadSessionEpoch(),
-                    ) ||
-                    registry.operations.value[operationId] != paused
-                ) {
-                    return@launchMutation
-                }
-                withContext(Dispatchers.IO) {
-                    registry.update(operationId) { current ->
-                        skipped = current.unrecoverableItemIds.size
-                        current
-                            .withTokenStatuses(statuses, registry.now())
-                            .resumedWithout(current.unrecoverableItemIds, 1, registry.now())
-                    }
-                }
+                skipped = reconciled.unrecoverableItemIds.size
+                appState.resumeWithSavedCaption(paused, reconciled, sessionEpoch)
             } finally {
                 releaseCollectionResume(operationId)
             }
