@@ -14,7 +14,7 @@ internal fun interface DictationTranslationAppLock {
     fun captureGeneration(): Long? = admittedGeneration()
 
     /** Waits for the pending background credential probe matching the expected generation. */
-    suspend fun awaitBackgroundGrace(generation: Long) = Unit
+    suspend fun awaitBackgroundGrace(generation: Long): Boolean = false
 }
 
 /** Capture can end automatically before a person has chosen how to deliver its final text. */
@@ -38,8 +38,9 @@ internal class ConversationDictationCompletionIntent(
     }
 
     /** Waits for background grace using the generation captured when Send was chosen for this transcript. */
-    suspend fun awaitBackgroundGrace() {
-        sendLockGeneration?.let { translationAppLock.awaitBackgroundGrace(it) }
+    suspend fun awaitBackgroundGrace(): Boolean {
+        val generation = sendLockGeneration ?: return false
+        return translationAppLock.awaitBackgroundGrace(generation)
     }
 
     val canChooseExplicit: Boolean

@@ -27,6 +27,8 @@ import kotlin.coroutines.CoroutineContext
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class DictationAppLockGraceTest {
+    private enum class SendTiming { BeforeBackground, WhileBackgrounded, AfterCoveredReturn }
+
     @Test
     fun translatedSendWaitsForVerifiedBackgroundGrace() =
         runTest {
@@ -39,7 +41,28 @@ class DictationAppLockGraceTest {
             checkSendWhileProbeIsPending(AppLockCredentialAvailability.ConfirmedUnavailable)
         }
 
-    private fun TestScope.checkSendWhileProbeIsPending(backgroundResult: AppLockCredentialAvailability) {
+    @Test
+    fun sendChosenDuringBackgroundProbeUsesTheVerifiedGrace() =
+        runTest {
+            checkSendWhileProbeIsPending(AppLockCredentialAvailability.Available, SendTiming.WhileBackgrounded)
+        }
+
+    @Test
+    fun transcriptFinishingOnCoveredReturnWaitsForVerifiedGrace() =
+        runTest {
+            checkSendWhileProbeIsPending(AppLockCredentialAvailability.Available, SendTiming.AfterCoveredReturn)
+        }
+
+    @Test
+    fun coveredReturnWithoutVerifiedCredentialsKeepsTheOriginal() =
+        runTest {
+            checkSendWhileProbeIsPending(AppLockCredentialAvailability.Indeterminate, SendTiming.AfterCoveredReturn)
+        }
+
+    private fun TestScope.checkSendWhileProbeIsPending(
+        backgroundResult: AppLockCredentialAvailability,
+        timing: SendTiming = SendTiming.BeforeBackground,
+    ) {
         val probeQueue = ArrayDeque<Runnable>()
         val io =
             object : CoroutineDispatcher() {
@@ -51,17 +74,18 @@ class DictationAppLockGraceTest {
                 }
             }
         var foreground = true
+        var probeResult = AppLockCredentialAvailability.Available
         val lock =
             appLockFailClosedTestController(
                 scope = TestScope(StandardTestDispatcher(testScheduler)),
                 persistenceDispatcher = io,
                 initialRequired = true,
                 inForeground = { foreground },
-                probe = { if (foreground) AppLockCredentialAvailability.Available else backgroundResult },
+                probe = { probeResult },
             )
         lock.updateDelay(AppLockDelay.OneMinute)
         lock.onAppForegrounded()
-        lock.markUnlockSucceeded(dismissRetainedVisibleConversation = false)
+        lock.markUnlockSucceeded(dismissRetainedVisibleConversation = false, nowElapsedRealtime = 10_000L)
         val admission = AppLockDictationTranslation(lock)
         assertEquals(lock.lockGeneration, admission.admittedGeneration())
         val translated = mutableListOf<String>()
@@ -70,9 +94,16 @@ class DictationAppLockGraceTest {
         val choice = ConversationDictationTranslationChoice("de")
         val original = "original words"
         assertTrue(fixture.controller.requestStart(ACCOUNT, GROUP, TextFieldValue(""), outgoingTranslation = choice))
-        fixture.controller.send()
+        if (timing != SendTiming.WhileBackgrounded) fixture.controller.send()
         foreground = false
+        probeResult = backgroundResult
         lock.onAppBackgrounded(nowElapsedRealtime = 10_000L)
+        if (timing == SendTiming.WhileBackgrounded) fixture.controller.send()
+        if (timing == SendTiming.AfterCoveredReturn) {
+            foreground = true
+            lock.onAppForegrounded()
+            assertTrue(lock.evaluationPending && lock.screenVisible)
+        }
         fixture.platform.listener.onResult(original)
         runCurrent()
 

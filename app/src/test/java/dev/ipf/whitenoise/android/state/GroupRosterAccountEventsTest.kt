@@ -413,28 +413,53 @@ class GroupRosterAccountEventsTest {
             assertNull(appState.toast)
         }
 
-    /** MDK's question cannot be asked for an account out of view, so nothing is acknowledged and nothing is sent. */
+    /** Only the account that requested the change can answer its question. */
     @Test
-    fun aQuestionAfterASwitchIsNeitherShownNorAcknowledged() =
+    fun aQuestionAfterASwitchWaitsForItsOwner() =
         withHeldRosterRemoval(secondFailure = MarmotKitException.GroupCatchingUp("group")) { second ->
             appState.switchTo(OTHER)
-            assertFalse(finish(second))
-            assertEquals(BOTH_REMOVALS, nativeCalls.toList())
+            releaseFirst.complete(Unit)
+            withTimeout(HELD_ROSTER_TIMEOUT_MILLIS) {
+                while (refusals.isEmpty()) delay(HELD_ROSTER_POLL_MILLIS)
+            }
+            settleMain()
+            assertFalse(second.isCompleted)
             assertEquals(0, acknowledgements.size)
             assertNull(appState.groupChangeConfirmations.pending)
-            assertEquals(hiddenFailure(R.string.toast_couldnt_remove_member), appState.toast)
+            appState.switchTo(ACCOUNT)
+            openQuestion().answer(proceed = true)
+            assertTrue(finish(second))
+            assertEquals(1, secondAccepted)
         }
 
-    /** A question already open when its account leaves view closes unanswered, so a notice says the change failed. */
+    /** A stale answer cannot approve a change after a switch. */
     @Test
-    fun aSwitchWithTheQuestionOpenSendsNothingAndSaysSo() {
-        for ((title, change) in EVERY_CHANGE) {
+    fun aSwitchWithTheQuestionOpenNeedsAFreshAnswer() {
+        for (change in EVERY_CHANGE.values) {
             withHeldRosterRemoval(MarmotKitException.GroupCatchingUp("group"), change) { second ->
                 val question = openQuestion()
                 appState.switchTo(OTHER)
-                assertFalse(finish(second))
+                awaitQuestionClosed()
                 question.answer(proceed = true)
-                assertGivenUp(title)
+                settleMain()
+                assertFalse(second.isCompleted)
+                assertEquals(0, acknowledgements.size)
+                appState.switchTo(ACCOUNT)
+                openQuestion().answer(proceed = true)
+                assertTrue(finish(second))
+                assertEquals(1, secondAccepted)
+                assertEquals(1, refusals.size)
+                assertEquals(1, acknowledgements.size)
+            }
+        }
+    }
+
+    /** Both waiting for the question and waiting after a stale answer stop on a completed teardown. */
+    @Test
+    fun teardownWhileWaitingForTheOwnerDropsOnlyCompletedDepartures() {
+        for (afterAnswer in listOf(false, true)) {
+            forEachTeardown { begin, completes ->
+                verifyInterruptedRosterTeardown(afterAnswer, begin, completes)
             }
         }
     }
@@ -522,13 +547,18 @@ class GroupRosterAccountEventsTest {
 
     /** The user can continue and then switch while the roster is read again. That consent is never passed on. */
     @Test
-    fun aSwitchWhileConsentIsRecheckedSendsNothingAndSaysSo() =
+    fun aSwitchWhileConsentIsRecheckedRequiresANewAnswer() =
         withHeldRosterRemoval(MarmotKitException.GroupCatchingUp("group")) { second ->
             val releaseReading = continueUntilRosterRead()
             appState.switchTo(OTHER)
             releaseReading.complete(Unit)
-            assertFalse(finish(second))
-            assertGivenUp(R.string.toast_couldnt_remove_member)
+            settleMain()
+            assertEquals(1, refusals.size)
+            assertEquals(0, acknowledgements.size)
+            assertFalse(second.isCompleted)
+            beforeSnapshot = {}
+            appState.switchTo(ACCOUNT)
+            assertAskedAgainThenMadeOnce(second)
         }
 
     /** A departure can start and end during that read. The account is back, so the change is asked about again. */
@@ -677,5 +707,41 @@ class GroupRosterAccountEventsTest {
             listOf({ switchTo(OTHER) }, { wipeInProgress = true })
         val BOTH_ROWS =
             listOf(OptimisticGroupRosterMutation.Remove("bob"), OptimisticGroupRosterMutation.Remove("carol"))
+    }
+}
+
+/** Exercise both owner waits without switching back until a refused teardown has finished. */
+private fun verifyInterruptedRosterTeardown(
+    afterAnswer: Boolean,
+    begin: TeardownStarter,
+    completes: Boolean,
+) {
+    withHeldRosterRemoval(MarmotKitException.GroupCatchingUp("group")) { second ->
+        val reading = if (afterAnswer) continueUntilRosterRead() else null
+        if (!afterAnswer) openQuestion()
+        appState.switchTo(HELD_ROSTER_OTHER)
+        beforeSnapshot = {}
+        reading?.complete(Unit)
+        awaitQuestionClosed()
+        settleMain()
+        val teardown = begin()
+        settleMain()
+        assertFalse(second.isCompleted)
+        assertEquals(1, refusals.size)
+        if (completes) appState.finishSignOut(HELD_ROSTER_ACCOUNT)
+        teardown.complete(Unit)
+        if (!completes) {
+            settleMain()
+            assertEquals(1, refusals.size)
+            assertFalse(second.isCompleted)
+            appState.switchTo(HELD_ROSTER_ACCOUNT)
+            openQuestion().answer(proceed = true)
+        }
+        assertEquals(!completes, finish(second))
+        settleMain()
+        assertEquals(if (completes) 0 else 1, secondAccepted)
+        assertEquals(secondAccepted, acknowledgements.size)
+        assertNull(appState.groupChangeConfirmations.pending)
+        assertNull(appState.toast)
     }
 }

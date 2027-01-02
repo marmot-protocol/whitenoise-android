@@ -14,10 +14,15 @@ import dev.ipf.whitenoise.android.state.conversationTimelineTestAppState
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.state.notificationChatListRow
 import dev.ipf.whitenoise.android.state.saveSetting
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -29,6 +34,43 @@ import org.robolectric.annotation.Config
 class ConversationTranslationNoticeTest {
     @get:Rule
     val composeRule = createComposeRule()
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun queuedAutomaticRequestsKeepTheSameGeneralFailureNotice() =
+        runTest {
+            val texts = listOf("First message", "Second message", "Third message")
+            val releases = texts.associateWith { CompletableDeferred<Unit>() }
+            val translator =
+                object : TranslationEngine {
+                    override val identity = TranslationEngineIdentity("test.local", "test", 1)
+                    override val trust = TranslationTrust.LOCAL
+
+                    override suspend fun translate(
+                        text: String,
+                        source: String,
+                        target: String,
+                    ): String {
+                        releases.getValue(text).await()
+                        throw TranslationException(TranslationFailure.MODEL_MISSING)
+                    }
+                }
+            val session = ConversationTranslationSession(this, { translator }, { true })
+            texts.forEachIndexed { index, text ->
+                session.request(TranslationSource("$index", text, "es"), automatic = true)
+            }
+            runCurrent()
+            releases.getValue(texts.first()).complete(Unit)
+            runCurrent()
+            val first = requireNotNull(session.failureNotice)
+            assertEquals(TranslationFailure.MODEL_MISSING, first.cause)
+            texts.drop(1).forEach { text ->
+                releases.getValue(text).complete(Unit)
+                runCurrent()
+                assertSame(first, session.failureNotice)
+            }
+            assertEquals(emptySet<TranslationSource>(), session.pendingSources)
+        }
 
     @Test
     fun unsupportedSavedTargetShowsAnotherNoticeAfterDismissal() {

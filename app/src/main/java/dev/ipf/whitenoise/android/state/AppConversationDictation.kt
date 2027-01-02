@@ -442,7 +442,7 @@ internal class AppConversationDictation(
         staged: StagedAttachmentSender,
         request: ConversationDictationSendRequest,
     ): Boolean {
-        if (staged.sendWithCaption(request.payload, request.beginDispatch, request.onPendingShown)) return true
+        if (staged.sendDictation(request)) return true
         return rejectDictationDispatchBeforeTransport(request)
     }
 }

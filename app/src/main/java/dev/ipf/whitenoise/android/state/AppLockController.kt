@@ -82,16 +82,14 @@ internal class AppLockController(
     val foregroundWorkAllowed: Boolean
         get() = foregroundEvaluated && appInForeground() && !screenVisible && !evaluationPending
 
-    /** Dictation can finish in an open app or within an authenticated background grace period. */
-    val dictationWorkAllowed: Boolean
-        get() = foregroundWorkAllowed || notificationActionsAllowed
+    /** The current lifecycle edge is still within its grace interval while credentials are checked. */
+    internal fun hasPendingBackgroundGrace(): Boolean =
+        pendingBackgroundBaseline?.let {
+            notificationBackgroundGraceAllows(it.elapsedRealtimeMillis, elapsedRealtime(), lockDelay)
+        } == true
 
-    /** A translated Send can await the credential check for the current unexpired background interval. */
-    internal fun pendingDictationGrace(): Job? {
-        val baseline = pendingBackgroundBaseline ?: return null
-        val grace = notificationBackgroundGraceAllows(baseline.elapsedRealtimeMillis, elapsedRealtime(), lockDelay)
-        return activeProbeJob.get()?.takeIf { it.isActive && required && !screenVisible && !evaluationPending && grace }
-    }
+    internal val coveredForegroundReturn: Boolean
+        get() = appInForeground() && evaluationPending && sessions.activeSessionId == null
 
     /**
      * Rechecks App Lock on IO. The action receiver and dictation service check device lock at entry
@@ -132,7 +130,7 @@ internal class AppLockController(
     var evaluationPending by mutableStateOf(false)
         private set
 
-    /** Monotonic revision for lock visibility, foreground evaluation and background grace on Main. */
+    /** Wakes admission waiters when lock visibility, foreground evaluation or background grace changes. */
     internal val admissionRevision = MutableStateFlow(0L)
 
     val sessions = AppUnlockSessionController()
@@ -149,6 +147,8 @@ internal class AppLockController(
 
     @Volatile
     private var pendingBackgroundBaseline: AppLockBaseline? = null
+    internal var verifiedBackgroundProbeGeneration: Long? = null
+        private set
     private var pendingForegroundNowMillis: Long? = null
     internal val probeGeneration = AtomicLong(0L)
     internal val activeProbeJob = AtomicReference<Job?>(null)
@@ -347,6 +347,8 @@ internal class AppLockController(
     private fun launchBackgroundGraceProbe(capturedBaseline: AppLockBaseline) {
         pendingBackgroundBaseline = capturedBaseline
         launchCredentialProbe { availability ->
+            val verified = availability == AppLockCredentialAvailability.Available
+            if (verified) verifiedBackgroundProbeGeneration = probeGeneration.get()
             applyBackgroundGraceValidation(availability, capturedBaseline)
             pendingBackgroundBaseline = null
         }

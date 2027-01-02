@@ -24,6 +24,7 @@ internal suspend fun ConversationController.retryFailedMediaSend(
         }
     if (!mayUpload) return
     if (recoverCollectionRetry(account, key, current)) return
+    retainedMediaUploads.get(key)?.dictatedCaption?.beginRetry()
     val mediaOrder = retriedTimelineOrder(current.timelineOrder) { nextOptimisticTimelineOrder() }
     val mediaTempId = current.record.messageIdHex
     optimisticMessages[key] =

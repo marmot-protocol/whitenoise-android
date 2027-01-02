@@ -112,6 +112,7 @@ private suspend fun ConversationController.admitMediaWithDraftRecovery(
                 val ownsCaption = { ownsDraftCaption(retained) }
                 val consuming = retained.draftUploadRevision.takeIf { ownsCaption() }
                 val admission = DraftFilesAdmission(consuming, token, ownsCaption)
+                retained.admissionDispatched = true
                 publishRetainedMedia(account, group.groupIdHex, references, retained, admission)
             }.also {
                 when {

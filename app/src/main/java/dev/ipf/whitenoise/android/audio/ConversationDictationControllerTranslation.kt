@@ -25,7 +25,8 @@ internal suspend fun ConversationDictationController.prepareOutgoingTranslation(
     fun keepsOrigin() = intent.translationAllowed() && keepsTranslationChoice(sessionId, target, choice)
 
     if (!intent.translationAllowed()) {
-        withTimeoutOrNull(PROCESSING_TIMEOUT_MILLIS) { intent.awaitBackgroundGrace() } ?: return null
+        val verified = withTimeoutOrNull(PROCESSING_TIMEOUT_MILLIS) { intent.awaitBackgroundGrace() }
+        if (verified != true) return null
     }
     if (!keepsOrigin()) return null
     val mountedBinding = composerTranslationBinding?.takeIf { it.matches(target) }

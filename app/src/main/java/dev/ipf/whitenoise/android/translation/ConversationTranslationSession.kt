@@ -166,7 +166,7 @@ internal class ConversationTranslationSession(
         } catch (error: TranslationException) {
             if (current()) recordFailure(source, error.failure)
         } catch (_: Exception) {
-            if (current()) failureNotice = FailureNotice(TranslationFailure.CONNECTION)
+            if (current()) recordFailure(source, TranslationFailure.CONNECTION)
         } finally {
             if (pending[source] === requestJob) {
                 pending.remove(source)
@@ -223,7 +223,7 @@ internal class ConversationTranslationSession(
         cause: TranslationFailure,
     ) {
         if (!cause.affectsOneMessage) {
-            failureNotice = FailureNotice(cause)
+            if (failure != cause || source in explicit) failureNotice = FailureNotice(cause)
             return
         }
         untranslatable[TranslationAttempt(source)] = cause
