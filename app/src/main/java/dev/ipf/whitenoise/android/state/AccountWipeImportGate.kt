@@ -11,11 +11,15 @@ import java.lang.reflect.UndeclaredThrowableException
  * first. Only an explicit UnknownAccount for that label is evidence of absence, never an empty relay list,
  * a missing runtime, or a storage error. JVM proxies can wrap the checked binding exception.
  */
-internal suspend fun WhiteNoiseAppState.confirmsAccountAbsence(account: String): Boolean {
-    val failure = runCatchingException { marmotIo { accountNip65Relays(account) } }.exceptionOrNull()
-    val cause = (failure as? UndeclaredThrowableException)?.undeclaredThrowable ?: failure
-    return (cause as? MarmotKitException.UnknownAccount)?.accountRef == account
-}
+internal suspend fun WhiteNoiseAppState.confirmsAccountAbsence(account: String): Boolean =
+    runCatchingException {
+        marmotIo {
+            // Check the typed error at the native call, before coroutine stack recovery can wrap it.
+            val failure = runCatchingException { accountNip65Relays(account) }.exceptionOrNull()
+            val cause = (failure as? UndeclaredThrowableException)?.undeclaredThrowable ?: failure
+            (cause as? MarmotKitException.UnknownAccount)?.accountRef == account
+        }
+    }.getOrDefault(false)
 
 /**
  * Settles wipes that a process stop cut short before an import or signer login can restore their label. A record

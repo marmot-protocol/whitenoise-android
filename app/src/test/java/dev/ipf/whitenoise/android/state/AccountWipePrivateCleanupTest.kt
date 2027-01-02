@@ -320,10 +320,11 @@ class AccountWipePrivateCleanupTest {
             assertTrue(state.notificationDelivery.pushTokenStore.pendingFcmTokenDelete())
         }
 
-    /** A list without the account still deletes its drafts when the journal cannot record the confirmed removal. */
+    /** A confirmed absence still releases drafts when the journal cannot persist that confirmation. */
     @Test
     fun aRetryThatCannotRecordTheRemovalStillDeletesTheDrafts() =
         runBlocking {
+            wiped = true
             val removed = saveVoiceDraft(WIPED)
             val state = appState()
             val journal = state.accountWipeCleanupJournal()
