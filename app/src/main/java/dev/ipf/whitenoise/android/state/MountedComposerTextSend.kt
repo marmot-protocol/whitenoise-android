@@ -1,7 +1,11 @@
 package dev.ipf.whitenoise.android.state
 
-import dev.ipf.marmotkit.SendSummaryFfi
+import dev.ipf.marmotkit.MessageDraftFfi
+import dev.ipf.marmotkit.SelectedMessageDraftContentFfi
 import dev.ipf.whitenoise.android.audio.ConversationDictationSendRequest
+import dev.ipf.whitenoise.android.media.editor.MessageDraftGeneration
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Sends a dictation as the mounted chat's ordinary text; its handover is the frame the message appears.
@@ -15,17 +19,22 @@ internal suspend fun WhiteNoiseAppState.sendMountedDictationText(
     val group = request.groupIdHex
     val retained = request.reserveMountedText != null
     val revision = composerDraftGeneration(account, group)
-    if (retained) {
-        composerDraftExpansionBridge.flushText(account, group)
-        val saved = messageDraftRepository.draft(account, group).getOrNull()
-        if (saved?.content != request.recoveryText || composerDraftGeneration(account, group) != revision) return false
-    }
+    val sourceSave =
+        if (retained) {
+            composerDraftExpansionBridge.flushText(account, group)
+            val saved = messageDraftRepository.draft(account, group).getOrNull()
+            if (saved?.content != request.recoveryText) return false
+            if (composerDraftGeneration(account, group) != revision) return false
+            ComposerSave(saved.createdAtMs, saved.updatedAtMs)
+        } else {
+            null
+        }
     return sendConversationText(
         controller,
         request.payload,
         onSendSettled = request.onTextSendSettled,
         allowEdit = false,
-        retainDictation = retained,
+        dictationSave = sourceSave,
         claimHandover = {
             controller.editingMessageId == null &&
                 (!retained || composerDraftGeneration(account, group) == revision) &&
@@ -49,7 +58,7 @@ internal suspend fun WhiteNoiseAppState.sendConversationText(
     allowAgentFollowUp: Boolean = false,
     composerPrompt: ComposerAgentPrompt? = null,
     allowEdit: Boolean = true,
-    retainDictation: Boolean = false,
+    dictationSave: ComposerSave? = null,
     claimHandover: () -> Boolean = { true },
     onAccepted: () -> Unit = {},
 ): Boolean {
@@ -65,7 +74,7 @@ internal suspend fun WhiteNoiseAppState.sendConversationText(
     controller.send(
         text = prompt.text,
         draft =
-            ComposerTextDraftAdmission(pendingClear, claimHandover, composerPrompt?.exactText == true, retainDictation),
+            ComposerTextDraftAdmission(pendingClear, claimHandover, composerPrompt?.exactText == true, dictationSave),
         allowEdit = allowEdit,
         onPresentationAccepted = onPresentationAccepted,
         onAccepted = {
@@ -88,16 +97,69 @@ internal suspend fun WhiteNoiseAppState.sendConversationText(
     return durablyAccepted
 }
 
-/** Commit the optimistic row before settling a retained dictation. Artwork sends settle their own receipt. */
-internal fun ConversationController.recordComposerAcceptance(
-    optimisticKey: String,
-    summary: SendSummaryFfi,
-    clientToken: String,
-    draft: ComposerTextDraftAdmission?,
-    input: ComposerSendInput,
+/** Identifies a selected native save without retaining its transcript or attachments across handover. */
+internal data class ComposerSave(
+    val createdAtMs: Long,
+    val updatedAtMs: Long,
 ) {
-    recordOptimisticSendAcceptance(optimisticKey, summary)
-    if (draft?.retainDictation == true && input.artwork.isEmpty() && input.recovered == null) {
-        appState.completeTaggedComposerDraft(clientToken)
+    /** A newer save can have identical words. */
+    fun matches(caption: CollectionSentCaption): Boolean {
+        val sameCreation = createdAtMs == caption.draftCreatedAtMs
+        return sameCreation && updatedAtMs == caption.draftUpdatedAtMs
     }
+}
+
+/** Only journaled sends require the account ownership checks at plain text admission. */
+internal fun WhiteNoiseAppState.hasTaggedReceipt(token: String): Boolean {
+    val id = "$TAGGED_DRAFT_ID_PREFIX$token"
+    return id in attachmentCollections.operations.value
+}
+
+/** Reads both sources because the editor may open before the journal is adopted. */
+internal suspend fun WhiteNoiseAppState.taggedSaves(
+    account: String,
+    group: String,
+): List<AttachmentCollectionOperation> {
+    val registry = attachmentCollections
+    val restored = withContext(Dispatchers.IO) { registry.journaledFor(account, group) }
+    return (restored + registry.operations.value.values)
+        .filter { it.accountRef == account && it.groupIdHex == group && it.id.startsWith(TAGGED_DRAFT_ID_PREFIX) }
+        .sortedByDescending { it.createdAtMs }
+}
+
+/** Never offer the source of a locally accepted translation as a new message on reopen. */
+internal suspend fun WhiteNoiseAppState.unsentComposerDraft(
+    account: String,
+    group: String,
+    generation: MessageDraftGeneration,
+): Result<MessageDraftFfi?>? {
+    val loaded = draftWriter.loadIfCurrent(account, group, generation) ?: return null
+    return runCatchingCancellable {
+        val draft = loaded.getOrThrow() ?: return@runCatchingCancellable null
+        if (draft.content.isBlank()) return@runCatchingCancellable draft
+        val save = ComposerSave(draft.createdAtMs, draft.updatedAtMs)
+        for (operation in taggedSaves(account, group)) {
+            val caption = operation.sentCaption?.takeIf(save::matches) ?: continue
+            val status = marmotIo { localSendStatus(account, group, caption.clientToken) }
+            if (status.acceptedLocalSendSummary() != null) {
+                // The conditional native mutation preserves later edits and files. Journal cleanup can retry it.
+                marmotIo { consumeCollectionDraftFiles(operation, emptyList(), caption) }
+                return@runCatchingCancellable null
+            }
+        }
+        draft
+    }
+}
+
+/** The selected save must still belong to this handover even if a newer editor write failed. */
+internal fun verifiedComposerSave(
+    saved: SelectedMessageDraftContentFfi?,
+    source: String,
+    dictationSave: ComposerSave?,
+): SelectedMessageDraftContentFfi {
+    checkNotNull(saved) { "Missing composer save" }
+    check(saved.content.trim() == source) { "Tagged composer save changed" }
+    val selected = ComposerSave(saved.createdAtMs, saved.updatedAtMs)
+    check(dictationSave == null || dictationSave == selected) { "Dictation source changed before admission" }
+    return saved
 }

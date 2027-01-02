@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.state
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import dev.ipf.marmotkit.BlockListSnapshotFfi
+import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.whitenoise.android.audio.ConversationDictationController
 import dev.ipf.whitenoise.android.audio.ConversationDictationDraftSnapshot
 import dev.ipf.whitenoise.android.audio.ConversationDictationFailure
@@ -133,6 +134,24 @@ internal class DictationSendHandoverTest : ComposerExpansionDestructiveLifecycle
             dictation.send()
             settle()
             assertEquals("nothing sends the text again", 1, fixture.calls.tokenSend.get())
+        }
+
+    /** A refused send must not merge the words again when ownership returns to the mounted editor. */
+    @Test
+    fun localRefusalRestoresTheMergedWordsOnce() =
+        runWithMainLoop {
+            val fixture = mountedFixture(sendResult = { throw MarmotKitException.Publish("not admitted") })
+            val controller = sendDictation(fixture)
+            awaitUntil("the failed send has released dictation") {
+                fixture.calls.tokenSend.get() == 1 &&
+                    controller.state is ConversationDictationState.Idle &&
+                    fixture.appState.draftFor(ACCOUNT_REF, GROUP_ID) != null
+            }
+            val drafts = fixture.appState.messageDraftRepository
+            val saved = drafts.draft(ACCOUNT_REF, GROUP_ID).getOrThrow()
+            assertEquals("Hello dictated friend", saved?.content)
+            assertEquals("Hello dictated friend", fixture.appState.draftFor(ACCOUNT_REF, GROUP_ID))
+            assertFalse(controller.deliveryInProgress)
         }
 
     /** In the open chat the pending message is the handover, so dictation ends while MDK is still being asked. */

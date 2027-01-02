@@ -429,6 +429,8 @@ internal fun ConversationController.trimCancelledSendTombstones() {
  * notice that attempt raised: once the engine owns the send, the notice is no longer true (#2666).
  */
 internal fun ConversationController.completeDurableAcceptance(optimisticKey: String) {
+    // A projection or bubble Retry can finish after an account switch dropped the editor callback.
+    if (optimisticKey.startsWith("msg:")) appState.completeTaggedComposerDraft(optimisticKey.removePrefix("msg:"))
     durableAcceptanceCallbacks.remove(optimisticKey)?.invoke()
     appState.dismissSendFailureNotice(sendFailureAttempt(optimisticKey))
 }

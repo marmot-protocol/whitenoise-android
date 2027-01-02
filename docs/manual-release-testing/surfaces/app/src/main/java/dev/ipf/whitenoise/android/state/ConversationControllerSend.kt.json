@@ -39,7 +39,7 @@
       {
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerSend.kt",
         "surface": "Recover original mounted dictation text until native admission",
-        "anchor": "recordComposerAcceptance(",
+        "anchor": "if (input.guarded)",
         "test_ids": [
           "DIC-011"
         ]
