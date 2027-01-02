@@ -789,6 +789,7 @@ internal class ConversationDictationController internal constructor(
     fun onTargetRemoved(
         accountRef: String,
         groupIdHex: String,
+        recoveryTranscript: String? = null,
     ) {
         forgetConversationAudio(accountRef, groupIdHex)
         if (!isOwnedBy(accountRef, groupIdHex)) return
@@ -796,11 +797,7 @@ internal class ConversationDictationController internal constructor(
         val current = state
         val sessionId = current.sessionId
         val target = current.target
-        val transcript =
-            (current as? ConversationDictationState.Failed)
-                ?.retainedTranscript
-                .orEmpty()
-                .ifBlank { accumulatedTranscript.trim().ifBlank { completion.transcript.trim() } }
+        val transcript = transcriptOnTargetRemoval(current, recoveryTranscript)
         if (sessionId != null && target != null && holdsOnlyCopy(sessionId, target, transcript)) {
             conversationDictationDiagnostic("event=target_removed outcome=transcript_retained")
             if (current !is ConversationDictationState.Failed || callerAudioHasPendingOr(true)) {

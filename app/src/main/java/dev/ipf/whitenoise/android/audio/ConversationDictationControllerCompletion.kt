@@ -104,16 +104,18 @@ internal fun ConversationDictationController.finishValidatedTranscript(
 internal fun ConversationDictationController.validateDeletedReplyRecovery(
     sessionId: Long,
     target: ConversationDictationTarget,
+    recoveryTranscript: String? = null,
     resumeRecovery: () -> Unit,
 ): Boolean {
     val validator = targetValidator ?: return false
     val scope = targetValidationScope ?: return false
-    val hasRecovery = accumulatedTranscript.isNotBlank() || recognition.hasUnresolvedSplitAudio
+    val hasRecovery =
+        accumulatedTranscript.isNotBlank() || recognition.hasUnresolvedSplitAudio || !recoveryTranscript.isNullOrBlank()
     if (!finishRequested || !hasRecovery) return false
     val detachedReplyDeleted = state.target == target && completion.detachedReplyDeleted
     if (!detachedReplyDeleted && !replyMessageGone(target)) return false
     val validation = completion.validation
-    val token = validation.beginValidation(sessionId) ?: return true
+    val token = validation.beginValidation(sessionId, recoveryTranscript) ?: return true
     completion.replyDeleted = true
     cancelPendingRestart()
     recognitionDeadlines.clearSession()
@@ -123,12 +125,25 @@ internal fun ConversationDictationController.validateDeletedReplyRecovery(
         val result = validation.validate(PROCESSING_TIMEOUT_MILLIS, validator, target)
         if (!validation.finishValidation(token) || state.sessionId != sessionId) return@launch
         if (result == ConversationDictationTargetValidation.DefinitelyRemoved) {
-            onTargetRemoved(target.accountRef, target.groupIdHex)
+            onTargetRemoved(target.accountRef, target.groupIdHex, recoveryTranscript)
         } else {
             resumeRecovery()
         }
     }
     return true
+}
+
+/** Chooses the unsaved words to keep when the recording's chat is removed. */
+internal fun ConversationDictationController.transcriptOnTargetRemoval(
+    current: ConversationDictationState,
+    recoveryTranscript: String?,
+): String {
+    val pendingWords = recoveryTranscript ?: completion.validation.recoveryWords(current.sessionId)
+    return (current as? ConversationDictationState.Failed)
+        ?.retainedTranscript
+        .orEmpty()
+        .ifBlank { pendingWords.orEmpty().trim() }
+        .ifBlank { accumulatedTranscript.trim().ifBlank { completion.transcript.trim() } }
 }
 
 /** An explicit in-app Paste is local-only, so a transient MDK membership read must not block it. */

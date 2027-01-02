@@ -8,25 +8,33 @@ internal class ConversationDictationCompletionValidationOwner {
     var validatingSessionId: Long? = null
         private set
     private var validationToken: Any? = null
+    private var recoveryTranscript: String? = null
 
-    fun beginValidation(sessionId: Long): Any? {
+    fun beginValidation(
+        sessionId: Long,
+        recoveryTranscript: String? = null,
+    ): Any? {
         if (validatingSessionId == sessionId) return null
         validatingSessionId = sessionId
+        this.recoveryTranscript = recoveryTranscript
         return Any().also { validationToken = it }
     }
 
     fun validationInProgress(sessionId: Long): Boolean = validatingSessionId == sessionId
 
+    /** Words kept for recovery while membership is pending, separate from a completed transcript ready for delivery. */
+    fun recoveryWords(sessionId: Long?): String? = recoveryTranscript.takeIf { validatingSessionId == sessionId }
+
     fun finishValidation(token: Any): Boolean {
         if (validationToken !== token) return false
-        validationToken = null
-        validatingSessionId = null
+        reset()
         return true
     }
 
     fun reset() {
         validatingSessionId = null
         validationToken = null
+        recoveryTranscript = null
     }
 
     /** An unavailable MDK answer remains indeterminate, preserving the original target. */

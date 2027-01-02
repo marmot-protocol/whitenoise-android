@@ -7,6 +7,7 @@ import dev.ipf.whitenoise.android.audio.ConversationDictationControllerHarness.C
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -80,27 +81,40 @@ class ConversationDictationDeletedReplyMembershipTest : ConversationDictationRec
         checkFirstSplitRecoveryMembership(FirstSplitFailure.EarlyWords)
     }
 
+    @Test
+    fun chatRemovalWhileMembershipIsPendingKeepsEarlyWordsForCopying() {
+        checkFirstSplitRecoveryMembership(FirstSplitFailure.EarlyWordsWhileRemoving)
+    }
+
     /** Leaving the chat preserves a reply deletion already confirmed by its composer. */
     @Test
     fun leavingTheChatAfterReplyDeletionKeepsTheMembershipCheck() {
         checkFirstSplitRecoveryMembership(FirstSplitFailure.TimeoutAfterDetach)
     }
 
+    @Test
+    fun completedFinalPieceWaitsForMembershipAfterLeavingTheChat() {
+        checkCompletedFinalPieceMembership(ConversationDictationTargetValidation.DefinitelyRemoved)
+        checkCompletedFinalPieceMembership(ConversationDictationTargetValidation.Available)
+    }
+
     private enum class FirstSplitFailure {
         Timeout,
         EarlyWords,
+        EarlyWordsWhileRemoving,
         TimeoutAfterDetach,
     }
 
     /** Drives the original reply into the first split before any words are accepted. */
     @OptIn(ExperimentalCoroutinesApi::class)
     private fun checkFirstSplitRecoveryMembership(failure: FirstSplitFailure) {
+        val removesWhileWaiting = failure == FirstSplitFailure.EarlyWordsWhileRemoving
         val outcomes =
-            listOf(
-                ConversationDictationTargetValidation.DefinitelyRemoved,
-                ConversationDictationTargetValidation.Available,
-            )
-        for (result in outcomes) {
+            ConversationDictationTargetValidation.entries.filter {
+                !removesWhileWaiting || it == ConversationDictationTargetValidation.Available
+            }
+        val earlyWords = "early spoken words".takeIf { failure == FirstSplitFailure.EarlyWords || removesWhileWaiting }
+        for (decision in outcomes) {
             runTest {
                 val membership = CompletableDeferred<ConversationDictationTargetValidation>()
                 var deleted = false
@@ -127,8 +141,7 @@ class ConversationDictationDeletedReplyMembershipTest : ConversationDictationRec
                     mounted = false
                 }
                 val sessionsBefore = f.platform.sessions.size
-                val earlyWords = "early spoken words"
-                if (failure == FirstSplitFailure.EarlyWords) {
+                if (earlyWords != null) {
                     f.platform.session.callerAudioFeedComplete = false
                     f.platform.listener.onResult(earlyWords)
                 } else {
@@ -140,13 +153,18 @@ class ConversationDictationDeletedReplyMembershipTest : ConversationDictationRec
                 assertTrue(buffer.hasPending)
                 assertEquals(0, f.writes)
 
-                membership.complete(result)
+                if (removesWhileWaiting) {
+                    runCurrent()
+                    f.controller.onTargetRemoved(ACCOUNT, GROUP)
+                }
+                membership.complete(decision)
                 advanceUntilIdle()
 
-                val available = result == ConversationDictationTargetValidation.Available
+                val available =
+                    !removesWhileWaiting && decision != ConversationDictationTargetValidation.DefinitelyRemoved
                 assertEquals(available, buffer.hasPending)
                 assertEquals(available, f.controller.canRetryRetainedAudio)
-                assertFirstSplitRecoveryOutcome(f, available, failure, earlyWords, sessionsBefore)
+                assertFirstSplitRecoveryOutcome(f, available, earlyWords, sessionsBefore)
                 assertEquals(0, sendAttempts)
             }
         }
@@ -156,16 +174,16 @@ class ConversationDictationDeletedReplyMembershipTest : ConversationDictationRec
     private fun assertFirstSplitRecoveryOutcome(
         f: Fixture,
         available: Boolean,
-        failure: FirstSplitFailure,
-        earlyWords: String,
+        earlyWords: String?,
         sessionsBefore: Int,
     ) {
         if (!available) {
+            if (earlyWords != null) assertReadOnlyRecovery(f, earlyWords)
             f.controller.retry()
             f.scheduler.advanceBy(RESTART_MILLIS)
             assertEquals(sessionsBefore, f.platform.sessions.size)
             assertEquals(0, f.writes)
-        } else if (failure == FirstSplitFailure.EarlyWords) {
+        } else if (earlyWords != null) {
             assertEquals(earlyWords, f.drafts.getValue(key()).text)
             assertEquals(1, f.writes)
         } else {
@@ -176,6 +194,66 @@ class ConversationDictationDeletedReplyMembershipTest : ConversationDictationRec
             assertDelivered(f, dictationWords(129))
             assertEquals(1, f.writes)
         }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun checkCompletedFinalPieceMembership(decision: ConversationDictationTargetValidation) =
+        runTest {
+            val membership = CompletableDeferred<ConversationDictationTargetValidation>()
+            var mounted = true
+            var deleted = false
+            var sendAttempts = 0
+            val f =
+                fixture(
+                    draft = TextFieldValue(""),
+                    targetReplyAvailable = { reply -> if (mounted) reply == null || !deleted else null },
+                    targetReplyDeleted = { it != null && mounted && deleted },
+                    targetValidator = { _, _ -> membership.await() },
+                    targetValidationScope = this,
+                    sendTranscriptIfOriginUnchanged = {
+                        sendAttempts++
+                        false
+                    },
+                )
+            startSplitReplyRequest(f, LaterRequestEnd.Words, opening = null, closing = null, appendTail = false)
+            f.platform.tracksCallerAudioDisposal = true
+            answerPieces(f, dictationWords(35), dictationWords(35, 35))
+            f.scheduler.advanceBy(RESTART_MILLIS)
+            assertTrue(f.controller.recognition.secondHearing.inProgress)
+            assertTrue(f.platform.session.callerAudioFullyFed())
+            deleted = true
+            f.controller.noteMountedOriginDetaching(ACCOUNT, GROUP, null, null)
+            mounted = false
+
+            f.platform.listener.onResult(dictationWords(35, 70))
+
+            assertFalse(requireNotNull(f.platform.audioBuffer).hasPending)
+            assertTrue("${f.controller.state}", f.controller.state is ConversationDictationState.Processing)
+            assertEquals(0, f.writes)
+            membership.complete(decision)
+            advanceUntilIdle()
+
+            val words = dictationWords(105)
+            if (decision == ConversationDictationTargetValidation.DefinitelyRemoved) {
+                assertReadOnlyRecovery(f, words)
+            } else {
+                assertDelivered(f, words)
+                assertEquals(1, f.writes)
+            }
+            assertEquals(0, sendAttempts)
+            assertFalse(f.controller.canRetryRetainedAudio)
+        }
+
+    private fun assertReadOnlyRecovery(
+        f: Fixture,
+        words: String,
+    ) {
+        assertTrue("${f.controller.state}", f.controller.state is ConversationDictationState.Failed)
+        val failed = f.controller.state as ConversationDictationState.Failed
+        assertEquals(words, failed.retainedTranscript)
+        assertFalse(failed.draftRecovered)
+        assertNull(failed.target.replyToMessageIdHex)
+        assertEquals(0, f.writes)
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -249,6 +327,7 @@ class ConversationDictationDeletedReplyMembershipTest : ConversationDictationRec
         ending: LaterRequestEnd,
         opening: String?,
         closing: String?,
+        appendTail: Boolean = true,
     ) {
         val buffer = continuousBuffer()
         f.platform.audioBuffer = buffer
@@ -262,7 +341,7 @@ class ConversationDictationDeletedReplyMembershipTest : ConversationDictationRec
         if (ending == LaterRequestEnd.Silence) {
             val silence = dictationPcm(List(120) { 0 })
             assertTrue(buffer.append(silence, silence.size, hasSpeech = false))
-        } else {
+        } else if (appendTail) {
             capture(f, dictationSpeech(12))
         }
         finish(f, ConversationDictationDeliveryMode.SendOnFinish)

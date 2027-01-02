@@ -140,18 +140,20 @@ internal fun ConversationDictationController.endWithoutTarget(
     sessionId: Long,
     target: ConversationDictationTarget,
 ) {
-    if (runCatching(platform::callerAudioHasPending).getOrDefault(false)) {
-        val resumeRecovery = { failWithRetainedCallerAudio(sessionId, target, ConversationDictationFailure.Unknown) }
-        if (!validateDeletedReplyRecovery(sessionId, target, resumeRecovery)) resumeRecovery()
-    } else {
-        fail(
-            sessionId,
-            target,
-            ConversationDictationFailure.Unknown,
-            captureEnd = DictationFailureCapture.Cancel,
-            retainedTranscript = accumulatedTranscript.trim(),
-        )
+    val resumeRecovery = {
+        if (callerAudioHasPendingOr(false)) {
+            failWithRetainedCallerAudio(sessionId, target, ConversationDictationFailure.Unknown)
+        } else {
+            fail(
+                sessionId,
+                target,
+                ConversationDictationFailure.Unknown,
+                captureEnd = DictationFailureCapture.Cancel,
+                retainedTranscript = accumulatedTranscript.trim(),
+            )
+        }
     }
+    if (!validateDeletedReplyRecovery(sessionId, target, resumeRecovery = resumeRecovery)) resumeRecovery()
 }
 
 /** Bounds exact-chunk recovery, then completes safe accumulated text through the chosen action. */
@@ -207,12 +209,14 @@ internal fun ConversationDictationController.scheduleRetainedCallerAudioRetry(
 private fun ConversationDictationController.awaitDeletedReplyRecovery(
     sessionId: Long,
     target: ConversationDictationTarget,
+    recognizedTranscript: String?,
     resumeRecovery: () -> Unit,
 ): Boolean =
     if (completion.replyDeleted) {
         completion.validation.validationInProgress(sessionId)
     } else {
-        recognition.hasUnresolvedSplitAudio && validateDeletedReplyRecovery(sessionId, target, resumeRecovery)
+        recognition.hasUnresolvedSplitAudio &&
+            validateDeletedReplyRecovery(sessionId, target, recognizedTranscript, resumeRecovery)
     }
 
 /** Keeps sealed PCM for Retry after microphone closure. A silenced recorder leaves any recovered words for review. */
@@ -225,7 +229,7 @@ internal fun ConversationDictationController.failWithRetainedCallerAudio(
 ) {
     if (state.sessionId != sessionId) return
     val resumeRecovery = { failWithRetainedCallerAudio(sessionId, target, failure, recognizedTranscript, draftOnly) }
-    if (awaitDeletedReplyRecovery(sessionId, target, resumeRecovery)) return
+    if (awaitDeletedReplyRecovery(sessionId, target, recognizedTranscript, resumeRecovery)) return
     val wasExplicitSend = explicitSendRequested
     if (draftOnly) {
         completion.intent.reset()
